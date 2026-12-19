@@ -358,33 +358,38 @@ function buildStalker(tex: TextureLibrary): AlienVisualRig {
   const chitinMat = new THREE.MeshPhysicalMaterial({
     map: tex.obsidianChitin.map,
     normalMap: tex.obsidianChitin.normalMap,
-    normalScale: new THREE.Vector2(1.5, 1.5),
+    normalScale: new THREE.Vector2(0.75, 0.75),
     roughnessMap: tex.obsidianChitin.roughnessMap,
-    roughness: 0.22,
-    metalness: 0.26,
+    roughness: 0.26,
+    metalness: 0.28,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    reflectivity: 0.9,
+    clearcoatRoughness: 0.16,
+    reflectivity: 0.85,
   });
   const boneMat = new THREE.MeshStandardMaterial({
-    color: 0xbcb3a4,
-    roughness: 0.42,
-    metalness: 0.1,
+    color: 0x3b3532,
+    roughness: 0.44,
+    metalness: 0.22,
+  });
+  const fangMat = new THREE.MeshStandardMaterial({
+    color: 0x8b929c,
+    roughness: 0.16,
+    metalness: 0.88,
   });
   const domeMat = new THREE.MeshPhysicalMaterial({
-    color: 0x101c22,
-    roughness: 0.08,
-    metalness: 0.15,
+    color: 0x05090d,
+    roughness: 0.14,
+    metalness: 0.24,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
+    clearcoatRoughness: 0.14,
     transparent: true,
-    opacity: 0.64,
+    opacity: 0.72,
   });
   const jawGlowMat = new THREE.MeshStandardMaterial({
-    color: 0x5eff7a,
-    emissive: 0x39ff61,
-    emissiveIntensity: 1.4,
-    roughness: 0.1,
+    color: 0x389a4e,
+    emissive: 0x26ff62,
+    emissiveIntensity: 0.62,
+    roughness: 0.16,
   });
 
   // Pelvis
@@ -490,34 +495,60 @@ function buildStalker(tex: TextureLibrary): AlienVisualRig {
   dome.castShadow = true;
   head.add(dome);
 
-  // Jaw & glistening fangs
-  const upperJaw = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.36), chitinMat);
-  upperJaw.position.set(0, -0.04, 0.42);
-  head.add(upperJaw);
+  // Sculpted organic snarling jaws (zero boxy edges!)
+  const upperJawGeo = createTaperedTube(
+    [
+      new THREE.Vector3(-0.14, -0.06, 0.25),
+      new THREE.Vector3(0, -0.04, 0.56),
+      new THREE.Vector3(0.14, -0.06, 0.25),
+    ],
+    (t) => 0.075 * Math.sin(t * Math.PI) + 0.025,
+    12,
+    8
+  );
+  head.add(new THREE.Mesh(upperJawGeo, chitinMat));
 
-  const lowerJaw = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, 0.32), chitinMat);
-  lowerJaw.position.set(0, -0.18, 0.4);
-  lowerJaw.rotation.x = 0.32;
-  head.add(lowerJaw);
+  const lowerJawGeo = createTaperedTube(
+    [
+      new THREE.Vector3(-0.12, -0.18, 0.24),
+      new THREE.Vector3(0, -0.22, 0.54),
+      new THREE.Vector3(0.12, -0.18, 0.24),
+    ],
+    (t) => 0.055 * Math.sin(t * Math.PI) + 0.02,
+    12,
+    8
+  );
+  head.add(new THREE.Mesh(lowerJawGeo, chitinMat));
 
-  for (let i = 0; i < 6; i++) {
-    const ang = -0.1 + i * 0.04;
-    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.09, 5), boneMat);
-    tooth.position.set(ang, -0.09, 0.58 - Math.abs(i - 2.5) * 0.04);
-    tooth.rotation.x = Math.PI;
+  // Needle-sharp chrome fangs curving inward
+  for (let i = 0; i < 8; i++) {
+    const u = i / 7;
+    const x = -0.11 + u * 0.22;
+    const z = 0.54 - Math.pow(Math.abs(u - 0.5) * 2, 2) * 0.14;
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.075, 5), fangMat);
+    tooth.position.set(x, -0.09, z);
+    tooth.rotation.x = Math.PI - 0.18;
     head.add(tooth);
+    const lTooth = new THREE.Mesh(new THREE.ConeGeometry(0.009, 0.058, 5), fangMat);
+    lTooth.position.set(x * 0.9, -0.17, z - 0.02);
+    lTooth.rotation.x = 0.18;
+    head.add(lTooth);
   }
 
-  // Acid drool / bio glow in mouth + articulated inner pharyngeal jaw!
+  // Sinister metallic inner pharyngeal jaw tucked inside the mouth (with subtle acid glint)
   const innerJaw = new THREE.Group();
-  innerJaw.position.set(0, -0.1, 0.32);
-  const iShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.04, 0.36, 7), boneMat);
+  innerJaw.position.set(0, -0.12, 0.24);
+  const iShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.26, 7), chitinMat);
   iShaft.rotation.x = Math.PI / 2;
-  iShaft.position.z = 0.16;
+  iShaft.position.z = 0.08;
   innerJaw.add(iShaft);
-  const iTip = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), jawGlowMat);
-  iTip.position.z = 0.34;
-  innerJaw.add(iTip);
+  const iHead = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.14, 6), fangMat);
+  iHead.rotation.x = Math.PI / 2;
+  iHead.position.z = 0.24;
+  innerJaw.add(iHead);
+  const iDrool = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), jawGlowMat);
+  iDrool.position.set(0, -0.035, 0.22);
+  innerJaw.add(iDrool);
   head.add(innerJaw);
 
   // Articulated Digitigrade Legs
@@ -578,8 +609,8 @@ function buildStalker(tex: TextureLibrary): AlienVisualRig {
     arms.push({ pivot: sh, phase: s > 0 ? Math.PI : 0, side: s, amp: 0.34, baseRx: 0, baseRy: 0, baseRz: 0 });
   }
 
-  // Long sweeping bladed tail
-  const tail = makeSegmentedTail(9, 0.34, 0.13, chitinMat, boneMat);
+  // Long sweeping dark obsidian bladed tail
+  const tail = makeSegmentedTail(9, 0.34, 0.13, chitinMat, fangMat);
   tail.root.position.set(0, 1.15, -0.25);
   tail.root.rotation.x = 0.22;
   body.add(tail.root);
@@ -594,7 +625,7 @@ function buildStalker(tex: TextureLibrary): AlienVisualRig {
     arms,
     tentacles: [],
     pulsingParts: [],
-    emissiveMats: [{ mat: jawGlowMat, baseIntensity: 1.4 }],
+    emissiveMats: [{ mat: jawGlowMat, baseIntensity: 0.62 }],
     statusMats: [
       { mat: chitinMat, baseColor: chitinMat.emissive.clone(), baseIntensity: chitinMat.emissiveIntensity },
       { mat: domeMat, baseColor: domeMat.emissive.clone(), baseIntensity: domeMat.emissiveIntensity },
@@ -616,50 +647,49 @@ function buildMindSquid(tex: TextureLibrary): AlienVisualRig {
   const mantleMat = new THREE.MeshPhysicalMaterial({
     map: tex.squidMantle.map,
     normalMap: tex.squidMantle.normalMap,
-    normalScale: new THREE.Vector2(1.4, 1.4),
+    normalScale: new THREE.Vector2(0.75, 0.75),
     roughnessMap: tex.squidMantle.roughnessMap,
     emissiveMap: tex.squidMantle.emissiveMap,
-    emissive: new THREE.Color(0x3ad6ff),
-    emissiveIntensity: 0.9,
-    roughness: 0.16,
+    emissive: new THREE.Color(0x2fb8e8),
+    emissiveIntensity: 0.52,
+    roughness: 0.24,
     metalness: 0.08,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    sheen: 0.7,
-    sheenColor: new THREE.Color(0x743aff),
+    clearcoatRoughness: 0.16,
+    sheen: 0.75,
+    sheenColor: new THREE.Color(0x5a28b8),
   });
   const tentacleMat = new THREE.MeshPhysicalMaterial({
-    color: 0x3b2a58,
-    roughness: 0.2,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
+    color: 0x251738,
+    roughness: 0.28,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.18,
   });
   const glowNodeMat = new THREE.MeshStandardMaterial({
-    color: 0x62f5ff,
-    emissive: 0x34e0ff,
-    emissiveIntensity: 1.8,
-    roughness: 0.1,
+    color: 0x4ad4f5,
+    emissive: 0x22b8e8,
+    emissiveIntensity: 0.95,
+    roughness: 0.18,
   });
   const coreMat = new THREE.MeshPhysicalMaterial({
-    color: 0xb05cff,
-    emissive: 0x8026ff,
-    emissiveIntensity: 1.2,
-    roughness: 0.1,
+    color: 0x7c34c4,
+    emissive: 0x621cd4,
+    emissiveIntensity: 0.78,
+    roughness: 0.18,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.85,
   });
 
-  // Sculpted LatheGeometry ribbed cuttlefish/squid mantle
+  // Sleek deep-sea vampire-squid bell mantle
   const profile: THREE.Vector2[] = [];
-  for (let i = 0; i <= 18; i++) {
-    const t = i / 18;
-    const y = t * 1.9;
-    const r =
-      Math.sin(Math.pow(t, 0.72) * Math.PI) * 0.78 * (1 + 0.08 * Math.sin(t * Math.PI * 10)) +
-      (t < 0.12 ? 0.28 : 0.02);
-    profile.push(new THREE.Vector2(Math.max(0.02, r), y));
+  for (let i = 0; i <= 22; i++) {
+    const t = i / 22;
+    const y = t * 2.05;
+    const bell = t < 0.25 ? 0.54 + Math.sin(t * Math.PI * 2) * 0.22 : Math.sin(Math.pow((t - 0.1) / 0.9, 0.75) * Math.PI) * 0.78;
+    const r = Math.max(0.03, bell * (1 + 0.035 * Math.sin(t * Math.PI * 8)));
+    profile.push(new THREE.Vector2(r, y));
   }
-  const mantle = new THREE.Mesh(new THREE.LatheGeometry(profile, 24), mantleMat);
+  const mantle = new THREE.Mesh(new THREE.LatheGeometry(profile, 28), mantleMat);
   mantle.position.set(0, -0.35, 0);
   mantle.scale.set(0.95, 1.05, 1.12);
   mantle.castShadow = true;
@@ -705,24 +735,25 @@ function buildMindSquid(tex: TextureLibrary): AlienVisualRig {
     body.add(beak);
   }
 
-  // 6 long undulating multi-segment tentacles with glowing suction bulbs
+  // 6 long undulating multi-segment tentacles flaring menacingly outward + 2 trailing hunting whips
   const tentacles: TentacleSegmentRig[][] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
-    const segLen = i % 2 === 0 ? 0.42 : 0.34;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const isWhip = i === 2 || i === 6;
+    const segLen = isWhip ? 0.56 : 0.38;
     const { root: tRoot, chain } = makeSegmentedTentacle(
-      6,
+      isWhip ? 7 : 6,
       segLen,
-      0.135,
-      0.022,
+      isWhip ? 0.11 : 0.135,
+      0.018,
       tentacleMat,
       glowNodeMat,
-      i * 1.05,
-      0.26
+      i * 0.9,
+      isWhip ? 0.34 : 0.28
     );
-    tRoot.position.set(Math.cos(a) * 0.42, -0.32, Math.sin(a) * 0.45);
-    tRoot.rotation.z = -Math.cos(a) * 0.25;
-    tRoot.rotation.x = Math.sin(a) * 0.22;
+    tRoot.position.set(Math.cos(a) * 0.48, -0.32, Math.sin(a) * 0.5);
+    tRoot.rotation.z = -Math.cos(a) * (isWhip ? 0.72 : 0.48);
+    tRoot.rotation.x = Math.sin(a) * (isWhip ? 0.65 : 0.44);
     body.add(tRoot);
     tentacles.push(chain);
   }
@@ -739,9 +770,9 @@ function buildMindSquid(tex: TextureLibrary): AlienVisualRig {
       { mesh: brainCore, baseScale: brainCore.scale.clone(), speed: 4.1, amp: 0.16, phase: 1.2 },
     ],
     emissiveMats: [
-      { mat: mantleMat, baseIntensity: 0.9 },
-      { mat: glowNodeMat, baseIntensity: 1.8 },
-      { mat: coreMat, baseIntensity: 1.2 },
+      { mat: mantleMat, baseIntensity: 0.52 },
+      { mat: glowNodeMat, baseIntensity: 0.95 },
+      { mat: coreMat, baseIntensity: 0.78 },
     ],
     statusMats: [
       { mat: mantleMat, baseColor: mantleMat.emissive.clone(), baseIntensity: mantleMat.emissiveIntensity },
@@ -887,21 +918,21 @@ function buildJuggernaut(tex: TextureLibrary): AlienVisualRig {
   const armorMat = new THREE.MeshPhysicalMaterial({
     map: tex.juggernautCarapace.map,
     normalMap: tex.juggernautCarapace.normalMap,
-    normalScale: new THREE.Vector2(1.8, 1.8),
+    normalScale: new THREE.Vector2(0.95, 0.95),
     roughnessMap: tex.juggernautCarapace.roughnessMap,
     emissiveMap: tex.juggernautCarapace.emissiveMap,
-    emissive: new THREE.Color(0xff7722),
-    emissiveIntensity: 0.85,
-    roughness: 0.34,
-    metalness: 0.42,
-    clearcoat: 0.78,
-    clearcoatRoughness: 0.16,
+    emissive: new THREE.Color(0xdc5e18),
+    emissiveIntensity: 0.48,
+    roughness: 0.36,
+    metalness: 0.48,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.22,
   });
   const ventMat = new THREE.MeshStandardMaterial({
-    color: 0xffaa33,
-    emissive: 0xff5a12,
-    emissiveIntensity: 1.85,
-    roughness: 0.15,
+    color: 0xff8a24,
+    emissive: 0xff5212,
+    emissiveIntensity: 1.05,
+    roughness: 0.2,
   });
 
   // Hulking armored torso
@@ -924,18 +955,29 @@ function buildJuggernaut(tex: TextureLibrary): AlienVisualRig {
     body.add(plate);
   }
 
-  // Glowing flank weak-spot magma vents
+  // Recessed slatted magma vent armor housings (weak spots!)
   const pulsingParts: AlienVisualRig['pulsingParts'] = [];
   let mainVent: THREE.Object3D = torso;
   for (const s of [-1, 1]) {
     for (let v = 0; v < 2; v++) {
-      const vent = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), ventMat);
-      vent.scale.set(0.65, 1.1, 1.4);
-      vent.position.set(s * 0.96, 2.15 - v * 0.3, -0.15 - v * 0.45);
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.38, 0.62), ventMat);
+      vent.position.set(s * 1.04, 2.15 - v * 0.32, -0.15 - v * 0.48);
+      vent.rotation.y = s * -0.18;
       body.add(vent);
+      const grate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.66), armorMat);
+      grate.position.set(s * 1.05, 2.15 - v * 0.32, -0.15 - v * 0.48);
+      body.add(grate);
       if (v === 0 && s === 1) mainVent = vent;
-      pulsingParts.push({ mesh: vent, baseScale: vent.scale.clone(), speed: 3.5, amp: 0.14, phase: v });
+      pulsingParts.push({ mesh: vent, baseScale: vent.scale.clone(), speed: 3.5, amp: 0.1, phase: v });
     }
+  }
+  // Dorsal armored ridge spikes down back
+  for (let i = 0; i < 4; i++) {
+    const sp = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.65 - i * 0.08, 6), armorMat);
+    sp.position.set(0, 2.95 - i * 0.2, 0.2 - i * 0.45);
+    sp.rotation.x = -0.55;
+    sp.castShadow = true;
+    body.add(sp);
   }
 
   // Flared triceratops-scarab head crest + twin forward siege horns
@@ -1031,8 +1073,8 @@ function buildJuggernaut(tex: TextureLibrary): AlienVisualRig {
     tentacles: [],
     pulsingParts,
     emissiveMats: [
-      { mat: armorMat, baseIntensity: 0.85 },
-      { mat: ventMat, baseIntensity: 1.85 },
+      { mat: armorMat, baseIntensity: 0.48 },
+      { mat: ventMat, baseIntensity: 1.05 },
     ],
     statusMats: [
       { mat: armorMat, baseColor: armorMat.emissive.clone(), baseIntensity: armorMat.emissiveIntensity },
@@ -1054,29 +1096,38 @@ function buildBroodMatriarch(tex: TextureLibrary): AlienVisualRig {
   const crestMat = new THREE.MeshPhysicalMaterial({
     map: tex.matriarchCrest.map,
     normalMap: tex.matriarchCrest.normalMap,
-    normalScale: new THREE.Vector2(1.8, 1.8),
+    normalScale: new THREE.Vector2(0.85, 0.85),
     roughnessMap: tex.matriarchCrest.roughnessMap,
     emissiveMap: tex.matriarchCrest.emissiveMap,
-    emissive: new THREE.Color(0xb840ff),
-    emissiveIntensity: 0.9,
-    roughness: 0.18,
-    metalness: 0.34,
+    emissive: new THREE.Color(0x9830d8),
+    emissiveIntensity: 0.46,
+    roughness: 0.24,
+    metalness: 0.38,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
+    clearcoatRoughness: 0.16,
   });
   const eggSacMat = new THREE.MeshPhysicalMaterial({
-    color: 0xa42bff,
-    emissive: 0xdf4dff,
-    emissiveIntensity: 1.35,
-    roughness: 0.12,
-    clearcoat: 1.0,
-    transparent: true,
-    opacity: 0.86,
+    map: tex.eggSacMembrane.map,
+    normalMap: tex.eggSacMembrane.normalMap,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+    emissiveMap: tex.eggSacMembrane.emissiveMap,
+    emissive: new THREE.Color(0xa638e8),
+    emissiveIntensity: 0.65,
+    roughness: 0.26,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.18,
   });
-  const boneMat = new THREE.MeshStandardMaterial({
-    color: 0xd0c2e0,
-    roughness: 0.36,
-    metalness: 0.15,
+  const innerEggMat = new THREE.MeshStandardMaterial({
+    color: 0xff9b42,
+    emissive: 0xd04aff,
+    emissiveIntensity: 0.95,
+    roughness: 0.18,
+  });
+  const boneMat = new THREE.MeshPhysicalMaterial({
+    color: 0x2a2434,
+    roughness: 0.22,
+    metalness: 0.82,
+    clearcoat: 0.85,
   });
 
   // Towering upper torso rising out of writhing tentacle skirt
@@ -1111,26 +1162,32 @@ function buildBroodMatriarch(tex: TextureLibrary): AlienVisualRig {
   head.position.set(0, 3.85, 0.56);
   body.add(head);
 
-  const fanShape = new THREE.Shape();
-  fanShape.moveTo(-1.35, -0.2);
-  fanShape.quadraticCurveTo(-1.55, 1.3, -0.7, 1.85);
-  fanShape.lineTo(-0.35, 1.45);
-  fanShape.lineTo(0, 2.05);
-  fanShape.lineTo(0.35, 1.45);
-  fanShape.lineTo(0.7, 1.85);
-  fanShape.quadraticCurveTo(1.55, 1.3, 1.35, -0.2);
-  fanShape.closePath();
-  const fanGeo = new THREE.ExtrudeGeometry(fanShape, {
-    depth: 0.26,
-    bevelEnabled: true,
-    bevelSize: 0.07,
-    bevelThickness: 0.08,
-  });
-  const crown = new THREE.Mesh(fanGeo, crestMat);
-  crown.position.set(0, 0.08, -0.85);
-  crown.rotation.x = -0.62;
-  crown.castShadow = true;
-  head.add(crown);
+  // Sweeping arched ribbed Xenomorph Queen tiara crest!
+  for (let i = -3; i <= 3; i++) {
+    const spread = i * 0.36;
+    const ribGeo = createTaperedTube(
+      [
+        new THREE.Vector3(i * 0.16, 0.12, -0.05),
+        new THREE.Vector3(spread * 1.1, 0.65 - Math.abs(i) * 0.06, -0.9),
+        new THREE.Vector3(spread * 1.35, 1.15 - Math.abs(i) * 0.16, -2.05 + Math.abs(i) * 0.15),
+      ],
+      (t) => 0.22 * (1 - t * 0.72),
+      14,
+      8
+    );
+    const rib = new THREE.Mesh(ribGeo, crestMat);
+    rib.castShadow = true;
+    head.add(rib);
+  }
+  // Centered curved tiara webbing (no flat square box!)
+  const crownWeb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.95, 16, 10, 0, Math.PI, 0, Math.PI * 0.55),
+    crestMat
+  );
+  crownWeb.scale.set(1.15, 0.36, 1.25);
+  crownWeb.position.set(0, 0.35, -0.82);
+  crownWeb.rotation.x = -Math.PI * 0.35;
+  head.add(crownWeb);
 
   const skullGeo = createTaperedTube(
     [
@@ -1163,19 +1220,31 @@ function buildBroodMatriarch(tex: TextureLibrary): AlienVisualRig {
     }
   }
 
-  // Huge trailing bioluminescent egg-sac abdomen framed by chitin struts
-  const eggSac = new THREE.Mesh(new THREE.SphereGeometry(1.22, 20, 16), eggSacMat);
+  // Huge veined dark egg-sac abdomen studded with glowing protruding eggs & obsidian rib struts!
+  const eggSac = new THREE.Mesh(new THREE.SphereGeometry(1.22, 22, 18), eggSacMat);
   eggSac.scale.set(0.95, 0.88, 1.48);
   eggSac.position.set(0, 1.42, -1.75);
+  eggSac.castShadow = true;
   body.add(eggSac);
+
+  for (let e = 0; e < 7; e++) {
+    const a = (e / 7) * Math.PI * 2;
+    const node = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), innerEggMat);
+    node.position.set(
+      Math.cos(a) * 0.72,
+      1.35 + Math.sin(a * 2) * 0.35,
+      -1.75 + Math.sin(a) * 0.95
+    );
+    body.add(node);
+  }
 
   for (let i = 0; i < 4; i++) {
     const strut = new THREE.Mesh(
-      new THREE.TorusGeometry(1.16 - i * 0.08, 0.08, 7, 18, Math.PI * 1.15),
+      new THREE.TorusGeometry(1.18 - i * 0.09, 0.088, 8, 22, Math.PI * 1.16),
       crestMat
     );
     strut.position.set(0, 1.48, -1.1 - i * 0.45);
-    strut.rotation.z = Math.PI * 0.42;
+    strut.rotation.z = -Math.PI * 0.08;
     body.add(strut);
   }
 
@@ -1218,23 +1287,23 @@ function buildBroodMatriarch(tex: TextureLibrary): AlienVisualRig {
     arms.push({ pivot: lower, phase: s > 0 ? 1.5 : 4.6, side: s, amp: 0.22, baseRx: 0, baseRy: 0, baseRz: 0 });
   }
 
-  // 8 writhing armored tentacles sweeping from the queen's skirt!
+  // 8 wide-splayed writhing armored tentacles sweeping outward from the queen's skirt!
   const tentacles: TentacleSegmentRig[][] = [];
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     const { root: tRoot, chain } = makeSegmentedTentacle(
       6,
-      0.44,
-      0.24,
+      0.48,
+      0.22,
       0.04,
       crestMat,
-      eggSacMat,
+      innerEggMat,
       i * 0.85,
       0.28
     );
-    tRoot.position.set(Math.cos(a) * 0.82, 1.65, Math.sin(a) * 0.72 - 0.1);
-    tRoot.rotation.z = -Math.cos(a) * 0.46;
-    tRoot.rotation.x = Math.sin(a) * 0.42;
+    tRoot.position.set(Math.cos(a) * 0.88, 1.72, Math.sin(a) * 0.78 - 0.1);
+    tRoot.rotation.z = -Math.cos(a) * 0.92;
+    tRoot.rotation.x = Math.sin(a) * 0.82;
     body.add(tRoot);
     tentacles.push(chain);
   }
@@ -1249,16 +1318,17 @@ function buildBroodMatriarch(tex: TextureLibrary): AlienVisualRig {
     arms,
     tentacles,
     pulsingParts: [
-      { mesh: eggSac, baseScale: eggSac.scale.clone(), speed: 2.8, amp: 0.1, phase: 0 },
+      { mesh: eggSac, baseScale: eggSac.scale.clone(), speed: 2.8, amp: 0.08, phase: 0 },
     ],
     emissiveMats: [
-      { mat: crestMat, baseIntensity: 0.9 },
-      { mat: eggSacMat, baseIntensity: 1.35 },
+      { mat: crestMat, baseIntensity: 0.46 },
+      { mat: eggSacMat, baseIntensity: 0.65 },
+      { mat: innerEggMat, baseIntensity: 0.95 },
     ],
     statusMats: [
       { mat: crestMat, baseColor: crestMat.emissive.clone(), baseIntensity: crestMat.emissiveIntensity },
     ],
-    weakSpotMesh: crown,
+    weakSpotMesh: crownWeb,
     species: 'matriarch',
     baseY: 0.15,
     hitFlash: 0,

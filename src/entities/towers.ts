@@ -62,9 +62,9 @@ export function createTowerRig(type: TowerType, tier: 1 | 2 | 3, tex: TextureLib
   const accentMat = new THREE.MeshStandardMaterial({
     color: accentHex,
     emissive: accentHex,
-    emissiveIntensity: 1.45 + (tier - 1) * 0.45,
-    roughness: 0.14,
-    metalness: 0.25,
+    emissiveIntensity: 0.9 + (tier - 1) * 0.18,
+    roughness: 0.22,
+    metalness: 0.3,
   });
 
   let barrelGroup: THREE.Object3D | undefined;
@@ -97,10 +97,30 @@ export function createTowerRig(type: TowerType, tier: 1 | 2 | 3, tex: TextureLib
       }
     }
 
-    // Energy / Hazard top bar
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE * 0.88, 0.22, TILE_SIZE * 0.88), accentMat);
-    bar.position.y = 1.62 + tier * 0.2;
-    root.add(bar);
+    // Armored steel blast cap + sleek thin glowing LED edge strip (never a blown-out slab!)
+    const capPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(TILE_SIZE * 0.94, 0.16, TILE_SIZE * 0.94),
+      darkMetal
+    );
+    capPlate.position.y = 1.62 + tier * 0.2;
+    capPlate.castShadow = true;
+    root.add(capPlate);
+
+    for (const s of [-1, 1]) {
+      const stripZ = new THREE.Mesh(
+        new THREE.BoxGeometry(TILE_SIZE * 0.86, 0.08, 0.08),
+        accentMat
+      );
+      stripZ.position.set(0, 1.56 + tier * 0.2, s * (TILE_SIZE * 0.46));
+      root.add(stripZ);
+
+      const stripX = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.08, TILE_SIZE * 0.86),
+        accentMat
+      );
+      stripX.position.set(s * (TILE_SIZE * 0.46), 1.56 + tier * 0.2, 0);
+      root.add(stripX);
+    }
 
     if (tier >= 2) {
       // Glowing Tesla rails / energy barrier fence
@@ -195,7 +215,15 @@ export function createTowerRig(type: TowerType, tier: 1 | 2 | 3, tex: TextureLib
       if (i % 2 === 0) haloRings.push(ring);
     }
 
-    const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42 + tier * 0.08, 1), accentMat);
+    const orb = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.36 + tier * 0.06, 1),
+      new THREE.MeshStandardMaterial({
+        color: accentHex,
+        emissive: accentHex,
+        emissiveIntensity: 0.95,
+        roughness: 0.18,
+      })
+    );
     orb.position.y = 0.9 + spireH;
     head.add(orb);
     haloRings.push(orb);

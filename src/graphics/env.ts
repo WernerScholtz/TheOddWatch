@@ -1,68 +1,65 @@
 import * as THREE from 'three';
 
 /**
- * Generates a high-contrast dark subterranean studio environment map via PMREM
- * so wet alien chitin, clearcoated obsidian domes, polished steel, and dungeon
- * floor puddles reflect crisp directional specular ribbons instead of looking flat.
+ * Generates a soft high-contrast dark subterranean studio environment map via PMREM
+ * so wet alien chitin, smoked obsidian domes, steel, and damp stone puddles reflect
+ * smooth cinematic specular ribbons with zero harsh square bloom dots.
  */
 export function createDungeonEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
 
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x060910);
+  envScene.background = new THREE.Color(0x05080f);
 
-  // Overhead cold fluorescent dungeon light strips
-  const stripMatCool = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 2.2, 2.8) });
+  // Broad soft overhead cold fluorescent canopy strips
+  const stripMatCool = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.75, 1.15, 1.55) });
   for (let i = -2; i <= 2; i++) {
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(14, 1.3), stripMatCool);
-    strip.position.set(i * 6.5, 9, -4);
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(16, 3.2), stripMatCool);
+    strip.position.set(i * 6.8, 10, -2);
     strip.rotation.x = Math.PI / 2;
     envScene.add(strip);
   }
 
-  // Dramatic warm amber side sconces
-  const stripMatAmber = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.25, 0.45) });
+  // Broad warm amber side wall washes
+  const stripMatAmber = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.25, 0.65, 0.28) });
   for (let z = -6; z <= 6; z += 6) {
-    const left = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 3.2), stripMatAmber);
-    left.position.set(-14, 2.5, z);
+    const left = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 5.2), stripMatAmber);
+    left.position.set(-15, 2.5, z);
     left.rotation.y = Math.PI / 2;
     envScene.add(left);
 
-    const right = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 3.2), stripMatAmber);
-    right.position.set(14, 2.5, z);
+    const right = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 5.2), stripMatAmber);
+    right.position.set(15, 2.5, z);
     right.rotation.y = -Math.PI / 2;
     envScene.add(right);
   }
 
-  // Subtle emerald-acid rift glow on the west horizon
   const riftGlow = new THREE.Mesh(
-    new THREE.CircleGeometry(5.5, 24),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 2.1, 1.1) })
+    new THREE.CircleGeometry(7.5, 24),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.32, 1.15, 0.68) })
   );
-  riftGlow.position.set(-14, 1.5, 0);
+  riftGlow.position.set(-15, 2.0, 0);
   riftGlow.rotation.y = Math.PI / 2;
   envScene.add(riftGlow);
 
-  // Subtle cyan-gold core glow on the east horizon
   const coreGlow = new THREE.Mesh(
-    new THREE.CircleGeometry(5.5, 24),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.8, 1.9, 2.6) })
+    new THREE.CircleGeometry(7.5, 24),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.45, 1.05, 1.45) })
   );
-  coreGlow.position.set(14, 2.0, 0);
+  coreGlow.position.set(15, 2.0, 0);
   coreGlow.rotation.y = -Math.PI / 2;
   envScene.add(coreGlow);
 
-  // Cool dark floor bounce
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(40, 40),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.08, 0.11, 0.16) })
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.06, 0.08, 0.13) })
   );
   floor.position.set(0, -6, 0);
   floor.rotation.x = -Math.PI / 2;
   envScene.add(floor);
 
-  const rt = pmrem.fromScene(envScene, 0.035);
+  const rt = pmrem.fromScene(envScene, 0.065);
   pmrem.dispose();
   return rt.texture;
 }

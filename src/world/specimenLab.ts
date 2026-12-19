@@ -41,19 +41,30 @@ export class SpecimenLab {
     room.position.y = 7.5;
     this.group.add(room);
 
-    // Wet reflective obsidian turntable pedestal
+    // Sleek wet dark obsidian turntable pedestal (zero blocky diamond plate glare!)
     const plinth = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.8, 4.3, 0.55, 36),
-      new THREE.MeshStandardMaterial({
-        map: tex.gratedSteel.map,
-        normalMap: tex.gratedSteel.normalMap,
-        roughness: 0.22,
-        metalness: 0.85,
+      new THREE.CylinderGeometry(3.8, 4.35, 0.55, 48),
+      new THREE.MeshPhysicalMaterial({
+        color: 0x0e131b,
+        roughness: 0.28,
+        metalness: 0.68,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.22,
       })
     );
     plinth.position.y = -0.275;
     plinth.receiveShadow = true;
     this.group.add(plinth);
+
+    for (const r of [1.5, 2.6]) {
+      const groove = new THREE.Mesh(
+        new THREE.TorusGeometry(r, 0.015, 6, 48),
+        new THREE.MeshBasicMaterial({ color: 0x35687a, transparent: true, opacity: 0.45 })
+      );
+      groove.rotation.x = Math.PI / 2;
+      groove.position.y = 0.012;
+      this.group.add(groove);
+    }
 
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(18, 36),
@@ -70,29 +81,29 @@ export class SpecimenLab {
     this.group.add(floor);
 
     this.ringMesh = new THREE.Mesh(
-      new THREE.TorusGeometry(3.75, 0.06, 8, 64),
+      new THREE.TorusGeometry(3.78, 0.032, 8, 64),
       new THREE.MeshBasicMaterial({ color: 0x4effc6 })
     );
     this.ringMesh.rotation.x = Math.PI / 2;
-    this.ringMesh.position.y = 0.02;
+    this.ringMesh.position.y = 0.016;
     this.group.add(this.ringMesh);
 
-    // Studio Lighting Rig (tuned to make wet clearcoated chitin pop!)
-    this.keyLight = new THREE.SpotLight(0xd9f2ff, 120, 32, Math.PI * 0.28, 0.45, 1.3);
+    // Calibrated Studio Lighting Rig (smooth cinematic highlights, zero blown white dots!)
+    this.keyLight = new THREE.SpotLight(0xd9f2ff, 68, 32, Math.PI * 0.3, 0.65, 1.3);
     this.keyLight.position.set(5.5, 9.5, 6.5);
     this.keyLight.target.position.set(0, 1.8, 0);
     this.keyLight.castShadow = true;
     this.group.add(this.keyLight, this.keyLight.target);
 
-    this.rimLight = new THREE.DirectionalLight(0x36e6ff, 3.2);
+    this.rimLight = new THREE.DirectionalLight(0x36e6ff, 2.2);
     this.rimLight.position.set(-6, 5, -7);
     this.group.add(this.rimLight);
 
-    this.underLight = new THREE.PointLight(0x52ff88, 22, 14, 1.5);
-    this.underLight.position.set(0, 0.6, 2.2);
+    this.underLight = new THREE.PointLight(0x52ff88, 12, 14, 1.5);
+    this.underLight.position.set(0, 0.8, 2.8);
     this.group.add(this.underLight);
 
-    this.fillLight = new THREE.HemisphereLight(0x4a6b8a, 0x16121a, 0.85);
+    this.fillLight = new THREE.HemisphereLight(0x5a7ca0, 0x1a1520, 0.95);
     this.group.add(this.fillLight);
 
     // Pre-build all 6 alien species rigs for instant zero-hitch switching!
@@ -112,7 +123,8 @@ export class SpecimenLab {
       rig.root.visible = sp === species;
       rig.deathTime = 0;
     }
-    this.orbitDist = species === 'matriarch' ? 9.8 : species === 'juggernaut' ? 7.6 : species === 'squid' ? 7.2 : species === 'drone' ? 4.4 : 6.0;
+    this.orbitAngle = 0.62;
+    this.orbitDist = species === 'matriarch' ? 10.6 : species === 'juggernaut' ? 8.2 : species === 'squid' ? 7.6 : species === 'drone' ? 4.4 : 6.2;
     this.orbitPitch = species === 'matriarch' ? 0.16 : 0.2;
   }
 
@@ -127,30 +139,30 @@ export class SpecimenLab {
     const ringMat = this.ringMesh.material as THREE.MeshBasicMaterial;
     if (mode === 'biolab') {
       this.keyLight.color.setHex(0xd8f3ff);
-      this.keyLight.intensity = 125;
+      this.keyLight.intensity = 68;
       this.rimLight.color.setHex(0x36e6ff);
-      this.rimLight.intensity = 3.4;
+      this.rimLight.intensity = 2.4;
       this.underLight.color.setHex(0x52ff88);
-      this.underLight.intensity = 22;
-      this.fillLight.intensity = 0.9;
+      this.underLight.intensity = 10;
+      this.fillLight.intensity = 1.05;
       ringMat.color.setHex(0x4effc6);
     } else if (mode === 'dungeon') {
       this.keyLight.color.setHex(0xffb566);
-      this.keyLight.intensity = 140;
+      this.keyLight.intensity = 82;
       this.rimLight.color.setHex(0x2898ff);
-      this.rimLight.intensity = 2.6;
+      this.rimLight.intensity = 2.1;
       this.underLight.color.setHex(0xff5e22);
-      this.underLight.intensity = 18;
-      this.fillLight.intensity = 0.48;
+      this.underLight.intensity = 10;
+      this.fillLight.intensity = 0.62;
       ringMat.color.setHex(0xffa438);
     } else {
       this.keyLight.color.setHex(0xffffff);
-      this.keyLight.intensity = 65;
+      this.keyLight.intensity = 42;
       this.rimLight.color.setHex(0xd058ff);
-      this.rimLight.intensity = 5.4;
+      this.rimLight.intensity = 3.8;
       this.underLight.color.setHex(0x1642ff);
-      this.underLight.intensity = 14;
-      this.fillLight.intensity = 0.2;
+      this.underLight.intensity = 9;
+      this.fillLight.intensity = 0.28;
       ringMat.color.setHex(0xc864ff);
     }
   }
