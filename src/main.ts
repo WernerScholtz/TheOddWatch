@@ -1,0 +1,18 @@
+import './styles.css';
+import { XenocryptEngine } from './game/engine';
+import { HudRenderer } from './ui/hud';
+
+const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+const app = document.getElementById('app') as HTMLElement;
+const hudRoot = document.getElementById('hud-root') as HTMLElement;
+
+const overlayCanvas = document.createElement('canvas');
+overlayCanvas.id = 'overlay-canvas';
+app.insertBefore(overlayCanvas, hudRoot);
+
+let hud: HudRenderer | null = null;
+const engine = new XenocryptEngine(canvas, overlayCanvas, (snap) => {
+  hud?.render(snap);
+});
+hud = new HudRenderer(hudRoot, engine);
+hud.render((window as unknown as { __XENOCRYPT: { getState: () => Parameters<HudRenderer['render']>[0] } }).__XENOCRYPT.getState());
