@@ -31,7 +31,7 @@ import { UpgradeState } from './upgrades';
 import { createTextureLibrary, type TextureLibrary } from '../graphics/textures';
 import { createDungeonEnvironment } from '../graphics/env';
 import { SoundEngine } from '../audio/sound';
-import { DungeonPathfinder } from '../world/pathfinding';
+import { DungeonPathfinder, type RoutePreference } from '../world/pathfinding';
 import { buildDungeon, type DungeonVisuals } from '../world/dungeon';
 import { SpecimenLab } from '../world/specimenLab';
 import { createAlienRig, updateAlienRigAnimation, type AlienVisualRig } from '../entities/aliens';
@@ -61,6 +61,9 @@ interface AlienEntity {
   deathTimer: number;
   flashTimer: number;
   animState: AlienAnimState;
+  routePref: RoutePreference;
+  lateralBias: number;
+  meleeCooldown: number;
 }
 
 interface TowerEntity {
@@ -71,6 +74,9 @@ interface TowerEntity {
   row: number;
   pos: THREE.Vector3;
   rig: TowerVisualRig;
+  hp: number;
+  maxHp: number;
+  hitFlash: number;
   cooldown: number;
   spikeActiveTimer: number;
   kills: number;
@@ -207,11 +213,11 @@ export class XenocryptEngine {
   private laserSightLine: THREE.Line;
 
   // Player state
-  private playerPos = new THREE.Vector3(4, 0, 0);
+  private playerPos = new THREE.Vector3(18.0, 0, 1.4);
   private playerVelY = 0;
   private playerYaw = -Math.PI / 2; // facing west toward Rift!
   private playerPitch = -0.14;
-  private camYaw = -Math.PI / 2;
+  private camYaw = Math.PI / 2; // -sin(PI/2) = -1 (west down killbox!)
   private camPitch = 0.24;
   private playerHp = 150;
   private playerMaxHp = 150;
@@ -387,9 +393,32 @@ export class XenocryptEngine {
       toggleTacticalCam: () => this.toggleTacticalCam(),
       unlockAllUpgrades: () => this.unlockAllUpgrades(),
       getState: () => this.buildHudSnapshot(),
-      getPathLength: () => this.pathfinder.tracePathFromSpawn(0).length,
+      arePathsSealed: () => this.pathfinder.areAllPathsSealed(),
+      getOpenDist: () => this.pathfinder.getOpenDistanceFromSpawn(0),
       towerCount: () => this.towers.length,
       alienCount: () => this.aliens.filter((a) => !a.dead).length,
+      blockPathDoorways: () => {
+        // Test helper: seal BOTH north & south west-wall doors so aliens actively breach barricades!
+        const cells: Array<[number, number]> = [
+          [6, 2],
+          [6, 3],
+          [6, 8],
+          [6, 9],
+        ];
+        for (const [c, r] of cells) {
+          if (!this.towers.some((t) => t.col === c && t.row === r && TOWER_MAP[t.type].blocksGround)) {
+            const existing = this.towers.findIndex((t) => t.col === c && t.row === r);
+            if (existing >= 0) {
+              this.scene.remove(this.towers[existing].rig.root);
+              this.towers.splice(existing, 1);
+            }
+            this.placeTowerInternal(c, r, 'barricade', 1);
+          }
+        }
+        this.syncPathfinder();
+      },
+      getDamagedTowers: () =>
+        this.towers.filter((t) => t.hp < t.maxHp).map((t) => ({ col: t.col, row: t.row, hp: Math.round(t.hp), maxHp: t.maxHp })),
     };
 
     this.lastTime = performance.now();
@@ -405,9 +434,9 @@ export class XenocryptEngine {
       composer.addPass(new RenderPass(this.scene, this.camera));
       const bloom = new UnrealBloomPass(
         new THREE.Vector2(Math.max(1, size.x), Math.max(1, size.y)),
-        0.34,
-        0.4,
-        0.82
+        0.22,
+        0.38,
+        1.12
       );
       composer.addPass(bloom);
       composer.addPass(new OutputPass());
@@ -426,20 +455,22 @@ export class XenocryptEngine {
     for (const item of SHOWCASE_LAYOUT) {
       this.placeTowerInternal(item.col, item.row, item.type, item.tier);
     }
-    this.refreshPathVisuals();
+    this.syncPathfinder();
+  }
+
+  private getTowerMaxHp(type: TowerType, tier: 1 | 2 | 3): number {
+    const spec = TOWER_MAP[type];
+    const mult = (tier === 1 ? 1 : tier === 2 ? 1.55 : 2.25) * (type === 'barricade' ? this.mods.barricadeHpMult : 1);
+    return Math.round(spec.maxHp * mult);
   }
 
   private placeTowerInternal(col: number, row: number, type: TowerType, tier: 1 | 2 | 3): TowerEntity {
-    const spec = TOWER_MAP[type];
     const [wx, wz] = gridToWorld(col, row);
     const rig = createTowerRig(type, tier, this.tex);
     rig.root.position.set(wx, 0, wz);
     this.scene.add(rig.root);
 
-    if (spec.blocksGround) {
-      this.pathfinder.setBlocked(col, row, true);
-    }
-
+    const maxHp = this.getTowerMaxHp(type, tier);
     const entity: TowerEntity = {
       id: this.nextEntityId++,
       type,
@@ -448,6 +479,9 @@ export class XenocryptEngine {
       row,
       pos: new THREE.Vector3(wx, 0, wz),
       rig,
+      hp: maxHp,
+      maxHp,
+      hitFlash: 0,
       cooldown: Math.random() * 0.4,
       spikeActiveTimer: 0,
       kills: 0,
@@ -457,9 +491,17 @@ export class XenocryptEngine {
     return entity;
   }
 
-  private refreshPathVisuals(): void {
-    const pts = this.pathfinder.tracePathFromSpawn(0);
-    this.dungeon.updatePathVisual(pts);
+  private syncPathfinder(): void {
+    this.pathfinder.syncTowers(
+      this.towers
+        .filter((t) => TOWER_MAP[t.type].blocksGround)
+        .map((t) => ({
+          col: t.col,
+          row: t.row,
+          isBarricade: t.type === 'barricade',
+          hpRatio: t.hp / Math.max(1, t.maxHp),
+        }))
+    );
   }
 
   private spawnDemoSkirmish(): void {
@@ -518,6 +560,9 @@ export class XenocryptEngine {
       deathTimer: 0,
       flashTimer: 0,
       animState: 'walk',
+      routePref: (['shortest', 'north', 'south'] as RoutePreference[])[Math.floor(Math.random() * 3)],
+      lateralBias: (Math.random() - 0.5) * TILE_SIZE * 0.46,
+      meleeCooldown: 0.4,
     };
     this.aliens.push(entity);
     return entity;
@@ -558,8 +603,8 @@ export class XenocryptEngine {
     this.score = 0;
     this.combo = 0;
     this.playerHp = this.playerMaxHp;
-    this.playerPos.set(7.5, 0, 1.5);
-    this.camYaw = Math.PI / 2; // look west down the S-curve
+    this.playerPos.set(18.0, 0, 1.4);
+    this.camYaw = Math.PI / 2; // look west down the S-curve toward Rift & aliens!
     this.camPitch = 0.22;
     this.gameOver = false;
     this.victory = false;
@@ -725,11 +770,14 @@ export class XenocryptEngine {
     }
     this.scrap -= cost;
     tw.tier = nextTier;
+    tw.maxHp = this.getTowerMaxHp(tw.type, tw.tier);
+    tw.hp = tw.maxHp;
     this.scene.remove(tw.rig.root);
     const newRig = createTowerRig(tw.type, tw.tier, this.tex);
     newRig.root.position.copy(tw.pos);
     this.scene.add(newRig.root);
     tw.rig = newRig;
+    this.syncPathfinder();
     this.spawnShockwave(tw.pos.x, 0.25, tw.pos.z, 3.2, spec.accentColor, 0.4);
     this.sound.playUpgrade();
     this.emitHud();
@@ -745,8 +793,7 @@ export class XenocryptEngine {
     this.scene.remove(tw.rig.root);
     this.towers.splice(idx, 1);
     if (TOWER_MAP[tw.type].blocksGround) {
-      this.pathfinder.setBlocked(tw.col, tw.row, false);
-      this.refreshPathVisuals();
+      this.syncPathfinder();
     }
     this.selectedTowerId = null;
     this.sound.playBuild();
@@ -1019,7 +1066,11 @@ export class XenocryptEngine {
     return this.raycaster.ray.intersectPlane(this.floorPlane, out);
   }
 
-  private validateBuildTile(col: number, row: number, type: TowerType): { ok: boolean; reason: string | null } {
+  private validateBuildTile(
+    col: number,
+    row: number,
+    type: TowerType
+  ): { ok: boolean; reason: string | null; sealsPaths?: boolean } {
     if (!this.pathfinder.inBounds(col, row)) return { ok: false, reason: 'OUT OF BOUNDS' };
     if (this.pathfinder.pillarMask[row][col]) return { ok: false, reason: 'STRUCTURAL PILLAR' };
     if (this.pathfinder.isReserved(col, row)) return { ok: false, reason: 'BREACH / CORE ZONE' };
@@ -1030,10 +1081,9 @@ export class XenocryptEngine {
     const cost = Math.round(spec.cost * (1 - this.mods.buildDiscount));
     if (this.scrap < cost) return { ok: false, reason: `NEED ${cost} SCRAP` };
 
-    if (spec.blocksGround && this.pathfinder.wouldBlockPath(col, row)) {
-      return { ok: false, reason: 'CANNOT SEAL PATH TO CORE!' };
-    }
-    return { ok: true, reason: null };
+    // Sealing all paths IS allowed now: aliens will actively break through barricades!
+    const sealsPaths = spec.blocksGround && this.pathfinder.wouldSealAllPaths(col, row);
+    return { ok: true, reason: sealsPaths ? 'PATHS SEALED — ALIENS WILL BREACH' : null, sealsPaths };
   }
 
   private tryPlaceSelectedTower(): void {
@@ -1050,9 +1100,12 @@ export class XenocryptEngine {
     const cost = Math.round(spec.cost * (1 - this.mods.buildDiscount));
     this.scrap -= cost;
     const tw = this.placeTowerInternal(col, row, this.selectedBuild, 1);
-    if (spec.blocksGround) this.refreshPathVisuals();
+    if (spec.blocksGround) this.syncPathfinder();
     this.spawnShockwave(tw.pos.x, 0.2, tw.pos.z, 2.4, spec.accentColor, 0.35);
     this.sound.playBuild();
+    if (v.sealsPaths) {
+      this.showBanner('ALL PATHS SEALED — ALIENS BREACHING BARRICADES', '#ffb84d');
+    }
     this.selectedTowerId = tw.id;
     this.emitHud();
   }
@@ -1154,12 +1207,13 @@ export class XenocryptEngine {
   }
 
   private updateTitleCamera(): void {
-    // Sweeping dramatic showcase orbit inside the dungeon hall
-    const a = this.elapsed * 0.16;
-    const cx = Math.sin(a) * 14 + 2;
-    const cz = 18.5 + Math.cos(a * 0.7) * 5.2;
-    this.camera.position.set(cx, 11.2 + Math.sin(a * 0.5) * 1.4, cz);
-    this.camera.lookAt(-1.5, 1.8, 0.2);
+    // Sweeping dramatic showcase orbit safely INSIDE the vaulted dungeon hall
+    const a = this.elapsed * 0.14;
+    const cx = 8.5 + Math.sin(a) * 6.5;
+    const cz = 12.2 + Math.cos(a * 0.8) * 3.0;
+    this.dungeon.raftersGroup.visible = true;
+    this.camera.position.set(cx, 9.4 + Math.sin(a * 0.5) * 1.1, cz);
+    this.camera.lookAt(-6.0, 2.2, -0.5);
     this.laserBeamMesh.visible = false;
     this.laserBeamCore.visible = false;
     this.laserSightLine.visible = false;
@@ -1171,6 +1225,7 @@ export class XenocryptEngine {
     const sx = (Math.random() - 0.5) * this.recoilShake * 0.28;
     const sy = (Math.random() - 0.5) * this.recoilShake * 0.22;
 
+    this.dungeon.raftersGroup.visible = !(this.mode === 'play' && this.tacticalCam);
     if (this.tacticalCam) {
       const targetPos = new THREE.Vector3(0, 38, 22);
       this.camera.position.lerp(targetPos, Math.min(1, dt * 6));
@@ -1214,6 +1269,7 @@ export class XenocryptEngine {
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
 
     const move = new THREE.Vector3();
+    this.dungeon.raftersGroup.visible = !(this.mode === 'play' && this.tacticalCam);
     if (this.tacticalCam) {
       if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) move.z -= 1;
       if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) move.z += 1;
@@ -1469,11 +1525,13 @@ export class XenocryptEngine {
     this.buildWarning = v.reason;
     this.dungeon.buildGhost.visible = true;
     this.dungeon.buildGhost.position.set(wx, 0, wz);
-    this.dungeon.buildGhostMat.color.setHex(v.ok ? 0x4effb8 : 0xff3b5c);
+    this.dungeon.buildGhostMat.color.setHex(!v.ok ? 0xff3b5c : v.sealsPaths ? 0xffb84d : 0x4effb8);
 
     const range = TOWER_MAP[this.selectedBuild].range * this.mods.towerRangeMult;
     this.dungeon.buildRangeRing.scale.set(range, range, 1);
-    (this.dungeon.buildRangeRing.material as THREE.MeshBasicMaterial).color.setHex(v.ok ? 0x48e0ff : 0xff3b5c);
+    (this.dungeon.buildRangeRing.material as THREE.MeshBasicMaterial).color.setHex(
+      !v.ok ? 0xff3b5c : v.sealsPaths ? 0xffb84d : 0x48e0ff
+    );
   }
 
   private updateWaveSpawner(dt: number): void {
@@ -1516,6 +1574,14 @@ export class XenocryptEngine {
         tw.rig.barrelGroup.rotation.z += tw.rig.spinSpeed * dt;
       }
       tw.rig.recoil = Math.max(0, tw.rig.recoil - dt * 8);
+      if (tw.hitFlash > 0) {
+        tw.hitFlash = Math.max(0, tw.hitFlash - dt * 4);
+        tw.rig.root.position.x = tw.pos.x + (Math.random() - 0.5) * tw.hitFlash * 0.14;
+        tw.rig.root.position.z = tw.pos.z + (Math.random() - 0.5) * tw.hitFlash * 0.14;
+      } else {
+        tw.rig.root.position.x = tw.pos.x;
+        tw.rig.root.position.z = tw.pos.z;
+      }
 
       // Floor spikes retraction animation
       if (tw.type === 'spikes' && tw.rig.spikeBed) {
@@ -1693,41 +1759,73 @@ export class XenocryptEngine {
         a.flashTimer -= dt;
       }
 
-      // Movement along dynamic BFS flow-field (flying Mind-Squids drift straight over barricades!)
+      // Dynamic per-alien flow-field routing (splits around multiple open routes,
+      // and breaches straight through barricades/towers if all routes are sealed!)
       const speedMult = a.stunTimer > 0 ? 0.0 : Math.max(0.24, 1 - a.slowAmount);
       let dx = 0;
       let dz = 0;
+      let breachingBlock: TowerEntity | null = null;
       if (a.flying) {
         const d = Math.hypot(coreX - a.pos.x, coreZ - a.pos.z) || 1;
         dx = (coreX - a.pos.x) / d;
         dz = (coreZ - a.pos.z) / d;
       } else {
-        const dir = this.pathfinder.getNextDirection(a.pos.x, a.pos.z);
-        dx = dir.dx;
-        dz = dir.dz;
-      }
-
-      // Gentle separation so alien swarms don't stack identically
-      for (let j = 0; j < this.aliens.length; j++) {
-        if (i === j || this.aliens[j].dead) continue;
-        const o = this.aliens[j];
-        const sx = a.pos.x - o.pos.x;
-        const sz = a.pos.z - o.pos.z;
-        const minSep = a.radius + o.radius;
-        const d2 = sx * sx + sz * sz;
-        if (d2 > 0.001 && d2 < minSep * minSep) {
-          const d = Math.sqrt(d2);
-          const push = ((minSep - d) / minSep) * 0.85;
-          dx += (sx / d) * push;
-          dz += (sz / d) * push;
+        const st = this.pathfinder.getSteering(a.pos.x, a.pos.z, a.routePref, a.lateralBias);
+        dx = st.dx;
+        dz = st.dz;
+        if (st.targetBlock) {
+          const [bc, br] = st.targetBlock;
+          breachingBlock = this.towers.find((t) => t.col === bc && t.row === br && TOWER_MAP[t.type].blocksGround) ?? null;
         }
       }
-      const dLen = Math.hypot(dx, dz) || 1;
-      dx /= dLen;
-      dz /= dLen;
 
-      a.pos.x += dx * a.speed * speedMult * dt + a.vel.x * dt;
-      a.pos.z += dz * a.speed * speedMult * dt + a.vel.z * dt;
+      // If directly facing a blocking barricade/tower on a sealed path, attack it!
+      a.meleeCooldown = Math.max(0, a.meleeCooldown - dt);
+      let attackingBarrier = false;
+      if (breachingBlock && !a.flying) {
+        const distToBlock = Math.hypot(breachingBlock.pos.x - a.pos.x, breachingBlock.pos.z - a.pos.z);
+        if (distToBlock < TILE_SIZE * 0.62 + a.radius * 0.65) {
+          attackingBarrier = true;
+          if (a.stunTimer <= 0 && a.meleeCooldown <= 0) {
+            a.meleeCooldown = a.species === 'drone' ? 0.72 : a.species === 'juggernaut' ? 1.15 : 0.95;
+            const bDmg =
+              a.species === 'matriarch'
+                ? 110
+                : a.species === 'juggernaut'
+                ? 68
+                : a.species === 'spitter'
+                ? 32
+                : a.species === 'stalker'
+                ? 28
+                : 15;
+            this.damageTower(breachingBlock, bDmg, a);
+          }
+        }
+      }
+
+      if (!attackingBarrier) {
+        // Gentle separation so alien swarms don't stack identically
+        for (let j = 0; j < this.aliens.length; j++) {
+          if (i === j || this.aliens[j].dead) continue;
+          const o = this.aliens[j];
+          const sx = a.pos.x - o.pos.x;
+          const sz = a.pos.z - o.pos.z;
+          const minSep = a.radius + o.radius;
+          const d2 = sx * sx + sz * sz;
+          if (d2 > 0.001 && d2 < minSep * minSep) {
+            const d = Math.sqrt(d2);
+            const push = ((minSep - d) / minSep) * 0.85;
+            dx += (sx / d) * push;
+            dz += (sz / d) * push;
+          }
+        }
+        const dLen = Math.hypot(dx, dz) || 1;
+        dx /= dLen;
+        dz /= dLen;
+
+        a.pos.x += dx * a.speed * speedMult * dt + a.vel.x * dt;
+        a.pos.z += dz * a.speed * speedMult * dt + a.vel.z * dt;
+      }
       a.vel.multiplyScalar(Math.pow(0.05, dt));
       a.pos.z = THREE.MathUtils.clamp(a.pos.z, -ARENA_DEPTH / 2 + 1.0, ARENA_DEPTH / 2 - 1.0);
 
@@ -1742,7 +1840,9 @@ export class XenocryptEngine {
 
       // Ranged acid mortar / psionic bolt attacks
       a.attackCooldown -= dt;
-      if (a.ranged && a.stunTimer <= 0 && a.attackCooldown <= 0 && this.mode === 'play') {
+      if (attackingBarrier) {
+        a.animState = 'attack';
+      } else if (a.ranged && a.stunTimer <= 0 && a.attackCooldown <= 0 && this.mode === 'play') {
         const distPlayer = a.pos.distanceTo(this.playerPos);
         if (distPlayer < 19) {
           a.attackCooldown = a.species === 'matriarch' ? 2.6 : 3.4;
@@ -1805,6 +1905,29 @@ export class XenocryptEngine {
       hitIds: new Set(),
       color,
     });
+  }
+
+  private damageTower(tw: TowerEntity, amount: number, attacker: AlienEntity): void {
+    tw.hp -= amount;
+    tw.hitFlash = 1.0;
+    this.spawnBurst(tw.pos.x + (Math.random() - 0.5) * 1.1, 1.25, tw.pos.z + (Math.random() - 0.5) * 1.1, 6, '#ffb84d', 6.5);
+    this.sound.playAlienHit(false);
+    // Re-evaluate path cost bias if barricade becomes heavily damaged
+    if (tw.hp <= 0) {
+      const idx = this.towers.indexOf(tw);
+      if (idx >= 0) this.towers.splice(idx, 1);
+      if (this.selectedTowerId === tw.id) this.selectedTowerId = null;
+      this.scene.remove(tw.rig.root);
+      this.spawnShockwave(tw.pos.x, 0.35, tw.pos.z, 4.4, '#ff7b38', 0.45);
+      this.spawnBurst(tw.pos.x, 1.3, tw.pos.z, 22, '#ff9d42', 11);
+      this.sound.playAlienDie(true);
+      this.recoilShake = Math.max(this.recoilShake, 0.65);
+      this.showBanner(`${TOWER_MAP[tw.type].name.toUpperCase()} BREACHED!`, '#ff5c72');
+      this.syncPathfinder();
+      this.emitHud();
+    } else if (tw.type === 'barricade' && tw.tier >= 2 && this.mods.barricadeThorns > 0) {
+      this.damageAlien(attacker, this.mods.barricadeThorns * 0.4, false, false, 'tower', tw);
+    }
   }
 
   private applyCoreDamage(dmg: number): void {
@@ -2215,6 +2338,23 @@ export class XenocryptEngine {
       ctx.fillStyle = 'rgba(5, 8, 14, 0.78)';
       ctx.fillRect(sx - bw / 2 - 1, sy - bh / 2 - 1, bw + 2, bh + 2);
       ctx.fillStyle = a.stunTimer > 0 ? '#48d4ff' : a.slowTimer > 0 ? '#80f4ff' : spec.bioColor;
+      ctx.fillRect(sx - bw / 2, sy - bh / 2, bw * pct, bh);
+    }
+
+    // Draw damage bars over barricades / towers currently being breached
+    for (const tw of this.towers) {
+      if (tw.hp >= tw.maxHp) continue;
+      proj.set(tw.pos.x, 2.55, tw.pos.z);
+      proj.project(this.camera);
+      if (proj.z > 1) continue;
+      const sx = (proj.x * 0.5 + 0.5) * w;
+      const sy = (-proj.y * 0.5 + 0.5) * h;
+      const bw = 46;
+      const bh = 5;
+      const pct = Math.max(0, tw.hp / tw.maxHp);
+      ctx.fillStyle = 'rgba(5, 8, 14, 0.84)';
+      ctx.fillRect(sx - bw / 2 - 1, sy - bh / 2 - 1, bw + 2, bh + 2);
+      ctx.fillStyle = pct < 0.35 ? '#ff3b5c' : '#ffb84d';
       ctx.fillRect(sx - bw / 2, sy - bh / 2, bw * pct, bh);
     }
 

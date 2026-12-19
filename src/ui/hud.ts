@@ -276,7 +276,15 @@ export class HudRenderer {
 
       ${bossHtml}
       ${snap.bannerText ? `<div class="event-banner" style="color:${snap.bannerColor}">${snap.bannerText}</div>` : ''}
-      ${snap.selectedBuild && snap.buildWarning ? `<div class="build-warning">${snap.buildWarning}</div>` : ''}
+      ${
+        snap.selectedBuild && snap.buildWarning
+          ? `<div class="build-warning" style="${
+              snap.buildWarning.includes('BREACH')
+                ? 'color:#ffd166;background:rgba(42,26,6,0.9);border-color:rgba(255,184,77,0.7);'
+                : ''
+            }">${snap.buildWarning}</div>`
+          : ''
+      }
       ${inspectorHtml}
 
       <div class="controls-hint">
@@ -313,7 +321,7 @@ export class HudRenderer {
               const bothMax = active && this.engine.upgrades.getRank(n.id) >= n.maxRank;
               const stroke = bothMax ? meta.color : active ? 'rgba(255,220,120,0.8)' : 'rgba(130,165,200,0.28)';
               const dash = active ? '' : 'stroke-dasharray="5 5"';
-              return `<line x1="${p1.x}%" y1="${p1.y}%" x2="${p2.x}%" y2="${p2.y}%" stroke="${stroke}" stroke-width="${bothMax ? 3 : 2}" ${dash} />`;
+              return `<line x1="${p1.x}%" y1="${p1.y}%" x2="${p2.x}%" y2="${p2.y}%" stroke="${stroke}" stroke-width="${bothMax ? 2.5 : 1.5}" vector-effect="non-scaling-stroke" ${dash} />`;
             });
           })
           .join('');

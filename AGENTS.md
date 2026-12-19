@@ -11,7 +11,7 @@
   4. **Bile Spitter** — bulbous acid-mortar alien with pulsing caustic sacs
   5. **Carapace Juggernaut** — heavily armored brute with siege horns & glowing weak-spot vents
   6. **Brood Matriarch** — apex boss combining crowned crest, egg-sac abdomen, scythe arms & tentacles
-- **Dungeon Tower Defense**: Dark atmospheric stone-and-steel dungeon arena with dynamic pathfinding, path preview ribbons, **Barricades** that reroute enemy flow (preventing full path blockage), and diverse **Defense Towers/Traps** (Gatling Sentry, Arc Stun Pylon, Cryo Slow Emitter, Rail Obelisk, Impale Spike Trap).
+- **Dungeon Tower Defense**: Dark atmospheric stone-and-steel dungeon arena (no painted path lines or arrows on the floor) with organic multi-route Dijkstra pathfinding so aliens spread across open lanes and reroute around obstacles. **Barricades** can block off routes entirely—if all paths are sealed, aliens actively attack and **break through barricades/towers** to reopen a breach. Diverse **Defense Towers/Traps** include Gatling Sentry, Arc Stun Pylon, Cryo Slow Emitter, Rail Obelisk, and Impale Spike Trap.
 - **Upgrade Tree**: Sensible, interconnected 3-branch upgrade tree (**Arsenal**, **Fortress**, **Command**) covering player weapons, tower evolutions, traps, and tactical/economy synergies. **The entire upgrade tree is visible in the showcase level.**
 - **Tech Stack**: Three.js, TypeScript, Vite, procedural canvas PBR texture/normal synthesis, procedural Web Audio SFX, custom HTML/CSS/SVG tactical HUD. Zero runtime external asset dependencies.
 

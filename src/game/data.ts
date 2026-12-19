@@ -96,8 +96,8 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     acidColor: '#40f6ff',
     bioColor: '#56e8ff',
     description:
-      'Levitating ribbed mantle cephalopod ringed with abyssal eyes and six undulating bioluminescent tentacles. Floats cleanly over floor spike traps.',
-    traits: ['Airborne (Ignores Spikes)', '6 Animated Tentacles', 'Psionic Bolts'],
+      'Levitating ribbed mantle cephalopod ringed with abyssal eyes and eight undulating bioluminescent tentacles. Floats cleanly over floor spike traps.',
+    traits: ['Airborne (Ignores Spikes)', '8 Animated Tentacles', 'Psionic Bolts'],
   },
   spitter: {
     id: 'spitter',
@@ -771,23 +771,19 @@ export interface InitialTowerPlacement {
 }
 
 export const SHOWCASE_LAYOUT: InitialTowerPlacement[] = [
-  // West barricade wall forcing ground aliens north through doorway (col 6, rows 2-3)
+  // West barricade wall leaving TWO open flanking lanes: North (col 6, rows 2-3) & South (col 6, rows 8-9)
   { col: 6, row: 0, type: 'barricade', tier: 1 },
   { col: 6, row: 1, type: 'barricade', tier: 1 },
   { col: 6, row: 4, type: 'barricade', tier: 2 },
   { col: 6, row: 5, type: 'barricade', tier: 1 },
   { col: 6, row: 6, type: 'barricade', tier: 1 },
-  { col: 6, row: 7, type: 'barricade', tier: 1 },
-  { col: 6, row: 8, type: 'barricade', tier: 1 },
-  { col: 6, row: 9, type: 'barricade', tier: 1 },
+  { col: 6, row: 7, type: 'barricade', tier: 2 },
   { col: 6, row: 10, type: 'barricade', tier: 1 },
   { col: 6, row: 11, type: 'barricade', tier: 1 },
 
-  // East barricade wall forcing ground aliens south through doorway (col 11, rows 8-9)
+  // East barricade wall leaving TWO open lanes: North (col 11, rows 2-3) & South (col 11, rows 8-9)
   { col: 11, row: 0, type: 'barricade', tier: 1 },
   { col: 11, row: 1, type: 'barricade', tier: 1 },
-  { col: 11, row: 2, type: 'barricade', tier: 1 },
-  { col: 11, row: 3, type: 'barricade', tier: 1 },
   { col: 11, row: 4, type: 'barricade', tier: 1 },
   { col: 11, row: 5, type: 'barricade', tier: 1 },
   { col: 11, row: 6, type: 'barricade', tier: 1 },
@@ -795,17 +791,17 @@ export const SHOWCASE_LAYOUT: InitialTowerPlacement[] = [
   { col: 11, row: 10, type: 'barricade', tier: 1 },
   { col: 11, row: 11, type: 'barricade', tier: 1 },
 
-  // Recessed Spike Floor Traps right inside the killbox choke lanes!
+  // Recessed Spike Floor Traps guarding BOTH North & South choke lanes!
   { col: 5, row: 3, type: 'spikes', tier: 2 },
   { col: 6, row: 3, type: 'spikes', tier: 1 },
-  { col: 8, row: 4, type: 'spikes', tier: 2 },
-  { col: 9, row: 5, type: 'spikes', tier: 1 },
+  { col: 6, row: 8, type: 'spikes', tier: 2 },
+  { col: 8, row: 4, type: 'spikes', tier: 1 },
   { col: 10, row: 8, type: 'spikes', tier: 2 },
   { col: 11, row: 8, type: 'spikes', tier: 1 },
+  { col: 11, row: 3, type: 'spikes', tier: 1 },
   { col: 13, row: 6, type: 'spikes', tier: 2 },
-  { col: 14, row: 5, type: 'spikes', tier: 1 },
 
-  // Active defense towers framing the entire S-Curve
+  // Active defense towers framing both corridors
   { col: 3, row: 3, type: 'sentry', tier: 2 },
   { col: 5, row: 6, type: 'cryo', tier: 2 },
   { col: 7, row: 5, type: 'arc', tier: 2 },

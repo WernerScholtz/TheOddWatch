@@ -14,35 +14,35 @@ import {
 
 export interface DungeonVisuals {
   group: THREE.Group;
+  raftersGroup: THREE.Group;
   portalMesh: THREE.Mesh;
   portalGlowLight: THREE.PointLight;
   coreGroup: THREE.Group;
   coreRings: THREE.Object3D[];
   coreShieldMesh: THREE.Mesh;
   coreLight: THREE.PointLight;
-  pathGroup: THREE.Group;
-  pathChevrons: Array<{ mesh: THREE.Mesh; tOffset: number }>;
   spores: THREE.Points;
   sconceLights: THREE.PointLight[];
   buildGhost: THREE.Group;
   buildGhostMat: THREE.MeshBasicMaterial;
   buildRangeRing: THREE.Mesh;
   steamPlumes: Array<{ mesh: THREE.Mesh; phase: number; baseX: number; baseZ: number }>;
-  updatePathVisual: (points: Array<[number, number]>) => void;
   update: (t: number, dt: number, shieldRatio: number, coreHpRatio: number) => void;
 }
 
 export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   const group = new THREE.Group();
+  const raftersGroup = new THREE.Group();
+  group.add(raftersGroup);
 
   // Main wet gothic basalt floor
   const floorMat = new THREE.MeshStandardMaterial({
     map: tex.dungeonStone.map,
     normalMap: tex.dungeonStone.normalMap,
-    normalScale: new THREE.Vector2(1.4, 1.4),
+    normalScale: new THREE.Vector2(1.05, 1.05),
     roughnessMap: tex.dungeonStone.roughnessMap,
-    roughness: 0.72,
-    metalness: 0.22,
+    roughness: 0.88,
+    metalness: 0.08,
   });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA_WIDTH + 6, ARENA_DEPTH + 6), floorMat);
   floor.rotation.x = -Math.PI / 2;
@@ -119,7 +119,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
       const arch = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 16), darkIronMat);
       arch.position.set(x, 14.2, s * (halfD - 4.2));
       arch.rotation.x = s * 0.24;
-      group.add(arch);
+      raftersGroup.add(arch);
 
       // Cold overhead strip light under alternate ribs
       if (i % 2 === 0) {
@@ -129,7 +129,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
         );
         lightBar.position.set(x, 12.1, s * (halfD - 5.5));
         lightBar.rotation.x = s * 0.24;
-        group.add(lightBar);
+        raftersGroup.add(lightBar);
       }
     }
 
@@ -142,12 +142,21 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     }
   }
 
-  // West & East End Walls
+  // West & East End Walls with heavy gothic steel buttress ribs
   for (const s of [-1, 1]) {
     const endWall = new THREE.Mesh(new THREE.BoxGeometry(2.6, 15, ARENA_DEPTH + 9), wallMat);
     endWall.position.set(s * (halfW + 2.6), 7.5, 0);
     endWall.receiveShadow = true;
     group.add(endWall);
+
+    for (let z = -15; z <= 15; z += 6) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(1.5, 15, 1.15), darkIronMat);
+      rib.position.set(s * (halfW + 1.25), 7.5, z);
+      group.add(rib);
+    }
+    const header = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, ARENA_DEPTH + 4), darkIronMat);
+    header.position.set(s * (halfW + 1.2), 11.4, 0);
+    group.add(header);
   }
 
   // Four grand architectural dungeon pillars on PILLAR_TILES with flickering amber sconces
@@ -352,66 +361,6 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   coreLight.position.set(coreX - 1.5, 4.0, coreZ);
   group.add(coreLight);
 
-  // ================== ANIMATED PATH CHEVRONS ==================
-  const pathGroup = new THREE.Group();
-  group.add(pathGroup);
-  let pathChevrons: Array<{ mesh: THREE.Mesh; tOffset: number }> = [];
-  let currentPathCurve: THREE.CatmullRomCurve3 | null = null;
-
-  const chevShape = new THREE.Shape();
-  chevShape.moveTo(-0.45, -0.55);
-  chevShape.lineTo(0, 0.25);
-  chevShape.lineTo(0.45, -0.55);
-  chevShape.lineTo(0.32, -0.75);
-  chevShape.lineTo(0, -0.15);
-  chevShape.lineTo(-0.32, -0.75);
-  chevShape.closePath();
-  const chevGeo = new THREE.ShapeGeometry(chevShape);
-  chevGeo.rotateX(-Math.PI / 2);
-  const chevMat = new THREE.MeshBasicMaterial({
-    color: 0x52ffb8,
-    transparent: true,
-    opacity: 0.5,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-
-  function updatePathVisual(points: Array<[number, number]>): void {
-    while (pathGroup.children.length > 0) {
-      const c = pathGroup.children[0];
-      pathGroup.remove(c);
-    }
-    pathChevrons = [];
-    if (points.length < 2) {
-      currentPathCurve = null;
-      return;
-    }
-    const vecs = points.map(([x, z]) => new THREE.Vector3(x, 0.045, z));
-    currentPathCurve = new THREE.CatmullRomCurve3(vecs, false, 'catmullrom', 0.15);
-
-    // Glowing continuous ribbon guide line
-    const ribbonGeo = new THREE.TubeGeometry(currentPathCurve, 96, 0.075, 5, false);
-    const ribbon = new THREE.Mesh(
-      ribbonGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0x35ffad,
-        transparent: true,
-        opacity: 0.26,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    pathGroup.add(ribbon);
-
-    // Animated directional chevrons marching down the S-curve
-    const count = 20;
-    for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(chevGeo, chevMat);
-      pathGroup.add(m);
-      pathChevrons.push({ mesh: m, tOffset: i / count });
-    }
-  }
-
   // ================== VOLUMETRIC SPORE & EMBER PARTICLES ==================
   const sporeCount = 260;
   const sporePos = new Float32Array(sporeCount * 3);
@@ -519,18 +468,6 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
       l.intensity = 18 + Math.sin(t * 7.2 + i * 2.1) * 2.5 + Math.cos(t * 17 + i) * 1.1;
     });
 
-    // Advance path chevrons along active flow path
-    if (currentPathCurve) {
-      const tangent = new THREE.Vector3();
-      for (const ch of pathChevrons) {
-        const u = (ch.tOffset + t * 0.12) % 1;
-        currentPathCurve.getPointAt(u, ch.mesh.position);
-        currentPathCurve.getTangentAt(u, tangent);
-        ch.mesh.position.y = 0.06;
-        ch.mesh.rotation.y = Math.atan2(tangent.x, tangent.z);
-      }
-    }
-
     // Drift ambient spores lazily upward & sideways
     const attr = sporeGeo.getAttribute('position') as THREE.BufferAttribute;
     for (let i = 0; i < sporeCount; i++) {
@@ -551,21 +488,19 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
 
   return {
     group,
+    raftersGroup,
     portalMesh,
     portalGlowLight,
     coreGroup,
     coreRings,
     coreShieldMesh,
     coreLight,
-    pathGroup,
-    pathChevrons,
     spores,
     sconceLights,
     buildGhost,
     buildGhostMat,
     buildRangeRing,
     steamPlumes,
-    updatePathVisual,
     update,
   };
 }
