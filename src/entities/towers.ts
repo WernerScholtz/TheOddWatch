@@ -9,6 +9,8 @@ export interface TowerVisualRig {
   barrelGroup?: THREE.Object3D;
   muzzlePoint: THREE.Object3D;
   spikeBed?: THREE.Object3D;
+  crusherSlab?: THREE.Object3D;
+  sawBlade?: THREE.Object3D;
   accentMat: THREE.MeshStandardMaterial;
   haloRings: THREE.Object3D[];
   recoil: number;
@@ -55,6 +57,18 @@ export function createTowerRig(type: TowerType, tier: 1 | 2 | 3, tex: TextureLib
       ? tier === 3
         ? 0xd66bff
         : 0xff4c78
+      : type === 'wall_blades'
+      ? tier === 3
+        ? 0x80f2ff
+        : 0xc2d8ee
+      : type === 'wall_flame'
+      ? 0xff7824
+      : type === 'ceil_laser'
+      ? tier === 3
+        ? 0xd462ff
+        : 0xff3674
+      : type === 'ceil_crusher'
+      ? 0xffcf54
       : tier === 3
       ? 0xa4ff36
       : 0xd8dde8;
@@ -69,6 +83,8 @@ export function createTowerRig(type: TowerType, tier: 1 | 2 | 3, tex: TextureLib
 
   let barrelGroup: THREE.Object3D | undefined;
   let spikeBed: THREE.Object3D | undefined;
+  let crusherSlab: THREE.Object3D | undefined;
+  let sawBlade: THREE.Object3D | undefined;
 
   if (type === 'barricade') {
     const armorMat = new THREE.MeshStandardMaterial({
@@ -347,6 +363,127 @@ export function createTowerRig(type: TowerType, tier: 1 | 2 | 3, tex: TextureLib
     root.add(spikeBed);
     muzzlePoint.position.set(0, 0.5, 0);
     root.add(muzzlePoint);
+  } else if (type === 'wall_blades') {
+    // Wall-mounted spinning sawblade / tungsten ripper launcher (faces +Z local normal!)
+    const backing = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.55, 0.42), steelMat);
+    backing.position.set(0, 0, 0.12);
+    backing.castShadow = true;
+    root.add(backing);
+
+    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.24, 0.65), darkMetal);
+    frameTop.position.set(0, 0.62, 0.28);
+    root.add(frameTop);
+    const frameBot = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.24, 0.65), darkMetal);
+    frameBot.position.set(0, -0.62, 0.28);
+    root.add(frameBot);
+
+    const slotGlow = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 0.12), accentMat);
+    slotGlow.position.set(0, 0, 0.45);
+    root.add(slotGlow);
+
+    sawBlade = new THREE.Group();
+    sawBlade.position.set(0, 0, 0.52);
+    const discCount = tier === 1 ? 1 : tier === 2 ? 2 : 3;
+    for (let i = 0; i < discCount; i++) {
+      const offX = (i - (discCount - 1) / 2) * 0.65;
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.08, 12), accentMat);
+      disc.position.set(offX, 0, 0);
+      sawBlade.add(disc);
+    }
+    root.add(sawBlade);
+    muzzlePoint.position.set(0, 0, 0.65);
+    root.add(muzzlePoint);
+  } else if (type === 'wall_flame') {
+    // Wall-mounted roaring plasma incinerator bank (faces +Z local normal!)
+    const backing = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.65, 0.48), steelMat);
+    backing.position.set(0, 0, 0.16);
+    backing.castShadow = true;
+    root.add(backing);
+
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.4, 10), accentMat);
+    tank.rotation.z = Math.PI / 2;
+    tank.position.set(0, 0.65, 0.38);
+    root.add(tank);
+
+    const nozzleCount = 1 + tier;
+    for (let i = 0; i < nozzleCount; i++) {
+      const ox = (i - (nozzleCount - 1) / 2) * (1.6 / Math.max(1, nozzleCount - 1));
+      const noz = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 0.52, 8), darkMetal);
+      noz.rotation.x = Math.PI / 2;
+      noz.position.set(nozzleCount === 1 ? 0 : ox, -0.1, 0.52);
+      root.add(noz);
+      const pilot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), accentMat);
+      pilot.position.set(nozzleCount === 1 ? 0 : ox, -0.1, 0.78);
+      root.add(pilot);
+    }
+    muzzlePoint.position.set(0, -0.1, 0.85);
+    root.add(muzzlePoint);
+  } else if (type === 'ceil_laser') {
+    // Ceiling-mounted inverted gimbal thermal lance!
+    const anchor = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.92, 0.45, 8), steelMat);
+    anchor.position.y = -0.15;
+    root.add(anchor);
+
+    const drop = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.95, 8), darkMetal);
+    drop.position.y = -0.78;
+    root.add(drop);
+
+    head.position.set(0, -1.25, 0);
+    const pod = new THREE.Mesh(new THREE.SphereGeometry(0.56 + tier * 0.08, 12, 10), darkMetal);
+    head.add(pod);
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.07, 7, 18), accentMat);
+    ring.rotation.x = Math.PI / 2;
+    head.add(ring);
+    haloRings.push(ring);
+
+    const emitter = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 0.75, 8), accentMat);
+    emitter.position.y = -0.45;
+    head.add(emitter);
+
+    muzzlePoint.position.set(0, -0.85, 0);
+    head.add(muzzlePoint);
+    root.add(head);
+  } else if (type === 'ceil_crusher') {
+    // Suspended hydraulic slam-press bolted to ceiling gantries!
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.68, 2.65), darkMetal);
+    housing.position.y = -0.22;
+    root.add(housing);
+
+    for (const sx of [-0.85, 0.85]) {
+      for (const sz of [-0.85, 0.85]) {
+        const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.5, 8), steelMat);
+        piston.position.set(sx, -0.95, sz);
+        root.add(piston);
+      }
+    }
+
+    crusherSlab = new THREE.Group();
+    crusherSlab.position.y = -1.1; // retracted up against ceiling until triggered!
+    const slab = new THREE.Mesh(
+      new THREE.BoxGeometry(2.48 + tier * 0.2, 0.62, 2.48 + tier * 0.2),
+      steelMat
+    );
+    slab.castShadow = true;
+    crusherSlab.add(slab);
+    const hazardBand = new THREE.Mesh(
+      new THREE.BoxGeometry(2.54 + tier * 0.2, 0.18, 2.54 + tier * 0.2),
+      accentMat
+    );
+    hazardBand.position.y = -0.18;
+    crusherSlab.add(hazardBand);
+
+    for (let sx = -1; sx <= 1; sx += 1) {
+      for (let sz = -1; sz <= 1; sz += 1) {
+        const stud = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.55, 6), accentMat);
+        stud.rotation.x = Math.PI;
+        stud.position.set(sx * 0.82, -0.58, sz * 0.82);
+        crusherSlab.add(stud);
+      }
+    }
+    root.add(crusherSlab);
+    muzzlePoint.position.set(0, -1.5, 0);
+    root.add(muzzlePoint);
   }
 
   return {
@@ -355,6 +492,8 @@ export function createTowerRig(type: TowerType, tier: 1 | 2 | 3, tex: TextureLib
     barrelGroup,
     muzzlePoint,
     spikeBed,
+    crusherSlab,
+    sawBlade,
     accentMat,
     haloRings,
     recoil: 0,

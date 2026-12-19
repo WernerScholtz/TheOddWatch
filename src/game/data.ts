@@ -1,6 +1,8 @@
 import type {
   AlienSpeciesId,
   AlienSpeciesSpec,
+  HardpointDef,
+  TileZone,
   TowerSpec,
   TowerType,
   UpgradeNodeDef,
@@ -8,29 +10,208 @@ import type {
   WeaponSpec,
 } from '../types';
 
-export const GRID_COLS = 18;
-export const GRID_ROWS = 12;
+export const GRID_COLS = 36;
+export const GRID_ROWS = 18;
 export const TILE_SIZE = 3.2;
-export const ARENA_WIDTH = GRID_COLS * TILE_SIZE;
-export const ARENA_DEPTH = GRID_ROWS * TILE_SIZE;
+export const ARENA_WIDTH = GRID_COLS * TILE_SIZE; // 115.2m
+export const ARENA_DEPTH = GRID_ROWS * TILE_SIZE; // 57.6m
 
+// Twin Hive Breach Spawns (North & South inside West Hive Atrium)
 export const SPAWN_TILES: Array<[number, number]> = [
   [0, 5],
   [0, 6],
+  [0, 11],
+  [0, 12],
 ];
 
+// Monumental Aegis Core Sanctum Altar (East Sanctum)
 export const CORE_TILES: Array<[number, number]> = [
-  [17, 5],
-  [17, 6],
+  [34, 8],
+  [34, 9],
 ];
 
-// Four grand architectural dungeon pillars anchoring the arena corners
-export const PILLAR_TILES: Array<[number, number]> = [
-  [4, 1],
-  [4, 10],
-  [13, 1],
-  [13, 10],
-];
+export function buildCitadelTileMap(): TileZone[][] {
+  const grid: TileZone[][] = Array.from({ length: GRID_ROWS }, () =>
+    Array<TileZone>(GRID_COLS).fill('void')
+  );
+
+  const fill = (c0: number, c1: number, r0: number, r1: number, z: TileZone) => {
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        if (r >= 0 && r < GRID_ROWS && c >= 0 && c < GRID_COLS) grid[r][c] = z;
+      }
+    }
+  };
+
+  // ROOM 1: HIVE BREACH ATRIUM (West bio-horror nest)
+  fill(0, 8, 2, 15, 'hive');
+
+  // WEST CHASM CROSSINGS: 3 dramatic suspended bridges over glowing reactor abyss!
+  fill(9, 12, 4, 6, 'bridge'); // North suspension bridge
+  fill(9, 12, 8, 9, 'bridge'); // Center narrow catwalk
+  fill(9, 12, 11, 13, 'bridge'); // South causeway bridge
+
+  // ROOM 2: CRYO FOUNDRY LAB (Center-North frozen containment hall)
+  fill(13, 22, 1, 7, 'cryo');
+
+  // CENTRAL OVERPASS PLAZA connecting Cryo Foundry <-> Magma Smelter
+  fill(15, 20, 8, 9, 'plaza');
+
+  // ROOM 3: MAGMA SMELTER VAULT (Center-South scorched furnace hall)
+  fill(13, 22, 10, 16, 'smelter');
+
+  // EAST CHASM CROSSING: Fortified Gatehouse twin bridges!
+  fill(23, 26, 4, 6, 'bridge'); // North fortified viaduct
+  fill(23, 26, 11, 13, 'bridge'); // South fortified viaduct
+  fill(23, 26, 8, 9, 'bridge'); // Grand Center Gatehouse Bridge
+
+  // ROOM 4: AEGIS SANCTUM (East cathedral reactor bastion)
+  fill(27, 35, 3, 14, 'sanctum');
+
+  // Structural dungeon pillars framing key sightlines
+  const pillars: Array<[number, number]> = [
+    [4, 4],
+    [4, 13],
+    [16, 3],
+    [19, 3],
+    [16, 14],
+    [19, 14],
+    [30, 5],
+    [30, 12],
+  ];
+  for (const [c, r] of pillars) {
+    grid[r][c] = 'pillar';
+  }
+
+  return grid;
+}
+
+export const CITADEL_MAP: TileZone[][] = buildCitadelTileMap();
+
+export const PILLAR_TILES: Array<[number, number]> = (() => {
+  const out: Array<[number, number]> = [];
+  for (let r = 0; r < GRID_ROWS; r++) {
+    for (let c = 0; c < GRID_COLS; c++) {
+      if (CITADEL_MAP[r][c] === 'pillar') out.push([c, r]);
+    }
+  }
+  return out;
+})();
+
+export function gridToWorld(col: number, row: number): [number, number] {
+  return [
+    (col - (GRID_COLS - 1) / 2) * TILE_SIZE,
+    (row - (GRID_ROWS - 1) / 2) * TILE_SIZE,
+  ];
+}
+
+export function worldToGrid(x: number, z: number): [number, number] {
+  const col = Math.round(x / TILE_SIZE + (GRID_COLS - 1) / 2);
+  const row = Math.round(z / TILE_SIZE + (GRID_ROWS - 1) / 2);
+  return [col, row];
+}
+
+export function getZoneDisplayName(z: TileZone): string {
+  switch (z) {
+    case 'hive':
+      return 'HIVE BREACH ATRIUM';
+    case 'bridge':
+      return 'ABYSSAL BRIDGE CROSSING';
+    case 'cryo':
+      return 'CRYO FOUNDRY LAB';
+    case 'smelter':
+      return 'MAGMA SMELTER VAULT';
+    case 'plaza':
+      return 'REACTOR OVERPASS';
+    case 'sanctum':
+      return 'AEGIS SANCTUM';
+    default:
+      return 'CITADEL SECTOR 09';
+  }
+}
+
+/**
+ * Engineered Wall & Ceiling hardpoint mounts positioned right beside choke lanes,
+ * pillars, room walls, and overhead bridge gantries so players can easily mount
+ * Wall Sawblade Launchers, Wall Incinerators, Ceiling Laser Gimbals, and Ceiling Crushers.
+ */
+export const HARDPOINTS: HardpointDef[] = (() => {
+  const list: HardpointDef[] = [];
+  const addWall = (id: string, col: number, row: number, side: 'north' | 'south' | 'west' | 'east', zone: TileZone) => {
+    const [wx, wz] = gridToWorld(col, row);
+    const off = TILE_SIZE * 0.49;
+    let x = wx;
+    let z = wz;
+    let nx = 0;
+    let nz = 0;
+    if (side === 'north') {
+      z = wz - off;
+      nz = 1;
+    } else if (side === 'south') {
+      z = wz + off;
+      nz = -1;
+    } else if (side === 'west') {
+      x = wx - off;
+      nx = 1;
+    } else {
+      x = wx + off;
+      nx = -1;
+    }
+    list.push({ id, kind: 'wall', col, row, worldPos: [x, 1.9, z], normal: [nx, 0, nz], zone });
+  };
+
+  const addCeil = (id: string, col: number, row: number, zone: TileZone, y = 5.45) => {
+    const [wx, wz] = gridToWorld(col, row);
+    list.push({ id, kind: 'ceiling', col, row, worldPos: [wx, y, wz], normal: [0, -1, 0], zone });
+  };
+
+  // Hive Atrium walls flanking the breach exits
+  addWall('w_hive_n', 6, 2, 'north', 'hive');
+  addWall('w_hive_s', 6, 15, 'south', 'hive');
+  addWall('w_hive_p1', 4, 4, 'south', 'hive');
+  addWall('w_hive_p2', 4, 13, 'north', 'hive');
+
+  // West bridge ceiling gantries (above all 3 bridges!)
+  addCeil('c_wb_n', 10, 5, 'bridge', 5.45);
+  addCeil('c_wb_c', 11, 8, 'bridge', 5.45);
+  addCeil('c_wb_s', 10, 12, 'bridge', 5.45);
+
+  // Cryo Foundry Lab walls & ceiling gantries
+  addWall('w_cryo_1', 15, 1, 'north', 'cryo');
+  addWall('w_cryo_2', 20, 1, 'north', 'cryo');
+  addWall('w_cryo_p1', 16, 3, 'south', 'cryo');
+  addWall('w_cryo_p2', 19, 3, 'south', 'cryo');
+  addCeil('c_cryo_1', 14, 5, 'cryo', 5.8);
+  addCeil('c_cryo_2', 18, 5, 'cryo', 5.8);
+  addCeil('c_cryo_3', 21, 5, 'cryo', 5.8);
+
+  // Magma Smelter Vault walls & ceiling gantries
+  addWall('w_melt_1', 15, 16, 'south', 'smelter');
+  addWall('w_melt_2', 20, 16, 'south', 'smelter');
+  addWall('w_melt_p1', 16, 14, 'north', 'smelter');
+  addWall('w_melt_p2', 19, 14, 'north', 'smelter');
+  addCeil('c_melt_1', 14, 12, 'smelter', 5.8);
+  addCeil('c_melt_2', 18, 12, 'smelter', 5.8);
+  addCeil('c_melt_3', 21, 12, 'smelter', 5.8);
+
+  // Reactor Overpass central ceiling beam
+  addCeil('c_plaza_1', 17, 8, 'plaza', 5.5);
+
+  // East Gatehouse bridge ceiling gantries
+  addCeil('c_eb_n', 24, 5, 'bridge', 5.45);
+  addCeil('c_eb_c', 25, 8, 'bridge', 5.45);
+  addCeil('c_eb_s', 24, 12, 'bridge', 5.45);
+
+  // Aegis Sanctum wall & ceiling bastion mounts
+  addWall('w_sanc_n', 29, 3, 'north', 'sanctum');
+  addWall('w_sanc_s', 29, 14, 'south', 'sanctum');
+  addWall('w_sanc_p1', 30, 5, 'south', 'sanctum');
+  addWall('w_sanc_p2', 30, 12, 'north', 'sanctum');
+  addCeil('c_sanc_c', 29, 8, 'sanctum', 5.8);
+  addCeil('c_sanc_c2', 32, 8, 'sanctum', 5.8);
+
+  return list;
+})();
 
 export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
   drone: {
@@ -39,7 +220,7 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     subtitle: 'Arachnid Latch-Crawler',
     threatClass: 'LOW',
     hp: 95,
-    speed: 6.2,
+    speed: 6.4,
     armor: 0.0,
     bounty: 22,
     coreDamage: 6,
@@ -52,7 +233,7 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     acidColor: '#a6ff4d',
     bioColor: '#e85d75',
     description:
-      'Eight-legged bio-parasite with pale fibrous chitin and a pulsing dorsal sac. Fast swarm rusher vulnerable to floor spikes and shotgun spread.',
+      'Eight-legged bio-parasite with pale fibrous chitin and a pulsing dorsal sac. Fast swarm rusher vulnerable to floor spikes and wall blades.',
     traits: ['Swarm Rusher', 'Low Profile', 'Spike-Vulnerable'],
   },
   stalker: {
@@ -61,7 +242,7 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     subtitle: 'Obsidian Apex Hunter',
     threatClass: 'MODERATE',
     hp: 260,
-    speed: 4.5,
+    speed: 4.8,
     armor: 0.14,
     bounty: 48,
     coreDamage: 12,
@@ -83,7 +264,7 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     subtitle: 'Abyssal Hover Horror',
     threatClass: 'HIGH',
     hp: 320,
-    speed: 3.4,
+    speed: 3.8,
     armor: 0.1,
     bounty: 68,
     coreDamage: 15,
@@ -96,8 +277,8 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     acidColor: '#40f6ff',
     bioColor: '#56e8ff',
     description:
-      'Levitating ribbed mantle cephalopod ringed with abyssal eyes and eight undulating bioluminescent tentacles. Floats cleanly over floor spike traps.',
-    traits: ['Airborne (Ignores Spikes)', '8 Animated Tentacles', 'Psionic Bolts'],
+      'Levitating ribbed mantle cephalopod ringed with abyssal eyes and eight undulating bioluminescent tentacles. Soars right across bridge chasms and floor spikes.',
+    traits: ['Airborne (Crosses Abyss)', '8 Animated Tentacles', 'Psionic Bolts'],
   },
   spitter: {
     id: 'spitter',
@@ -105,7 +286,7 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     subtitle: 'Caustic Mortar Organism',
     threatClass: 'HIGH',
     hp: 380,
-    speed: 2.9,
+    speed: 3.1,
     armor: 0.16,
     bounty: 72,
     coreDamage: 14,
@@ -126,8 +307,8 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     name: 'Carapace Juggernaut',
     subtitle: 'Armored Siege Brute',
     threatClass: 'EXTREME',
-    hp: 1080,
-    speed: 2.15,
+    hp: 1120,
+    speed: 2.35,
     armor: 0.45,
     bounty: 145,
     coreDamage: 28,
@@ -140,7 +321,7 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     acidColor: '#ff9036',
     bioColor: '#ff7b24',
     description:
-      'Colossal horn-crested beetle-xenomorph clad in layered obsidian siege plating. Heavy frontal armor resists ballistic fire—target the glowing magma vents.',
+      'Colossal horn-crested beetle-xenomorph clad in layered obsidian siege plating. Heavy frontal armor resists ballistic fire—target the glowing magma vents or ceiling lasers.',
     traits: ['45% Chitin Armor', 'Glowing Flank Vents', 'Heavy Siege'],
   },
   matriarch: {
@@ -148,8 +329,8 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     name: 'Brood Matriarch',
     subtitle: 'Apex Squid-Queen Boss',
     threatClass: 'APEX',
-    hp: 3900,
-    speed: 1.55,
+    hp: 4200,
+    speed: 1.75,
     armor: 0.34,
     bounty: 480,
     coreDamage: 100,
@@ -162,7 +343,7 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     acidColor: '#d05bff',
     bioColor: '#c850ff',
     description:
-      'Towering hive sovereign uniting a crowned obsidian crest, four scythe forelimbs, glowing egg-sac abdomen, and eight writhing armored tentacles.',
+      'Towering hive sovereign uniting a crowned obsidian crest, four scythe forelimbs, veined egg-sac abdomen, and eight writhing armored tentacles.',
     traits: ['BOSS CLASS', 'Spawns Drones', '8 Armored Tentacles', 'Scythe Arms'],
   },
 };
@@ -184,12 +365,12 @@ export const WEAPONS: WeaponSpec[] = [
     shortName: 'Pulse Pistol',
     tier: 1,
     role: 'Precision Sidearm',
-    damage: 42,
-    fireRate: 4.8,
-    projectileSpeed: 68,
-    spread: 0.012,
+    damage: 44,
+    fireRate: 5.0,
+    projectileSpeed: 74,
+    spread: 0.01,
     pellets: 1,
-    range: 52,
+    range: 64,
     color: '#7fe2ff',
     emissive: '#38c8ff',
     unlockCost: 0,
@@ -203,16 +384,16 @@ export const WEAPONS: WeaponSpec[] = [
     shortName: 'Breach Shotgun',
     tier: 2,
     role: 'Close Quarters Spread',
-    damage: 28,
-    fireRate: 1.55,
-    projectileSpeed: 58,
+    damage: 30,
+    fireRate: 1.6,
+    projectileSpeed: 64,
     spread: 0.088,
     pellets: 7,
-    range: 28,
+    range: 34,
     color: '#ffb85c',
     emissive: '#ff8a24',
     unlockCost: 120,
-    knockback: 3.4,
+    knockback: 3.6,
     description: 'Seven flechette shells with punishing close-range knockback.',
   },
   {
@@ -222,12 +403,12 @@ export const WEAPONS: WeaponSpec[] = [
     shortName: 'Plasma Rifle',
     tier: 3,
     role: 'Rapid Assault',
-    damage: 54,
-    fireRate: 7.4,
-    projectileSpeed: 56,
-    spread: 0.025,
+    damage: 58,
+    fireRate: 7.8,
+    projectileSpeed: 62,
+    spread: 0.022,
     pellets: 1,
-    range: 54,
+    range: 66,
     color: '#4effc6',
     emissive: '#10e8a4',
     unlockCost: 240,
@@ -241,17 +422,17 @@ export const WEAPONS: WeaponSpec[] = [
     shortName: 'Tri-Beam Laser',
     tier: 4,
     role: 'Piercing Continuous Beam',
-    damage: 295, // DPS
+    damage: 320,
     fireRate: 15,
     projectileSpeed: 120,
     spread: 0,
     pellets: 1,
-    range: 58,
+    range: 70,
     color: '#ff4f7a',
     emissive: '#ff1f5a',
     unlockCost: 360,
     isContinuous: true,
-    pierce: 6,
+    pierce: 8,
     description: 'Sustained coherent thermal lance that slices through entire alien columns.',
   },
   {
@@ -261,18 +442,18 @@ export const WEAPONS: WeaponSpec[] = [
     shortName: 'Frost Cannon',
     tier: 5,
     role: 'Area Crowd Control',
-    damage: 88,
-    fireRate: 2.1,
-    projectileSpeed: 36,
-    spread: 0.018,
+    damage: 94,
+    fireRate: 2.2,
+    projectileSpeed: 40,
+    spread: 0.015,
     pellets: 1,
-    range: 46,
+    range: 56,
     color: '#80f0ff',
     emissive: '#2bd4ff',
     unlockCost: 480,
-    aoeRadius: 4.8,
+    aoeRadius: 5.0,
     slowAmount: 0.56,
-    slowDuration: 4.2,
+    slowDuration: 4.4,
     description: 'Detonates liquid-nitrogen spheres that flash-freeze aliens for combo kills.',
   },
   {
@@ -282,17 +463,17 @@ export const WEAPONS: WeaponSpec[] = [
     shortName: 'Nova Launcher',
     tier: 6,
     role: 'Graviton Heavy Ordnance',
-    damage: 245,
-    fireRate: 0.85,
-    projectileSpeed: 22,
+    damage: 265,
+    fireRate: 0.9,
+    projectileSpeed: 26,
     spread: 0.008,
     pellets: 1,
-    range: 50,
+    range: 62,
     color: '#c975ff',
     emissive: '#9b3bff',
     unlockCost: 650,
-    aoeRadius: 7.4,
-    pullStrength: 13.5,
+    aoeRadius: 7.8,
+    pullStrength: 14.5,
     description: 'Fires dark-matter orbs that drag aliens inward before collapsing in a violet shockwave.',
   },
 ];
@@ -307,16 +488,17 @@ export const TOWERS: TowerSpec[] = [
     name: 'Blast Barricade',
     shortName: 'Barricade',
     slotKey: 'Z',
+    mount: 'floor',
     cost: 40,
     upgradeCosts: [90, 180],
-    maxHp: 520,
+    maxHp: 560,
     range: 2.4,
     fireRate: 0,
     damage: 18,
     isFloorTrap: false,
     blocksGround: true,
     accentColor: '#f5a623',
-    description: 'Reroutes ground alien paths into killboxes. Upgrades add electrified shock coils.',
+    description: 'Reroutes ground alien paths across bridges. Sealed paths get attacked & breached!',
     tierNames: ['Steel Blast Wall', 'Tesla-Wired Barricade', 'Aegis Plasma Barrier'],
   },
   {
@@ -324,16 +506,17 @@ export const TOWERS: TowerSpec[] = [
     name: 'Gatling Sentry',
     shortName: 'Sentry',
     slotKey: 'X',
+    mount: 'floor',
     cost: 100,
     upgradeCosts: [140, 260],
-    maxHp: 300,
-    range: 15.5,
-    fireRate: 5.5,
-    damage: 26,
+    maxHp: 340,
+    range: 17.5,
+    fireRate: 5.8,
+    damage: 28,
     isFloorTrap: false,
     blocksGround: true,
     accentColor: '#ffb74d',
-    description: 'Swiveling rotary cannon tracking ground and hovering Mind-Squids with tracer fire.',
+    description: 'Swiveling rotary cannon tracking ground and airborne aliens across chasms.',
     tierNames: ['Twin Rotary Sentry', 'Quad Shredder', 'Vulcan Plasma Turret'],
   },
   {
@@ -341,16 +524,17 @@ export const TOWERS: TowerSpec[] = [
     name: 'Arc Stun Pylon',
     shortName: 'Arc Pylon',
     slotKey: 'C',
+    mount: 'floor',
     cost: 140,
     upgradeCosts: [175, 310],
-    maxHp: 320,
-    range: 13.0,
-    fireRate: 0.92,
-    damage: 78,
+    maxHp: 340,
+    range: 14.5,
+    fireRate: 0.94,
+    damage: 82,
     isFloorTrap: false,
     blocksGround: true,
     accentColor: '#48c8ff',
-    description: 'Fires branching lightning arcs that chain between aliens and stun them briefly.',
+    description: 'Fires branching lightning arcs that chain across aliens and stun them.',
     tierNames: ['Tesla Stun Coil', 'Chain Storm Spire', 'Hyperion Arc Conduit'],
   },
   {
@@ -358,16 +542,17 @@ export const TOWERS: TowerSpec[] = [
     name: 'Cryo Slow Vent',
     shortName: 'Cryo Vent',
     slotKey: 'V',
+    mount: 'floor',
     cost: 120,
     upgradeCosts: [155, 275],
-    maxHp: 280,
-    range: 9.2,
+    maxHp: 300,
+    range: 9.8,
     fireRate: 0.72,
-    damage: 28,
+    damage: 30,
     isFloorTrap: false,
     blocksGround: true,
     accentColor: '#72f6ff',
-    description: 'Radiates liquid-nitrogen frost pulses that chill and heavily slow nearby swarms.',
+    description: 'Radiates liquid-nitrogen frost pulses that chill and slow nearby swarms.',
     tierNames: ['Nitrogen Vent Node', 'Blizzard Emitter', 'Absolute Zero Pylon'],
   },
   {
@@ -375,34 +560,109 @@ export const TOWERS: TowerSpec[] = [
     name: 'Rail Obelisk',
     shortName: 'Rail Obelisk',
     slotKey: 'B',
+    mount: 'floor',
     cost: 210,
     upgradeCosts: [240, 410],
-    maxHp: 360,
-    range: 24.0,
-    fireRate: 0.48,
-    damage: 245,
+    maxHp: 380,
+    range: 28.0,
+    fireRate: 0.5,
+    damage: 255,
     isFloorTrap: false,
     blocksGround: true,
     accentColor: '#ff527a',
-    description: 'Heavy armor-piercing siege obelisk built to crack Carapace Juggernauts and bosses.',
+    description: 'Heavy armor-piercing siege lance covering long bridge corridors.',
     tierNames: ['Slug Rail Obelisk', 'Gauss Siege Lance', 'Nova Beam Spire'],
   },
   {
     type: 'spikes',
     name: 'Impale Spike Trap',
-    shortName: 'Spike Trap',
+    shortName: 'Spikes',
     slotKey: 'N',
+    mount: 'floor',
     cost: 85,
     upgradeCosts: [115, 220],
     maxHp: 9999,
     range: 2.3,
-    fireRate: 0.58,
-    damage: 118,
+    fireRate: 0.62,
+    damage: 126,
     isFloorTrap: true,
     blocksGround: false,
     accentColor: '#8dff5e',
-    description: 'Recessed floor grate trap. Skewers ground aliens walking over it without blocking paths.',
+    description: 'Recessed floor grate trap. Skewers ground aliens without blocking paths.',
     tierNames: ['Pneumatic Grate', 'Hydraulic Impale', 'Acid-Barbed Harrow'],
+  },
+  // ===================== NEW WALL & CEILING TRAPS =====================
+  {
+    type: 'wall_blades',
+    name: 'Wall Sawblade Ripper',
+    shortName: 'Wall Blades',
+    slotKey: '7',
+    mount: 'wall',
+    cost: 130,
+    upgradeCosts: [165, 290],
+    maxHp: 9999,
+    range: 18.0,
+    fireRate: 0.95,
+    damage: 112,
+    isFloorTrap: false,
+    blocksGround: false,
+    accentColor: '#d0e8ff',
+    description: 'Wall-mounted launcher firing spinning tungsten buzzsaws horizontally across hallways.',
+    tierNames: ['Ripper Slot', 'Twin Disc Launcher', 'Vortex Saw Bank'],
+  },
+  {
+    type: 'wall_flame',
+    name: 'Wall Incinerator',
+    shortName: 'Wall Flame',
+    slotKey: '8',
+    mount: 'wall',
+    cost: 145,
+    upgradeCosts: [180, 305],
+    maxHp: 9999,
+    range: 12.5,
+    fireRate: 1.25,
+    damage: 68,
+    isFloorTrap: false,
+    blocksGround: false,
+    accentColor: '#ff7b29',
+    description: 'Wall-mounted furnace jet blasting wide superheated flame cones across rooms.',
+    tierNames: ['Thermal Nozzle', 'Plasma Flamer Bank', 'Hellfire Wall Array'],
+  },
+  {
+    type: 'ceil_laser',
+    name: 'Ceiling Beam Gimbal',
+    shortName: 'Ceil Laser',
+    slotKey: '9',
+    mount: 'ceiling',
+    cost: 175,
+    upgradeCosts: [215, 360],
+    maxHp: 9999,
+    range: 16.0,
+    fireRate: 1.5,
+    damage: 105,
+    isFloorTrap: false,
+    blocksGround: false,
+    accentColor: '#ff3878',
+    description: 'Inverted ceiling turret sweeping armor-melting thermal beams down onto bridges.',
+    tierNames: ['Gantry Laser', 'Twin Sweeper Pod', 'Orbital Lance Rig'],
+  },
+  {
+    type: 'ceil_crusher',
+    name: 'Ceiling Hydraulic Crusher',
+    shortName: 'Ceil Crusher',
+    slotKey: '0',
+    mount: 'ceiling',
+    cost: 165,
+    upgradeCosts: [200, 340],
+    maxHp: 9999,
+    range: 6.2,
+    fireRate: 0.42,
+    damage: 290,
+    isFloorTrap: false,
+    blocksGround: false,
+    accentColor: '#ffd166',
+    description: 'Suspended hydraulic slam-press smashing bridge corridors from directly overhead.',
+    tierNames: ['Drop Hammer', 'Seismic Piston Press', 'Abyssal Annihilator'],
   },
 ];
 
@@ -411,7 +671,7 @@ export const TOWER_MAP: Record<TowerType, TowerSpec> = Object.fromEntries(
 ) as Record<TowerType, TowerSpec>;
 
 export const UPGRADE_TREE: UpgradeNodeDef[] = [
-  // ===================== ARSENAL BRANCH (Player Weapons) =====================
+  // ===================== ARSENAL BRANCH =====================
   {
     id: 'ars_base',
     branch: 'arsenal',
@@ -509,7 +769,7 @@ export const UPGRADE_TREE: UpgradeNodeDef[] = [
     accentColor: '#c975ff',
   },
 
-  // ===================== FORTRESS BRANCH (Towers & Traps) =====================
+  // ===================== FORTRESS BRANCH =====================
   {
     id: 'fort_base',
     branch: 'fortress',
@@ -517,12 +777,12 @@ export const UPGRADE_TREE: UpgradeNodeDef[] = [
     col: 1,
     name: 'Reinforced Foundations',
     shortDesc: '+15% tower DMG & unlocks Tier 2 towers',
-    detail: 'Heavy steel mountings let Sentries, Pylons, Obelisks, and Traps evolve into Tier 2 configurations.',
+    detail: 'Heavy steel mountings let floor towers, wall launchers, and ceiling rigs evolve to Tier 2.',
     cost: 100,
     maxRank: 2,
     requires: [],
     icon: 'shield',
-    statLabel: 'Unlocks T2 Towers / +15% DMG',
+    statLabel: 'Unlocks T2 Defenses / +15% DMG',
     accentColor: '#48c8ff',
   },
   {
@@ -561,13 +821,13 @@ export const UPGRADE_TREE: UpgradeNodeDef[] = [
     tier: 2,
     col: 0,
     name: 'Hydraulic Killbox',
-    shortDesc: '-25% Spike reset & +Barricade thorns',
-    detail: 'Dual-stage pneumatic actuators double trap cycle speed while Barricades shock nearby aliens.',
+    shortDesc: '-25% Spike/Crusher CD & +Barricade thorns',
+    detail: 'Dual-stage pneumatic actuators accelerate Spikes & Ceiling Crushers while barricades shock attackers.',
     cost: 190,
     maxRank: 2,
     requires: ['fort_arc'],
     icon: 'spikes',
-    statLabel: 'Faster Spikes / Thorns',
+    statLabel: 'Faster Traps / Thorns',
     accentColor: '#8dff5e',
   },
   {
@@ -576,8 +836,8 @@ export const UPGRADE_TREE: UpgradeNodeDef[] = [
     tier: 2,
     col: 2,
     name: 'Siege Telemetry',
-    shortDesc: '+18% tower range & +16% fire rate',
-    detail: 'Long-baseline targeting relays link every dungeon turret into one overlapping firing grid.',
+    shortDesc: '+18% defense range & +16% fire rate',
+    detail: 'Long-baseline targeting relays link floor, wall, and ceiling rigs into one firing grid.',
     cost: 190,
     maxRank: 2,
     requires: ['fort_cryo'],
@@ -591,17 +851,17 @@ export const UPGRADE_TREE: UpgradeNodeDef[] = [
     tier: 4,
     col: 1,
     name: 'BASTION OVERDRIVE',
-    shortDesc: 'Capstone: Unlocks Tier 3 towers & +35% DMG',
-    detail: 'Activates supreme Tier 3 weapon spires (Vulcan Plasma, Storm Conduit, Absolute Zero, Nova Beam).',
+    shortDesc: 'Capstone: Unlocks Tier 3 defenses & +35% DMG',
+    detail: 'Activates supreme Tier 3 weapons across every floor tower, wall burner/ripper, and ceiling laser/crusher.',
     cost: 360,
     maxRank: 1,
     requires: ['fort_spikes', 'fort_range'],
     icon: 'crown',
-    statLabel: 'Unlocks T3 / +35% Tower DMG',
+    statLabel: 'Unlocks T3 / +35% Defense DMG',
     accentColor: '#ffd166',
   },
 
-  // ===================== COMMAND BRANCH (Tactics & Synergy) =====================
+  // ===================== COMMAND BRANCH =====================
   {
     id: 'cmd_base',
     branch: 'command',
@@ -639,7 +899,7 @@ export const UPGRADE_TREE: UpgradeNodeDef[] = [
     col: 2,
     name: 'Kinetic Exo-Boost',
     shortDesc: '+15% move speed & faster thruster dash',
-    detail: 'Upgraded leg servos and plasma thrusters let the Vanguard reposition across the whole hall.',
+    detail: 'Upgraded leg servos and plasma thrusters let the Vanguard traverse every bridge effortlessly.',
     cost: 125,
     maxRank: 2,
     requires: ['cmd_base'],
@@ -654,7 +914,7 @@ export const UPGRADE_TREE: UpgradeNodeDef[] = [
     col: 0,
     name: 'Fabrication Grid',
     shortDesc: '-10% build & upgrade costs',
-    detail: 'Streamlined dungeon nanoforges cut Scrap costs across barricades, turrets, and traps.',
+    detail: 'Streamlined dungeon nanoforges cut Scrap costs across barricades, towers, wall & ceiling traps.',
     cost: 180,
     maxRank: 2,
     requires: ['cmd_aegis'],
@@ -684,7 +944,7 @@ export const UPGRADE_TREE: UpgradeNodeDef[] = [
     col: 1,
     name: 'XENOCIDE SURGE',
     shortDesc: 'Capstone: +50% Crit vs CC, +40% Scrap',
-    detail: 'Apex tactical doctrine unites player firepower, cryo vents, and arc pylons into an unstoppable purge.',
+    detail: 'Apex tactical doctrine unites player firepower, cryo vents, wall burners, and ceiling beams.',
     cost: 320,
     maxRank: 1,
     requires: ['cmd_discount', 'cmd_combo'],
@@ -712,117 +972,118 @@ export const SHOWCASE_WAVES: WaveDef[] = [
     number: 1,
     title: 'Breach Contact',
     entries: [
-      { species: 'drone', count: 8, interval: 0.72, delay: 0 },
-      { species: 'stalker', count: 3, interval: 1.4, delay: 3.0 },
-      { species: 'squid', count: 2, interval: 2.2, delay: 5.5 },
+      { species: 'drone', count: 12, interval: 0.62, delay: 0 },
+      { species: 'stalker', count: 4, interval: 1.3, delay: 2.5 },
+      { species: 'squid', count: 3, interval: 2.0, delay: 4.5 },
     ],
   },
   {
     number: 2,
-    title: 'Chitin Stalkers & Spitters',
+    title: 'Bridge Assault',
     entries: [
-      { species: 'drone', count: 10, interval: 0.55, delay: 0 },
-      { species: 'stalker', count: 5, interval: 1.15, delay: 2.0 },
-      { species: 'spitter', count: 3, interval: 2.1, delay: 4.5 },
-      { species: 'squid', count: 3, interval: 1.9, delay: 6.0 },
+      { species: 'drone', count: 14, interval: 0.5, delay: 0 },
+      { species: 'stalker', count: 6, interval: 1.05, delay: 2.0 },
+      { species: 'spitter', count: 4, interval: 1.8, delay: 4.0 },
+      { species: 'squid', count: 4, interval: 1.7, delay: 5.5 },
     ],
   },
   {
     number: 3,
-    title: 'Carapace Vanguard',
+    title: 'Foundry & Smelter Siege',
     entries: [
-      { species: 'stalker', count: 6, interval: 1.0, delay: 0 },
-      { species: 'juggernaut', count: 2, interval: 3.5, delay: 2.5 },
-      { species: 'squid', count: 4, interval: 1.5, delay: 4.0 },
-      { species: 'spitter', count: 4, interval: 1.8, delay: 5.0 },
-      { species: 'drone', count: 12, interval: 0.45, delay: 7.0 },
+      { species: 'stalker', count: 8, interval: 0.9, delay: 0 },
+      { species: 'juggernaut', count: 3, interval: 3.1, delay: 2.0 },
+      { species: 'squid', count: 5, interval: 1.4, delay: 3.5 },
+      { species: 'spitter', count: 5, interval: 1.6, delay: 4.5 },
+      { species: 'drone', count: 16, interval: 0.4, delay: 6.5 },
     ],
   },
   {
     number: 4,
     title: 'Abyssal Convergence',
     entries: [
-      { species: 'squid', count: 7, interval: 1.05, delay: 0 },
-      { species: 'spitter', count: 6, interval: 1.35, delay: 1.8 },
-      { species: 'stalker', count: 8, interval: 0.85, delay: 2.5 },
-      { species: 'juggernaut', count: 3, interval: 2.8, delay: 4.5 },
+      { species: 'squid', count: 8, interval: 0.95, delay: 0 },
+      { species: 'spitter', count: 7, interval: 1.25, delay: 1.6 },
+      { species: 'stalker', count: 10, interval: 0.78, delay: 2.2 },
+      { species: 'juggernaut', count: 4, interval: 2.5, delay: 4.0 },
     ],
   },
   {
     number: 5,
     title: 'APEX: Brood Matriarch',
     entries: [
-      { species: 'drone', count: 10, interval: 0.45, delay: 0 },
-      { species: 'stalker', count: 5, interval: 1.0, delay: 1.5 },
-      { species: 'matriarch', count: 1, interval: 1.0, delay: 3.5 },
-      { species: 'squid', count: 5, interval: 1.4, delay: 5.5 },
-      { species: 'spitter', count: 4, interval: 1.8, delay: 7.0 },
-      { species: 'juggernaut', count: 2, interval: 3.4, delay: 9.0 },
+      { species: 'drone', count: 14, interval: 0.42, delay: 0 },
+      { species: 'stalker', count: 6, interval: 0.9, delay: 1.5 },
+      { species: 'matriarch', count: 1, interval: 1.0, delay: 3.0 },
+      { species: 'squid', count: 6, interval: 1.3, delay: 5.0 },
+      { species: 'spitter', count: 5, interval: 1.6, delay: 6.5 },
+      { species: 'juggernaut', count: 3, interval: 3.0, delay: 8.5 },
     ],
   },
 ];
 
-// Showcase pre-built Orcs-Must-Die style S-Curve Killbox
 export interface InitialTowerPlacement {
   col: number;
   row: number;
   type: TowerType;
   tier: 1 | 2 | 3;
+  hardpointId?: string;
 }
 
+/**
+ * Rich multi-room Showcase deployment demonstrating barricades, floor towers,
+ * bridge spike traps, AND pre-mounted Wall & Ceiling traps across all 4 themed rooms!
+ */
 export const SHOWCASE_LAYOUT: InitialTowerPlacement[] = [
-  // West barricade wall leaving TWO open flanking lanes: North (col 6, rows 2-3) & South (col 6, rows 8-9)
-  { col: 6, row: 0, type: 'barricade', tier: 1 },
-  { col: 6, row: 1, type: 'barricade', tier: 1 },
-  { col: 6, row: 4, type: 'barricade', tier: 2 },
-  { col: 6, row: 5, type: 'barricade', tier: 1 },
-  { col: 6, row: 6, type: 'barricade', tier: 1 },
-  { col: 6, row: 7, type: 'barricade', tier: 2 },
-  { col: 6, row: 10, type: 'barricade', tier: 1 },
-  { col: 6, row: 11, type: 'barricade', tier: 1 },
+  // Hive Breach Atrium: subtle barricades guiding initial split across the 3 bridges
+  { col: 7, row: 7, type: 'barricade', tier: 1 },
+  { col: 7, row: 10, type: 'barricade', tier: 1 },
+  { col: 6, row: 5, type: 'spikes', tier: 1 },
+  { col: 6, row: 12, type: 'spikes', tier: 1 },
+  { col: 5, row: 8, type: 'sentry', tier: 1 },
 
-  // East barricade wall leaving TWO open lanes: North (col 11, rows 2-3) & South (col 11, rows 8-9)
-  { col: 11, row: 0, type: 'barricade', tier: 1 },
-  { col: 11, row: 1, type: 'barricade', tier: 1 },
-  { col: 11, row: 4, type: 'barricade', tier: 1 },
-  { col: 11, row: 5, type: 'barricade', tier: 1 },
-  { col: 11, row: 6, type: 'barricade', tier: 1 },
-  { col: 11, row: 7, type: 'barricade', tier: 2 },
-  { col: 11, row: 10, type: 'barricade', tier: 1 },
-  { col: 11, row: 11, type: 'barricade', tier: 1 },
+  // West Bridges kill-traps
+  { col: 10, row: 5, type: 'spikes', tier: 2 },
+  { col: 11, row: 12, type: 'spikes', tier: 2 },
 
-  // Recessed Spike Floor Traps guarding BOTH North & South choke lanes!
-  { col: 5, row: 3, type: 'spikes', tier: 2 },
-  { col: 6, row: 3, type: 'spikes', tier: 1 },
-  { col: 6, row: 8, type: 'spikes', tier: 2 },
-  { col: 8, row: 4, type: 'spikes', tier: 1 },
-  { col: 10, row: 8, type: 'spikes', tier: 2 },
-  { col: 11, row: 8, type: 'spikes', tier: 1 },
-  { col: 11, row: 3, type: 'spikes', tier: 1 },
-  { col: 13, row: 6, type: 'spikes', tier: 2 },
+  // Cryo Foundry Lab (Center-North)
+  { col: 14, row: 4, type: 'cryo', tier: 2 },
+  { col: 17, row: 5, type: 'arc', tier: 2 },
+  { col: 18, row: 6, type: 'spikes', tier: 1 },
+  { col: 21, row: 4, type: 'sentry', tier: 2 },
 
-  // Active defense towers framing both corridors
-  { col: 3, row: 3, type: 'sentry', tier: 2 },
-  { col: 5, row: 6, type: 'cryo', tier: 2 },
-  { col: 7, row: 5, type: 'arc', tier: 2 },
-  { col: 8, row: 2, type: 'sentry', tier: 1 },
-  { col: 10, row: 4, type: 'cryo', tier: 1 },
-  { col: 10, row: 6, type: 'arc', tier: 2 },
-  { col: 12, row: 5, type: 'arc', tier: 1 },
-  { col: 12, row: 9, type: 'sentry', tier: 2 },
-  { col: 14, row: 3, type: 'rail', tier: 2 },
-  { col: 14, row: 8, type: 'rail', tier: 1 },
+  // Magma Smelter Vault (Center-South)
+  { col: 14, row: 13, type: 'arc', tier: 2 },
+  { col: 17, row: 12, type: 'cryo', tier: 1 },
+  { col: 18, row: 11, type: 'spikes', tier: 2 },
+  { col: 21, row: 13, type: 'sentry', tier: 2 },
+
+  // East Gatehouse Bridge approach
+  { col: 24, row: 8, type: 'spikes', tier: 2 },
+  { col: 25, row: 5, type: 'spikes', tier: 1 },
+  { col: 25, row: 12, type: 'spikes', tier: 1 },
+
+  // Aegis Sanctum (East cathedral defense ring!)
+  { col: 28, row: 7, type: 'barricade', tier: 2 },
+  { col: 28, row: 10, type: 'barricade', tier: 2 },
+  { col: 29, row: 5, type: 'arc', tier: 2 },
+  { col: 29, row: 12, type: 'cryo', tier: 2 },
+  { col: 31, row: 6, type: 'rail', tier: 2 },
+  { col: 31, row: 11, type: 'rail', tier: 2 },
+
+  // Pre-mounted WALL & CEILING TRAPS in action across all rooms & bridges!
+  { col: 4, row: 4, type: 'wall_blades', tier: 2, hardpointId: 'w_hive_p1' },
+  { col: 4, row: 13, type: 'wall_flame', tier: 2, hardpointId: 'w_hive_p2' },
+  { col: 10, row: 5, type: 'ceil_laser', tier: 2, hardpointId: 'c_wb_n' },
+  { col: 11, row: 8, type: 'ceil_crusher', tier: 2, hardpointId: 'c_wb_c' },
+  { col: 10, row: 12, type: 'ceil_laser', tier: 1, hardpointId: 'c_wb_s' },
+  { col: 15, row: 1, type: 'wall_blades', tier: 2, hardpointId: 'w_cryo_1' },
+  { col: 18, row: 5, type: 'ceil_crusher', tier: 2, hardpointId: 'c_cryo_2' },
+  { col: 15, row: 16, type: 'wall_flame', tier: 2, hardpointId: 'w_melt_1' },
+  { col: 18, row: 12, type: 'ceil_laser', tier: 2, hardpointId: 'c_melt_2' },
+  { col: 24, row: 5, type: 'ceil_crusher', tier: 1, hardpointId: 'c_eb_n' },
+  { col: 25, row: 8, type: 'ceil_laser', tier: 2, hardpointId: 'c_eb_c' },
+  { col: 29, row: 3, type: 'wall_blades', tier: 2, hardpointId: 'w_sanc_n' },
+  { col: 29, row: 14, type: 'wall_flame', tier: 2, hardpointId: 'w_sanc_s' },
+  { col: 32, row: 8, type: 'ceil_laser', tier: 2, hardpointId: 'c_sanc_c2' },
 ];
-
-export function gridToWorld(col: number, row: number): [number, number] {
-  return [
-    (col - (GRID_COLS - 1) / 2) * TILE_SIZE,
-    (row - (GRID_ROWS - 1) / 2) * TILE_SIZE,
-  ];
-}
-
-export function worldToGrid(x: number, z: number): [number, number] {
-  const col = Math.round(x / TILE_SIZE + (GRID_COLS - 1) / 2);
-  const row = Math.round(z / TILE_SIZE + (GRID_ROWS - 1) / 2);
-  return [col, row];
-}

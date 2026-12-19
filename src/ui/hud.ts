@@ -62,6 +62,7 @@ export class HudRenderer {
       snap.scrap,
       snap.kills,
       snap.combo,
+      snap.playerZone,
       snap.activeWeapon,
       snap.selectedBuild,
       snap.selectedTowerInfo?.id,
@@ -113,11 +114,11 @@ export class HudRenderer {
           <button class="btn" data-act="open-lab">Specimen Lab (6 Aliens)</button>
         </div>
         <div class="title-badges">
+          <span class="pill-tag">4 THEMED ROOMS & 6 BRIDGES</span>
           <span class="pill-tag">6 WEAPONS • 1–6</span>
+          <span class="pill-tag">FLOOR, WALL & CEILING TRAPS</span>
           <span class="pill-tag">6 ALIEN SPECIES</span>
-          <span class="pill-tag">6 TOWERS & TRAPS</span>
           <span class="pill-tag">18-NODE UPGRADE TREE</span>
-          <span class="pill-tag">DYNAMIC A* BARRICADES</span>
         </div>
       </div>
     `;
@@ -143,12 +144,13 @@ export class HudRenderer {
     const buildSlots = TOWERS.map((t) => {
       const cost = Math.round(t.cost * (1 - this.engine.mods.buildDiscount));
       const active = snap.selectedBuild === t.type ? 'active' : '';
+      const tag = t.mount === 'wall' ? 'WALL' : t.mount === 'ceiling' ? 'CEIL' : t.isFloorTrap ? 'Trap' : t.type === 'barricade' ? 'Reroute' : 'Tower';
       return `
         <button class="slot-btn ${active}" style="--slot-color:${t.accentColor}" data-build="${t.type}">
           <div class="slot-stripe"></div>
           <div class="slot-top"><span>[${t.slotKey}]</span><span>${cost}◆</span></div>
           <div class="slot-name">${t.shortName}</div>
-          <div class="slot-meta">${t.isFloorTrap ? 'Floor Trap' : t.type === 'barricade' ? 'Reroute' : 'Tower'}</div>
+          <div class="slot-meta">${tag}</div>
         </button>
       `;
     }).join('');
@@ -218,10 +220,16 @@ export class HudRenderer {
 
     this.root.innerHTML = `
       ${snap.damageFlash > 0.12 ? `<div class="damage-flash" style="opacity:${snap.damageFlash}"></div>` : ''}
-      ${!snap.selectedBuild && snap.pointerLocked ? `<div class="crosshair"></div><div class="hit-marker" style="${hitMarkerStyle}"></div>` : ''}
+      ${!snap.selectedBuild && !snap.tacticalCam ? `<div class="crosshair"></div><div class="hit-marker" style="${hitMarkerStyle}"></div>` : ''}
 
       <div class="hud-top">
         <div class="hud-cluster interactive">
+          <div class="stat-card">
+            <div>
+              <div class="stat-label">SECTOR 09 ZONE</div>
+              <div class="stat-val" style="color:var(--accent-cyan);font-size:12px">${snap.playerZone}</div>
+            </div>
+          </div>
           <div class="stat-card">
             <div>
               <div class="stat-label">WAVE</div>
@@ -279,8 +287,8 @@ export class HudRenderer {
       ${
         snap.selectedBuild && snap.buildWarning
           ? `<div class="build-warning" style="${
-              snap.buildWarning.includes('BREACH')
-                ? 'color:#ffd166;background:rgba(42,26,6,0.9);border-color:rgba(255,184,77,0.7);'
+              snap.buildWarning.includes('BREACH') || snap.buildWarning.includes('MOUNT')
+                ? 'color:#7ef2ff;background:rgba(8,24,38,0.9);border-color:rgba(78,224,255,0.65);'
                 : ''
             }">${snap.buildWarning}</div>`
           : ''
@@ -288,7 +296,7 @@ export class HudRenderer {
       ${inspectorHtml}
 
       <div class="controls-hint">
-        WASD Move &nbsp;•&nbsp; Click Fire / Place &nbsp;•&nbsp; Right-Drag Orbit / Inspect &nbsp;•&nbsp; Space Jump &nbsp;•&nbsp; Shift Dash &nbsp;•&nbsp; 1–6 Weapons &nbsp;•&nbsp; Z–N Build &nbsp;•&nbsp; U Upgrade Tree
+        Mouse Turns Character & Aim &nbsp;•&nbsp; WASD Move &nbsp;•&nbsp; Click Fire / Mount &nbsp;•&nbsp; 1–6 Weapons &nbsp;•&nbsp; Z–N Floor &nbsp;•&nbsp; 7–0 Wall & Ceiling &nbsp;•&nbsp; T Overview &nbsp;•&nbsp; U Tree
       </div>
 
       <div class="hud-bottom">

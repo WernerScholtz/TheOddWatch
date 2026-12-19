@@ -24,9 +24,27 @@ export type TowerType =
   | 'arc'
   | 'cryo'
   | 'rail'
-  | 'spikes';
+  | 'spikes'
+  | 'wall_blades'
+  | 'wall_flame'
+  | 'ceil_laser'
+  | 'ceil_crusher';
+
+export type MountKind = 'floor' | 'wall' | 'ceiling';
+
+export type TileZone = 'void' | 'hive' | 'bridge' | 'cryo' | 'smelter' | 'plaza' | 'sanctum' | 'pillar';
 
 export type UpgradeBranch = 'arsenal' | 'fortress' | 'command';
+
+export interface HardpointDef {
+  id: string;
+  kind: 'wall' | 'ceiling';
+  col: number;
+  row: number;
+  worldPos: [number, number, number];
+  normal: [number, number, number]; // direction trap faces/fires into the lane
+  zone: TileZone;
+}
 
 export interface AlienSpeciesSpec {
   id: AlienSpeciesId;
@@ -35,7 +53,7 @@ export interface AlienSpeciesSpec {
   threatClass: 'LOW' | 'MODERATE' | 'HIGH' | 'SEVERE' | 'EXTREME' | 'APEX';
   hp: number;
   speed: number;
-  armor: number; // 0..0.75 damage reduction
+  armor: number;
   bounty: number;
   coreDamage: number;
   flying: boolean;
@@ -52,20 +70,20 @@ export interface AlienSpeciesSpec {
 
 export interface WeaponSpec {
   id: WeaponId;
-  index: number; // 1..6
+  index: number;
   name: string;
   shortName: string;
   tier: number;
   role: string;
   damage: number;
-  fireRate: number; // shots per second
+  fireRate: number;
   projectileSpeed: number;
   spread: number;
   pellets: number;
   range: number;
   color: string;
   emissive: string;
-  unlockCost: number; // informational in tree
+  unlockCost: number;
   description: string;
   isContinuous?: boolean;
   slowAmount?: number;
@@ -81,8 +99,9 @@ export interface TowerSpec {
   name: string;
   shortName: string;
   slotKey: string;
+  mount: MountKind;
   cost: number;
-  upgradeCosts: [number, number]; // T1->T2, T2->T3
+  upgradeCosts: [number, number];
   maxHp: number;
   range: number;
   fireRate: number;
@@ -97,8 +116,8 @@ export interface TowerSpec {
 export interface UpgradeNodeDef {
   id: string;
   branch: UpgradeBranch;
-  tier: 0 | 1 | 2 | 3 | 4; // 0 = base, 4 = capstone
-  col: number; // layout slot within branch (0..2)
+  tier: 0 | 1 | 2 | 3 | 4;
+  col: number;
   name: string;
   shortDesc: string;
   detail: string;
@@ -136,10 +155,10 @@ export interface ComputedModifiers {
   coreMaxShield: number;
   playerDashCooldownMult: number;
   playerMoveSpeedMult: number;
-  thermalShockMult: number; // bonus dmg on slowed+stunned/arc targets
-  weakpointStunBonus: number; // bonus player dmg vs stunned/slowed
+  thermalShockMult: number;
+  weakpointStunBonus: number;
   passiveScrapPerSec: number;
-  buildDiscount: number; // 0..0.25
+  buildDiscount: number;
   unlockedWeaponMaxTier: number;
 }
 
@@ -160,12 +179,14 @@ export interface HudSnapshot {
   combo: number;
   playerHp: number;
   playerMaxHp: number;
-  dashReady: number; // 0..1
+  playerZone: string;
+  dashReady: number;
   activeWeapon: WeaponId;
   selectedBuild: TowerType | null;
   selectedTowerInfo: {
     id: number;
     type: TowerType;
+    mount: MountKind;
     name: string;
     tier: 1 | 2 | 3;
     nextTierName: string | null;
@@ -186,9 +207,9 @@ export interface HudSnapshot {
   bannerText: string | null;
   bannerColor: string;
   buildWarning: string | null;
-  hitMarker: number; // 0..1
+  hitMarker: number;
   hitMarkerCrit: boolean;
-  damageFlash: number; // 0..1
+  damageFlash: number;
   labSpecies: AlienSpeciesId;
   labAnim: AlienAnimState;
   labLighting: 'biolab' | 'dungeon' | 'noir';

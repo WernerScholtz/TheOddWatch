@@ -406,15 +406,18 @@ body,
 
 .dock {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   pointer-events: auto;
   flex-wrap: wrap;
+}
+.dock:last-child {
+  justify-content: flex-end;
 }
 
 .slot-btn {
   position: relative;
-  min-width: 92px;
-  padding: 7px 9px 6px;
+  min-width: 78px;
+  padding: 6px 8px 5px;
   text-align: left;
   background: var(--bg-glass);
   border: 1px solid var(--border-subtle);

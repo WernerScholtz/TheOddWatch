@@ -59,7 +59,7 @@ export function createDungeonEnvironment(renderer: THREE.WebGLRenderer): THREE.T
   floor.rotation.x = -Math.PI / 2;
   envScene.add(floor);
 
-  const rt = pmrem.fromScene(envScene, 0.065);
+  const rt = pmrem.fromScene(envScene, 0.038);
   pmrem.dispose();
   return rt.texture;
 }
