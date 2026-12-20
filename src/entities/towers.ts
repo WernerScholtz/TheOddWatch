@@ -10,6 +10,7 @@ export interface TowerVisualRig {
   muzzlePoint: THREE.Object3D;
   spikeBed?: THREE.Object3D;
   crusherSlab?: THREE.Object3D;
+  crusherPistons?: THREE.Object3D;
   sawBlade?: THREE.Object3D;
   accentMat: THREE.MeshStandardMaterial;
   haloRings: THREE.Object3D[];
@@ -84,6 +85,7 @@ export function createTowerRig(type: TowerType, tier: 1 | 2 | 3, tex: TextureLib
   let barrelGroup: THREE.Object3D | undefined;
   let spikeBed: THREE.Object3D | undefined;
   let crusherSlab: THREE.Object3D | undefined;
+  let crusherPistons: THREE.Object3D | undefined;
   let sawBlade: THREE.Object3D | undefined;
 
   if (type === 'barricade') {
@@ -450,13 +452,18 @@ export function createTowerRig(type: TowerType, tier: 1 | 2 | 3, tex: TextureLib
     housing.position.y = -0.22;
     root.add(housing);
 
+    crusherPistons = new THREE.Group();
+    const pistonGeo = new THREE.CylinderGeometry(0.11, 0.11, 1.0, 8);
     for (const sx of [-0.85, 0.85]) {
       for (const sz of [-0.85, 0.85]) {
-        const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.5, 8), steelMat);
-        piston.position.set(sx, -0.95, sz);
-        root.add(piston);
+        const piston = new THREE.Mesh(pistonGeo, steelMat);
+        piston.position.set(sx, -0.5, sz);
+        crusherPistons.add(piston);
       }
     }
+    crusherPistons.position.y = -0.22;
+    crusherPistons.scale.y = 0.88;
+    root.add(crusherPistons);
 
     crusherSlab = new THREE.Group();
     crusherSlab.position.y = -1.1; // retracted up against ceiling until triggered!
@@ -493,6 +500,7 @@ export function createTowerRig(type: TowerType, tier: 1 | 2 | 3, tex: TextureLib
     muzzlePoint,
     spikeBed,
     crusherSlab,
+    crusherPistons,
     sawBlade,
     accentMat,
     haloRings,

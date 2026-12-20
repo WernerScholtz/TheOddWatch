@@ -220,7 +220,7 @@ export class HudRenderer {
 
     this.root.innerHTML = `
       ${snap.damageFlash > 0.12 ? `<div class="damage-flash" style="opacity:${snap.damageFlash}"></div>` : ''}
-      ${!snap.selectedBuild && !snap.tacticalCam ? `<div class="crosshair"></div><div class="hit-marker" style="${hitMarkerStyle}"></div>` : ''}
+      ${!snap.tacticalCam ? `<div class="crosshair ${snap.selectedBuild ? 'build-mode' : ''}" style="${snap.selectedBuild ? `--xhair-color:${TOWERS.find((t) => t.type === snap.selectedBuild)?.accentColor ?? '#4effce'}` : ''}"></div><div class="hit-marker" style="${hitMarkerStyle}"></div>` : ''}
 
       <div class="hud-top">
         <div class="hud-cluster interactive">
@@ -296,7 +296,7 @@ export class HudRenderer {
       ${inspectorHtml}
 
       <div class="controls-hint">
-        Mouse Turns Character & Aim &nbsp;•&nbsp; WASD Move &nbsp;•&nbsp; Click Fire / Mount &nbsp;•&nbsp; 1–6 Weapons &nbsp;•&nbsp; Z–N Floor &nbsp;•&nbsp; 7–0 Wall & Ceiling &nbsp;•&nbsp; T Overview &nbsp;•&nbsp; U Tree
+        Mouse Turns Character & Aim &nbsp;•&nbsp; WASD Move &nbsp;•&nbsp; Click Fire / Place Trap &nbsp;•&nbsp; Right-Click / Esc Cancel Build &nbsp;•&nbsp; 1–6 Weapons &nbsp;•&nbsp; Z–N Floor &nbsp;•&nbsp; 7–0 Wall & Ceiling &nbsp;•&nbsp; T Overview &nbsp;•&nbsp; U Tree
       </div>
 
       <div class="hud-bottom">

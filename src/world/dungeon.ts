@@ -25,6 +25,8 @@ export interface DungeonVisuals {
   spores: THREE.Points;
   sconceLights: THREE.PointLight[];
   buildGhost: THREE.Group;
+  buildGhostTile: THREE.Mesh;
+  buildGhostWire: THREE.LineSegments;
   buildGhostMat: THREE.MeshBasicMaterial;
   buildRangeRing: THREE.Mesh;
   steamPlumes: Array<{ mesh: THREE.Mesh; phase: number; baseX: number; baseZ: number }>;
@@ -123,7 +125,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   // Shared tile slab geometry
   const tileGeo = new THREE.BoxGeometry(TILE_SIZE, 0.75, TILE_SIZE);
   const bridgeGeo = new THREE.BoxGeometry(TILE_SIZE, 0.48, TILE_SIZE);
-  const wallEdgeGeo = new THREE.BoxGeometry(TILE_SIZE, 8.6, 0.85);
+  const wallEdgeGeo = new THREE.BoxGeometry(TILE_SIZE, 10.6, 0.85);
   const railGeo = new THREE.BoxGeometry(TILE_SIZE, 0.92, 0.16);
   const pierGeo = new THREE.BoxGeometry(0.65, 22, 0.65);
 
@@ -247,7 +249,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
         for (const [dc, dr, ox, oz, rotY] of neighbors) {
           if (!isSolidFloor(c + dc, r + dr)) {
             const wMesh = new THREE.Mesh(wallEdgeGeo, wallMat);
-            wMesh.position.set(wx + ox, 4.1, wz + oz);
+            wMesh.position.set(wx + ox, 5.1, wz + oz);
             if (rotY) wMesh.rotation.y = Math.PI / 2;
             wMesh.receiveShadow = true;
             wMesh.castShadow = true;
@@ -282,8 +284,8 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     plinth.receiveShadow = true;
     pGroup.add(plinth);
 
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE * 0.72, 10.5, TILE_SIZE * 0.72), wallMat);
-    shaft.position.y = 5.6;
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE * 0.72, 11.6, TILE_SIZE * 0.72), wallMat);
+    shaft.position.y = 6.15;
     shaft.castShadow = true;
     shaft.receiveShadow = true;
     pGroup.add(shaft);
@@ -501,20 +503,20 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     [29, 3, 14],
     [32, 3, 14],
   ];
-  // Group distinct ceiling trap beams cleanly
+  // Group distinct ceiling trap beams cleanly at vaulted cathedral height so camera never clips
   const uniqueGantryCols = new Set(HARDPOINTS.filter((h) => h.kind === 'ceiling').map((h) => h.col));
   for (const col of uniqueGantryCols) {
     const [gx] = gridToWorld(col, 8);
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, ARENA_DEPTH * 0.86), darkIronMat);
-    beam.position.set(gx, 6.05, 0);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, ARENA_DEPTH * 0.88), darkIronMat);
+    beam.position.set(gx, 10.45, 0);
     raftersGroup.add(beam);
 
-    // Subtle cold gantry light rail
+    // Subtle cold gantry light rail along underside of vaulted beam
     const strip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, 0.08, ARENA_DEPTH * 0.82),
+      new THREE.BoxGeometry(0.24, 0.08, ARENA_DEPTH * 0.84),
       new THREE.MeshBasicMaterial({ color: 0x4fb8e8 })
     );
-    strip.position.set(gx, 5.66, 0);
+    strip.position.set(gx, 10.06, 0);
     raftersGroup.add(strip);
   }
   void gantrySpans;
@@ -522,7 +524,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   // ================== WALL & CEILING HARDPOINT MARKERS ==================
   const hardpointMarkers = new Map<string, THREE.Mesh>();
   const wpGeo = new THREE.BoxGeometry(1.75, 1.35, 0.14);
-  const cpGeo = new THREE.BoxGeometry(1.9, 0.14, 1.9);
+  const cpGeo = new THREE.BoxGeometry(2.15, 0.22, 2.15);
 
   for (const hp of HARDPOINTS) {
     const mat = new THREE.MeshBasicMaterial({
@@ -559,13 +561,16 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
       }
       m.visible = true;
       if (mode === hp.kind) {
-        mat.opacity = hoveredId === hp.id ? 0.95 : 0.65;
-        mat.wireframe = hoveredId !== hp.id;
-        mat.color.setHex(hoveredId === hp.id ? 0x4effb8 : hp.kind === 'wall' ? 0xffb84d : 0x48e8ff);
+        const isHovered = hoveredId === hp.id;
+        mat.opacity = isHovered ? 0.95 : 0.65;
+        mat.wireframe = !isHovered;
+        mat.color.setHex(isHovered ? 0x4effb8 : hp.kind === 'wall' ? 0xffb84d : 0x48e8ff);
+        m.scale.setScalar(isHovered ? 1.18 : 1.0);
       } else {
         mat.opacity = 0.18;
         mat.wireframe = true;
         mat.color.setHex(hp.kind === 'wall' ? 0xffa638 : 0x48e0ff);
+        m.scale.setScalar(1.0);
       }
     }
   }
@@ -705,6 +710,8 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     spores,
     sconceLights,
     buildGhost,
+    buildGhostTile: tileBox,
+    buildGhostWire: ghostWire,
     buildGhostMat,
     buildRangeRing,
     steamPlumes,

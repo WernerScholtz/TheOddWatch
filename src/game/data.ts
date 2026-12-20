@@ -160,7 +160,7 @@ export const HARDPOINTS: HardpointDef[] = (() => {
     list.push({ id, kind: 'wall', col, row, worldPos: [x, 1.9, z], normal: [nx, 0, nz], zone });
   };
 
-  const addCeil = (id: string, col: number, row: number, zone: TileZone, y = 5.45) => {
+  const addCeil = (id: string, col: number, row: number, zone: TileZone, y = 9.95) => {
     const [wx, wz] = gridToWorld(col, row);
     list.push({ id, kind: 'ceiling', col, row, worldPos: [wx, y, wz], normal: [0, -1, 0], zone });
   };
@@ -172,43 +172,43 @@ export const HARDPOINTS: HardpointDef[] = (() => {
   addWall('w_hive_p2', 4, 13, 'north', 'hive');
 
   // West bridge ceiling gantries (above all 3 bridges!)
-  addCeil('c_wb_n', 10, 5, 'bridge', 5.45);
-  addCeil('c_wb_c', 11, 8, 'bridge', 5.45);
-  addCeil('c_wb_s', 10, 12, 'bridge', 5.45);
+  addCeil('c_wb_n', 10, 5, 'bridge', 9.95);
+  addCeil('c_wb_c', 11, 8, 'bridge', 9.95);
+  addCeil('c_wb_s', 10, 12, 'bridge', 9.95);
 
   // Cryo Foundry Lab walls & ceiling gantries
   addWall('w_cryo_1', 15, 1, 'north', 'cryo');
   addWall('w_cryo_2', 20, 1, 'north', 'cryo');
   addWall('w_cryo_p1', 16, 3, 'south', 'cryo');
   addWall('w_cryo_p2', 19, 3, 'south', 'cryo');
-  addCeil('c_cryo_1', 14, 5, 'cryo', 5.8);
-  addCeil('c_cryo_2', 18, 5, 'cryo', 5.8);
-  addCeil('c_cryo_3', 21, 5, 'cryo', 5.8);
+  addCeil('c_cryo_1', 14, 5, 'cryo', 10.1);
+  addCeil('c_cryo_2', 18, 5, 'cryo', 10.1);
+  addCeil('c_cryo_3', 21, 5, 'cryo', 10.1);
 
   // Magma Smelter Vault walls & ceiling gantries
   addWall('w_melt_1', 15, 16, 'south', 'smelter');
   addWall('w_melt_2', 20, 16, 'south', 'smelter');
   addWall('w_melt_p1', 16, 14, 'north', 'smelter');
   addWall('w_melt_p2', 19, 14, 'north', 'smelter');
-  addCeil('c_melt_1', 14, 12, 'smelter', 5.8);
-  addCeil('c_melt_2', 18, 12, 'smelter', 5.8);
-  addCeil('c_melt_3', 21, 12, 'smelter', 5.8);
+  addCeil('c_melt_1', 14, 12, 'smelter', 10.1);
+  addCeil('c_melt_2', 18, 12, 'smelter', 10.1);
+  addCeil('c_melt_3', 21, 12, 'smelter', 10.1);
 
   // Reactor Overpass central ceiling beam
-  addCeil('c_plaza_1', 17, 8, 'plaza', 5.5);
+  addCeil('c_plaza_1', 17, 8, 'plaza', 9.95);
 
   // East Gatehouse bridge ceiling gantries
-  addCeil('c_eb_n', 24, 5, 'bridge', 5.45);
-  addCeil('c_eb_c', 25, 8, 'bridge', 5.45);
-  addCeil('c_eb_s', 24, 12, 'bridge', 5.45);
+  addCeil('c_eb_n', 24, 5, 'bridge', 9.95);
+  addCeil('c_eb_c', 25, 8, 'bridge', 9.95);
+  addCeil('c_eb_s', 24, 12, 'bridge', 9.95);
 
   // Aegis Sanctum wall & ceiling bastion mounts
   addWall('w_sanc_n', 29, 3, 'north', 'sanctum');
   addWall('w_sanc_s', 29, 14, 'south', 'sanctum');
   addWall('w_sanc_p1', 30, 5, 'south', 'sanctum');
   addWall('w_sanc_p2', 30, 12, 'north', 'sanctum');
-  addCeil('c_sanc_c', 29, 8, 'sanctum', 5.8);
-  addCeil('c_sanc_c2', 32, 8, 'sanctum', 5.8);
+  addCeil('c_sanc_c', 29, 8, 'sanctum', 10.1);
+  addCeil('c_sanc_c2', 32, 8, 'sanctum', 10.1);
 
   return list;
 })();
@@ -637,7 +637,7 @@ export const TOWERS: TowerSpec[] = [
     cost: 175,
     upgradeCosts: [215, 360],
     maxHp: 9999,
-    range: 16.0,
+    range: 18.5,
     fireRate: 1.5,
     damage: 105,
     isFloorTrap: false,

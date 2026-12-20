@@ -703,6 +703,13 @@ export class XenocryptEngine {
   public selectWeapon(id: WeaponId): void {
     this.activeWeapon = id;
     this.playerRig.setWeapon(id);
+    if (this.selectedBuild) {
+      this.selectedBuild = null;
+      this.hoveredHardpoint = null;
+      this.hoverTile = null;
+      this.buildWarning = null;
+      this.updateHardpointVisuals();
+    }
     this.emitHud();
   }
 
@@ -710,11 +717,9 @@ export class XenocryptEngine {
     this.selectedBuild = this.selectedBuild === type ? null : type;
     if (this.selectedBuild) {
       this.selectedTowerId = null;
-      if (document.pointerLockElement === this.canvas) {
-        document.exitPointerLock();
-      }
     }
     this.hoveredHardpoint = null;
+    this.hoverTile = null;
     this.buildWarning = null;
     this.updateHardpointVisuals();
     this.emitHud();
@@ -1008,8 +1013,10 @@ export class XenocryptEngine {
     if (this.mode !== 'play') return;
 
     if (e.button === 2) {
-      if (this.selectedBuild) {
-        this.rightMouseDown = true; // right-drag orbits while building!
+      if (this.selectedBuild && !this.tacticalCam) {
+        this.selectBuild(null); // right-click cancels build mode cleanly
+      } else if (this.selectedBuild) {
+        this.rightMouseDown = true;
       } else {
         this.rightMouseDown = true;
         this.trySelectTowerUnderCursor();
@@ -1020,6 +1027,9 @@ export class XenocryptEngine {
     if (e.button === 0) {
       if (this.selectedBuild) {
         this.tryPlaceSelectedTower();
+        if (!this.pointerLocked && !this.tacticalCam) {
+          this.requestPointerLock();
+        }
         return;
       }
       // Lock pointer smoothly for infinite shooter rotation while firing immediately
@@ -1042,10 +1052,9 @@ export class XenocryptEngine {
 
   /**
    * Fluid mouse-turn camera & character control:
-   * - In combat (`!selectedBuild && !tacticalCam`), moving the mouse ANYWHERE over
-   *   the viewport turns BOTH camera and character immediately — NO right-click hold needed!
-   * - In Build Mode, mouse points freely to aim floor/wall/ceiling hardpoints, and
-   *   right-drag orbits the camera cleanly.
+   * - In 3rd-person (`!tacticalCam`), moving the mouse ALWAYS turns BOTH camera and
+   *   character directly — for both combat aiming and trap placement!
+   * - In Tactical Overview (`tacticalCam`), the mouse points freely at the arena map.
    */
   private handleMouseMove = (e: MouseEvent): void => {
     this.updateMouseNdc(e);
@@ -1060,16 +1069,16 @@ export class XenocryptEngine {
     if (this.mode === 'play') {
       if (this.pointerLocked) {
         this.camYaw -= e.movementX * 0.0034;
-        this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * 0.0028, -0.24, 0.92);
+        this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * 0.0028, -0.65, 0.72);
       } else if (!this.hasLastPointer) {
         this.hasLastPointer = true;
       } else {
         const dx = e.clientX - this.lastPointerX;
         const dy = e.clientY - this.lastPointerY;
-        const shouldSteer = (!this.selectedBuild && !this.tacticalCam) || this.rightMouseDown;
+        const shouldSteer = !this.tacticalCam || this.rightMouseDown;
         if (shouldSteer && Math.abs(dx) < 180 && Math.abs(dy) < 180) {
           this.camYaw -= dx * 0.0052;
-          this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.0042, -0.22, 0.92);
+          this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.0042, -0.65, 0.72);
         }
       }
     }
@@ -1138,7 +1147,7 @@ export class XenocryptEngine {
   }
 
   private getFloorHitPoint(): THREE.Vector3 | null {
-    const ndc = !this.selectedBuild && !this.tacticalCam ? new THREE.Vector2(0, 0) : this.mouseNdc;
+    const ndc = !this.tacticalCam ? new THREE.Vector2(0, 0) : this.mouseNdc;
     this.raycaster.setFromCamera(ndc, this.camera);
     const out = new THREE.Vector3();
     return this.raycaster.ray.intersectPlane(this.floorPlane, out);
@@ -1171,7 +1180,7 @@ export class XenocryptEngine {
 
     if (spec.mount === 'wall' || spec.mount === 'ceiling') {
       if (!this.hoveredHardpoint) {
-        this.buildWarning = `AIM AT ${spec.mount.toUpperCase()} MOUNT`;
+        this.buildWarning = `AIM CROSSHAIR AT ${spec.mount.toUpperCase()} MOUNT`;
         this.sound.playError();
         this.emitHud();
         return;
@@ -1327,7 +1336,7 @@ export class XenocryptEngine {
     const sx = (Math.random() - 0.5) * this.recoilShake * 0.28;
     const sy = (Math.random() - 0.5) * this.recoilShake * 0.22;
 
-    this.dungeon.raftersGroup.visible = !(this.mode === 'play' && this.tacticalCam);
+    this.dungeon.raftersGroup.visible = !(this.mode === 'play' && this.tacticalCam) && this.camera.position.y < 9.6;
     if (this.tacticalCam) {
       const targetPos = new THREE.Vector3(0, 84, 42);
       this.camera.position.lerp(targetPos, Math.min(1, dt * 6));
@@ -1337,28 +1346,35 @@ export class XenocryptEngine {
       return;
     }
 
-    // Crisp over-the-right-shoulder 3rd-person shooter camera locked behind trooper!
-    const dist = 8.0;
-    const height = 3.85;
+    // Over-the-right-shoulder 3rd-person camera kept cleanly beneath vaulted ceiling gantries
+    const dist = 7.6;
+    const pivotHeight = 2.15;
+    const baseLift = 0.95;
     const shoulder = 1.2;
+    const ceilingClearY = 9.25;
 
-    const backX = Math.sin(this.camYaw) * Math.cos(this.camPitch) * dist;
-    const backZ = Math.cos(this.camYaw) * Math.cos(this.camPitch) * dist;
-    const backY = Math.sin(this.camPitch) * dist + height;
+    const cosP = Math.cos(this.camPitch);
+    const sinP = Math.sin(this.camPitch);
+    const sinY = Math.sin(this.camYaw);
+    const cosY = Math.cos(this.camYaw);
 
-    const rightX = Math.cos(this.camYaw) * shoulder;
-    const rightZ = -Math.sin(this.camYaw) * shoulder;
+    const backX = sinY * cosP * dist;
+    const backZ = cosY * cosP * dist;
+    const backY = sinP * dist + baseLift;
+
+    const rightX = cosY * shoulder;
+    const rightZ = -sinY * shoulder;
 
     const desiredX = this.playerPos.x + backX + rightX;
     const desiredZ = this.playerPos.z + backZ + rightZ;
-    const desiredY = Math.max(2.0, this.playerPos.y + backY);
+    const desiredY = THREE.MathUtils.clamp(this.playerPos.y + pivotHeight + backY, 1.15, ceilingClearY);
 
     this.camera.position.lerp(this.tmpV1.set(desiredX + sx, desiredY + sy, desiredZ), Math.min(1, dt * 16));
 
-    const lookDist = 28;
-    const lx = this.playerPos.x - Math.sin(this.camYaw) * lookDist + rightX * 0.5;
-    const lz = this.playerPos.z - Math.cos(this.camYaw) * lookDist + rightZ * 0.5;
-    const ly = this.playerPos.y + 1.85 - Math.sin(this.camPitch) * 14;
+    const lookDist = 30;
+    const lx = desiredX - sinY * cosP * lookDist;
+    const lz = desiredZ - cosY * cosP * lookDist;
+    const ly = desiredY - sinP * lookDist;
     this.camera.lookAt(lx, ly, lz);
 
     const targetFov = this.dashTimer > 0 ? 70 : 60;
@@ -1470,7 +1486,7 @@ export class XenocryptEngine {
   }
 
   private computeAimPoint(): THREE.Vector3 {
-    const ndc = !this.selectedBuild && !this.tacticalCam ? new THREE.Vector2(0, 0) : this.mouseNdc;
+    const ndc = !this.tacticalCam ? new THREE.Vector2(0, 0) : this.mouseNdc;
     this.raycaster.setFromCamera(ndc, this.camera);
 
     let bestT = Infinity;
@@ -1594,59 +1610,103 @@ export class XenocryptEngine {
     if (!this.selectedBuild) {
       this.dungeon.buildGhost.visible = false;
       this.hoveredHardpoint = null;
+      this.hoverTile = null;
       return;
     }
 
     const spec = TOWER_MAP[this.selectedBuild];
+    const ndc = !this.tacticalCam ? new THREE.Vector2(0, 0) : this.mouseNdc;
+    const muzzle = this.playerRig.muzzleWorldPos();
+    const updateBuildLaser = (target: THREE.Vector3, hexColor: number) => {
+      this.laserSightLine.visible = !this.tacticalCam;
+      if (!this.laserSightLine.visible) return;
+      const attr = this.laserSightLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+      attr.setXYZ(0, muzzle.x, muzzle.y, muzzle.z);
+      attr.setXYZ(1, target.x, target.y, target.z);
+      attr.needsUpdate = true;
+      (this.laserSightLine.material as THREE.LineBasicMaterial).color.setHex(hexColor);
+    };
+
     if (spec.mount === 'wall' || spec.mount === 'ceiling') {
-      this.raycaster.setFromCamera(this.mouseNdc, this.camera);
+      this.raycaster.setFromCamera(ndc, this.camera);
       const ro = this.raycaster.ray.origin;
       const rd = this.raycaster.ray.direction;
       const occupied = this.getOccupiedHardpointIds();
       let best: HardpointDef | null = null;
-      let bestDist = 4.6;
+      let bestScore = Infinity;
       for (const hp of HARDPOINTS) {
         if (hp.kind !== spec.mount || occupied.has(hp.id)) continue;
         const p = this.tmpV1.set(hp.worldPos[0], hp.worldPos[1], hp.worldPos[2]);
         const proj = p.clone().sub(ro).dot(rd);
-        if (proj < 0) continue;
+        if (proj < 1.5) continue;
         const closest = this.tmpV2.copy(ro).addScaledVector(rd, proj);
         const dist = closest.distanceTo(p);
-        if (dist < bestDist) {
-          bestDist = dist;
+        const maxPerp = Math.min(4.6, 1.8 + proj * 0.14);
+        if (dist > maxPerp) continue;
+        const score = dist + proj * 0.04;
+        if (score < bestScore) {
+          bestScore = score;
           best = hp;
         }
       }
       this.hoveredHardpoint = best;
-      this.buildWarning = best ? null : `SELECT A GLOWING ${spec.mount.toUpperCase()} MOUNT`;
-      this.dungeon.buildGhost.visible = false;
+      this.hoverTile = null;
+      this.buildWarning = best ? null : `AIM CROSSHAIR AT ${spec.mount.toUpperCase()} MOUNT`;
+
+      if (best && spec.mount === 'ceiling') {
+        const range = spec.range * this.mods.towerRangeMult;
+        this.dungeon.buildGhost.visible = true;
+        this.dungeon.buildGhostTile.visible = false;
+        this.dungeon.buildGhostWire.visible = false;
+        this.dungeon.buildGhost.position.set(best.worldPos[0], 0, best.worldPos[2]);
+        this.dungeon.buildRangeRing.scale.set(range, range, 1);
+        (this.dungeon.buildRangeRing.material as THREE.MeshBasicMaterial).color.setHex(0x4effb8);
+      } else {
+        this.dungeon.buildGhost.visible = false;
+      }
+
+      if (best) {
+        updateBuildLaser(this.tmpV3.set(best.worldPos[0], best.worldPos[1], best.worldPos[2]), 0x4effb8);
+      } else {
+        updateBuildLaser(this.tmpV3.copy(ro).addScaledVector(rd, 22), spec.mount === 'wall' ? 0xffa638 : 0x48e0ff);
+      }
       this.updateHardpointVisuals();
       return;
     }
 
     const hit = this.getFloorHitPoint();
     if (!hit) {
+      this.hoverTile = null;
+      this.buildWarning = 'AIM AT FLOOR TILE';
       this.dungeon.buildGhost.visible = false;
+      this.laserSightLine.visible = false;
       return;
     }
     const [col, row] = worldToGrid(hit.x, hit.z);
     if (!this.pathfinder.inBounds(col, row)) {
+      this.hoverTile = null;
+      this.buildWarning = 'AIM AT FLOOR TILE';
       this.dungeon.buildGhost.visible = false;
+      this.laserSightLine.visible = false;
       return;
     }
     this.hoverTile = [col, row];
     const [wx, wz] = gridToWorld(col, row);
     const v = this.validateBuildTile(col, row, this.selectedBuild);
+    const ghostColor = !v.ok ? 0xff3b5c : v.sealsPaths ? 0xffb84d : 0x4effb8;
     this.buildWarning = v.reason;
     this.dungeon.buildGhost.visible = true;
+    this.dungeon.buildGhostTile.visible = true;
+    this.dungeon.buildGhostWire.visible = true;
     this.dungeon.buildGhost.position.set(wx, 0, wz);
-    this.dungeon.buildGhostMat.color.setHex(!v.ok ? 0xff3b5c : v.sealsPaths ? 0xffb84d : 0x4effb8);
+    this.dungeon.buildGhostMat.color.setHex(ghostColor);
 
     const range = spec.range * this.mods.towerRangeMult;
     this.dungeon.buildRangeRing.scale.set(range, range, 1);
     (this.dungeon.buildRangeRing.material as THREE.MeshBasicMaterial).color.setHex(
       !v.ok ? 0xff3b5c : v.sealsPaths ? 0xffb84d : 0x48e0ff
     );
+    updateBuildLaser(this.tmpV3.set(wx, 0.25, wz), ghostColor);
   }
 
   private updateWaveSpawner(dt: number): void {
@@ -1721,6 +1781,9 @@ export class XenocryptEngine {
           );
         } else {
           tw.rig.crusherSlab.position.y = THREE.MathUtils.lerp(tw.rig.crusherSlab.position.y, -1.1, Math.min(1, dt * 6));
+        }
+        if (tw.rig.crusherPistons) {
+          tw.rig.crusherPistons.scale.y = Math.max(0.8, -0.22 - tw.rig.crusherSlab.position.y);
         }
       }
 
