@@ -1,4 +1,5 @@
 import type { GameSettings } from './game/settings';
+import type { SavedGameSummary } from './game/save';
 
 export type GameMode = 'title' | 'play' | 'staging' | 'lab' | 'upgrades';
 
@@ -271,7 +272,23 @@ export interface ComputedModifiers {
   unlockedWeaponMaxTier: number;
 }
 
+export interface MinimapSnapshot {
+  cols: number;
+  rows: number;
+  tileSize: number;
+  grid: TileZone[][];
+  /** World X,Z of the defended portal and the hostile rift portals */
+  core: [number, number];
+  spawns: Array<[number, number]>;
+  player: { x: number; z: number; yaw: number };
+  enemies: Array<{ x: number; z: number; boss: boolean }>;
+  /** True for a short while after a hostile reaches the defended portal */
+  breached: boolean;
+}
+
 export interface HudSnapshot {
+  /** Only populated during gameplay */
+  minimap?: MinimapSnapshot;
   mode: GameMode;
   wave: number;
   maxWaves: number;
@@ -385,4 +402,5 @@ export interface HudSnapshot {
   playerBoostActive?: boolean;
   sectorInteractiveProps?: Array<{ id: string; label: string; ready: boolean; cooldownRemaining: number }>;
   coreDamageFlash?: number;
+  savedGame?: SavedGameSummary | null;
 }

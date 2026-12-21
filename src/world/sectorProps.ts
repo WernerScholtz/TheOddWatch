@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSoftBeamMaterial } from '../graphics/softLight';
 import type { TextureLibrary } from '../graphics/textures';
 import type { InteractivePropKind, PropPromptInfo, WingId } from '../types';
 import type { PropAnchorDef } from '../game/shipLayout';
@@ -308,17 +309,19 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
 
     // Vertical holographic pillar marker so consoles read effortlessly across giant 230m rooms
     const markerBeamMat = trackMat(
-      new THREE.MeshBasicMaterial({
+      createSoftBeamMaterial({
         color: accent,
-        transparent: true,
-        opacity: 0.12,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
+        opacity: 0.26,
+        source: 'bottom',
+        sourceFade: 0.08,
+        tailFade: 0.7,
+        tailLevel: 0,
+        edgeSoftness: 2,
+        phase: idx * 2.1,
       })
     );
     const markerBeam = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.18, 0.55, 8.5, 12, 1, true)),
+      trackGeo(new THREE.CylinderGeometry(0.18, 0.55, 8.5, 20, 1, true)),
       markerBeamMat
     );
     markerBeam.position.y = 4.4;
@@ -340,7 +343,8 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
     // Kind-specific diegetic world effect rig
     let onUpdate = (_dt: number, elapsed: number, _activeRatio: number, isActive: boolean) => {
       beacon.position.y = 2.08 + Math.sin(elapsed * 3.2 + idx) * 0.08;
-      markerBeamMat.opacity = isActive ? 0.28 : 0.1 + 0.04 * Math.sin(elapsed * 2.5 + idx);
+      markerBeamMat.uniforms.uTime.value = elapsed;
+      markerBeamMat.uniforms.uOpacity.value = isActive ? 0.6 : 0.22 + 0.08 * Math.sin(elapsed * 2.5 + idx);
     };
     let onActivate = () => {};
     let onReset = () => {};
@@ -350,14 +354,7 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
       if (dir.lengthSq() < 0.01) dir.set(-1, 0, 0);
       dir.normalize();
       const vortexMat = trackMat(
-        new THREE.MeshBasicMaterial({
-          color: accent,
-          transparent: true,
-          opacity: 0,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-        })
+        createSoftBeamMaterial({ color: accent, opacity: 0, sourceFade: 0.3, tailFade: 0.45, tailLevel: 0.3 })
       );
       const vortex = new THREE.Mesh(
         trackGeo(new THREE.ConeGeometry(def.effectRadius * 0.34, 18, 20, 1, true)),
@@ -370,8 +367,10 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
 
       onUpdate = (_dt, elapsed, _ar, isActive) => {
         beacon.position.y = 2.08 + Math.sin(elapsed * 3.2 + idx) * 0.08;
-        markerBeamMat.opacity = isActive ? 0.28 : 0.11;
-        vortexMat.opacity = isActive ? 0.24 + 0.12 * Math.sin(elapsed * 18.0) : 0;
+        markerBeamMat.uniforms.uTime.value = elapsed;
+        markerBeamMat.uniforms.uOpacity.value = isActive ? 0.6 : 0.24;
+        vortexMat.uniforms.uTime.value = elapsed * 18.0;
+        vortexMat.uniforms.uOpacity.value = isActive ? 0.55 + 0.25 * Math.sin(elapsed * 18.0) : 0;
         vortex.rotation.z = elapsed * 6.5;
       };
     } else if (def.kind === 'cargo_drop') {

@@ -1,3 +1,4 @@
+import { Minimap } from './minimap';
 import type {
   AlienAnimState,
   HudSnapshot,
@@ -267,6 +268,7 @@ interface PlayHudRefs {
   deckplanBtn: HTMLButtonElement;
   cryoBtn: HTMLButtonElement;
   camBtn: HTMLButtonElement;
+  minimap: Minimap;
   aimBtn: HTMLButtonElement;
   muteBtn: HTMLButtonElement;
   bossBar: HTMLDivElement;
@@ -305,6 +307,7 @@ interface PlayHudRefs {
     djumpKey: string;
     boostActive: boolean;
     tacticalCam: boolean;
+    camKey: string;
     crosshairClass: string;
     crosshairColor: string;
     hitMarkerState: number;
@@ -547,7 +550,14 @@ export class HudRenderer {
 
     // Keep title screen DOM stable during the background demo skirmish so buttons never swap mid-click
     if (snap.mode === 'title') {
-      const titleKey = JSON.stringify(['title', snap.totalUpgradeRanks, snap.maxUpgradeRanks]);
+      const titleKey = JSON.stringify([
+        'title',
+        snap.totalUpgradeRanks,
+        snap.maxUpgradeRanks,
+        snap.savedGame?.sectorId ?? null,
+        snap.savedGame?.wave ?? null,
+        snap.savedGame?.savedAt ?? null,
+      ]);
       if (titleKey === this.lastKey) return;
       this.lastKey = titleKey;
       this.activeView = 'title';
@@ -713,6 +723,15 @@ export class HudRenderer {
     const mult = Math.round(snap.areaMultiplier ?? WALKABLE_AREA_MULTIPLIER);
     const totalWaves = snap.totalCampaignWaves ?? TOTAL_CAMPAIGN_WAVES;
     const totalSectors = snap.totalSectors ?? SECTORS.length;
+    const saved = snap.savedGame;
+    const primaryActionsHtml = saved
+      ? `
+          <button class="btn btn-primary" data-act="continue-game">Continue (${escapeHtml(saved.sectorShortName)} &bull; W${saved.wave}/${saved.maxWaves})</button>
+          <button class="btn" data-act="start-play">New Game</button>
+        `
+      : `
+          <button class="btn btn-primary" data-act="start-play">Enter Combat</button>
+        `;
     this.contentEl.innerHTML = `
       <div class="title-screen">
         <div class="title-kicker">USV AEGIS-IX // ${totalSectors}-SECTOR COLOSSAL ARK CAMPAIGN</div>
@@ -726,7 +745,7 @@ export class HudRenderer {
           <strong>50m-tall Grand Starlight Atrium</strong> finale beneath panoramic space windows and drifting hull aliens.
         </p>
         <div class="title-actions">
-          <button class="btn btn-primary" data-act="start-play">Enter Combat</button>
+          ${primaryActionsHtml}
           <button class="btn btn-staging-cta" data-act="open-staging">Ship Deckplan (${totalSectors} Sectors)</button>
           <button class="btn" data-act="open-tree">Upgrade Tree (${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks})</button>
           <button class="btn" data-act="open-lab">Specimen Lab (6 Aliens)</button>
@@ -860,7 +879,7 @@ export class HudRenderer {
           <button class="btn btn-sm" style="border-color:rgba(208,91,255,0.55);color:#e5abff" data-act="spawn-boss">Boss</button>
           <button class="btn btn-sm" data-act="open-tree">Tree [U]</button>
           <button class="btn btn-sm" data-act="open-lab">Lab</button>
-          <button class="btn btn-sm js-cam-btn" data-act="toggle-cam">Cam [T]</button>
+          <button class="btn btn-sm js-cam-btn" data-act="toggle-cam">Map</button>
           <button class="btn btn-sm js-aim-btn" data-act="lock-aim">Aim [L]</button>
           <button class="btn btn-sm js-mute-btn" data-act="toggle-mute"></button>
         </div>
@@ -915,7 +934,9 @@ export class HudRenderer {
 
       <div class="hud-bottom">
         <div class="dock">${weaponSlotsHtml}</div>
-        <div class="dock">
+        <div class="hud-bottom-right">
+          <div class="js-minimap-slot"></div>
+          <div class="dock">
           ${buildSlotsHtml}
           <button class="slot-btn slot-remove js-remove-btn" style="--slot-color:#ff4c6a" data-act="toggle-remove" title="Enter remove mode to salvage placed towers (72% scrap refund)">
             <div class="slot-stripe"></div>
@@ -923,6 +944,7 @@ export class HudRenderer {
             <div class="slot-name">Remove</div>
             <div class="slot-meta">Salvage</div>
           </button>
+          </div>
         </div>
       </div>
       <div class="js-end-slot"></div>
@@ -957,6 +979,9 @@ export class HudRenderer {
         meta: btn.querySelector('.js-slot-meta') as HTMLDivElement,
       });
     }
+
+    const minimap = new Minimap();
+    q<HTMLDivElement>('.js-minimap-slot').replaceWith(minimap.el);
 
     this.playRefs = {
       damageFlash: q<HTMLDivElement>('.js-damage-flash'),
@@ -993,6 +1018,7 @@ export class HudRenderer {
       deckplanBtn: q<HTMLButtonElement>('.js-deckplan-btn'),
       cryoBtn: q<HTMLButtonElement>('.js-cryo-btn'),
       camBtn: q<HTMLButtonElement>('.js-cam-btn'),
+      minimap,
       aimBtn: q<HTMLButtonElement>('.js-aim-btn'),
       muteBtn: q<HTMLButtonElement>('.js-mute-btn'),
       bossBar: q<HTMLDivElement>('.js-boss-bar'),
@@ -1030,6 +1056,7 @@ export class HudRenderer {
         djumpKey: '',
         boostActive: false,
         tacticalCam: false,
+        camKey: '',
         crosshairClass: '',
         crosshairColor: '',
         hitMarkerState: -1,
@@ -1108,6 +1135,13 @@ export class HudRenderer {
       } else {
         r.corrodeFlash.style.display = 'none';
       }
+    }
+
+    if (snap.minimap) r.minimap.update(snap.minimap);
+    const camKey = formatKeyCode(snap.settings.keyboard.tacticalCam);
+    if (camKey !== p.camKey) {
+      p.camKey = camKey;
+      r.camBtn.textContent = `Map [${camKey}]`;
     }
 
     // Crosshair & hit marker
@@ -3236,7 +3270,8 @@ export class HudRenderer {
       el.onclick = (e) => {
         e.stopPropagation();
         const act = el.dataset.act;
-        if (act === 'start-play' || act === 'restart') this.engine.startFreshGame();
+        if (act === 'continue-game') this.engine.continueSavedGame();
+        else if (act === 'start-play' || act === 'restart') this.engine.startFreshGame();
         else if (act === 'resume-play') this.engine.setMode('play');
         else if (act === 'pause-resume') {
           this.engine.playUiClick();

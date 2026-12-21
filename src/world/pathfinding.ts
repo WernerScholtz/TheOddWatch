@@ -18,6 +18,7 @@ import {
   SHUTTER_LANE_TILES,
   getWingForTile,
 } from '../game/shipLayout';
+import { SwarmFlowField, type SwarmFlowProblem } from './swarmFlow';
 
 export type RoutePreference = 'shortest' | 'north' | 'south';
 export type AlienSizeTier = 'small' | 'medium' | 'large' | 'apex';
@@ -322,6 +323,9 @@ export const NAV_ROWS = GRID_ROWS * SUB; // 72
 const NAV_COUNT = NAV_COLS * NAV_ROWS; // 10,368
 
 const INF = 1e9;
+/** Per-frame time slice for re-solving swarm flow after the floor layout changes */
+const FLOW_BUDGET_MS = 2.5;
+const FLOW_PREFS: RoutePreference[] = ['shortest', 'north', 'south'];
 const DIRS: Array<[number, number, number]> = [
   [1, 0, 1],
   [-1, 0, 1],
@@ -416,6 +420,10 @@ export class DungeonPathfinder {
   private heapDist = new Float32Array(NAV_COUNT * 2);
   private coreNavIndices: number[] = [];
   private spawnNavIndices: number[] = [];
+
+  // Swarm flow steering: one lazily solved potential per size tier & lane (plus airborne)
+  private flowFields = new Map<string, SwarmFlowField>();
+  private solvedClearance = new Float32Array(0);
 
   private obstacles: ObstacleInstance[] = [];
   private threatSources: ThreatSource[] = [];
@@ -544,7 +552,10 @@ export class DungeonPathfinder {
     this.threatField.fill(0);
     this.deathHeat.fill(0);
     this.deathHeatAccum = 0;
+    this.flowFields.clear();
+    this.solvedClearance = new Float32Array(0);
     this.syncTowers([]);
+    this.primeSwarmFlow();
   }
 
   public reset(): void {
@@ -603,7 +614,10 @@ export class DungeonPathfinder {
     this.threatField.fill(0);
     this.deathHeat.fill(0);
     this.deathHeatAccum = 0;
+    this.flowFields.clear();
+    this.solvedClearance = new Float32Array(0);
     this.syncTowers([]);
+    this.primeSwarmFlow();
   }
 
   private rebuildSpawnNavIndices(): void {
@@ -721,6 +735,7 @@ export class DungeonPathfinder {
     this.rebuildLockedMask();
     this.rebuildStaticNav();
     this.syncTowers(this.obstacles);
+    this.invalidateSwarmFlow();
   }
 
   public isWingUnlocked(wing: WingId): boolean {
@@ -737,6 +752,7 @@ export class DungeonPathfinder {
     this.rebuildLockedMask();
     this.rebuildStaticNav();
     this.syncTowers(this.obstacles);
+    this.invalidateSwarmFlow();
   }
 
   public isShutterClosed(): boolean {
@@ -750,6 +766,7 @@ export class DungeonPathfinder {
   public setActiveSpawnTiles(tiles: Array<[number, number]>): void {
     this.activeSpawnTiles = tiles.map(([c, r]) => [c, r]);
     this.rebuildSpawnNavIndices();
+    this.invalidateSwarmFlow();
   }
 
   public inBounds(col: number, row: number): boolean {
@@ -868,6 +885,114 @@ export class DungeonPathfinder {
     }
     this.refineGapCenters();
     this.recompute();
+    // Damage syncs leave the floor plan untouched; only re-solve flow when it really moved
+    const same =
+      this.solvedClearance.length === this.clearance.length &&
+      this.clearance.every((v, i) => v === this.solvedClearance[i]);
+    if (!same) {
+      this.solvedClearance = this.clearance.slice();
+      this.invalidateSwarmFlow();
+    }
+  }
+
+  private invalidateSwarmFlow(): void {
+    for (const f of this.flowFields.values()) f.invalidate();
+  }
+
+  private getFlowField(key: string): SwarmFlowField {
+    let f = this.flowFields.get(key);
+    if (!f) {
+      f = new SwarmFlowField();
+      this.flowFields.set(key, f);
+    }
+    return f;
+  }
+
+  /** Nav cells within `radius` metres of a tile centre */
+  private cellsAround(col: number, row: number, radius: number): number[] {
+    const [x, z] = this.gridToWorldXY(col, row);
+    const [minC, minR] = this.worldToNav(x - radius, z - radius);
+    const [maxC, maxR] = this.worldToNav(x + radius, z + radius);
+    const out: number[] = [];
+    for (let nr = minR; nr <= maxR; nr++) {
+      for (let nc = minC; nc <= maxC; nc++) {
+        if (Math.hypot(this.navToWorldX(nc) - x, this.navToWorldZ(nr) - z) <= radius) out.push(nr * this.navCols + nc);
+      }
+    }
+    return out;
+  }
+
+  private flowProblem(key: string): SwarmFlowProblem {
+    const [kind, pref] = key.split(':') as [AlienSizeTier | 'air', RoutePreference];
+    const air = kind === 'air';
+    const tier: AlienSizeTier = kind === 'air' ? 'medium' : kind;
+    const clearance = air ? this.staticClearance : this.clearance;
+    const reach = air ? this.airOpenField : this.openFields[tier];
+    const req = TIER_CLEARANCE[tier];
+    const north = this.northBiasRow;
+    const south = this.southBiasRow;
+    return {
+      cols: this.navCols,
+      rows: this.navRows,
+      open: (idx) => !this.staticBlocked[idx] && clearance[idx] >= req && reach[idx] < INF * 0.5,
+      rowWeight:
+        pref === 'north'
+          ? (r) => (r < north ? 1.8 : r > south ? 0.55 : 1)
+          : pref === 'south'
+          ? (r) => (r > south ? 1.8 : r < north ? 0.55 : 1)
+          : () => 1,
+      sinks: this.coreList.flatMap(([c, r]) => this.cellsAround(c, r, 4.2)),
+      sources: this.activeSpawnTiles.map(([c, r]) => this.cellsAround(c, r, 3.0)),
+    };
+  }
+
+  /**
+   * Solves the field every other one can borrow from right away, and queues the rest
+   * for `pumpFlow` to work through during wave prep.
+   */
+  private primeSwarmFlow(): void {
+    for (const kind of [...TIER_ORDER, 'air']) {
+      for (const pref of FLOW_PREFS) this.getFlowField(`${kind}:${pref}`);
+    }
+    const key = 'small:shortest';
+    this.getFlowField(key).solve(this.flowProblem(key), Infinity);
+  }
+
+  /** Call once per frame: refreshes stale swarm flow fields within a small time budget */
+  public pumpFlow(): void {
+    const deadline = performance.now() + FLOW_BUDGET_MS;
+    for (const [key, field] of this.flowFields) {
+      if (!field.dirty) continue;
+      if (!field.solve(this.flowProblem(key), deadline) || performance.now() >= deadline) return;
+    }
+  }
+
+  /**
+   * Spread-out direction for an alien at `(x, z)`. While a lane's own field is still
+   * solving (or out of date) it borrows the first one `pumpFlow` finishes. Null hands steering back to the distance field
+   * (off the solved floor, or the flow would step somewhere this alien does not fit).
+   */
+  private sampleSwarmFlow(
+    x: number,
+    z: number,
+    kind: AlienSizeTier | 'air',
+    pref: RoutePreference
+  ): { dx: number; dz: number } | null {
+    let field = this.getFlowField(`${kind}:${pref}`);
+    if (!field.ready || field.dirty) {
+      const base = this.getFlowField(`${kind === 'air' ? 'air' : 'small'}:shortest`);
+      if (base.ready && (!base.dirty || !field.ready)) field = base;
+    }
+    const dir = field.sample(
+      (x + this.arenaWidth * 0.5) / this.navCell - 0.5,
+      (z + this.arenaDepth * 0.5) / this.navCell - 0.5
+    );
+    if (!dir) return null;
+    const [nc, nr] = this.worldToNav(x + dir.dx * this.navCell, z + dir.dz * this.navCell);
+    const idx = nr * this.navCols + nc;
+    const clearance = kind === 'air' ? this.staticClearance : this.clearance;
+    const req = TIER_CLEARANCE[kind === 'air' ? 'medium' : kind];
+    return !this.staticBlocked[idx] && clearance[idx] >= req ? dir : null;
   }
 
   private exactClearanceAt(wx: number, wz: number): number {
@@ -1182,6 +1307,11 @@ export class DungeonPathfinder {
       }
     }
 
+    if (!useBreach) {
+      const flow = this.sampleSwarmFlow(x, z, tier, pref);
+      if (flow) return { dx: flow.dx, dz: flow.dz, targetTowerId: null, breaching: false };
+    }
+
     const field = useBreach
       ? this.breachFields[tier]
       : pref === 'north'
@@ -1320,6 +1450,9 @@ export class DungeonPathfinder {
         return { dx: (tx - x) / d, dz: (tz - z) / d };
       }
     }
+
+    const flow = this.sampleSwarmFlow(x, z, 'air', pref);
+    if (flow) return flow;
 
     let bestCol = nc;
     let bestRow = nr;
@@ -1796,6 +1929,7 @@ export class DungeonPathfinder {
     const n = this.getLaneThreat('north', fromX);
     const c = this.getLaneThreat('shortest', fromX);
     const s = this.getLaneThreat('south', fromX);
+    if (Math.max(n, c, s) - Math.min(n, c, s) < 0.15) return 'shortest';
     if (n <= c && n <= s) return 'north';
     if (s <= c && s <= n) return 'south';
     return 'shortest';

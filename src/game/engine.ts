@@ -10,6 +10,7 @@ import type {
   ComputedModifiers,
   GameMode,
   HudSnapshot,
+  MinimapSnapshot,
   MountKind,
   PatchMood,
   SectorClearReport,
@@ -26,6 +27,7 @@ import {
   SPAWN_TILES,
   TILE_SIZE,
   TOWER_MAP,
+  UPGRADE_TREE,
   WEAPON_MAP,
   WEAPONS,
   gridToWorld,
@@ -47,6 +49,17 @@ import {
   STARTING_TOWERS,
   getStoryActForWave,
 } from './story';
+import {
+  SAVE_VERSION,
+  buildSaveSummary,
+  clearSaveGame,
+  loadSaveGame,
+  writeSaveGame,
+  type SavedAlien,
+  type SavedGameSummary,
+  type SaveGameData,
+  type SavedTower,
+} from './save';
 import {
   DEFAULT_KEY_BINDINGS,
   DEFAULT_SETTINGS,
@@ -447,22 +460,11 @@ export class XenocryptEngine {
   private clearedSectors = new Set<SectorId>();
   private sectorBestGrade = new Map<SectorId, 'S' | 'A' | 'B' | 'C'>();
   private sectorBestWaves = new Map<SectorId, number>();
-  private savedSectorTowers = new Map<
-    SectorId,
-    Array<{
-      col: number;
-      row: number;
-      type: TowerType;
-      tier: 1 | 2 | 3;
-      mountKind: MountKind;
-      worldPos: [number, number, number];
-      mountNormal: [number, number, number];
-      yaw: number;
-      investedScrap: number;
-      kills: number;
-      damageDealt: number;
-    }>
-  >();
+  private savedSectorTowers = new Map<SectorId, SavedTower[]>();
+  private hasActiveRun = false;
+  private autoSaveTimer = 0;
+  private static readonly AUTO_SAVE_INTERVAL_SEC = 5;
+  private savedGameSummary: SavedGameSummary | null = null;
   private showcaseAllSectorsUnlocked = false;
   private lastClearReport: SectorClearReport | null = null;
   private sectorStartElapsed = 0;
@@ -475,6 +477,8 @@ export class XenocryptEngine {
   private playerBoostCooldown = 0;
   private playerBoostVel = new THREE.Vector3();
   private coreDamageFlash = 0;
+  /** Seconds left on the minimap's portal-breach warning */
+  private coreBreachTimer = 0;
 
   // 3-Wing expanding ship & interactive prop state
   private unlockedWings = new Set<WingId>(['airlock', 'atrium']);
@@ -983,8 +987,13 @@ export class XenocryptEngine {
     this.cleanupSwarm.warmup(this.renderer, this.camera, this.scene);
     this.lightPool.captureLights(this.dungeon.group, { excludeRoot: this.lab.group });
     this.cleanupSwarm.setHatches(this.dungeon.droneHatches);
-    this.resetShowcaseLayout();
-    this.spawnDemoSkirmish();
+    const existingSave = loadSaveGame();
+    if (existingSave) {
+      this.restoreFromSave(existingSave);
+    } else {
+      this.resetShowcaseLayout();
+      this.spawnDemoSkirmish();
+    }
     this.bindEvents();
 
     (window as unknown as Record<string, unknown>).__XENOCRYPT = {
@@ -1014,6 +1023,14 @@ export class XenocryptEngine {
       deployToSector: (id: SectorId) => this.deployToSector(id),
       openStagingMenu: () => this.openStagingMenu(),
       setShowcaseUnlockAllSectors: (u: boolean) => this.setShowcaseUnlockAllSectors(u),
+      saveGame: () => this.saveGame(),
+      clearSaveGame: () => {
+        clearSaveGame();
+        this.savedGameSummary = null;
+        this.emitHud();
+      },
+      hasSavedGame: () => this.savedGameSummary !== null,
+      continueSavedGame: () => this.continueSavedGame(),
       applyGraphicsPreset: (preset: 'low' | 'medium' | 'high' | 'ultra') => this.applyGraphicsPreset(preset),
       placeTowerDebug: (
         col: number,
@@ -1214,8 +1231,8 @@ export class XenocryptEngine {
     return [sumX * inv, sumZ * inv];
   }
 
-  private saveActiveSectorTowers(): void {
-    const list = this.towers.map((t) => ({
+  private serializeActiveTowers(): SavedTower[] {
+    return this.towers.map((t) => ({
       col: t.col,
       row: t.row,
       type: t.type,
@@ -1228,10 +1245,249 @@ export class XenocryptEngine {
       kills: t.kills,
       damageDealt: t.damageDealt,
     }));
-    this.savedSectorTowers.set(this.activeSector.id, list);
+  }
+
+  private saveActiveSectorTowers(): void {
+    this.savedSectorTowers.set(this.activeSector.id, this.serializeActiveTowers());
+  }
+
+  private saveGame(): void {
+    if (!this.hasActiveRun || this.gameOver) return;
+    if (this.mode === 'play') {
+      this.saveActiveSectorTowers();
+    }
+
+    const savedSectorTowers: Partial<Record<SectorId, SavedTower[]>> = {};
+    for (const [sectorId, list] of this.savedSectorTowers.entries()) {
+      savedSectorTowers[sectorId] = list.map((t) => ({
+        ...t,
+        worldPos: [t.worldPos[0], t.worldPos[1], t.worldPos[2]],
+        mountNormal: [t.mountNormal[0], t.mountNormal[1], t.mountNormal[2]],
+      }));
+    }
+
+    const sectorBestGrade: Partial<Record<SectorId, 'S' | 'A' | 'B' | 'C'>> = {};
+    for (const [sectorId, grade] of this.sectorBestGrade.entries()) {
+      sectorBestGrade[sectorId] = grade;
+    }
+
+    const sectorBestWaves: Partial<Record<SectorId, number>> = {};
+    for (const [sectorId, waves] of this.sectorBestWaves.entries()) {
+      sectorBestWaves[sectorId] = waves;
+    }
+
+    const aliens: SavedAlien[] = [];
+    if (this.mode === 'play' && this.waveActive) {
+      for (const a of this.aliens) {
+        if (a.dead) continue;
+        aliens.push({
+          species: a.species,
+          x: a.pos.x,
+          y: a.pos.y,
+          z: a.pos.z,
+          hp: a.hp,
+          maxHp: a.maxHp,
+          yaw: a.yaw,
+          routePref: a.routePref,
+          lateralBias: a.lateralBias,
+          slowAmount: a.slowAmount,
+          slowTimer: a.slowTimer,
+          stunTimer: a.stunTimer,
+          burnTimer: a.burnTimer,
+        });
+      }
+    }
+
+    const saveMode: SaveGameData['mode'] = this.victory
+      ? 'staging'
+      : this.mode === 'play' || this.mode === 'staging' || this.mode === 'upgrades'
+      ? this.mode
+      : 'staging';
+
+    const data: SaveGameData = {
+      version: SAVE_VERSION,
+      savedAt: Date.now(),
+      mode: saveMode,
+      activeSectorId: this.activeSector.id,
+      activeSectorWave: this.activeSectorWave,
+      unlockedSectors: Array.from(this.unlockedSectors),
+      clearedSectors: Array.from(this.clearedSectors),
+      sectorBestGrade,
+      sectorBestWaves,
+      showcaseAllSectorsUnlocked: this.showcaseAllSectorsUnlocked,
+      lastClearReport: this.lastClearReport,
+      scrap: this.scrap,
+      kills: this.kills,
+      score: this.score,
+      sectorScrapEarned: this.sectorScrapEarned,
+      sectorKills: this.sectorKills,
+      sectorElapsedSec: Math.max(0, this.elapsed - this.sectorStartElapsed),
+      coreHp: this.coreHp,
+      coreShield: this.coreShield,
+      waveActive: this.waveActive,
+      wavePrepRemaining: this.wavePrepRemaining,
+      wavePrepDuration: this.wavePrepDuration,
+      waveClock: this.waveClock,
+      activeWaveHpScale: this.activeWaveHpScale,
+      activeWaveSpeedScale: this.activeWaveSpeedScale,
+      activeWaveBountyScale: this.activeWaveBountyScale,
+      spawnQueue: this.waveActive ? this.spawnQueue.map((item) => ({ species: item.species, spawnAt: item.spawnAt })) : [],
+      aliens,
+      playerPos: [this.playerPos.x, this.playerPos.y, this.playerPos.z],
+      playerYaw: this.playerYaw,
+      camYaw: this.camYaw,
+      camPitch: this.camPitch,
+      playerHp: this.playerHp,
+      doubleJumpUnlocked: this.doubleJumpUnlocked,
+      activeWeapon: this.activeWeapon,
+      unlockedWeapons: Array.from(this.unlockedWeapons),
+      unlockedTowers: Array.from(this.unlockedTowers),
+      upgradeRanks: { ...this.upgrades.ranks },
+      savedSectorTowers,
+    };
+
+    writeSaveGame(data);
+    this.savedGameSummary = buildSaveSummary(data);
+  }
+
+  private restoreFromSave(data: SaveGameData): void {
+    this.gameOver = false;
+    this.victory = false;
+    this.paused = false;
+    this.sound.setPaused(false);
+    this.unlockedSectors = new Set<SectorId>(data.unlockedSectors);
+    this.unlockedSectors.add('airlock');
+    this.clearedSectors = new Set<SectorId>(data.clearedSectors);
+    this.sectorBestGrade = new Map<SectorId, 'S' | 'A' | 'B' | 'C'>(
+      Object.entries(data.sectorBestGrade) as Array<[SectorId, 'S' | 'A' | 'B' | 'C']>
+    );
+    this.sectorBestWaves = new Map<SectorId, number>(
+      Object.entries(data.sectorBestWaves) as Array<[SectorId, number]>
+    );
+    this.showcaseAllSectorsUnlocked = Boolean(data.showcaseAllSectorsUnlocked);
+    this.lastClearReport = data.lastClearReport ?? null;
+    this.savedSectorTowers = new Map<SectorId, SavedTower[]>();
+    for (const [sectorId, list] of Object.entries(data.savedSectorTowers) as Array<[SectorId, SavedTower[]]>) {
+      if (Array.isArray(list)) {
+        this.savedSectorTowers.set(
+          sectorId,
+          list.map((t) => ({
+            ...t,
+            worldPos: [t.worldPos[0], t.worldPos[1], t.worldPos[2]],
+            mountNormal: [t.mountNormal[0], t.mountNormal[1], t.mountNormal[2]],
+          }))
+        );
+      }
+    }
+
+    this.upgrades.reset();
+    for (const node of UPGRADE_TREE) {
+      const rank = data.upgradeRanks[node.id];
+      if (typeof rank === 'number' && Number.isFinite(rank)) {
+        this.upgrades.ranks[node.id] = Math.max(0, Math.min(node.maxRank, Math.floor(rank)));
+      }
+    }
+    this.mods = this.upgrades.computeModifiers();
+
+    this.unlockedWeapons = new Set<WeaponId>(data.unlockedWeapons.length > 0 ? data.unlockedWeapons : ['pistol']);
+    this.unlockedWeapons.add('pistol');
+    this.unlockedTowers = new Set<TowerType>(data.unlockedTowers.length > 0 ? data.unlockedTowers : STARTING_TOWERS);
+    this.activeWeapon = this.unlockedWeapons.has(data.activeWeapon) ? data.activeWeapon : 'pistol';
+    this.playerRig.setWeapon(this.activeWeapon);
+    this.doubleJumpUnlocked = Boolean(data.doubleJumpUnlocked);
+    this.airJumpAvailable = this.doubleJumpUnlocked;
+
+    this.loadSectorWorld(data.activeSectorId, {
+      savePrevious: false,
+      restoreTowers: true,
+      unlockGear: false,
+    });
+
+    this.scrap = Math.max(0, data.scrap);
+    this.kills = Math.max(0, Math.round(data.kills));
+    this.score = Math.max(0, data.score);
+    this.sectorScrapEarned = Math.max(0, data.sectorScrapEarned ?? 0);
+    this.sectorKills = Math.max(0, Math.round(data.sectorKills ?? 0));
+    this.sectorStartElapsed = this.elapsed - Math.max(0, data.sectorElapsedSec ?? 0);
+    this.coreHp = Math.max(1, Math.min(this.coreMaxHp, data.coreHp));
+    this.coreShield = Math.max(0, Math.min(this.mods.coreMaxShield, data.coreShield ?? 0));
+
+    const maxWaves = this.activeSector.waves.length;
+    this.activeSectorWave = Math.max(1, Math.min(maxWaves, Math.round(data.activeSectorWave)));
+    this.wave = this.activeSectorWave;
+    this.waveActive = Boolean(data.waveActive);
+    this.wavePrepRemaining = Math.max(0, data.wavePrepRemaining ?? 0);
+    this.wavePrepDuration = Math.max(0, data.wavePrepDuration ?? 0);
+    this.lastPrepBeepSec = Math.ceil(this.wavePrepRemaining);
+    this.waveClock = Math.max(0, data.waveClock ?? 0);
+    this.activeWaveHpScale = data.activeWaveHpScale > 0 ? data.activeWaveHpScale : 1;
+    this.activeWaveSpeedScale = data.activeWaveSpeedScale > 0 ? data.activeWaveSpeedScale : 1;
+    this.activeWaveBountyScale = data.activeWaveBountyScale > 0 ? data.activeWaveBountyScale : 1;
+    this.spawnQueue = this.waveActive
+      ? data.spawnQueue.map((item) => ({ species: item.species, spawnAt: item.spawnAt }))
+      : [];
+
+    this.playerPos.set(data.playerPos[0], Math.max(0, data.playerPos[1]), data.playerPos[2]);
+    this.playerRig.root.position.copy(this.playerPos);
+    this.playerYaw = data.playerYaw;
+    this.camYaw = data.camYaw;
+    this.camPitch = THREE.MathUtils.clamp(data.camPitch, -0.65, 1.0);
+    this.playerHp = Math.max(1, Math.min(this.playerMaxHp, data.playerHp));
+    this.snapCameraNextFrame = true;
+
+    if (this.waveActive) {
+      for (const al of data.aliens) {
+        const entity = this.spawnAlien(al.species, al.x, al.z);
+        entity.pos.y = al.y;
+        entity.maxHp = Math.max(1, al.maxHp || entity.maxHp);
+        entity.hp = Math.max(1, Math.min(entity.maxHp, al.hp));
+        entity.yaw = al.yaw;
+        entity.routePref = al.routePref;
+        entity.lateralBias = al.lateralBias;
+        entity.slowAmount = al.slowAmount;
+        entity.slowTimer = al.slowTimer;
+        entity.stunTimer = al.stunTimer;
+        entity.burnTimer = al.burnTimer;
+        entity.rig.root.position.set(al.x, al.y, al.z);
+        entity.rig.root.rotation.y = al.yaw;
+      }
+    }
+
+    this.radio.reset();
+    this.lastRadioId = null;
+    this.savedGameSummary = buildSaveSummary(data);
+    this.autoSaveTimer = 0;
+
+    this.setMode(data.mode);
+    this.hasActiveRun = true;
+
+    if (data.mode === 'play' && this.waveActive) {
+      this.paused = true;
+      this.sound.setPaused(true);
+      this.showBanner(
+        `GAME RESTORED — ${this.activeSector.shortName.toUpperCase()} WAVE ${this.activeSectorWave}`,
+        '#4effc6'
+      );
+    } else if (data.mode === 'play') {
+      this.showBanner(`GAME RESTORED — ${this.activeSector.shortName.toUpperCase()}`, '#4effc6');
+    } else {
+      this.showBanner('GAME RESTORED', '#4effc6');
+    }
+  }
+
+  public continueSavedGame(): void {
+    this.sound.unlock();
+    const saved = loadSaveGame();
+    if (!saved) {
+      this.startFreshGame();
+      return;
+    }
+    this.restoreFromSave(saved);
+    this.emitHud();
   }
 
   private clearActiveCombatEntities(): void {
+    this.coreBreachTimer = 0;
     this.clearAliens();
     for (const p of this.projectiles) this.gameplayGroup.remove(p.mesh);
     this.projectiles = [];
@@ -1461,6 +1717,7 @@ export class XenocryptEngine {
       for (const id of SECTOR_ORDER) this.unlockedSectors.add(id);
     }
     this.sound.playUiClick();
+    this.saveGame();
     this.emitHud();
   }
 
@@ -1472,6 +1729,7 @@ export class XenocryptEngine {
     this.paused = false;
     this.sound.setPaused(false);
     this.setMode('staging');
+    this.saveGame();
     this.emitHud();
   }
 
@@ -1509,6 +1767,7 @@ export class XenocryptEngine {
     }
 
     this.sound.playSectorDeploy();
+    this.hasActiveRun = true;
     this.setMode('play');
     const introKey = `sector_${sectorId}_intro`;
     this.radio.enqueueOnce(introKey, { replace: true });
@@ -1516,6 +1775,7 @@ export class XenocryptEngine {
       `SECTOR ${def.index + 1}/8: ${def.name.toUpperCase()} • ${def.waves.length} WAVES`,
       def.accentColor
     );
+    this.saveGame();
     this.emitHud();
   }
 
@@ -2099,6 +2359,7 @@ export class XenocryptEngine {
     this.sound.updatePlayerLaser(false, false, 1);
     this.sound.setPaused(true);
     this.exitPointerLockSafely();
+    this.saveGame();
     this.emitHud();
   }
 
@@ -2122,6 +2383,10 @@ export class XenocryptEngine {
 
   public exitToMainMenu(): void {
     this.sound.unlock();
+    if (this.hasActiveRun && !this.gameOver) {
+      this.saveGame();
+    }
+    this.hasActiveRun = false;
     this.paused = false;
     this.keyCaptureActive = false;
     this.lastPauseToggleTime = performance.now();
@@ -2365,6 +2630,9 @@ export class XenocryptEngine {
       this.clearRemoveHighlight();
       this.dungeon.setBuildSurfaceMode('none');
     }
+    if (this.hasActiveRun && prevMode !== newMode && (newMode === 'play' || newMode === 'staging' || newMode === 'upgrades')) {
+      this.saveGame();
+    }
     this.emitHud();
   }
 
@@ -2402,9 +2670,12 @@ export class XenocryptEngine {
     this.wavePrepRemaining = XenocryptEngine.INITIAL_WAVE_PREP_SECONDS;
     this.wavePrepDuration = XenocryptEngine.INITIAL_WAVE_PREP_SECONDS;
     this.lastPrepBeepSec = XenocryptEngine.INITIAL_WAVE_PREP_SECONDS;
+    this.hasActiveRun = true;
+    this.autoSaveTimer = 0;
     this.setMode('play');
     this.radio.enqueue('sector_airlock_intro', { replace: true });
     this.sound.playPatchChirp('curious');
+    this.saveGame();
     this.emitHud();
   }
 
@@ -2453,6 +2724,7 @@ export class XenocryptEngine {
       this.unlockWeapon('singularity', { silent: true });
       this.radio.enqueueOnce('boss_spawn', { replace: true });
     }
+    this.saveGame();
     this.emitHud();
   }
 
@@ -2529,6 +2801,7 @@ export class XenocryptEngine {
     this.sound.playBulkheadUnlock();
     this.sound.playUpgrade();
     this.showBanner('ALL UNLOCKS OVERRIDDEN: MAP, WEAPONS, DEFENSES & UPGRADES', '#ffd166');
+    this.saveGame();
     this.emitHud();
   }
 
@@ -2848,6 +3121,7 @@ export class XenocryptEngine {
         added ? 'ALL 6 WEAPONS UNLOCKED (SHOWCASE OVERRIDE)' : 'ALL WEAPONS ALREADY UNLOCKED',
         '#ffd166'
       );
+      this.saveGame();
       this.emitHud();
     }
   }
@@ -2895,6 +3169,7 @@ export class XenocryptEngine {
         added ? 'ALL 10 DEFENSES UNLOCKED (SHOWCASE OVERRIDE)' : 'ALL DEFENSES ALREADY UNLOCKED',
         '#ffd166'
       );
+      this.saveGame();
       this.emitHud();
     }
   }
@@ -3024,6 +3299,7 @@ export class XenocryptEngine {
     this.recomputeModifiers();
     this.sound.playUpgrade();
     this.showBanner('UPGRADE INSTALLED', '#4effc6');
+    this.saveGame();
     this.emitHud();
     return true;
   }
@@ -3038,12 +3314,14 @@ export class XenocryptEngine {
     this.scrap = Math.max(this.scrap, 3000);
     this.sound.playUpgrade();
     this.showBanner('ALL SHOWCASE UPGRADES, WEAPONS & DEFENSES UNLOCKED', '#ffd166');
+    this.saveGame();
     this.emitHud();
   }
 
   public resetUpgrades(): void {
     this.upgrades.reset();
     this.recomputeModifiers();
+    this.saveGame();
     this.emitHud();
   }
 
@@ -3128,6 +3406,7 @@ export class XenocryptEngine {
     this.sound.playPatchChirp('happy');
     this.playerRig.triggerHappyBounce?.();
     this.patchHappyTimer = 1.2;
+    this.saveGame();
     this.emitHud();
     return true;
   }
@@ -3171,6 +3450,7 @@ export class XenocryptEngine {
     });
     this.sound.playSalvage();
     this.showBanner(`REMOVED ${TOWER_MAP[tw.type].name.toUpperCase()} (+${val} SCRAP)`, '#7dffb3');
+    this.saveGame();
     this.emitHud();
     return true;
   }
@@ -3366,8 +3646,22 @@ export class XenocryptEngine {
     });
     this.canvas.addEventListener('wheel', this.handleWheel, { passive: false });
     window.addEventListener('blur', this.handleWindowBlur);
+    window.addEventListener('pagehide', this.handlePageHide);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
+
+  private handlePageHide = (): void => {
+    if (this.hasActiveRun && !this.gameOver) {
+      this.saveGame();
+    }
+  };
+
+  private handleVisibilityChange = (): void => {
+    if (document.visibilityState === 'hidden' && this.hasActiveRun && !this.gameOver) {
+      this.saveGame();
+    }
+  };
 
   private handleWindowBlur = (): void => {
     this.leftMouseDown = false;
@@ -3378,6 +3672,8 @@ export class XenocryptEngine {
   public dispose(): void {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('blur', this.handleWindowBlur);
+    window.removeEventListener('pagehide', this.handlePageHide);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
@@ -4066,6 +4362,7 @@ export class XenocryptEngine {
     }
     this.selectedTowerId = tw.id;
     this.currentBuildPreview = null;
+    this.saveGame();
     this.emitHud();
   }
 
@@ -4198,6 +4495,7 @@ export class XenocryptEngine {
     this.hitMarker = Math.max(0, this.hitMarker - dt * 4.5);
     this.damageFlash = Math.max(0, this.damageFlash - dt * 2.8);
     this.coreDamageFlash = Math.max(0, this.coreDamageFlash - dt * 2.4);
+    this.coreBreachTimer = Math.max(0, this.coreBreachTimer - dt);
     this.slowFlash = Math.max(0, this.slowFlash - dt * 2.0);
     this.corrodeFlash = Math.max(0, this.corrodeFlash - dt * 2.2);
     this.updateBilePools(sdt);
@@ -4218,6 +4516,13 @@ export class XenocryptEngine {
       }
       if (this.coreShield < this.mods.coreMaxShield && this.mods.coreRegenPerSec > 0) {
         this.coreShield = Math.min(this.mods.coreMaxShield, this.coreShield + this.mods.coreRegenPerSec * dt);
+      }
+    }
+    if (this.hasActiveRun && this.mode === 'play' && !this.paused && !this.gameOver) {
+      this.autoSaveTimer += dt;
+      if (this.autoSaveTimer >= XenocryptEngine.AUTO_SAVE_INTERVAL_SEC) {
+        this.autoSaveTimer = 0;
+        this.saveGame();
       }
     }
 
@@ -5308,6 +5613,7 @@ export class XenocryptEngine {
           this.setMode('staging');
         }
       }
+      this.saveGame();
       this.emitHud();
     }
   }
@@ -6155,6 +6461,7 @@ export class XenocryptEngine {
   private updateAliens(dt: number): void {
     const [coreX, coreZ] = this.getActiveCoreWorldCenter();
     this.pathfinder.decayDeathHeat(dt);
+    this.pathfinder.pumpFlow();
 
     // Compute horizontal player look vector so Stalkers/Squids can react to being aimed at!
     this.camera.getWorldDirection(this.tmpV1);
@@ -6929,10 +7236,14 @@ export class XenocryptEngine {
     }
     this.coreHp = Math.max(0, this.coreHp - rem);
     this.coreDamageFlash = 1.0;
+    this.coreBreachTimer = 2.5;
     this.damageFlash = 0.6;
     this.recoilShake = 0.85;
     if (this.coreHp <= 0 && !this.gameOver) {
       this.gameOver = true;
+      this.hasActiveRun = false;
+      this.savedGameSummary = null;
+      clearSaveGame();
       this.releaseInputForEndScreen();
       this.showBanner('AEGIS CORE BREACHED — RETRY?', '#ff3b5c');
       this.radio.enqueueOnce('defeat', { replace: true });
@@ -8869,6 +9180,8 @@ export class XenocryptEngine {
       showcaseAllSectorsUnlocked: this.showcaseAllSectorsUnlocked,
       playerBoostActive: this.playerBoostTimer > 0,
       coreDamageFlash: this.coreDamageFlash,
+      minimap: this.mode === 'play' ? this.buildMinimapSnapshot() : undefined,
+      savedGame: this.savedGameSummary,
       sectorInteractiveProps: this.sectorProps
         ? this.sectorProps.props.map((pr) => {
             const st = this.sectorProps!.getPropState(pr.id);
@@ -8880,6 +9193,25 @@ export class XenocryptEngine {
             };
           })
         : [],
+    };
+  }
+
+  private buildMinimapSnapshot(): MinimapSnapshot {
+    const sector = this.activeSector;
+    const enemies: MinimapSnapshot['enemies'] = [];
+    for (const a of this.aliens) {
+      if (!a.dead) enemies.push({ x: a.pos.x, z: a.pos.z, boss: a.species === 'matriarch' });
+    }
+    return {
+      cols: sector.cols,
+      rows: sector.rows,
+      tileSize: sector.tileSize,
+      grid: sector.grid,
+      core: this.getActiveCoreWorldCenter(),
+      spawns: sector.spawnTiles.map(([c, r]) => sectorGridToWorld(sector, c, r)),
+      player: { x: this.playerPos.x, z: this.playerPos.z, yaw: this.playerYaw },
+      enemies,
+      breached: this.coreBreachTimer > 0,
     };
   }
 

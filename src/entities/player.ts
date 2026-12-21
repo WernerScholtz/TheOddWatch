@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PatchMood, WeaponId } from '../types';
 import { WEAPON_MAP } from '../game/data';
 import { createPatchTextureSet, createPatchVisorTexture } from '../graphics/patchTextures';
+import { createSoftBeamMaterial } from '../graphics/softLight';
 import { batchStaticMeshes } from '../graphics/staticBatcher';
 import { getGooPalette, type GooEffectKind } from '../graphics/gooVisuals';
 
@@ -629,15 +630,10 @@ export function createPlayerRig(): PlayerVisualRig {
     nozzleRim.position.z = -0.16;
     pod.add(nozzleRim);
 
+    const flameShape = { source: 'bottom', sourceFade: 0.05, tailFade: 0.55, tailLevel: 0.15, edgeSoftness: 1.4 } as const;
     const flameOuter = new THREE.Mesh(
-      new THREE.ConeGeometry(0.11, 0.72, 10),
-      new THREE.MeshBasicMaterial({
-        color: 0x3ee8ff,
-        transparent: true,
-        opacity: 0.78,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
+      new THREE.ConeGeometry(0.11, 0.72, 16, 1, true),
+      createSoftBeamMaterial({ ...flameShape, color: 0x3ee8ff, opacity: 1.1 })
     );
     flameOuter.rotation.x = -Math.PI / 2;
     flameOuter.position.z = -0.50;
@@ -645,14 +641,8 @@ export function createPlayerRig(): PlayerVisualRig {
     pod.add(flameOuter);
 
     const flameCore = new THREE.Mesh(
-      new THREE.ConeGeometry(0.052, 0.44, 8),
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.92,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
+      new THREE.ConeGeometry(0.052, 0.44, 12, 1, true),
+      createSoftBeamMaterial({ ...flameShape, color: 0xffffff, opacity: 1.2 })
     );
     flameCore.position.set(0, -0.11, 0);
     flameOuter.add(flameCore);

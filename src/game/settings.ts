@@ -80,7 +80,7 @@ export const KEY_BIND_LIST: KeyBindMeta[] = [
   { action: 'salvage', label: 'Salvage / Remove', group: 'Combat & Build' },
   { action: 'rotate', label: 'Rotate Blueprint', group: 'Combat & Build' },
   { action: 'sendWave', label: 'Send Next Wave', group: 'Combat & Build' },
-  { action: 'tacticalCam', label: 'Tactical Overview', group: 'Interface' },
+  { action: 'tacticalCam', label: 'Large Map', group: 'Interface' },
   { action: 'upgradeTree', label: 'Upgrade Tree', group: 'Interface' },
   { action: 'lockAim', label: 'Lock Aim Cursor', group: 'Interface' },
 ];
@@ -96,7 +96,7 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   upgrade: 'KeyE',
   salvage: 'KeyQ',
   rotate: 'KeyR',
-  tacticalCam: 'KeyT',
+  tacticalCam: 'KeyM',
   sendWave: 'KeyG',
   upgradeTree: 'KeyU',
   lockAim: 'KeyL',
@@ -172,6 +172,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
 
 const STORAGE_KEY = 'xenocrypt.settings.v1';
 const FPS_LEGACY_KEY = 'xenocrypt.showFps';
+/** Bumped when a default key binding changes, so stored copies of the old default follow along */
+const KEYMAP_REV = 2;
 
 function clamp(v: number, min: number, max: number): number {
   return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min;
@@ -195,7 +197,7 @@ export function loadSettings(): GameSettings {
     }
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return base;
-    const parsed = JSON.parse(raw) as Partial<GameSettings>;
+    const parsed = JSON.parse(raw) as Partial<GameSettings> & { keymapRev?: number };
 
     if (parsed.sound) {
       if (typeof parsed.sound.masterVolume === 'number') {
@@ -228,6 +230,10 @@ export function loadSettings(): GameSettings {
         if (typeof val === 'string' && val.length > 0 && val !== 'Escape') {
           base.keyboard[meta.action] = val;
         }
+      }
+      // Rev 2 moved the large map from T to M
+      if (!parsed.keymapRev && parsed.keyboard.tacticalCam === 'KeyT' && !Object.values(parsed.keyboard).includes('KeyM')) {
+        base.keyboard.tacticalCam = 'KeyM';
       }
     }
 
@@ -285,7 +291,7 @@ export function loadSettings(): GameSettings {
 
 export function saveSettings(settings: GameSettings): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...settings, keymapRev: KEYMAP_REV }));
     window.localStorage.setItem(FPS_LEGACY_KEY, settings.graphics.showFps ? '1' : '0');
   } catch {
     // Ignore storage write errors in restricted environments

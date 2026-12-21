@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSoftBeamMaterial } from '../graphics/softLight';
 import type { AlienSpeciesId } from '../types';
 import type { TextureLibrary } from '../graphics/textures';
 import {
@@ -868,14 +869,14 @@ export function createSpaceExterior(
 
   // Twin colossal glowing Warp Nacelle Engine Trails streaking far astern (-X)
   const nacelleMat = trackMat(
-    new THREE.MeshBasicMaterial({
+    createSoftBeamMaterial({
       color: currentPreset.nacelleColor,
-      transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      fog: false,
+      opacity: 0.75,
+      source: 'bottom',
+      sourceFade: 0.04,
+      tailFade: 0.6,
+      tailLevel: 0.1,
+      edgeSoftness: 1.8,
     })
   );
   const nacelleGlowMeshes: THREE.Mesh[] = [];
@@ -888,7 +889,7 @@ export function createSpaceExterior(
     group.add(housing);
 
     const plume = new THREE.Mesh(
-      trackGeo(new THREE.ConeGeometry(6.8, 190, 20, 1, true)),
+      trackGeo(new THREE.ConeGeometry(6.8, 190, 28, 1, true)),
       nacelleMat
     );
     plume.rotation.z = Math.PI * 0.5;
@@ -1112,7 +1113,7 @@ export function createSpaceExterior(
     ringMat.color.setHex(currentPreset.ringColor);
     streakMat.color.setHex(currentPreset.streakColor);
     hullAccentMat.color.setHex(currentPreset.nacelleColor);
-    nacelleMat.color.setHex(currentPreset.nacelleColor);
+    nacelleMat.uniforms.uColor.value.setHex(currentPreset.nacelleColor);
 
     const newTex = makeGasGiantTexture(currentPreset);
     planetMat.map = newTex;
@@ -1207,7 +1208,8 @@ export function createSpaceExterior(
     }
 
     // Pulse warp nacelle plumes gently
-    nacelleMat.opacity = 0.34 + 0.08 * Math.sin(t * 7.5);
+    nacelleMat.uniforms.uTime.value = t * 6;
+    nacelleMat.uniforms.uOpacity.value = 0.65 + 0.15 * Math.sin(t * 7.5);
     const nScale = 0.96 + 0.06 * Math.sin(t * 11.2);
     for (const p of nacelleGlowMeshes) {
       p.scale.set(nScale, 1, nScale);

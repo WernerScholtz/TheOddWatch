@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSoftBeamMaterial, createSoftLightPoolTexture } from '../graphics/softLight';
 import type { TextureLibrary } from '../graphics/textures';
 import { batchStaticMeshes } from '../graphics/staticBatcher';
 import type { TileZone } from '../types';
@@ -768,17 +769,15 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     coreGroup.add(ring);
     coreRings.push(ring);
   }
-  const coreBeam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.65, 1.25, 16, 16, 1, true),
-    new THREE.MeshBasicMaterial({
-      color: 0x48dcff,
-      transparent: true,
-      opacity: 0.16,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
+  const coreBeamMat = createSoftBeamMaterial({
+    color: 0x48dcff,
+    opacity: 0.17,
+    source: 'bottom',
+    sourceFade: 0.25,
+    tailFade: 0.3,
+    tailLevel: 0.1,
+  });
+  const coreBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.25, 16, 24, 1, true), coreBeamMat);
   coreBeam.position.y = 8.2;
   coreGroup.add(coreBeam);
 
@@ -1265,89 +1264,11 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     chandelierLights.push(cLight);
   }
 
-  // Soft radial Gaussian floor light-pool texture (matching the cleanup drones' natural beam pools)
-  function createSkylightFloorPoolTexture(): THREE.CanvasTexture {
-    const size = 128;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d')!;
-    const half = size * 0.5;
-    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
-    grad.addColorStop(0.0, 'rgba(255,255,255,0.85)');
-    grad.addColorStop(0.28, 'rgba(255,255,255,0.48)');
-    grad.addColorStop(0.62, 'rgba(255,255,255,0.14)');
-    grad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
-    const poolTex = new THREE.CanvasTexture(canvas);
-    poolTex.generateMipmaps = false;
-    poolTex.minFilter = THREE.LinearFilter;
-    poolTex.magFilter = THREE.LinearFilter;
-    poolTex.needsUpdate = true;
-    return poolTex;
-  }
-
-  // Soft Fresnel + vertical-fade volumetric skylight beam material (modeled on the cleanup drones' beams)
-  // Eliminates hard silhouette edges, top seams, and flat bottom cutoffs.
-  function createSkylightVolumetricMaterial(
-    colorHex: number,
-    opacity: number,
-    phase: number
-  ): THREE.ShaderMaterial {
-    return new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uTime: { value: 0.0 },
-        uColor: { value: new THREE.Color(colorHex) },
-        uOpacity: { value: opacity },
-        uPhase: { value: phase },
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        varying vec3 vNormalView;
-        varying vec3 vViewPos;
-        void main() {
-          vUv = uv;
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-          vViewPos = -mvPos.xyz;
-          vNormalView = normalize(normalMatrix * normal);
-          gl_Position = projectionMatrix * mvPos;
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        uniform vec3 uColor;
-        uniform float uOpacity;
-        uniform float uPhase;
-        varying vec2 vUv;
-        varying vec3 vNormalView;
-        varying vec3 vViewPos;
-        void main() {
-          // vUv.y == 1.0 at skylight aperture, 0.0 at floor
-          float topFade = smoothstep(1.0, 0.86, vUv.y);
-          float bottomFade = smoothstep(0.0, 0.2, vUv.y) * (0.26 + 0.74 * pow(clamp(vUv.y, 0.0, 1.0), 1.3));
-          float edge = abs(dot(normalize(vNormalView), normalize(vViewPos)));
-          float fresnel = pow(edge, 2.45);
-          // Subtle, seamlessly wrapped drifting haze shimmer
-          float haze = 0.88 + 0.08 * sin(vUv.y * 10.0 - uTime * 0.45 + uPhase)
-                     + 0.04 * sin(vUv.x * 18.849556 + uTime * 0.22 + uPhase * 1.7);
-          float alpha = topFade * bottomFade * fresnel * haze * uOpacity;
-          if (alpha < 0.0008) discard;
-          gl_FragColor = vec4(uColor * (0.88 + 0.35 * vUv.y), alpha);
-        }
-      `,
-    });
-  }
-
   // Soft volumetric skylight shafts + Gaussian floor light-pools + real lower-level bounce lights
   // descending from the 22m Atrium skylights (zero hard edges, matching cleanup drone lighting).
   const skylightShaftMats: THREE.ShaderMaterial[] = [];
   const skylightDynamicObjects: THREE.Object3D[] = [];
-  const skylightFloorPoolTex = createSkylightFloorPoolTexture();
+  const skylightFloorPoolTex = createSoftLightPoolTexture();
   let skShaftIdx = 0;
   for (const sk of skylights) {
     if (!sk.inAtrium) continue;
@@ -1356,11 +1277,11 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     const floorY = 0.0;
     const topY = sk.y - 0.1;
     const shaftH = topY - floorY;
-    const shaftMat = createSkylightVolumetricMaterial(
-      beamColor,
-      isEast ? 0.056 : 0.062,
-      skShaftIdx * 2.1
-    );
+    const shaftMat = createSoftBeamMaterial({
+      color: beamColor,
+      opacity: isEast ? 0.056 : 0.062,
+      phase: skShaftIdx * 2.1,
+    });
     skylightShaftMats.push(shaftMat);
     const lightShaft = new THREE.Mesh(
       new THREE.CylinderGeometry(sk.radius * 0.78, sk.radius * 1.48, shaftH, 32, 1, true),
@@ -2221,6 +2142,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     portalShaderMat.uniforms.uTime.value = t;
     cryoPortalShaderMat.uniforms.uTime.value = t;
     spaceDomeMat.uniforms.uTime.value = t;
+    coreBeamMat.uniforms.uTime.value = t;
     for (let i = 0; i < skylightShaftMats.length; i++) {
       skylightShaftMats[i].uniforms.uTime.value = t;
     }

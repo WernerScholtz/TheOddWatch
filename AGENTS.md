@@ -22,19 +22,20 @@
 - Pre-built showcase killbox demonstrating barricades, traps, and every tower type in action, plus live placement/upgrade/selling.
 - Dedicated **Specimen Lab** turntable inspector inside the live 3D scene to examine all 6 alien species up close with animation and lighting toggles.
 - Full interactive **Upgrade Tree** overlay (`U` / `Tab`) with live stat effects and a Showcase "Unlock All" toggle.
-- Tactical overview camera (`T`) and wave escalation controls (`Send Next Wave`, `Boss Showcase`, `All-Species Surge`).
+- Tactical overview map camera (`M`), HUD minimap with live hostiles and portal-breach flash, and wave escalation controls (`Send Next Wave`, `Boss Showcase`, `All-Species Surge`).
 
 ## Planning & Story Roadmap
 - See [planning/story_and_vertical_slice_plan.md](planning/story_and_vertical_slice_plan.md) for the approved storyline (**XENOCRYPT: *The Last Custodian*** — heartwarming & witty sci-fi tone aboard **USV *Aegis-IX***), the **M-08 "PATCH"** robot redesign, the **3-wing persistent expanding spaceship** vertical slice around the high-ceiling **Grand Aegis Atrium**, all **6 interactive tactical room props** (`KeyF`, keeping `KeyE` for upgrading towers), the **`SOLARIS` + `PATCH` radio comms** system, and the 5-milestone implementation/verification plan.
 
 ## Conventions & Architecture
 - Keep modules cleanly separated under `src/`:
-  - `src/graphics/` — procedural PBR textures, normal maps, studio PMREM environment
+  - `src/graphics/` — procedural PBR textures, normal maps, studio PMREM environment, soft volumetric light
   - `src/audio/` — procedural Web Audio synthesizer
   - `src/world/` — grid dungeon builder, dynamic A* pathfinding, props, lighting, particles
   - `src/entities/` — aliens, player trooper, weapons, towers/traps, projectiles & VFX
   - `src/game/` — state, upgrade tree DAG, wave definitions, main simulation engine
   - `src/ui/` — HUD, weapon wheel/bar, build dock, upgrade tree SVG overlay, specimen lab UI
+- **Never use cone-like lighting.** No light beam, shaft, searchlight, marker column, engine plume or flame may be a plain transparent cone or cylinder (`MeshBasicMaterial` + `opacity`): its silhouette and cutoff show as hard edges. Light must look natural, with no hard edges. Use `createSoftBeamMaterial` from `src/graphics/softLight.ts` on open-ended geometry, and ground downward light with a `createSoftLightPoolTexture` floor pool.
 - Use clean, readable TypeScript with strict typing (`npx tsc --noEmit` should pass).
 - Verify builds with `npm run build`.
 - Test thoroughly in the T3 Code in-app browser (checking console errors, visuals of the dungeon, close-ups of aliens, combat shooting, tower placement/upgrades, and the full upgrade tree).

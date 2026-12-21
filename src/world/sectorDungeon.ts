@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSoftBeamMaterial, createSoftLightPoolTexture } from '../graphics/softLight';
 import type { TextureLibrary } from '../graphics/textures';
 import { CONDUIT_HEIGHT } from '../game/data';
 import {
@@ -695,6 +696,8 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
 
   // Skylight Oculus Rings + Soft Volumetric Starlight Shafts descending to the deck!
   const shaftMats: THREE.ShaderMaterial[] = [];
+  const lightPoolTex = createSoftLightPoolTexture();
+  disposablesTex.push(lightPoolTex);
   const oculusMat = trackMat(
     new THREE.MeshBasicMaterial({
       color: IS_ATRIUM ? 0xffe49e : pal.lightSecondary,
@@ -718,44 +721,49 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     glowRing.position.set(sk.x, CEIL_Y - 0.25, sk.z);
     raftersGroup.add(glowRing);
 
-    const sUniforms = {
-      uTime: { value: 0 },
-      uColor: { value: new THREE.Color(IS_ATRIUM && i === 0 ? 0xffdd88 : pal.lightSecondary) },
-    };
+    const beamColor = IS_ATRIUM && i === 0 ? 0xffdd88 : pal.lightSecondary;
     const sMat = trackMat(
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        fog: false,
-        uniforms: sUniforms,
-        vertexShader: `
-          varying vec2 vUv;
-          void main() {
-            vUv = uv;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }
-        `,
-        fragmentShader: `
-          uniform float uTime;
-          uniform vec3 uColor;
-          varying vec2 vUv;
-          void main() {
-            float fadeV = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.65, vUv.y);
-            float streak = 0.6 + 0.4 * sin(vUv.x * 25.13 + uTime * 0.4);
-            gl_FragColor = vec4(uColor * 1.15, fadeV * streak * ${IS_ATRIUM && i === 0 ? '0.16' : '0.09'});
-          }
-        `,
+      createSoftBeamMaterial({
+        color: beamColor,
+        opacity: IS_ATRIUM && i === 0 ? 0.075 : 0.058,
+        phase: i * 2.1,
       })
     );
     shaftMats.push(sMat);
     const shaft = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(sk.radius * 0.92, sk.radius * 1.25, CEIL_Y, 28, 1, true)),
+      trackGeo(new THREE.CylinderGeometry(sk.radius * 0.78, sk.radius * 1.48, CEIL_Y, 32, 1, true)),
       sMat
     );
     shaft.position.set(sk.x, CEIL_Y * 0.5, sk.z);
     raftersGroup.add(shaft);
+
+    // Pool of light where the shaft lands, skipped where it would float over a chasm
+    const poolRadius = sk.radius * 1.95;
+    const { col, row } = sector.skylights[i];
+    const reach = Math.round((poolRadius * 0.6) / T);
+    const overChasm = [[0, 0], [reach, 0], [-reach, 0], [0, reach], [0, -reach]].some(
+      ([dc, dr]) => sector.grid[Math.round(row) + dr]?.[Math.round(col) + dc] === 'void'
+    );
+    if (overChasm) return;
+    const pool = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(poolRadius * 2, poolRadius * 2)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          map: lightPoolTex,
+          color: beamColor,
+          transparent: true,
+          opacity: 0.16,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        })
+      )
+    );
+    pool.rotation.x = -Math.PI * 0.5;
+    pool.position.set(sk.x, 0.045, sk.z);
+    raftersGroup.add(pool);
   });
 
   // ================== GRAND STARLIGHT ATRIUM 50m CATHEDRAL EXTRAS ==================
@@ -1121,18 +1129,20 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     coreGroup.add(r);
     coreRings.push(r);
   }
+  const coreBeamMat = trackMat(
+    createSoftBeamMaterial({
+      color: IS_ATRIUM ? 0xffdf88 : 0x48dcff,
+      opacity: 0.16,
+      source: 'bottom',
+      sourceFade: 0.25,
+      tailFade: 0.3,
+      tailLevel: 0.1,
+    })
+  );
+  shaftMats.push(coreBeamMat);
   const coreBeam = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.85, 1.75, CEIL_Y * 0.9, 16, 1, true)),
-    trackMat(
-      new THREE.MeshBasicMaterial({
-        color: IS_ATRIUM ? 0xffdf88 : 0x48dcff,
-        transparent: true,
-        opacity: 0.14,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    )
+    trackGeo(new THREE.CylinderGeometry(0.85, 1.75, CEIL_Y * 0.9, 24, 1, true)),
+    coreBeamMat
   );
   coreBeam.position.y = CEIL_Y * 0.45;
   coreGroup.add(coreBeam);
