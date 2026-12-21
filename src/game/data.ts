@@ -1069,61 +1069,7 @@ export interface InitialTowerPlacement {
 }
 
 /**
- * Rich multi-room Showcase deployment demonstrating barricades, floor towers,
- * bridge spike traps, AND pre-mounted Wall & Ceiling traps across all 4 themed rooms!
+ * Start with zero pre-placed towers so players can freely design and place
+ * every floor, wall, and ceiling defense from the start.
  */
-export const SHOWCASE_LAYOUT: InitialTowerPlacement[] = [
-  // Hive Breach Atrium: subtle barricades guiding initial split across the 3 bridges
-  { col: 7, row: 7, type: 'barricade', tier: 1 },
-  { col: 7, row: 10, type: 'barricade', tier: 1 },
-  { col: 6, row: 5, type: 'spikes', tier: 1 },
-  { col: 6, row: 12, type: 'spikes', tier: 1 },
-  { col: 5, row: 8, type: 'sentry', tier: 1 },
-
-  // West Crossing kill-traps & elevated conduit bastion turret
-  { col: 10, row: 5, type: 'spikes', tier: 2 },
-  { col: 11, row: 7, type: 'sentry', tier: 2 },
-  { col: 11, row: 12, type: 'spikes', tier: 2 },
-
-  // Cryo Foundry Lab (Center-North)
-  { col: 14, row: 4, type: 'cryo', tier: 2 },
-  { col: 17, row: 5, type: 'arc', tier: 2 },
-  { col: 18, row: 6, type: 'spikes', tier: 1 },
-  { col: 21, row: 4, type: 'sentry', tier: 2 },
-
-  // Magma Smelter Vault (Center-South)
-  { col: 14, row: 13, type: 'arc', tier: 2 },
-  { col: 17, row: 12, type: 'cryo', tier: 1 },
-  { col: 18, row: 11, type: 'spikes', tier: 2 },
-  { col: 21, row: 13, type: 'sentry', tier: 2 },
-
-  // East Gatehouse Crossing approach & elevated conduit bastion turret
-  { col: 24, row: 8, type: 'spikes', tier: 2 },
-  { col: 24, row: 10, type: 'arc', tier: 2 },
-  { col: 25, row: 5, type: 'spikes', tier: 1 },
-  { col: 25, row: 12, type: 'spikes', tier: 1 },
-
-  // Aegis Sanctum (East cathedral defense ring!)
-  { col: 28, row: 7, type: 'barricade', tier: 2 },
-  { col: 28, row: 10, type: 'barricade', tier: 2 },
-  { col: 29, row: 5, type: 'arc', tier: 2 },
-  { col: 29, row: 12, type: 'cryo', tier: 2 },
-  { col: 31, row: 6, type: 'rail', tier: 2 },
-  { col: 31, row: 11, type: 'rail', tier: 2 },
-
-  // Pre-mounted WALL & CEILING TRAPS in action across all rooms & bridges!
-  { col: 4, row: 4, type: 'wall_blades', tier: 2, hardpointId: 'w_hive_p1' },
-  { col: 4, row: 13, type: 'wall_flame', tier: 2, hardpointId: 'w_hive_p2' },
-  { col: 10, row: 5, type: 'ceil_laser', tier: 2, hardpointId: 'c_wb_n' },
-  { col: 11, row: 8, type: 'ceil_crusher', tier: 2, hardpointId: 'c_wb_c' },
-  { col: 10, row: 12, type: 'ceil_laser', tier: 1, hardpointId: 'c_wb_s' },
-  { col: 15, row: 1, type: 'wall_blades', tier: 2, hardpointId: 'w_cryo_1' },
-  { col: 18, row: 5, type: 'ceil_crusher', tier: 2, hardpointId: 'c_cryo_2' },
-  { col: 15, row: 16, type: 'wall_flame', tier: 2, hardpointId: 'w_melt_1' },
-  { col: 18, row: 12, type: 'ceil_laser', tier: 2, hardpointId: 'c_melt_2' },
-  { col: 24, row: 5, type: 'ceil_crusher', tier: 1, hardpointId: 'c_eb_n' },
-  { col: 25, row: 8, type: 'ceil_laser', tier: 2, hardpointId: 'c_eb_c' },
-  { col: 29, row: 3, type: 'wall_blades', tier: 2, hardpointId: 'w_sanc_n' },
-  { col: 29, row: 14, type: 'wall_flame', tier: 2, hardpointId: 'w_sanc_s' },
-  { col: 32, row: 8, type: 'ceil_laser', tier: 2, hardpointId: 'c_sanc_c2' },
-];
+export const SHOWCASE_LAYOUT: InitialTowerPlacement[] = [];

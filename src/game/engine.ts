@@ -2547,7 +2547,16 @@ export class XenocryptEngine {
       this.patchMood = desiredMood;
       this.playerRig.setMood?.(desiredMood);
     }
-    this.playerRig.updateAnim(this.elapsed, dt, moving, this.dashTimer > 0, armPitch);
+    const grounded = this.playerPos.y <= 0.001 && this.playerVelY <= 0;
+    this.playerRig.updateAnim(
+      this.elapsed,
+      dt,
+      moving,
+      this.dashTimer > 0,
+      armPitch,
+      grounded,
+      this.playerVelY
+    );
   }
 
   private raycastWorldSurface(origin: THREE.Vector3, dir: THREE.Vector3, maxDist: number): SurfaceHit | null {

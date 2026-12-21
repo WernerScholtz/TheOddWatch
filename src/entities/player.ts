@@ -15,7 +15,15 @@ export interface PlayerVisualRig {
   muzzleLight: THREE.PointLight;
   setWeapon: (id: WeaponId) => void;
   triggerRecoil: () => void;
-  updateAnim: (t: number, dt: number, moving: number, dashing: boolean, aimPitch?: number) => void;
+  updateAnim: (
+    t: number,
+    dt: number,
+    moving: number,
+    dashing: boolean,
+    aimPitch?: number,
+    grounded?: boolean,
+    velY?: number
+  ) => void;
   setMood?: (mood: PatchMood) => void;
   triggerHappyBounce?: () => void;
 }
@@ -356,8 +364,34 @@ export function createPlayerRig(): PlayerVisualRig {
   waistBand.scale.set(1.06, 1, 0.88);
   pelvisGroup.add(waistBand);
 
-  // Reverse-joint stubby hydraulic legs
-  const makeLeg = (s: number) => {
+  // Reverse-joint stubby hydraulic legs with articulated knee, ankle & telescoping rear piston
+  interface LegRig {
+    hip: THREE.Group;
+    knee: THREE.Group;
+    ankle: THREE.Group;
+    pistonGroup: THREE.Group;
+    pistonRod: THREE.Mesh;
+    updatePiston: (kneeAngle: number) => void;
+  }
+
+  const pistonAnchorAY = -0.16;
+  const pistonAnchorAZ = -0.05;
+  const pistonAnchorBY = -0.19;
+  const pistonAnchorBZ = -0.13;
+  const hipToKneeY = -0.23;
+  const hipToKneeZ = 0.09;
+  const kneeToSoleY = -0.33;
+  const kneeToSoleZ = -0.05;
+
+  const computeLegSoleDrop = (hipRot: number, kneeRot: number): number => {
+    const y1 = hipToKneeY * Math.cos(hipRot) - hipToKneeZ * Math.sin(hipRot);
+    const a2 = hipRot + kneeRot;
+    const y2 = kneeToSoleY * Math.cos(a2) - kneeToSoleZ * Math.sin(a2);
+    // Rest sole sits at y = -0.56 relative to hip pivot; positive return means foot lifted up.
+    return Math.max(0, y1 + y2 + 0.56);
+  };
+
+  const makeLeg = (s: number): LegRig => {
     const leg = new THREE.Group();
     leg.position.set(s * 0.25, 0.56, 0);
 
@@ -383,38 +417,63 @@ export function createPlayerRig(): PlayerVisualRig {
     thighGuard.rotation.x = -0.34;
     leg.add(thighGuard);
 
+    // Articulated knee pivot (resting at s*0.02, -0.23, 0.09 in leg space)
+    const kneePivot = new THREE.Group();
+    kneePivot.position.set(s * 0.02, hipToKneeY, hipToKneeZ);
+    leg.add(kneePivot);
+
     // Reverse-joint knee drum
     const knee = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.135, 12), jointMat);
     knee.rotation.z = Math.PI / 2;
-    knee.position.set(s * 0.02, -0.23, 0.09);
-    leg.add(knee);
+    kneePivot.add(knee);
 
     // Lower shin strut sweeping back to ankle
     const shin = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.27, 0.11), yellowMat);
-    shin.position.set(s * 0.02, -0.355, 0.02);
+    shin.position.set(0, -0.125, -0.07);
     shin.rotation.x = 0.42;
     shin.castShadow = true;
-    leg.add(shin);
+    kneePivot.add(shin);
 
-    // Rear exposed chrome hydraulic piston cylinder!
+    // Rear exposed chrome hydraulic piston cylinder (dynamically aims between thigh & shin!)
+    const pistonGroup = new THREE.Group();
+    pistonGroup.position.set(s * 0.02, pistonAnchorAY, pistonAnchorAZ);
+    leg.add(pistonGroup);
+
     const pistonHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.15, 8), jointMat);
-    pistonHousing.position.set(s * 0.02, -0.25, -0.055);
-    pistonHousing.rotation.x = 0.12;
-    leg.add(pistonHousing);
+    pistonHousing.position.set(0, -0.075, 0);
+    pistonGroup.add(pistonHousing);
 
     const pistonRod = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.22, 8), chromeMat);
-    pistonRod.position.set(s * 0.02, -0.34, -0.065);
-    pistonRod.rotation.x = 0.12;
-    leg.add(pistonRod);
+    pistonRod.position.set(0, -0.15, 0);
+    pistonGroup.add(pistonRod);
+
+    const updatePiston = (kneeAngle: number) => {
+      const cosK = Math.cos(kneeAngle);
+      const sinK = Math.sin(kneeAngle);
+      const by = hipToKneeY + pistonAnchorBY * cosK - pistonAnchorBZ * sinK;
+      const bz = hipToKneeZ + pistonAnchorBY * sinK + pistonAnchorBZ * cosK;
+      const dy = pistonAnchorAY - by; // positive when anchor B is below anchor A
+      const dz = bz - pistonAnchorAZ;
+      const dist = Math.hypot(dy, dz);
+      const rodLen = Math.max(0.05, dist - 0.02);
+      pistonGroup.rotation.x = Math.atan2(-dz, dy);
+      pistonRod.scale.y = rodLen / 0.22;
+      pistonRod.position.y = -(dist - rodLen * 0.5);
+    };
+    updatePiston(0);
+
+    // Articulated ankle pivot (resting at s*0.02, -0.46, -0.02 in leg space)
+    const anklePivot = new THREE.Group();
+    anklePivot.position.set(0, -0.23, -0.11);
+    kneePivot.add(anklePivot);
 
     // Ankle cuff
     const ankle = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), jointMat);
-    ankle.position.set(s * 0.02, -0.46, -0.02);
-    leg.add(ankle);
+    anklePivot.add(ankle);
 
     // Wide magnetic floor boot (flat bottom resting cleanly at y = -0.56 -> world y = 0.0!)
     const bootGroup = new THREE.Group();
-    bootGroup.position.set(s * 0.02, -0.56, 0.04);
+    bootGroup.position.set(0, -0.10, 0.06);
 
     const sole = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 0.33), rubberMat);
     sole.position.set(0, 0.0225, 0);
@@ -435,12 +494,14 @@ export function createPlayerRig(): PlayerVisualRig {
     toeBumper.position.set(0, 0.078, 0.155);
     bootGroup.add(toeBumper);
 
-    leg.add(bootGroup);
-    return leg;
+    anklePivot.add(bootGroup);
+    return { hip: leg, knee: kneePivot, ankle: anklePivot, pistonGroup, pistonRod, updatePiston };
   };
 
-  const leftLeg = makeLeg(-1);
-  const rightLeg = makeLeg(1);
+  const leftLegRig = makeLeg(-1);
+  const rightLegRig = makeLeg(1);
+  const leftLeg = leftLegRig.hip;
+  const rightLeg = rightLegRig.hip;
   body.add(leftLeg, rightLeg);
 
   // =========================================================================
@@ -892,6 +953,18 @@ export function createPlayerRig(): PlayerVisualRig {
   let happyBounceY = 0;
   let buildHoloScale = 0;
 
+  // Jump, stride & landing animation state
+  let wasGrounded = true;
+  let prevVelY = 0;
+  let stridePhase = 0;
+  let airMoveBlend = 0;
+  let jumpLeadSign = 1; // +1 = right leg leads forward, -1 = left leg leads forward
+  let jumpLaunchTimer = 0;
+  let landTimer = 0;
+  let landStrength = 0;
+  let landMoveBlend = 0;
+  let bootFlash = 0;
+
   // Antenna spring-damper physics
   let antPitch = 0;
   let antPitchVel = 0;
@@ -1003,7 +1076,15 @@ export function createPlayerRig(): PlayerVisualRig {
   };
   updateCable(0, 0);
 
-  const updateAnim = (t: number, dt: number, moving: number, dashing: boolean, aimPitch = 0) => {
+  const updateAnim = (
+    t: number,
+    dt: number,
+    moving: number,
+    dashing: boolean,
+    aimPitch = 0,
+    grounded = true,
+    velY = 0
+  ) => {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     recoil = Math.max(0, recoil - safeDt * 11);
     muzzleLight.intensity = Math.max(0, muzzleLight.intensity - safeDt * 95);
@@ -1024,46 +1105,299 @@ export function createPlayerRig(): PlayerVisualRig {
     happyBounceY += happyBounceVel * safeDt;
     const bounceLift = Math.max(-0.06, happyBounceY);
 
-    // Chunky waddle-sprint + reverse-joint hydraulic leg stride
     const moveClamped = Math.min(1, Math.max(0, moving));
     const strideFreq = 12.2;
-    const strideSin = Math.sin(t * strideFreq);
-    const strideCos = Math.cos(t * strideFreq);
-    const stride = moveClamped > 0.05 ? strideSin * 0.62 * moveClamped : 0;
 
-    leftLeg.rotation.x = stride;
-    rightLeg.rotation.x = -stride;
-
-    // Adorable chunky body lean, waddle roll, and vertical hop
-    const targetLean = dashing ? 0.28 : moveClamped * 0.14 - recoil * 0.06;
-    body.rotation.x += (targetLean - body.rotation.x) * Math.min(1, safeDt * 12);
-
-    const waddleRoll = moveClamped > 0.05 ? strideSin * 0.068 * moveClamped : Math.sin(t * 1.4) * 0.012;
-    body.rotation.z += (waddleRoll - body.rotation.z) * Math.min(1, safeDt * 10);
-
-    const walkBob = moveClamped > 0.05 ? Math.abs(strideCos) * 0.075 * moveClamped : Math.sin(t * 2.4) * 0.016;
-    body.position.y = walkBob + bounceLift;
-
-    // Squash-and-stretch anticipation on dash & happy bounce
-    let sx = 1;
-    let sy = 1;
-    let sz = 1;
-    if (dashing) {
-      sx = 0.90;
-      sy = 0.94;
-      sz = 1.14;
-    } else if (Math.abs(happyBounceVel) > 0.15 || happyBounceY > 0.02) {
-      const stretch = THREE.MathUtils.clamp(happyBounceVel * 0.032, -0.1, 0.14);
-      sy = 1 + stretch;
-      sx = 1 - stretch * 0.5;
-      sz = 1 - stretch * 0.5;
+    // Detect jump takeoff & touchdown transitions
+    if (wasGrounded && !grounded && velY > 0.5) {
+      // Capture stride phase at takeoff so running jumps launch seamlessly from the active leg
+      airMoveBlend = moveClamped;
+      const curStrideSin = Math.sin(stridePhase);
+      if (moveClamped > 0.05) {
+        jumpLeadSign = curStrideSin >= 0 ? 1 : -1;
+      } else {
+        jumpLeadSign = Math.sin(t * 0.7) >= 0 ? 1 : -1;
+      }
+      jumpLaunchTimer = 0.2;
+      landTimer = 0;
+      antPitchVel -= 7.8 + moveClamped * 2.4;
+      antRollVel += jumpLeadSign * 3.2;
+    } else if (!wasGrounded && grounded) {
+      // Trigger damped landing compression scaled by downward impact velocity
+      const impactSpeed = Math.max(0, -prevVelY);
+      if (impactSpeed > 1.2) {
+        landStrength = THREE.MathUtils.clamp(impactSpeed / 9.4, 0.28, 1.15);
+        landTimer = 0.28;
+        landMoveBlend = airMoveBlend * 0.5 + moveClamped * 0.5;
+        bootFlash = Math.min(1.0, landStrength);
+        antPitchVel += 9.5 * landStrength;
+        antRollVel -= jumpLeadSign * 2.2 * landStrength;
+        // Advance stride phase slightly so running landings flow into the opposite step
+        if (moveClamped > 0.05) {
+          stridePhase = jumpLeadSign > 0 ? Math.PI * 1.15 : Math.PI * 0.15;
+        }
+      }
+      jumpLaunchTimer = 0;
     }
-    body.scale.x += (sx - body.scale.x) * Math.min(1, safeDt * 16);
-    body.scale.y += (sy - body.scale.y) * Math.min(1, safeDt * 16);
-    body.scale.z += (sz - body.scale.z) * Math.min(1, safeDt * 16);
+    wasGrounded = grounded;
+    prevVelY = velY;
 
-    // Head look-tracking following aimPitch + charming curious idle roll tilt
-    const targetHeadPitch = THREE.MathUtils.clamp(aimPitch * 0.42, -0.32, 0.34) - recoil * 0.05;
+    if (jumpLaunchTimer > 0) jumpLaunchTimer = Math.max(0, jumpLaunchTimer - safeDt);
+    if (landTimer > 0) landTimer = Math.max(0, landTimer - safeDt);
+    if (bootFlash > 0) bootFlash = Math.max(0, bootFlash - safeDt * 4.5);
+
+    // Subtle magnetic boot glow pulse on touchdown
+    if (bootFlash > 0.01) {
+      bootGlowMat.emissiveIntensity = 1.4 + bootFlash * 2.2;
+    } else {
+      bootGlowMat.emissiveIntensity = 1.4;
+    }
+
+    // Smoothly track airborne movement intent (preserves standing vs running feel on tap/release)
+    if (!grounded) {
+      airMoveBlend += (moveClamped - airMoveBlend) * Math.min(1, safeDt * 4.5);
+    } else {
+      airMoveBlend += (moveClamped - airMoveBlend) * Math.min(1, safeDt * 12);
+    }
+
+    // Advance walk stride cycle while grounded & moving
+    if (grounded && moveClamped > 0.05) {
+      stridePhase += safeDt * strideFreq * (0.65 + moveClamped * 0.35);
+    }
+    const strideSin = Math.sin(stridePhase);
+    const strideCos = Math.cos(stridePhase);
+    const walkStride = moveClamped > 0.05 ? strideSin * 0.62 * moveClamped : 0;
+
+    // Smooth landing impact envelope (quick punch down peaking at ~1.0 -> springy recovery)
+    let landEnv = 0;
+    if (landTimer > 0) {
+      const p = 1 - landTimer / 0.28; // 0 at touchdown -> 1 recovered
+      landEnv = Math.sin(Math.min(1, p * 4.2) * Math.PI * 0.5) * Math.pow(1 - p, 1.55) * 1.48 * landStrength;
+    }
+
+    // Target pose variables for legs, body, head & left arm
+    let targetLeftHip = walkStride;
+    let targetRightHip = -walkStride;
+    let targetLeftKnee = 0;
+    let targetRightKnee = 0;
+    let targetLeftAnkle = 0;
+    let targetRightAnkle = 0;
+    let targetLeftSplay = 0;
+    let targetRightSplay = 0;
+
+    let targetLean = moveClamped * 0.14 - recoil * 0.06;
+    let targetRoll = moveClamped > 0.05 ? strideSin * 0.068 * moveClamped : Math.sin(t * 1.4) * 0.012;
+    let targetBodyY = moveClamped > 0.05 ? Math.abs(strideCos) * 0.075 * moveClamped : Math.sin(t * 2.4) * 0.016;
+    let targetSx = 1;
+    let targetSy = 1;
+    let targetSz = 1;
+    let targetLeftArmX = -walkStride * 0.48 + Math.sin(t * 2.1) * 0.04;
+    let targetLeftArmZ = -0.04;
+    let legLerpSpeed = 16;
+    let bodyPosLerp = 22;
+
+    if (dashing) {
+      targetLean = 0.28 + (grounded ? 0 : 0.04);
+      targetRoll *= 0.25;
+      targetSx = 0.9;
+      targetSy = 0.94;
+      targetSz = 1.14;
+      if (!grounded) {
+        // Sleek airborne jet-boost pose
+        targetLeftHip = 0.24;
+        targetRightHip = 0.30;
+        targetLeftKnee = 0.32;
+        targetRightKnee = 0.38;
+        targetLeftAnkle = 0.38;
+        targetRightAnkle = 0.40;
+        targetLeftSplay = 0.05;
+        targetRightSplay = 0.05;
+        targetLeftArmX = 0.35;
+        targetLeftArmZ = -0.18;
+      } else {
+        targetLeftKnee = 0.16;
+        targetRightKnee = 0.16;
+      }
+    } else if (!grounded) {
+      // Normalized vertical velocity: +1 launch, 0 apex, -1 touchdown
+      const vn = THREE.MathUtils.clamp(velY / 9.4, -1.2, 1.2);
+      const riseW = THREE.MathUtils.clamp(vn, 0, 1);
+      const fallW = THREE.MathUtils.clamp(-vn, 0, 1);
+      const apexW = Math.max(0, 1 - Math.abs(vn) * 1.45);
+      const launchW = Math.pow(jumpLaunchTimer / 0.2, 1.2);
+      const runW = THREE.MathUtils.clamp(airMoveBlend, 0, 1);
+      const standW = 1 - runW;
+
+      // Normalize phase blend weights cleanly
+      const phaseSum = Math.max(0.001, riseW + apexW + fallW);
+      const pRise = riseW / phaseSum;
+      const pApex = apexW / phaseSum;
+      const pFall = fallW / phaseSum;
+
+      // --- STANDING JUMP (symmetric tuck with gentle organic asymmetry) ---
+      const stBaseHip = pRise * -0.30 + pApex * -0.44 + pFall * -0.14;
+      const stBaseKnee = pRise * 0.56 + pApex * 0.82 + pFall * 0.24;
+      const stBaseAnkle = pRise * 0.22 + pApex * 0.14 + pFall * -0.10;
+      const stSplay = pRise * 0.06 + pApex * 0.095 + pFall * 0.075;
+
+      // Initial takeoff extension before pulling into the tuck
+      const stLeadHip = THREE.MathUtils.lerp(stBaseHip - 0.04, 0.08, launchW);
+      const stTrailHip = THREE.MathUtils.lerp(stBaseHip + 0.05, 0.14, launchW);
+      const stLeadKnee = THREE.MathUtils.lerp(stBaseKnee + 0.07, -0.04, launchW);
+      const stTrailKnee = THREE.MathUtils.lerp(stBaseKnee - 0.05, 0.02, launchW);
+      const stAnkle = THREE.MathUtils.lerp(stBaseAnkle, 0.36, launchW);
+
+      const stLean = THREE.MathUtils.lerp(pRise * 0.09 + pApex * 0.03 + pFall * 0.12, 0.06, launchW);
+      const stRoll = Math.sin(t * 5.0) * 0.02 * pApex;
+      const stArmX = THREE.MathUtils.lerp(pRise * -0.34 + pApex * -0.52 + pFall * -0.68, 0.18, launchW);
+      const stArmZ = THREE.MathUtils.lerp(pRise * -0.22 + pApex * -0.30 + pFall * -0.36, -0.14, launchW);
+      const stSy = THREE.MathUtils.lerp(1 + pRise * 0.05 - pApex * 0.025 + pFall * 0.065, 1.14, launchW);
+
+      // --- RUNNING JUMP (dynamic split leap anchored to takeoff stride leg) ---
+      const rnLeadHip = THREE.MathUtils.lerp(pRise * -0.68 + pApex * -0.52 + pFall * -0.36, -0.58, launchW);
+      const rnLeadKnee = THREE.MathUtils.lerp(pRise * 0.74 + pApex * 0.78 + pFall * 0.24, 0.66, launchW);
+      const rnLeadAnkle = THREE.MathUtils.lerp(pRise * 0.06 + pApex * 0.10 + pFall * -0.18, -0.04, launchW);
+
+      const rnTrailHip = THREE.MathUtils.lerp(pRise * 0.50 + pApex * 0.26 + pFall * 0.10, 0.56, launchW);
+      const rnTrailKnee = THREE.MathUtils.lerp(pRise * 0.26 + pApex * 0.52 + pFall * 0.30, 0.04, launchW);
+      const rnTrailAnkle = THREE.MathUtils.lerp(pRise * 0.34 + pApex * 0.26 + pFall * 0.06, 0.44, launchW);
+      const rnSplay = 0.045;
+
+      const rnLean = THREE.MathUtils.lerp(pRise * 0.26 + pApex * 0.20 + pFall * 0.22, 0.24, launchW);
+      const rnRoll = -jumpLeadSign * (pRise * 0.07 + pApex * 0.04 + pFall * 0.025);
+      // Counter-swing left arm opposite left leg (left leg leads when jumpLeadSign < 0)
+      const rnArmX =
+        jumpLeadSign < 0
+          ? pRise * 0.38 + pApex * 0.20 + pFall * -0.12
+          : pRise * -0.72 + pApex * -0.58 + pFall * -0.44;
+      const rnArmZ = -0.22 - pApex * 0.06;
+      const rnSy = THREE.MathUtils.lerp(1 + pRise * 0.04 - pApex * 0.015 + pFall * 0.05, 1.11, launchW);
+
+      // Blend standing <-> running jump poses cleanly
+      const leadHip = stLeadHip * standW + rnLeadHip * runW;
+      const leadKnee = stLeadKnee * standW + rnLeadKnee * runW;
+      const leadAnkle = stAnkle * standW + rnLeadAnkle * runW;
+      const trailHip = stTrailHip * standW + rnTrailHip * runW;
+      const trailKnee = stTrailKnee * standW + rnTrailKnee * runW;
+      const trailAnkle = stAnkle * standW + rnTrailAnkle * runW;
+      const airSplay = stSplay * standW + rnSplay * runW;
+
+      if (jumpLeadSign >= 0) {
+        targetRightHip = leadHip;
+        targetRightKnee = leadKnee;
+        targetRightAnkle = leadAnkle;
+        targetLeftHip = trailHip;
+        targetLeftKnee = trailKnee;
+        targetLeftAnkle = trailAnkle;
+      } else {
+        targetLeftHip = leadHip;
+        targetLeftKnee = leadKnee;
+        targetLeftAnkle = leadAnkle;
+        targetRightHip = trailHip;
+        targetRightKnee = trailKnee;
+        targetRightAnkle = trailAnkle;
+      }
+      targetLeftSplay = airSplay;
+      targetRightSplay = airSplay;
+
+      targetLean = stLean * standW + rnLean * runW - recoil * 0.05;
+      targetRoll = stRoll * standW + rnRoll * runW;
+      targetBodyY = 0; // Root position handles true jump arc; keep local chassis centered
+      targetLeftArmX = stArmX * standW + rnArmX * runW;
+      targetLeftArmZ = stArmZ * standW + rnArmZ * runW;
+      targetSy = stSy * standW + rnSy * runW;
+      const radialComp = 1 / Math.sqrt(Math.max(0.75, targetSy));
+      targetSx = radialComp;
+      targetSz = radialComp;
+      legLerpSpeed = 14;
+      bodyPosLerp = 14;
+    } else {
+      // Grounded walk/idle with gentle natural knee lift on swinging leg + landing crouch
+      if (moveClamped > 0.05) {
+        const leftSwingLift = Math.max(0, -strideSin) * 0.20 * moveClamped;
+        const rightSwingLift = Math.max(0, strideSin) * 0.20 * moveClamped;
+        targetLeftKnee = leftSwingLift;
+        targetRightKnee = rightSwingLift;
+        targetLeftAnkle = -leftSwingLift * 0.45;
+        targetRightAnkle = -rightSwingLift * 0.45;
+      }
+
+      if (landEnv > 0.004) {
+        const runLandScale = THREE.MathUtils.lerp(1.0, 0.72, landMoveBlend);
+        const crouch = landEnv * runLandScale;
+        const cHip = -0.44 * crouch;
+        const cKnee = 0.86 * crouch;
+        targetLeftHip += cHip;
+        targetRightHip += cHip;
+        targetLeftKnee += cKnee;
+        targetRightKnee += cKnee;
+        // Counter-rotate ankles so flat magnetic boots stay planted on the floor
+        targetLeftAnkle = -(targetLeftHip + targetLeftKnee) * Math.min(1, crouch * 1.4);
+        targetRightAnkle = -(targetRightHip + targetRightKnee) * Math.min(1, crouch * 1.4);
+        targetLeftSplay = 0.08 * crouch;
+        targetRightSplay = 0.08 * crouch;
+
+        targetLean += (0.16 + landMoveBlend * 0.06) * crouch;
+        targetLeftArmX += 0.14 * crouch;
+        targetLeftArmZ -= 0.14 * crouch;
+
+        // Impact squash-and-stretch
+        targetSy = 1 - 0.15 * crouch;
+        const widen = 1 + 0.08 * crouch;
+        targetSx = widen;
+        targetSz = widen;
+        legLerpSpeed = 24;
+        bodyPosLerp = 28;
+      }
+    }
+
+    // Celebrate bounce squash-and-stretch (only when not mid-dash or airborne jump)
+    if (!dashing && grounded && landEnv < 0.05 && (Math.abs(happyBounceVel) > 0.15 || happyBounceY > 0.02)) {
+      const stretch = THREE.MathUtils.clamp(happyBounceVel * 0.032, -0.1, 0.14);
+      targetSy = 1 + stretch;
+      targetSx = 1 - stretch * 0.5;
+      targetSz = 1 - stretch * 0.5;
+    }
+
+    // Apply smooth articulated leg poses
+    const legAlpha = Math.min(1, safeDt * legLerpSpeed);
+    leftLegRig.hip.rotation.x += (targetLeftHip - leftLegRig.hip.rotation.x) * legAlpha;
+    rightLegRig.hip.rotation.x += (targetRightHip - rightLegRig.hip.rotation.x) * legAlpha;
+    leftLegRig.hip.rotation.z += (-targetLeftSplay - leftLegRig.hip.rotation.z) * legAlpha;
+    rightLegRig.hip.rotation.z += (targetRightSplay - rightLegRig.hip.rotation.z) * legAlpha;
+
+    leftLegRig.knee.rotation.x += (targetLeftKnee - leftLegRig.knee.rotation.x) * legAlpha;
+    rightLegRig.knee.rotation.x += (targetRightKnee - rightLegRig.knee.rotation.x) * legAlpha;
+
+    leftLegRig.ankle.rotation.x += (targetLeftAnkle - leftLegRig.ankle.rotation.x) * legAlpha;
+    rightLegRig.ankle.rotation.x += (targetRightAnkle - rightLegRig.ankle.rotation.x) * legAlpha;
+
+    // Keep rear hydraulic pistons cleanly anchored between upper thighs & shins
+    leftLegRig.updatePiston(leftLegRig.knee.rotation.x);
+    rightLegRig.updatePiston(rightLegRig.knee.rotation.x);
+
+    // Lower body on grounded landing crouch by exact knee geometry drop so boots stay flush on floor
+    let landingHipDrop = 0;
+    if (grounded && landEnv > 0.004) {
+      const dropL = computeLegSoleDrop(leftLegRig.hip.rotation.x, leftLegRig.knee.rotation.x);
+      const dropR = computeLegSoleDrop(rightLegRig.hip.rotation.x, rightLegRig.knee.rotation.x);
+      landingHipDrop = Math.min(dropL, dropR) * Math.min(1, landEnv * 2.2);
+    }
+
+    // Adorable chunky body lean, waddle roll, and vertical hop / landing compression
+    body.rotation.x += (targetLean - body.rotation.x) * Math.min(1, safeDt * 12);
+    body.rotation.z += (targetRoll - body.rotation.z) * Math.min(1, safeDt * 10);
+
+    const finalBodyY = targetBodyY + bounceLift - landingHipDrop;
+    body.position.y += (finalBodyY - body.position.y) * Math.min(1, safeDt * bodyPosLerp);
+
+    body.scale.x += (targetSx - body.scale.x) * Math.min(1, safeDt * 16);
+    body.scale.y += (targetSy - body.scale.y) * Math.min(1, safeDt * 16);
+    body.scale.z += (targetSz - body.scale.z) * Math.min(1, safeDt * 16);
+
+    // Head look-tracking following aimPitch + subtle counter-pitch during jump lean + curious roll tilt
+    const airHeadCounter = !grounded ? -body.rotation.x * 0.45 : -landEnv * 0.08;
+    const targetHeadPitch = THREE.MathUtils.clamp(aimPitch * 0.42 + airHeadCounter, -0.34, 0.36) - recoil * 0.05;
     const curiousRoll =
       resolvedMood === 'idle'
         ? Math.sin(t * 0.9) * 0.075
@@ -1071,23 +1405,32 @@ export function createPlayerRig(): PlayerVisualRig {
         ? 0.09 + Math.sin(t * 1.8) * 0.03
         : resolvedMood === 'happy'
         ? Math.sin(t * 7.5) * 0.09
+        : !grounded
+        ? -targetRoll * 0.4
         : 0;
     head.rotation.x += (targetHeadPitch - head.rotation.x) * Math.min(1, safeDt * 12);
     head.rotation.z += (curiousRoll - head.rotation.z) * Math.min(1, safeDt * 8);
 
-    // Left utility gripper arm swing & build-mode inspection pose
-    const targetLaX =
-      resolvedMood === 'build'
-        ? -0.28 + Math.sin(t * 2.6) * 0.04
-        : happyTimer > 0
-        ? -0.45 + Math.sin(t * 14) * 0.18
-        : -stride * 0.48 + Math.sin(t * 2.1) * 0.04;
-    leftArm.rotation.x += (targetLaX - leftArm.rotation.x) * Math.min(1, safeDt * 10);
+    // Left utility gripper arm swing, jump balance flare & build-mode inspection pose
+    let resolvedLaX = targetLeftArmX;
+    let resolvedLaZ = targetLeftArmZ;
+    if (resolvedMood === 'build') {
+      const buildPoseX = -0.28 + Math.sin(t * 2.6) * 0.04;
+      resolvedLaX = grounded ? buildPoseX : THREE.MathUtils.lerp(buildPoseX, targetLeftArmX, 0.45);
+      resolvedLaZ = grounded ? -0.06 : THREE.MathUtils.lerp(-0.06, targetLeftArmZ, 0.45);
+    } else if (happyTimer > 0 && grounded) {
+      resolvedLaX = -0.45 + Math.sin(t * 14) * 0.18;
+      resolvedLaZ = -0.2;
+    }
+    leftArm.rotation.x += (resolvedLaX - leftArm.rotation.x) * Math.min(1, safeDt * 11);
+    leftArm.rotation.z += (resolvedLaZ - leftArm.rotation.z) * Math.min(1, safeDt * 11);
 
     // Articulated pincer claw flex
     const clawOpen =
       resolvedMood === 'build'
         ? 0.22 + Math.sin(t * 4.5) * 0.08
+        : !grounded
+        ? 0.16 + Math.sin(t * 8.0) * 0.04
         : 0.06 + Math.sin(t * 2.0) * 0.05;
     for (const p of pincers) {
       p.rotation.y = -clawOpen;
@@ -1107,26 +1450,37 @@ export function createPlayerRig(): PlayerVisualRig {
       buildHoloGroup.visible = false;
     }
 
-    // Right modular weapon hardpoint recoil kick
+    // Right modular weapon hardpoint recoil kick + subtle vertical jump inertia lag (preserves aim!)
+    const armJumpLagY = !grounded ? THREE.MathUtils.clamp(-velY * 0.005, -0.04, 0.04) : -landEnv * 0.03;
+    rightArm.position.y += (0.9 + armJumpLagY - rightArm.position.y) * Math.min(1, safeDt * 16);
     rightArm.position.z = 0.04 - recoil * 0.14;
     rightArm.rotation.x = aimPitch - recoil * 0.16;
 
     // Update braided power cable curving from backpack socket -> weapon breech
     updateCable(moveClamped, recoil);
 
-    // Twin angled micro-thruster exhaust plumes on dash
-    thrusterFlameL.visible = dashing;
-    thrusterFlameR.visible = dashing;
+    // Twin angled micro-thruster exhaust plumes on dash OR brief softer takeoff puff on jump
+    const showJumpPuff = !dashing && !grounded && jumpLaunchTimer > 0;
+    thrusterFlameL.visible = dashing || showJumpPuff;
+    thrusterFlameR.visible = dashing || showJumpPuff;
     if (dashing) {
       const flickerL = 0.85 + Math.random() * 0.45;
       const flickerR = 0.85 + Math.random() * 0.45;
       thrusterFlameL.scale.set(0.95 + Math.random() * 0.15, flickerL, 0.95 + Math.random() * 0.15);
       thrusterFlameR.scale.set(0.95 + Math.random() * 0.15, flickerR, 0.95 + Math.random() * 0.15);
+    } else if (showJumpPuff) {
+      const puff = Math.min(1, jumpLaunchTimer / 0.2);
+      const scaleW = 0.55 + puff * 0.2;
+      const scaleL = (0.35 + puff * 0.45) * (0.85 + Math.random() * 0.25);
+      thrusterFlameL.scale.set(scaleW, scaleL, scaleW);
+      thrusterFlameR.scale.set(scaleW, scaleL, scaleW);
     }
 
-    // Spring-damper bouncy radio antenna physics
-    const targetAntPitch = (dashing ? -0.58 : -moveClamped * 0.28) + Math.sin(t * 2.5) * 0.04;
-    const targetAntRoll = waddleRoll * 2.4 + Math.cos(t * 1.9) * 0.04;
+    // Spring-damper bouncy radio antenna physics (reacts to vertical jump velocity too!)
+    const airAntPitch = !grounded ? THREE.MathUtils.clamp(-velY * 0.035, -0.35, 0.45) : 0;
+    const targetAntPitch =
+      (dashing ? -0.58 : -moveClamped * 0.28) + airAntPitch + landEnv * 0.28 + Math.sin(t * 2.5) * 0.04;
+    const targetAntRoll = targetRoll * 2.4 + Math.cos(t * 1.9) * 0.04;
     antPitchVel += ((targetAntPitch - antPitch) * 62 - antPitchVel * 7.2) * safeDt;
     antRollVel += ((targetAntRoll - antRoll) * 58 - antRollVel * 6.8) * safeDt;
     antPitch = THREE.MathUtils.clamp(antPitch + antPitchVel * safeDt, -0.85, 0.75);
