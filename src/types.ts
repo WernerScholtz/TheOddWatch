@@ -32,18 +32,21 @@ export type TowerType =
 
 export type MountKind = 'floor' | 'wall' | 'ceiling';
 
-export type TileZone = 'void' | 'hive' | 'bridge' | 'cryo' | 'smelter' | 'plaza' | 'sanctum' | 'pillar';
+export type TileZone = 'void' | 'hive' | 'bridge' | 'conduit' | 'cryo' | 'smelter' | 'plaza' | 'sanctum' | 'pillar';
 
 export type UpgradeBranch = 'arsenal' | 'fortress' | 'command';
 
-export interface HardpointDef {
-  id: string;
-  kind: 'wall' | 'ceiling';
+export interface BuildPlacementPreview {
+  valid: boolean;
+  mount: MountKind;
+  worldPos: [number, number, number];
+  normal: [number, number, number];
+  yaw: number;
   col: number;
   row: number;
-  worldPos: [number, number, number];
-  normal: [number, number, number]; // direction trap faces/fires into the lane
-  zone: TileZone;
+  sealsPaths?: boolean;
+  sealsLarge?: boolean;
+  message: string | null;
 }
 
 export interface AlienSpeciesSpec {
@@ -207,6 +210,8 @@ export interface HudSnapshot {
   bannerText: string | null;
   bannerColor: string;
   buildWarning: string | null;
+  buildValid: boolean;
+  buildRotationDeg: number;
   hitMarker: number;
   hitMarkerCrit: boolean;
   damageFlash: number;

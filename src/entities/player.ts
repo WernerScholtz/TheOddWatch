@@ -14,7 +14,7 @@ export interface PlayerVisualRig {
   muzzleLight: THREE.PointLight;
   setWeapon: (id: WeaponId) => void;
   triggerRecoil: () => void;
-  updateAnim: (t: number, dt: number, moving: number, dashing: boolean) => void;
+  updateAnim: (t: number, dt: number, moving: number, dashing: boolean, aimPitch?: number) => void;
 }
 
 function buildWeaponMesh(id: WeaponId): { group: THREE.Group; muzzle: THREE.Object3D; glowMat: THREE.MeshStandardMaterial } {
@@ -278,7 +278,7 @@ export function createPlayerRig(): PlayerVisualRig {
     muzzleLight.intensity = 16;
   };
 
-  const updateAnim = (t: number, dt: number, moving: number, dashing: boolean) => {
+  const updateAnim = (t: number, dt: number, moving: number, dashing: boolean, aimPitch = 0) => {
     recoil = Math.max(0, recoil - dt * 11);
     muzzleLight.intensity = Math.max(0, muzzleLight.intensity - dt * 95);
 
@@ -287,7 +287,7 @@ export function createPlayerRig(): PlayerVisualRig {
     rightLeg.rotation.x = -stride;
     leftArm.rotation.x = -stride * 0.4;
     rightArm.position.z = 0.06 - recoil * 0.16;
-    rightArm.rotation.x = -recoil * 0.18;
+    rightArm.rotation.x = aimPitch - recoil * 0.18;
 
     body.position.y = moving > 0.05 ? Math.abs(Math.cos(t * 11.5)) * 0.09 : Math.sin(t * 2.5) * 0.025;
     thrusterFlame.visible = dashing;

@@ -1,7 +1,6 @@
 import type {
   AlienSpeciesId,
   AlienSpeciesSpec,
-  HardpointDef,
   TileZone,
   TowerSpec,
   TowerType,
@@ -13,6 +12,7 @@ import type {
 export const GRID_COLS = 36;
 export const GRID_ROWS = 18;
 export const TILE_SIZE = 3.2;
+export const CONDUIT_HEIGHT = 1.92;
 export const ARENA_WIDTH = GRID_COLS * TILE_SIZE; // 115.2m
 export const ARENA_DEPTH = GRID_ROWS * TILE_SIZE; // 57.6m
 
@@ -46,24 +46,28 @@ export function buildCitadelTileMap(): TileZone[][] {
   // ROOM 1: HIVE BREACH ATRIUM (West bio-horror nest)
   fill(0, 8, 2, 15, 'hive');
 
-  // WEST CHASM CROSSINGS: 3 dramatic suspended bridges over glowing reactor abyss!
-  fill(9, 12, 4, 6, 'bridge'); // North suspension bridge
-  fill(9, 12, 8, 9, 'bridge'); // Center narrow catwalk
-  fill(9, 12, 11, 13, 'bridge'); // South causeway bridge
+  // WEST TRANSIT CROSSING: 3 fortified steel-grated lanes divided by solid cryo/magma conduit decks!
+  fill(9, 12, 4, 6, 'bridge'); // North transit lane
+  fill(9, 12, 7, 7, 'conduit'); // Cryo coolant conduit turret bastion
+  fill(9, 12, 8, 9, 'bridge'); // Center transit lane
+  fill(9, 12, 10, 10, 'conduit'); // Magma thermal conduit turret bastion
+  fill(9, 12, 11, 13, 'bridge'); // South transit lane
 
   // ROOM 2: CRYO FOUNDRY LAB (Center-North frozen containment hall)
   fill(13, 22, 1, 7, 'cryo');
 
-  // CENTRAL OVERPASS PLAZA connecting Cryo Foundry <-> Magma Smelter
-  fill(15, 20, 8, 9, 'plaza');
+  // CENTRAL OVERPASS PLAZA spanning full width between both center crossings (no dead void pits!)
+  fill(13, 22, 8, 9, 'plaza');
 
   // ROOM 3: MAGMA SMELTER VAULT (Center-South scorched furnace hall)
   fill(13, 22, 10, 16, 'smelter');
 
-  // EAST CHASM CROSSING: Fortified Gatehouse twin bridges!
-  fill(23, 26, 4, 6, 'bridge'); // North fortified viaduct
-  fill(23, 26, 11, 13, 'bridge'); // South fortified viaduct
-  fill(23, 26, 8, 9, 'bridge'); // Grand Center Gatehouse Bridge
+  // EAST TRANSIT CROSSING: Fortified Gatehouse lanes divided by solid cryo/magma conduit decks!
+  fill(23, 26, 4, 6, 'bridge'); // North fortified lane
+  fill(23, 26, 7, 7, 'conduit'); // Cryo coolant conduit turret bastion
+  fill(23, 26, 8, 9, 'bridge'); // Grand Center Gatehouse lane
+  fill(23, 26, 10, 10, 'conduit'); // Magma thermal conduit turret bastion
+  fill(23, 26, 11, 13, 'bridge'); // South fortified lane
 
   // ROOM 4: AEGIS SANCTUM (East cathedral reactor bastion)
   fill(27, 35, 3, 14, 'sanctum');
@@ -116,7 +120,9 @@ export function getZoneDisplayName(z: TileZone): string {
     case 'hive':
       return 'HIVE BREACH ATRIUM';
     case 'bridge':
-      return 'ABYSSAL BRIDGE CROSSING';
+      return 'FORTIFIED TRANSIT CROSSING';
+    case 'conduit':
+      return 'CONDUIT TURRET DECK';
     case 'cryo':
       return 'CRYO FOUNDRY LAB';
     case 'smelter':
@@ -131,15 +137,23 @@ export function getZoneDisplayName(z: TileZone): string {
 }
 
 /**
- * Engineered Wall & Ceiling hardpoint mounts positioned right beside choke lanes,
- * pillars, room walls, and overhead bridge gantries so players can easily mount
- * Wall Sawblade Launchers, Wall Incinerators, Ceiling Laser Gimbals, and Ceiling Crushers.
+ * Initial Showcase wall & ceiling mount anchor points (snapped directly to actual
+ * room walls, pillars, and ceiling geometry via raycast on level load).
  */
-export const HARDPOINTS: HardpointDef[] = (() => {
-  const list: HardpointDef[] = [];
-  const addWall = (id: string, col: number, row: number, side: 'north' | 'south' | 'west' | 'east', zone: TileZone) => {
+export interface ShowcaseMountAnchor {
+  id: string;
+  kind: 'wall' | 'ceiling';
+  col: number;
+  row: number;
+  worldPos: [number, number, number];
+  normal: [number, number, number];
+}
+
+export const SHOWCASE_MOUNT_ANCHORS: ShowcaseMountAnchor[] = (() => {
+  const list: ShowcaseMountAnchor[] = [];
+  const addWall = (id: string, col: number, row: number, side: 'north' | 'south' | 'west' | 'east') => {
     const [wx, wz] = gridToWorld(col, row);
-    const off = TILE_SIZE * 0.49;
+    const off = TILE_SIZE * 0.42;
     let x = wx;
     let z = wz;
     let nx = 0;
@@ -157,58 +171,58 @@ export const HARDPOINTS: HardpointDef[] = (() => {
       x = wx + off;
       nx = -1;
     }
-    list.push({ id, kind: 'wall', col, row, worldPos: [x, 1.9, z], normal: [nx, 0, nz], zone });
+    list.push({ id, kind: 'wall', col, row, worldPos: [x, 2.0, z], normal: [nx, 0, nz] });
   };
 
-  const addCeil = (id: string, col: number, row: number, zone: TileZone, y = 9.95) => {
+  const addCeil = (id: string, col: number, row: number, y = 10.65) => {
     const [wx, wz] = gridToWorld(col, row);
-    list.push({ id, kind: 'ceiling', col, row, worldPos: [wx, y, wz], normal: [0, -1, 0], zone });
+    list.push({ id, kind: 'ceiling', col, row, worldPos: [wx, y, wz], normal: [0, -1, 0] });
   };
 
   // Hive Atrium walls flanking the breach exits
-  addWall('w_hive_n', 6, 2, 'north', 'hive');
-  addWall('w_hive_s', 6, 15, 'south', 'hive');
-  addWall('w_hive_p1', 4, 4, 'south', 'hive');
-  addWall('w_hive_p2', 4, 13, 'north', 'hive');
+  addWall('w_hive_n', 6, 2, 'north');
+  addWall('w_hive_s', 6, 15, 'south');
+  addWall('w_hive_p1', 4, 4, 'south');
+  addWall('w_hive_p2', 4, 13, 'north');
 
-  // West bridge ceiling gantries (above all 3 bridges!)
-  addCeil('c_wb_n', 10, 5, 'bridge', 9.95);
-  addCeil('c_wb_c', 11, 8, 'bridge', 9.95);
-  addCeil('c_wb_s', 10, 12, 'bridge', 9.95);
+  // West bridge ceiling gantries
+  addCeil('c_wb_n', 10, 5);
+  addCeil('c_wb_c', 11, 8);
+  addCeil('c_wb_s', 10, 12);
 
-  // Cryo Foundry Lab walls & ceiling gantries
-  addWall('w_cryo_1', 15, 1, 'north', 'cryo');
-  addWall('w_cryo_2', 20, 1, 'north', 'cryo');
-  addWall('w_cryo_p1', 16, 3, 'south', 'cryo');
-  addWall('w_cryo_p2', 19, 3, 'south', 'cryo');
-  addCeil('c_cryo_1', 14, 5, 'cryo', 10.1);
-  addCeil('c_cryo_2', 18, 5, 'cryo', 10.1);
-  addCeil('c_cryo_3', 21, 5, 'cryo', 10.1);
+  // Cryo Foundry Lab walls & ceiling
+  addWall('w_cryo_1', 15, 1, 'north');
+  addWall('w_cryo_2', 20, 1, 'north');
+  addWall('w_cryo_p1', 16, 3, 'south');
+  addWall('w_cryo_p2', 19, 3, 'south');
+  addCeil('c_cryo_1', 14, 5);
+  addCeil('c_cryo_2', 18, 5);
+  addCeil('c_cryo_3', 21, 5);
 
-  // Magma Smelter Vault walls & ceiling gantries
-  addWall('w_melt_1', 15, 16, 'south', 'smelter');
-  addWall('w_melt_2', 20, 16, 'south', 'smelter');
-  addWall('w_melt_p1', 16, 14, 'north', 'smelter');
-  addWall('w_melt_p2', 19, 14, 'north', 'smelter');
-  addCeil('c_melt_1', 14, 12, 'smelter', 10.1);
-  addCeil('c_melt_2', 18, 12, 'smelter', 10.1);
-  addCeil('c_melt_3', 21, 12, 'smelter', 10.1);
+  // Magma Smelter Vault walls & ceiling
+  addWall('w_melt_1', 15, 16, 'south');
+  addWall('w_melt_2', 20, 16, 'south');
+  addWall('w_melt_p1', 16, 14, 'north');
+  addWall('w_melt_p2', 19, 14, 'north');
+  addCeil('c_melt_1', 14, 12);
+  addCeil('c_melt_2', 18, 12);
+  addCeil('c_melt_3', 21, 12);
 
   // Reactor Overpass central ceiling beam
-  addCeil('c_plaza_1', 17, 8, 'plaza', 9.95);
+  addCeil('c_plaza_1', 17, 8);
 
   // East Gatehouse bridge ceiling gantries
-  addCeil('c_eb_n', 24, 5, 'bridge', 9.95);
-  addCeil('c_eb_c', 25, 8, 'bridge', 9.95);
-  addCeil('c_eb_s', 24, 12, 'bridge', 9.95);
+  addCeil('c_eb_n', 24, 5);
+  addCeil('c_eb_c', 25, 8);
+  addCeil('c_eb_s', 24, 12);
 
   // Aegis Sanctum wall & ceiling bastion mounts
-  addWall('w_sanc_n', 29, 3, 'north', 'sanctum');
-  addWall('w_sanc_s', 29, 14, 'south', 'sanctum');
-  addWall('w_sanc_p1', 30, 5, 'south', 'sanctum');
-  addWall('w_sanc_p2', 30, 12, 'north', 'sanctum');
-  addCeil('c_sanc_c', 29, 8, 'sanctum', 10.1);
-  addCeil('c_sanc_c2', 32, 8, 'sanctum', 10.1);
+  addWall('w_sanc_n', 29, 3, 'north');
+  addWall('w_sanc_s', 29, 14, 'south');
+  addWall('w_sanc_p1', 30, 5, 'south');
+  addWall('w_sanc_p2', 30, 12, 'north');
+  addCeil('c_sanc_c', 29, 8);
+  addCeil('c_sanc_c2', 32, 8);
 
   return list;
 })();
@@ -498,7 +512,7 @@ export const TOWERS: TowerSpec[] = [
     isFloorTrap: false,
     blocksGround: true,
     accentColor: '#f5a623',
-    description: 'Reroutes ground alien paths across bridges. Sealed paths get attacked & breached!',
+    description: 'Place & rotate freely to reroute aliens. Gaps too narrow for wide aliens force reroutes or breaching!',
     tierNames: ['Steel Blast Wall', 'Tesla-Wired Barricade', 'Aegis Plasma Barrier'],
   },
   {
@@ -516,7 +530,7 @@ export const TOWERS: TowerSpec[] = [
     isFloorTrap: false,
     blocksGround: true,
     accentColor: '#ffb74d',
-    description: 'Swiveling rotary cannon tracking ground and airborne aliens across chasms.',
+    description: 'Place freely anywhere on floors. Swiveling rotary cannon tracking ground and airborne aliens.',
     tierNames: ['Twin Rotary Sentry', 'Quad Shredder', 'Vulcan Plasma Turret'],
   },
   {
@@ -534,7 +548,7 @@ export const TOWERS: TowerSpec[] = [
     isFloorTrap: false,
     blocksGround: true,
     accentColor: '#48c8ff',
-    description: 'Fires branching lightning arcs that chain across aliens and stun them.',
+    description: 'Place freely anywhere on floors. Fires branching lightning arcs that chain and stun aliens.',
     tierNames: ['Tesla Stun Coil', 'Chain Storm Spire', 'Hyperion Arc Conduit'],
   },
   {
@@ -552,7 +566,7 @@ export const TOWERS: TowerSpec[] = [
     isFloorTrap: false,
     blocksGround: true,
     accentColor: '#72f6ff',
-    description: 'Radiates liquid-nitrogen frost pulses that chill and slow nearby swarms.',
+    description: 'Place freely anywhere on floors. Radiates liquid-nitrogen frost pulses that chill swarms.',
     tierNames: ['Nitrogen Vent Node', 'Blizzard Emitter', 'Absolute Zero Pylon'],
   },
   {
@@ -570,7 +584,7 @@ export const TOWERS: TowerSpec[] = [
     isFloorTrap: false,
     blocksGround: true,
     accentColor: '#ff527a',
-    description: 'Heavy armor-piercing siege lance covering long bridge corridors.',
+    description: 'Place & rotate freely anywhere on floors. Heavy armor-piercing siege lance covering long lanes.',
     tierNames: ['Slug Rail Obelisk', 'Gauss Siege Lance', 'Nova Beam Spire'],
   },
   {
@@ -588,7 +602,7 @@ export const TOWERS: TowerSpec[] = [
     isFloorTrap: true,
     blocksGround: false,
     accentColor: '#8dff5e',
-    description: 'Recessed floor grate trap. Skewers ground aliens without blocking paths.',
+    description: 'Place & rotate freely anywhere on solid floors. Skewers ground aliens without blocking paths.',
     tierNames: ['Pneumatic Grate', 'Hydraulic Impale', 'Acid-Barbed Harrow'],
   },
   // ===================== NEW WALL & CEILING TRAPS =====================
@@ -607,7 +621,7 @@ export const TOWERS: TowerSpec[] = [
     isFloorTrap: false,
     blocksGround: false,
     accentColor: '#d0e8ff',
-    description: 'Wall-mounted launcher firing spinning tungsten buzzsaws horizontally across hallways.',
+    description: 'Place & angle freely on any wall or pillar. Fires spinning tungsten buzzsaws across hallways.',
     tierNames: ['Ripper Slot', 'Twin Disc Launcher', 'Vortex Saw Bank'],
   },
   {
@@ -625,7 +639,7 @@ export const TOWERS: TowerSpec[] = [
     isFloorTrap: false,
     blocksGround: false,
     accentColor: '#ff7b29',
-    description: 'Wall-mounted furnace jet blasting wide superheated flame cones across rooms.',
+    description: 'Place & angle freely on any wall or pillar. Blasts wide superheated flame cones across rooms.',
     tierNames: ['Thermal Nozzle', 'Plasma Flamer Bank', 'Hellfire Wall Array'],
   },
   {
@@ -643,7 +657,7 @@ export const TOWERS: TowerSpec[] = [
     isFloorTrap: false,
     blocksGround: false,
     accentColor: '#ff3878',
-    description: 'Inverted ceiling turret sweeping armor-melting thermal beams down onto bridges.',
+    description: 'Place & rotate freely anywhere on the ceiling. Sweeps armor-melting beams onto bridges.',
     tierNames: ['Gantry Laser', 'Twin Sweeper Pod', 'Orbital Lance Rig'],
   },
   {
@@ -661,7 +675,7 @@ export const TOWERS: TowerSpec[] = [
     isFloorTrap: false,
     blocksGround: false,
     accentColor: '#ffd166',
-    description: 'Suspended hydraulic slam-press smashing bridge corridors from directly overhead.',
+    description: 'Place & rotate freely anywhere on the ceiling. Slams hydraulic crush-plates onto the floor below.',
     tierNames: ['Drop Hammer', 'Seismic Piston Press', 'Abyssal Annihilator'],
   },
 ];
@@ -1042,8 +1056,9 @@ export const SHOWCASE_LAYOUT: InitialTowerPlacement[] = [
   { col: 6, row: 12, type: 'spikes', tier: 1 },
   { col: 5, row: 8, type: 'sentry', tier: 1 },
 
-  // West Bridges kill-traps
+  // West Crossing kill-traps & elevated conduit bastion turret
   { col: 10, row: 5, type: 'spikes', tier: 2 },
+  { col: 11, row: 7, type: 'sentry', tier: 2 },
   { col: 11, row: 12, type: 'spikes', tier: 2 },
 
   // Cryo Foundry Lab (Center-North)
@@ -1058,8 +1073,9 @@ export const SHOWCASE_LAYOUT: InitialTowerPlacement[] = [
   { col: 18, row: 11, type: 'spikes', tier: 2 },
   { col: 21, row: 13, type: 'sentry', tier: 2 },
 
-  // East Gatehouse Bridge approach
+  // East Gatehouse Crossing approach & elevated conduit bastion turret
   { col: 24, row: 8, type: 'spikes', tier: 2 },
+  { col: 24, row: 10, type: 'arc', tier: 2 },
   { col: 25, row: 5, type: 'spikes', tier: 1 },
   { col: 25, row: 12, type: 'spikes', tier: 1 },
 

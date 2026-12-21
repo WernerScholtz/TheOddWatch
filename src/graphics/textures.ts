@@ -20,10 +20,22 @@ export interface TextureLibrary {
   eggSacMembrane: PBRTextureSet;
   biomassFloor: PBRTextureSet;
   wallStone: PBRTextureSet;
+  sciFiCeilingPanel: PBRTextureSet;
+  sciFiRibMetal: PBRTextureSet;
   frostCrystal: PBRTextureSet;
   hazardTrim: THREE.CanvasTexture;
   particleSoft: THREE.CanvasTexture;
   splatDecal: THREE.CanvasTexture;
+  bulletMark: THREE.CanvasTexture;
+  scorchBurn: THREE.CanvasTexture;
+  emberGlow: THREE.CanvasTexture;
+  plasmaSplash: THREE.CanvasTexture;
+  frostRime: THREE.CanvasTexture;
+  slashMark: THREE.CanvasTexture;
+  voidCrater: THREE.CanvasTexture;
+  acidSplash: THREE.CanvasTexture;
+  impactRing: THREE.CanvasTexture;
+  flamePuff: THREE.CanvasTexture;
 }
 
 function hash2(x: number, y: number, seed: number): number {
@@ -95,6 +107,159 @@ function worleyTileable(u: number, v: number, cells: number, seed: number): { d1
     }
   }
   return { d1, d2 };
+}
+
+function makeSciFiCeilingPanel(): PBRTextureSet {
+  const size = 512;
+  const [cMap, ctxMap] = createCanvas(size);
+  const [cRough, ctxRough] = createCanvas(size);
+  const mapImg = ctxMap.createImageData(size, size);
+  const roughImg = ctxRough.createImageData(size, size);
+  const h = new Float32Array(size * size);
+
+  const roundRectDist = (px: number, py: number, cx: number, cy: number, hw: number, hh: number, r: number) => {
+    const qx = Math.abs(px - cx) - (hw - r);
+    const qy = Math.abs(py - cy) - (hh - r);
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+  };
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      // 2x2 primary coffered bulkhead bays per tile
+      const cellU = (u * 2) % 1;
+      const cellV = (v * 2) % 1;
+      const cellId = hash2(Math.floor(u * 2), Math.floor(v * 2), 811);
+
+      // Outer structural seam frame
+      const outerEdge = Math.min(cellU, 1 - cellU, cellV, 1 - cellV);
+      const outerSeam = outerEdge < 0.022 ? 0.0 : smoothstep(Math.min(1, (outerEdge - 0.022) / 0.028));
+
+      // Main recessed rounded-rectangle coffer pocket (matching the reference cabin hull!)
+      const dOuter = roundRectDist(cellU, cellV, 0.5, 0.5, 0.42, 0.40, 0.085);
+      const dInner = roundRectDist(cellU, cellV, 0.5, 0.5, 0.34, 0.31, 0.065);
+      // Secondary twin sub-panel split inside alternating bays
+      const isSplit = Math.floor(u * 2) === Math.floor(v * 2);
+      const subBar = isSplit && Math.abs(cellU - 0.5) < 0.042 && dOuter < 0 ? 1 : 0;
+
+      // Height profile: raised frame rim -> beveled drop -> recessed armor plate
+      let hv = 0.78 * outerSeam + 0.12 * (1 - outerSeam);
+      if (dOuter < 0) {
+        const bevel = Math.min(1, -dOuter / 0.042);
+        hv = 0.78 + (0.36 - 0.78) * smoothstep(bevel);
+      }
+      if (dInner < 0) {
+        const bevel2 = Math.min(1, -dInner / 0.026);
+        hv = 0.36 + (0.50 - 0.36) * smoothstep(bevel2);
+      }
+      if (subBar > 0) {
+        hv = Math.max(hv, 0.70);
+      }
+
+      // Corner rivets along raised frame collar
+      let rivet = 0;
+      for (const rx of [0.09, 0.91]) {
+        for (const ry of [0.09, 0.91]) {
+          const rd = Math.hypot(cellU - rx, cellV - ry);
+          if (rd < 0.018) rivet = Math.max(rivet, 1 - rd / 0.018);
+        }
+      }
+      hv += rivet * 0.14;
+
+      // Micro panel vents along top/bottom edge of recessed inner plate
+      let vent = 0;
+      if (Math.abs(cellV - 0.14) < 0.026 && cellU > 0.32 && cellU < 0.68) {
+        const slot = (cellU * 26) % 1;
+        if (slot < 0.45) vent = 1;
+      }
+      hv -= vent * 0.24;
+
+      const wear = fbmTileable(u, v, 8, 3, 913);
+      const fine = fbmTileable(u, v, 24, 2, 929);
+      hv += (wear - 0.5) * 0.06 + (fine - 0.5) * 0.025;
+      h[y * size + x] = hv;
+
+      // Clean industrial slate-grey metallic hull (reads crisply under skylight bounce!)
+      const edgeHighlight = outerEdge >= 0.022 && outerEdge < 0.065 ? 10 : 0;
+      const shade =
+        (46 + cellId * 12 + wear * 24 + fine * 6 + edgeHighlight + rivet * 18) *
+        (0.42 + 0.58 * outerSeam) *
+        (1 - vent * 0.58);
+      const recessAO = dOuter < 0 && dInner > 0 ? 0.76 : dInner < 0 ? 0.90 : 1.0;
+
+      const p = (y * size + x) * 4;
+      mapImg.data[p] = clampByte(shade * recessAO * 0.92);
+      mapImg.data[p + 1] = clampByte(shade * recessAO * 0.98);
+      mapImg.data[p + 2] = clampByte(shade * recessAO * 1.08);
+      mapImg.data[p + 3] = 255;
+
+      // Painted composite metal: satin-matte center, smoother specular bevel edges
+      const rimShininess = dOuter < 0 && dOuter > -0.05 ? 0.18 : 0;
+      const rough = Math.max(
+        0.24,
+        Math.min(0.88, 0.62 - wear * 0.16 - rimShininess + (1 - outerSeam) * 0.22 + vent * 0.2)
+      );
+      const rv = clampByte(rough * 255);
+      roughImg.data[p] = rv;
+      roughImg.data[p + 1] = rv;
+      roughImg.data[p + 2] = rv;
+      roughImg.data[p + 3] = 255;
+    }
+  }
+  ctxMap.putImageData(mapImg, 0, 0);
+  ctxRough.putImageData(roughImg, 0, 0);
+  return {
+    map: configureTexture(cMap, 1, 1, true),
+    normalMap: configureTexture(buildNormalFromHeight(h, size, 4.2), 1, 1, false),
+    roughnessMap: configureTexture(cRough, 1, 1, false),
+  };
+}
+
+function makeSciFiRibMetal(): PBRTextureSet {
+  const size = 256;
+  const [cMap, ctxMap] = createCanvas(size);
+  const [cRough, ctxRough] = createCanvas(size);
+  const mapImg = ctxMap.createImageData(size, size);
+  const roughImg = ctxRough.createImageData(size, size);
+  const h = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const seam = Math.min((v * 4) % 1, 1 - ((v * 4) % 1)) < 0.045 ? 0 : 1;
+      const groove = Math.abs(u - 0.5) < 0.06 ? 0.35 : 0;
+      const brushed = fbmTileable(u * 2, v * 0.5, 16, 2, 641);
+      const wear = fbmTileable(u, v, 6, 3, 647);
+      const bolt =
+        (Math.abs(u - 0.16) < 0.032 || Math.abs(u - 0.84) < 0.032) &&
+        Math.abs(((v * 4) % 1) - 0.5) < 0.05
+          ? 1
+          : 0;
+      h[y * size + x] = seam * (0.72 - groove + brushed * 0.08 + bolt * 0.18);
+
+      const lum = (38 + wear * 20 + brushed * 10 + bolt * 20) * (0.52 + 0.48 * seam) * (1 - groove * 0.35);
+      const p = (y * size + x) * 4;
+      mapImg.data[p] = clampByte(lum * 0.92);
+      mapImg.data[p + 1] = clampByte(lum * 0.99);
+      mapImg.data[p + 2] = clampByte(lum * 1.1);
+      mapImg.data[p + 3] = 255;
+
+      const rv = clampByte((0.40 + wear * 0.24 - brushed * 0.08 + (1 - seam) * 0.28) * 255);
+      roughImg.data[p] = rv;
+      roughImg.data[p + 1] = rv;
+      roughImg.data[p + 2] = rv;
+      roughImg.data[p + 3] = 255;
+    }
+  }
+  ctxMap.putImageData(mapImg, 0, 0);
+  ctxRough.putImageData(roughImg, 0, 0);
+  return {
+    map: configureTexture(cMap, 1, 1, true),
+    normalMap: configureTexture(buildNormalFromHeight(h, size, 3.0), 1, 1, false),
+    roughnessMap: configureTexture(cRough, 1, 1, false),
+  };
 }
 
 function clampByte(n: number): number {
@@ -537,10 +702,429 @@ function makeSplatDecal(): THREE.CanvasTexture {
   return t;
 }
 
+function makeBulletMark(): THREE.CanvasTexture {
+  const size = 128;
+  const [c, ctx] = createCanvas(size);
+  ctx.clearRect(0, 0, size, size);
+
+  // Subtle dusty scorch halo
+  const halo = ctx.createRadialGradient(64, 64, 6, 64, 64, 48);
+  halo.addColorStop(0, 'rgba(18,16,14,0.92)');
+  halo.addColorStop(0.32, 'rgba(26,24,22,0.68)');
+  halo.addColorStop(0.65, 'rgba(42,40,38,0.22)');
+  halo.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, size, size);
+
+  // Radial chipped fractures
+  ctx.strokeStyle = 'rgba(10,12,15,0.85)';
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * Math.PI * 2 + (hash2(i, 5, 311) - 0.5) * 0.42;
+    const len = 18 + hash2(i, 9, 313) * 30;
+    ctx.lineWidth = 1.2 + hash2(i, 13, 317) * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(64 + Math.cos(a) * 6, 64 + Math.sin(a) * 6);
+    const mid = len * 0.52;
+    const kink = (hash2(i, 17, 331) - 0.5) * 0.3;
+    ctx.lineTo(64 + Math.cos(a + kink) * mid, 64 + Math.sin(a + kink) * mid);
+    ctx.lineTo(64 + Math.cos(a) * len, 64 + Math.sin(a) * len);
+    ctx.stroke();
+  }
+
+  // Bright metallic bevel rim around entry crater
+  const rim = ctx.createRadialGradient(64, 64, 6, 64, 64, 18);
+  rim.addColorStop(0, 'rgba(0,0,0,0)');
+  rim.addColorStop(0.55, 'rgba(170,185,205,0.55)');
+  rim.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = rim;
+  ctx.beginPath();
+  ctx.arc(64, 64, 18, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Deep pitch-black impact pit
+  const pit = ctx.createRadialGradient(64, 64, 0, 64, 64, 11);
+  pit.addColorStop(0, 'rgba(4,4,6,1)');
+  pit.addColorStop(0.7, 'rgba(12,12,14,0.94)');
+  pit.addColorStop(1, 'rgba(20,20,22,0)');
+  ctx.fillStyle = pit;
+  ctx.beginPath();
+  ctx.arc(64, 64, 11, 0, Math.PI * 2);
+  ctx.fill();
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+function makeScorchBurn(): THREE.CanvasTexture {
+  const size = 128;
+  const [c, ctx] = createCanvas(size);
+  ctx.clearRect(0, 0, size, size);
+
+  // Outer irregular soot cloud
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2 + (hash2(i, 2, 401) - 0.5) * 0.4;
+    const dist = 6 + hash2(i, 6, 409) * 26;
+    const r = 16 + hash2(i, 10, 419) * 24;
+    const cx = 64 + Math.cos(a) * dist;
+    const cy = 64 + Math.sin(a) * dist;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, 'rgba(10,8,7,0.72)');
+    g.addColorStop(0.55, 'rgba(22,15,12,0.42)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Jagged radial carbon streaks
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + (hash2(i, 14, 421) - 0.5) * 0.3;
+    const len = 28 + hash2(i, 18, 431) * 32;
+    ctx.strokeStyle = 'rgba(8,6,5,0.68)';
+    ctx.lineWidth = 2 + hash2(i, 22, 433) * 3.5;
+    ctx.beginPath();
+    ctx.moveTo(64 + Math.cos(a) * 6, 64 + Math.sin(a) * 6);
+    ctx.lineTo(64 + Math.cos(a) * len, 64 + Math.sin(a) * len);
+    ctx.stroke();
+  }
+
+  // Dense charred center
+  const core = ctx.createRadialGradient(64, 64, 2, 64, 64, 30);
+  core.addColorStop(0, 'rgba(4,2,2,0.96)');
+  core.addColorStop(0.55, 'rgba(16,10,8,0.82)');
+  core.addColorStop(1, 'rgba(26,18,14,0)');
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(64, 64, 30, 0, Math.PI * 2);
+  ctx.fill();
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+function makeEmberGlow(): THREE.CanvasTexture {
+  const size = 128;
+  const [c, ctx] = createCanvas(size);
+  ctx.clearRect(0, 0, size, size);
+
+  // Soft white-to-grey radial heat bloom (tinted by material color for laser/flame/plasma/rail!)
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 48);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.22, 'rgba(255,232,190,0.95)');
+  g.addColorStop(0.46, 'rgba(255,155,80,0.62)');
+  g.addColorStop(0.75, 'rgba(190,52,20,0.2)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+
+  // Hot glowing molten cracks radiating out
+  ctx.strokeStyle = 'rgba(255,245,210,0.92)';
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + (hash2(i, 3, 503) - 0.5) * 0.35;
+    const len = 18 + hash2(i, 7, 509) * 32;
+    ctx.lineWidth = 1.6 + hash2(i, 11, 521) * 1.8;
+    ctx.beginPath();
+    ctx.moveTo(64, 64);
+    const kink = (hash2(i, 15, 523) - 0.5) * 0.36;
+    ctx.lineTo(64 + Math.cos(a + kink) * len * 0.5, 64 + Math.sin(a + kink) * len * 0.5);
+    ctx.lineTo(64 + Math.cos(a) * len, 64 + Math.sin(a) * len);
+    ctx.stroke();
+  }
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+function makePlasmaSplash(): THREE.CanvasTexture {
+  const size = 128;
+  const [c, ctx] = createCanvas(size);
+  ctx.clearRect(0, 0, size, size);
+
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 44);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.28, 'rgba(220,255,245,0.88)');
+  g.addColorStop(0.6, 'rgba(140,255,220,0.34)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+
+  // Splashed plasma tendrils and scattered glowing droplets
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2 + (hash2(i, 4, 601) - 0.5) * 0.38;
+    const d1 = 10 + hash2(i, 8, 607) * 12;
+    const d2 = 28 + hash2(i, 12, 613) * 28;
+    const grad = ctx.createLinearGradient(
+      64 + Math.cos(a) * d1,
+      64 + Math.sin(a) * d1,
+      64 + Math.cos(a) * d2,
+      64 + Math.sin(a) * d2
+    );
+    grad.addColorStop(0, 'rgba(255,255,255,0.92)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 2.4 + hash2(i, 16, 617) * 3.0;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(64 + Math.cos(a) * d1, 64 + Math.sin(a) * d1);
+    ctx.lineTo(64 + Math.cos(a) * d2, 64 + Math.sin(a) * d2);
+    ctx.stroke();
+
+    const dropD = d2 + 4 + hash2(i, 20, 619) * 6;
+    const dropR = 2.2 + hash2(i, 24, 631) * 3.2;
+    ctx.fillStyle = 'rgba(255,255,255,0.82)';
+    ctx.beginPath();
+    ctx.arc(64 + Math.cos(a) * dropD, 64 + Math.sin(a) * dropD, dropR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+function makeFrostRime(): THREE.CanvasTexture {
+  const size = 128;
+  const [c, ctx] = createCanvas(size);
+  ctx.clearRect(0, 0, size, size);
+
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 54);
+  g.addColorStop(0, 'rgba(235,252,255,0.92)');
+  g.addColorStop(0.38, 'rgba(155,230,255,0.68)');
+  g.addColorStop(0.75, 'rgba(95,195,245,0.22)');
+  g.addColorStop(1, 'rgba(60,160,220,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+
+  // Crystalline hexagonal arms + side barbs
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.12;
+    const len = 46 + hash2(i, 3, 701) * 12;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(64, 64);
+    ctx.lineTo(64 + Math.cos(a) * len, 64 + Math.sin(a) * len);
+    ctx.stroke();
+
+    for (const frac of [0.38, 0.62, 0.82]) {
+      const bx = 64 + Math.cos(a) * len * frac;
+      const by = 64 + Math.sin(a) * len * frac;
+      const blen = (1.15 - frac * 0.6) * 16;
+      ctx.lineWidth = 1.6;
+      for (const s of [-0.65, 0.65]) {
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx + Math.cos(a + s) * blen, by + Math.sin(a + s) * blen);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Scattered ice flecks
+  for (let i = 0; i < 18; i++) {
+    const a = hash2(i, 5, 709) * Math.PI * 2;
+    const d = 18 + hash2(i, 9, 719) * 38;
+    ctx.fillStyle = 'rgba(230,250,255,0.72)';
+    ctx.beginPath();
+    ctx.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 1.5 + hash2(i, 13, 727) * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+function makeSlashMark(): THREE.CanvasTexture {
+  const size = 128;
+  const [c, ctx] = createCanvas(size);
+  ctx.clearRect(0, 0, size, size);
+
+  // Dark torn metal/stone gash
+  ctx.strokeStyle = 'rgba(8,10,14,0.92)';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 12;
+  ctx.beginPath();
+  ctx.moveTo(14, 66);
+  ctx.quadraticCurveTo(64, 58, 114, 64);
+  ctx.stroke();
+
+  // Secondary parallel ripper scratch
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(22, 50);
+  ctx.quadraticCurveTo(64, 46, 106, 52);
+  ctx.stroke();
+
+  // Bright scraped steel glint along edge
+  ctx.strokeStyle = 'rgba(220,238,255,0.88)';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(18, 60);
+  ctx.quadraticCurveTo(64, 53, 110, 59);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255,205,130,0.7)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(26, 71);
+  ctx.quadraticCurveTo(64, 64, 102, 69);
+  ctx.stroke();
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+function makeVoidCrater(): THREE.CanvasTexture {
+  const size = 128;
+  const [c, ctx] = createCanvas(size);
+  ctx.clearRect(0, 0, size, size);
+
+  const outer = ctx.createRadialGradient(64, 64, 14, 64, 64, 58);
+  outer.addColorStop(0, 'rgba(12,2,22,0.96)');
+  outer.addColorStop(0.45, 'rgba(56,14,96,0.72)');
+  outer.addColorStop(0.75, 'rgba(195,95,255,0.42)');
+  outer.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = outer;
+  ctx.fillRect(0, 0, size, size);
+
+  // Gravity distortion ring
+  ctx.strokeStyle = 'rgba(224,140,255,0.86)';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.arc(64, 64, 34, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Radial rift cracks
+  ctx.strokeStyle = 'rgba(218,125,255,0.78)';
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + (hash2(i, 4, 809) - 0.5) * 0.25;
+    const len = 26 + hash2(i, 8, 811) * 32;
+    ctx.lineWidth = 1.4 + hash2(i, 12, 821) * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(64 + Math.cos(a) * 10, 64 + Math.sin(a) * 10);
+    ctx.lineTo(64 + Math.cos(a + 0.14) * len * 0.6, 64 + Math.sin(a + 0.14) * len * 0.6);
+    ctx.lineTo(64 + Math.cos(a) * len, 64 + Math.sin(a) * len);
+    ctx.stroke();
+  }
+
+  // Abyssal center pit
+  const pit = ctx.createRadialGradient(64, 64, 0, 64, 64, 18);
+  pit.addColorStop(0, 'rgba(4,0,10,1)');
+  pit.addColorStop(0.8, 'rgba(18,4,30,0.92)');
+  pit.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = pit;
+  ctx.beginPath();
+  ctx.arc(64, 64, 18, 0, Math.PI * 2);
+  ctx.fill();
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+function makeAcidSplash(): THREE.CanvasTexture {
+  const size = 128;
+  const [c, ctx] = createCanvas(size);
+  ctx.clearRect(0, 0, size, size);
+
+  // Irregular glossy bio-acid pool + splash droplets
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2 + (hash2(i, 3, 907) - 0.5) * 0.5;
+    const d = hash2(i, 7, 911) * 38;
+    const r = 6 + hash2(i, 11, 919) * 18;
+    const cx = 64 + Math.cos(a) * d;
+    const cy = 64 + Math.sin(a) * d;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, 'rgba(255,255,230,0.95)');
+    g.addColorStop(0.55, 'rgba(215,255,155,0.82)');
+    g.addColorStop(0.85, 'rgba(140,220,75,0.45)');
+    g.addColorStop(1, 'rgba(90,180,40,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Wet outer splatter beads
+  for (let i = 0; i < 16; i++) {
+    const a = hash2(i, 15, 929) * Math.PI * 2;
+    const d = 34 + hash2(i, 19, 937) * 24;
+    const r = 2 + hash2(i, 23, 941) * 4;
+    ctx.fillStyle = 'rgba(235,255,190,0.88)';
+    ctx.beginPath();
+    ctx.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+function makeImpactRing(): THREE.CanvasTexture {
+  const size = 128;
+  const [c, ctx] = createCanvas(size);
+  ctx.clearRect(0, 0, size, size);
+  const g = ctx.createRadialGradient(64, 64, 24, 64, 64, 62);
+  g.addColorStop(0, 'rgba(255,255,255,0)');
+  g.addColorStop(0.52, 'rgba(255,255,255,0.12)');
+  g.addColorStop(0.76, 'rgba(255,255,255,0.95)');
+  g.addColorStop(0.88, 'rgba(255,255,255,0.55)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+function makeFlamePuff(): THREE.CanvasTexture {
+  const size = 128;
+  const [c, ctx] = createCanvas(size);
+  ctx.clearRect(0, 0, size, size);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + hash2(i, 2, 971) * 0.6;
+    const d = hash2(i, 6, 977) * 18;
+    const r = 24 + hash2(i, 10, 983) * 16;
+    const cx = 64 + Math.cos(a) * d;
+    const cy = 64 + Math.sin(a) * d;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, 'rgba(255,255,255,0.85)');
+    g.addColorStop(0.5, 'rgba(255,235,215,0.45)');
+    g.addColorStop(1, 'rgba(255,220,200,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
 export function createTextureLibrary(): TextureLibrary {
   return {
     dungeonStone: makeDungeonStone(),
     wallStone: makeWallStone(),
+    sciFiCeilingPanel: makeSciFiCeilingPanel(),
+    sciFiRibMetal: makeSciFiRibMetal(),
     gratedSteel: makeGratedSteel(),
     barricadeArmor: makeBarricadeArmor(),
     obsidianChitin: makeBiomechanicalSkin([11, 16, 22], [18, 52, 60], [32, 92, 84], 101, 12, {
@@ -599,5 +1183,15 @@ export function createTextureLibrary(): TextureLibrary {
     hazardTrim: makeHazardTrim(),
     particleSoft: makeParticleSoft(),
     splatDecal: makeSplatDecal(),
+    bulletMark: makeBulletMark(),
+    scorchBurn: makeScorchBurn(),
+    emberGlow: makeEmberGlow(),
+    plasmaSplash: makePlasmaSplash(),
+    frostRime: makeFrostRime(),
+    slashMark: makeSlashMark(),
+    voidCrater: makeVoidCrater(),
+    acidSplash: makeAcidSplash(),
+    impactRing: makeImpactRing(),
+    flamePuff: makeFlamePuff(),
   };
 }

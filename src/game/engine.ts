@@ -6,10 +6,11 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type {
   AlienAnimState,
   AlienSpeciesId,
+  BuildPlacementPreview,
   ComputedModifiers,
   GameMode,
-  HardpointDef,
   HudSnapshot,
+  MountKind,
   TowerType,
   WeaponId,
 } from '../types';
@@ -18,9 +19,10 @@ import {
   ARENA_DEPTH,
   ARENA_WIDTH,
   CITADEL_MAP,
+  CONDUIT_HEIGHT,
   CORE_TILES,
-  HARDPOINTS,
   SHOWCASE_LAYOUT,
+  SHOWCASE_MOUNT_ANCHORS,
   SHOWCASE_WAVES,
   SPAWN_TILES,
   TILE_SIZE,
@@ -30,12 +32,22 @@ import {
   getZoneDisplayName,
   gridToWorld,
   worldToGrid,
+  type ShowcaseMountAnchor,
 } from './data';
 import { UpgradeState } from './upgrades';
 import { createTextureLibrary, type TextureLibrary } from '../graphics/textures';
 import { createDungeonEnvironment } from '../graphics/env';
 import { SoundEngine } from '../audio/sound';
-import { DungeonPathfinder, type RoutePreference } from '../world/pathfinding';
+import {
+  DungeonPathfinder,
+  footprintsOverlap,
+  getAlienPhysicalRadius,
+  getTowerFootprintSpec,
+  sampleFootprintPoints,
+  signedDistToFootprint,
+  signedDistToOBB,
+  type RoutePreference,
+} from '../world/pathfinding';
 import { buildDungeon, type DungeonVisuals } from '../world/dungeon';
 import { SpecimenLab } from '../world/specimenLab';
 import { createAlienRig, updateAlienRigAnimation, type AlienVisualRig } from '../entities/aliens';
@@ -77,7 +89,9 @@ interface TowerEntity {
   tier: 1 | 2 | 3;
   col: number;
   row: number;
-  hardpoint?: HardpointDef;
+  mountKind: MountKind;
+  mountNormal: [number, number, number];
+  yaw: number;
   pos: THREE.Vector3;
   rig: TowerVisualRig;
   hp: number;
@@ -134,11 +148,44 @@ interface LightningFX {
   life: number;
 }
 
+interface SurfaceHit {
+  point: THREE.Vector3;
+  normal: THREE.Vector3;
+  distance: number;
+  kind: 'wall' | 'ceiling' | 'floor';
+}
+
+type ImpactKind =
+  | 'bullet'
+  | 'shotgun'
+  | 'plasma'
+  | 'laser'
+  | 'cryo'
+  | 'singularity'
+  | 'flame'
+  | 'saw'
+  | 'rail'
+  | 'arc'
+  | 'acid'
+  | 'crush';
+
 interface ShockwaveFX {
   mesh: THREE.Mesh;
   life: number;
   maxLife: number;
   maxRadius: number;
+  baseOpacity: number;
+}
+
+interface PuffFX {
+  sprite: THREE.Sprite;
+  vel: THREE.Vector3;
+  life: number;
+  maxLife: number;
+  startScale: number;
+  endScale: number;
+  baseOpacity: number;
+  rise: number;
 }
 
 interface ParticleFX {
@@ -151,8 +198,16 @@ interface ParticleFX {
 
 interface DecalFX {
   mesh: THREE.Mesh;
+  glowMesh?: THREE.Mesh;
   life: number;
   maxLife: number;
+  baseOpacity: number;
+  glowBaseOpacity: number;
+  glowCoolTime: number;
+  flicker: boolean;
+  phase: number;
+  hotColor?: THREE.Color;
+  coolColor?: THREE.Color;
 }
 
 interface FloatingText {
@@ -206,14 +261,23 @@ export class XenocryptEngine {
   private beams: BeamFX[] = [];
   private lightnings: LightningFX[] = [];
   private shockwaves: ShockwaveFX[] = [];
+  private puffs: PuffFX[] = [];
   private particles: ParticleFX[] = [];
   private decals: DecalFX[] = [];
   private floatingTexts: FloatingText[] = [];
 
   private geoParticle = new THREE.SphereGeometry(0.11, 5, 5);
   private geoRing = new THREE.RingGeometry(0.75, 1.0, 28);
-  private geoDecal = new THREE.PlaneGeometry(2.2, 2.2);
+  private geoImpactPlane = new THREE.PlaneGeometry(2.0, 2.0);
+  private geoDecal = new THREE.PlaneGeometry(1.0, 1.0);
   private geoSaw = new THREE.CylinderGeometry(0.55, 0.55, 0.09, 14);
+  private decalSeq = 0;
+  private lastLaserMarkPos = new THREE.Vector3(9999, 9999, 9999);
+  private lastLaserMarkTime = -10;
+  private lastLaserFlareTime = -10;
+  private zAxis = new THREE.Vector3(0, 0, 1);
+  private yAxis = new THREE.Vector3(0, 1, 0);
+  private downVec = new THREE.Vector3(0, -1, 0);
 
   private laserBeamMesh: THREE.Mesh;
   private laserBeamCore: THREE.Mesh;
@@ -248,6 +312,7 @@ export class XenocryptEngine {
   private keys = new Set<string>();
   private raycaster = new THREE.Raycaster();
   private floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private conduitPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -CONDUIT_HEIGHT);
 
   // Economy & Wave state
   private wave = 1;
@@ -268,9 +333,20 @@ export class XenocryptEngine {
   // Build & Selection
   private selectedBuild: TowerType | null = null;
   private selectedTowerId: number | null = null;
-  private hoverTile: [number, number] | null = null;
-  private hoveredHardpoint: HardpointDef | null = null;
+  private currentBuildPreview: BuildPlacementPreview | null = null;
   private buildWarning: string | null = null;
+  private buildValid = false;
+  private buildYaw = 0;
+  private buildWallAngle = 0;
+  private sealCacheKey = '';
+  private sealCacheResult: { sealsAll: boolean; sealsLarge: boolean } = { sealsAll: false, sealsLarge: false };
+  private buildPreviewRoot = new THREE.Group();
+  private buildPreviewCache = new Map<TowerType, { root: THREE.Group; mats: THREE.MeshBasicMaterial[] }>();
+  private buildPreviewDropLine: THREE.Line;
+  private buildPreviewRangeRing: THREE.Mesh;
+  private buildPreviewLaneMesh: THREE.Mesh;
+  private buildPreviewConeMesh: THREE.Mesh;
+  private ceilingPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 10.65);
 
   // Feedback
   private bannerText: string | null = null;
@@ -314,7 +390,8 @@ export class XenocryptEngine {
     this.tex = createTextureLibrary();
 
     // Rich directional lighting spanning the 115m multi-room citadel
-    const hemi = new THREE.HemisphereLight(0x70a8cc, 0x1a1420, 0.88);
+    // Cool slate ground bounce lifts downward-facing sci-fi ceiling coffers and ribs
+    const hemi = new THREE.HemisphereLight(0x88b8dc, 0x485a70, 1.05);
     this.scene.add(hemi);
 
     const keyDir = new THREE.DirectionalLight(0xd4eeff, 2.1);
@@ -379,6 +456,71 @@ export class XenocryptEngine {
     );
     this.scene.add(this.laserSightLine);
 
+    // Free-placement hologram preview helpers
+    this.buildPreviewRoot.visible = false;
+    this.scene.add(this.buildPreviewRoot);
+
+    this.ceilingPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), this.dungeon.ceilingY);
+
+    const dropGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, -10, 0)]);
+    this.buildPreviewDropLine = new THREE.Line(
+      dropGeo,
+      new THREE.LineBasicMaterial({ color: 0x4effb8, transparent: true, opacity: 0.72 })
+    );
+    this.buildPreviewDropLine.visible = false;
+    this.scene.add(this.buildPreviewDropLine);
+
+    this.buildPreviewRangeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.94, 1.0, 48),
+      new THREE.MeshBasicMaterial({
+        color: 0x4effb8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false,
+      })
+    );
+    this.buildPreviewRangeRing.rotation.x = -Math.PI / 2;
+    this.buildPreviewRangeRing.visible = false;
+    this.scene.add(this.buildPreviewRangeRing);
+
+    const laneGeo = new THREE.PlaneGeometry(3.2, 1.0);
+    laneGeo.rotateX(-Math.PI / 2);
+    laneGeo.translate(0, 0, 0.5);
+    this.buildPreviewLaneMesh = new THREE.Mesh(
+      laneGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0x4effb8,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      })
+    );
+    this.buildPreviewLaneMesh.visible = false;
+    this.scene.add(this.buildPreviewLaneMesh);
+
+    const coneShape = new THREE.Shape();
+    coneShape.moveTo(-0.08, 0);
+    coneShape.lineTo(0.08, 0);
+    coneShape.lineTo(0.42, 1.0);
+    coneShape.lineTo(-0.42, 1.0);
+    coneShape.closePath();
+    const coneGeo = new THREE.ShapeGeometry(coneShape);
+    coneGeo.rotateX(Math.PI / 2);
+    this.buildPreviewConeMesh = new THREE.Mesh(
+      coneGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xffa638,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      })
+    );
+    this.buildPreviewConeMesh.visible = false;
+    this.scene.add(this.buildPreviewConeMesh);
+
     this.setupComposer();
     this.handleResize();
     this.resetShowcaseLayout();
@@ -396,6 +538,7 @@ export class XenocryptEngine {
       spawnAllSpecies: () => this.spawnAllSpeciesShowcase(),
       selectWeapon: (w: WeaponId) => this.selectWeapon(w),
       selectBuild: (t: TowerType | null) => this.selectBuild(t),
+      rotateBuild: (deg: number) => this.rotateBuild((deg * Math.PI) / 180),
       toggleTacticalCam: () => this.toggleTacticalCam(),
       unlockAllUpgrades: () => this.unlockAllUpgrades(),
       getState: () => this.buildHudSnapshot(),
@@ -441,17 +584,67 @@ export class XenocryptEngine {
     }
   }
 
+  private snapAnchorToSurface(anchor: ShowcaseMountAnchor): {
+    worldPos: [number, number, number];
+    normal: [number, number, number];
+  } {
+    if (anchor.kind === 'wall') {
+      const n = new THREE.Vector3(...anchor.normal).normalize();
+      const origin = new THREE.Vector3(...anchor.worldPos).addScaledVector(n, 2.2);
+      const dir = n.clone().negate();
+      this.raycaster.set(origin, dir);
+      const hits = this.raycaster.intersectObjects(this.dungeon.wallSurfaces, false);
+      for (const h of hits) {
+        if (!h.face || h.distance > 4.6) continue;
+        const hn = h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize();
+        if (Math.abs(hn.y) < 0.25 && hn.dot(n) > 0.5) {
+          return {
+            worldPos: [h.point.x + hn.x * 0.02, h.point.y, h.point.z + hn.z * 0.02],
+            normal: [hn.x, 0, hn.z],
+          };
+        }
+      }
+      return { worldPos: anchor.worldPos, normal: anchor.normal };
+    }
+
+    const origin = new THREE.Vector3(anchor.worldPos[0], 3.0, anchor.worldPos[2]);
+    this.raycaster.set(origin, new THREE.Vector3(0, 1, 0));
+    const hits = this.raycaster.intersectObjects(this.dungeon.ceilingSurfaces, false);
+    for (const h of hits) {
+      if (!h.face) continue;
+      const hn = h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize();
+      if (hn.y < -0.8) {
+        return {
+          worldPos: [h.point.x, h.point.y - 0.01, h.point.z],
+          normal: [0, -1, 0],
+        };
+      }
+    }
+    return {
+      worldPos: [anchor.worldPos[0], this.dungeon.ceilingY - 0.01, anchor.worldPos[2]],
+      normal: [0, -1, 0],
+    };
+  }
+
   private resetShowcaseLayout(): void {
     for (const tw of this.towers) this.scene.remove(tw.rig.root);
     this.towers = [];
     this.pathfinder.reset();
+    this.dungeon.group.updateMatrixWorld(true);
 
     for (const item of SHOWCASE_LAYOUT) {
-      const hp = item.hardpointId ? HARDPOINTS.find((h) => h.id === item.hardpointId) : undefined;
-      this.placeTowerInternal(item.col, item.row, item.type, item.tier, hp);
+      const anchor = item.hardpointId
+        ? SHOWCASE_MOUNT_ANCHORS.find((h) => h.id === item.hardpointId)
+        : undefined;
+      if (anchor) {
+        const snapped = this.snapAnchorToSurface(anchor);
+        this.placeTowerInternal(item.col, item.row, item.type, item.tier, anchor.kind, snapped.worldPos, snapped.normal);
+      } else {
+        this.placeTowerInternal(item.col, item.row, item.type, item.tier, 'floor');
+      }
     }
     this.syncPathfinder();
-    this.updateHardpointVisuals();
+    this.updateBuildSurfaceVisuals();
   }
 
   private getTowerMaxHp(type: TowerType, tier: 1 | 2 | 3): number {
@@ -465,25 +658,31 @@ export class XenocryptEngine {
     row: number,
     type: TowerType,
     tier: 1 | 2 | 3,
-    hardpoint?: HardpointDef
+    mountKind: MountKind = 'floor',
+    worldPos?: [number, number, number],
+    mountNormal: [number, number, number] = mountKind === 'ceiling' ? [0, -1, 0] : [0, 1, 0],
+    yaw = 0
   ): TowerEntity {
     const rig = createTowerRig(type, tier, this.tex);
     const pos = new THREE.Vector3();
 
-    if (hardpoint) {
-      pos.set(hardpoint.worldPos[0], hardpoint.worldPos[1], hardpoint.worldPos[2]);
-      rig.root.position.copy(pos);
-      if (hardpoint.kind === 'wall') {
-        rig.root.lookAt(
-          pos.x + hardpoint.normal[0],
-          pos.y + hardpoint.normal[1],
-          pos.z + hardpoint.normal[2]
-        );
-      }
+    if (worldPos) {
+      pos.set(worldPos[0], worldPos[1], worldPos[2]);
     } else {
       const [wx, wz] = gridToWorld(col, row);
-      pos.set(wx, 0, wz);
-      rig.root.position.copy(pos);
+      const floorY = mountKind === 'floor' && CITADEL_MAP[row]?.[col] === 'conduit' ? CONDUIT_HEIGHT : 0;
+      pos.set(wx, floorY, wz);
+    }
+    rig.root.position.copy(pos);
+
+    if (mountKind === 'wall') {
+      rig.root.lookAt(
+        pos.x + mountNormal[0],
+        pos.y + mountNormal[1],
+        pos.z + mountNormal[2]
+      );
+    } else {
+      rig.root.rotation.y = yaw;
     }
 
     this.scene.add(rig.root);
@@ -495,7 +694,9 @@ export class XenocryptEngine {
       tier,
       col,
       row,
-      hardpoint,
+      mountKind,
+      mountNormal,
+      yaw,
       pos,
       rig,
       hp: maxHp,
@@ -511,30 +712,99 @@ export class XenocryptEngine {
   }
 
   private syncPathfinder(): void {
+    this.sealCacheKey = '';
     this.pathfinder.syncTowers(
       this.towers
-        .filter((t) => TOWER_MAP[t.type].blocksGround && !t.hardpoint)
+        .filter((t) => TOWER_MAP[t.type].blocksGround && t.mountKind === 'floor')
         .map((t) => ({
-          col: t.col,
-          row: t.row,
+          id: t.id,
+          type: t.type,
+          x: t.pos.x,
+          z: t.pos.z,
+          yaw: t.yaw,
           isBarricade: t.type === 'barricade',
           hpRatio: t.hp / Math.max(1, t.maxHp),
         }))
     );
   }
 
-  private getOccupiedHardpointIds(): Set<string> {
-    const s = new Set<string>();
-    for (const t of this.towers) {
-      if (t.hardpoint) s.add(t.hardpoint.id);
+  public rotateBuild(deltaRad: number): void {
+    if (!this.selectedBuild) return;
+    const mount = TOWER_MAP[this.selectedBuild].mount;
+    if (mount === 'wall') {
+      this.buildWallAngle = THREE.MathUtils.clamp(this.buildWallAngle + deltaRad, -Math.PI / 4, Math.PI / 4);
+    } else {
+      const twoPi = Math.PI * 2;
+      this.buildYaw = ((this.buildYaw + deltaRad) % twoPi + twoPi) % twoPi;
     }
-    return s;
+    this.emitHud();
   }
 
-  private updateHardpointVisuals(): void {
-    const mountMode = this.selectedBuild ? TOWER_MAP[this.selectedBuild].mount : 'floor';
-    const mode = mountMode === 'wall' ? 'wall' : mountMode === 'ceiling' ? 'ceiling' : 'none';
-    this.dungeon.setHardpointHighlight(mode, this.getOccupiedHardpointIds(), this.hoveredHardpoint?.id ?? null);
+  private getCurrentBuildRotationDeg(): number {
+    if (!this.selectedBuild) return 0;
+    const rad = TOWER_MAP[this.selectedBuild].mount === 'wall' ? this.buildWallAngle : this.buildYaw;
+    return Math.round((rad * 180) / Math.PI);
+  }
+
+  private updateBuildSurfaceVisuals(): void {
+    if (!this.selectedBuild) {
+      this.dungeon.setBuildSurfaceMode('none');
+      return;
+    }
+    const mount = TOWER_MAP[this.selectedBuild].mount;
+    this.dungeon.setBuildSurfaceMode(mount);
+  }
+
+  private hideBuildPreviews(): void {
+    this.dungeon.buildGhost.visible = false;
+    this.buildPreviewRoot.visible = false;
+    this.buildPreviewDropLine.visible = false;
+    this.buildPreviewRangeRing.visible = false;
+    this.buildPreviewLaneMesh.visible = false;
+    this.buildPreviewConeMesh.visible = false;
+  }
+
+  private getOrCreatePreviewRig(type: TowerType): { root: THREE.Group; mats: THREE.MeshBasicMaterial[] } {
+    const existing = this.buildPreviewCache.get(type);
+    if (existing) return existing;
+
+    const rig = createTowerRig(type, 1, this.tex);
+    const mats: THREE.MeshBasicMaterial[] = [];
+    const seen = new Set<THREE.MeshBasicMaterial>();
+    rig.root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const m = obj as THREE.Mesh;
+        m.castShadow = false;
+        m.receiveShadow = false;
+        const holoMat = new THREE.MeshBasicMaterial({
+          color: 0x4effb8,
+          transparent: true,
+          opacity: 0.48,
+          depthWrite: false,
+        });
+        m.material = holoMat;
+        if (!seen.has(holoMat)) {
+          seen.add(holoMat);
+          mats.push(holoMat);
+        }
+      }
+    });
+    const entry = { root: rig.root, mats };
+    this.buildPreviewCache.set(type, entry);
+    this.buildPreviewRoot.add(entry.root);
+    return entry;
+  }
+
+  private setActivePreviewRig(type: TowerType, colorHex: number, opacity = 0.48): void {
+    for (const [k, entry] of this.buildPreviewCache) {
+      entry.root.visible = k === type;
+    }
+    const active = this.getOrCreatePreviewRig(type);
+    active.root.visible = true;
+    for (const mat of active.mats) {
+      mat.color.setHex(colorHex);
+      mat.opacity = opacity;
+    }
   }
 
   private spawnDemoSkirmish(): void {
@@ -620,6 +890,10 @@ export class XenocryptEngine {
       this.leftMouseDown = false;
       this.rightMouseDown = false;
       this.hasLastPointer = false;
+      this.updateBuildSurfaceVisuals();
+    } else {
+      this.hideBuildPreviews();
+      this.dungeon.setBuildSurfaceMode('none');
     }
     this.emitHud();
   }
@@ -649,7 +923,10 @@ export class XenocryptEngine {
     this.victory = false;
     this.selectedBuild = null;
     this.selectedTowerId = null;
-    this.updateHardpointVisuals();
+    this.currentBuildPreview = null;
+    this.buildValid = false;
+    this.hideBuildPreviews();
+    this.updateBuildSurfaceVisuals();
     this.setMode('play');
     this.startWave(1);
   }
@@ -705,10 +982,11 @@ export class XenocryptEngine {
     this.playerRig.setWeapon(id);
     if (this.selectedBuild) {
       this.selectedBuild = null;
-      this.hoveredHardpoint = null;
-      this.hoverTile = null;
+      this.currentBuildPreview = null;
       this.buildWarning = null;
-      this.updateHardpointVisuals();
+      this.buildValid = false;
+      this.hideBuildPreviews();
+      this.updateBuildSurfaceVisuals();
     }
     this.emitHud();
   }
@@ -717,11 +995,13 @@ export class XenocryptEngine {
     this.selectedBuild = this.selectedBuild === type ? null : type;
     if (this.selectedBuild) {
       this.selectedTowerId = null;
+    } else {
+      this.hideBuildPreviews();
     }
-    this.hoveredHardpoint = null;
-    this.hoverTile = null;
+    this.currentBuildPreview = null;
     this.buildWarning = null;
-    this.updateHardpointVisuals();
+    this.buildValid = false;
+    this.updateBuildSurfaceVisuals();
     this.emitHud();
   }
 
@@ -828,17 +1108,19 @@ export class XenocryptEngine {
     this.scene.remove(tw.rig.root);
     const newRig = createTowerRig(tw.type, tw.tier, this.tex);
     newRig.root.position.copy(tw.pos);
-    if (tw.hardpoint && tw.hardpoint.kind === 'wall') {
+    if (tw.mountKind === 'wall') {
       newRig.root.lookAt(
-        tw.pos.x + tw.hardpoint.normal[0],
-        tw.pos.y + tw.hardpoint.normal[1],
-        tw.pos.z + tw.hardpoint.normal[2]
+        tw.pos.x + tw.mountNormal[0],
+        tw.pos.y + tw.mountNormal[1],
+        tw.pos.z + tw.mountNormal[2]
       );
+    } else {
+      newRig.root.rotation.y = tw.yaw;
     }
     this.scene.add(newRig.root);
     tw.rig = newRig;
     this.syncPathfinder();
-    this.spawnShockwave(tw.pos.x, tw.hardpoint ? Math.max(0.25, tw.pos.y - 1) : 0.25, tw.pos.z, 3.2, spec.accentColor, 0.4);
+    this.spawnShockwave(tw.pos.x, tw.mountKind !== 'floor' ? Math.max(0.25, tw.pos.y - 1) : 0.25, tw.pos.z, 3.2, spec.accentColor, 0.4);
     this.sound.playUpgrade();
     this.emitHud();
     return true;
@@ -852,11 +1134,11 @@ export class XenocryptEngine {
     this.scrap += val;
     this.scene.remove(tw.rig.root);
     this.towers.splice(idx, 1);
-    if (TOWER_MAP[tw.type].blocksGround && !tw.hardpoint) {
+    if (TOWER_MAP[tw.type].blocksGround && tw.mountKind === 'floor') {
       this.syncPathfinder();
     }
     this.selectedTowerId = null;
-    this.updateHardpointVisuals();
+    this.updateBuildSurfaceVisuals();
     this.sound.playBuild();
     this.showBanner(`SALVAGED +${val} SCRAP`, '#7dffb3');
     this.emitHud();
@@ -977,6 +1259,10 @@ export class XenocryptEngine {
       return;
     }
 
+    if (e.code === 'KeyR' && this.selectedBuild) {
+      this.rotateBuild((e.shiftKey ? -1 : 1) * (Math.PI / 12));
+      return;
+    }
     if (e.code === 'KeyT') this.toggleTacticalCam();
     if (e.code === 'KeyL') this.requestPointerLock();
     if (e.code === 'KeyE') {
@@ -1069,7 +1355,7 @@ export class XenocryptEngine {
     if (this.mode === 'play') {
       if (this.pointerLocked) {
         this.camYaw -= e.movementX * 0.0034;
-        this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * 0.0028, -0.65, 0.72);
+        this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * 0.0028, -0.65, 1.0);
       } else if (!this.hasLastPointer) {
         this.hasLastPointer = true;
       } else {
@@ -1078,7 +1364,7 @@ export class XenocryptEngine {
         const shouldSteer = !this.tacticalCam || this.rightMouseDown;
         if (shouldSteer && Math.abs(dx) < 180 && Math.abs(dy) < 180) {
           this.camYaw -= dx * 0.0052;
-          this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.0042, -0.65, 0.72);
+          this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.0042, -0.65, 1.0);
         }
       }
     }
@@ -1095,6 +1381,10 @@ export class XenocryptEngine {
     }
     if (this.mode === 'play') {
       e.preventDefault();
+      if (this.selectedBuild) {
+        this.rotateBuild((e.deltaY > 0 ? 1 : -1) * (Math.PI / 12));
+        return;
+      }
       const idx = WEAPONS.findIndex((w) => w.id === this.activeWeapon);
       const next = (idx + (e.deltaY > 0 ? 1 : -1) + WEAPONS.length) % WEAPONS.length;
       this.selectWeapon(WEAPONS[next].id);
@@ -1138,89 +1428,352 @@ export class XenocryptEngine {
   }
 
   private trySelectTowerUnderCursor(): void {
-    const hit = this.getFloorHitPoint();
-    if (!hit) return;
-    const [col, row] = worldToGrid(hit.x, hit.z);
-    const tw = this.towers.find((t) => !t.hardpoint && t.col === col && t.row === row);
-    this.selectedTowerId = tw ? tw.id : null;
+    const ndc = !this.tacticalCam ? new THREE.Vector2(0, 0) : this.mouseNdc;
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const ro = this.raycaster.ray.origin;
+    const rd = this.raycaster.ray.direction;
+
+    let best: TowerEntity | null = null;
+    let bestScore = Infinity;
+    for (const tw of this.towers) {
+      const centerY = tw.mountKind === 'floor' ? (TOWER_MAP[tw.type].isFloorTrap ? 0.35 : 1.2) : tw.pos.y;
+      const p = this.tmpV1.set(tw.pos.x, centerY, tw.pos.z);
+      const proj = p.clone().sub(ro).dot(rd);
+      if (proj < 0.5) continue;
+      const closest = this.tmpV2.copy(ro).addScaledVector(rd, proj);
+      const dist = closest.distanceTo(p);
+      const hitRadius = tw.mountKind === 'ceiling' ? 2.1 : tw.mountKind === 'wall' ? 1.85 : 1.95;
+      if (dist <= hitRadius) {
+        const score = proj * 0.08 + dist;
+        if (score < bestScore) {
+          bestScore = score;
+          best = tw;
+        }
+      }
+    }
+
+    if (!best) {
+      const hit = this.getFloorHitPoint();
+      if (hit) {
+        const [col, row] = worldToGrid(hit.x, hit.z);
+        best =
+          this.towers.find(
+            (t) => t.mountKind === 'floor' && (t.col === col && t.row === row || Math.hypot(t.pos.x - hit.x, t.pos.z - hit.z) < 1.65)
+          ) ?? null;
+      }
+    }
+    this.selectedTowerId = best ? best.id : null;
     this.emitHud();
   }
 
   private getFloorHitPoint(): THREE.Vector3 | null {
     const ndc = !this.tacticalCam ? new THREE.Vector2(0, 0) : this.mouseNdc;
     this.raycaster.setFromCamera(ndc, this.camera);
+    if (this.raycaster.ray.direction.y < -0.001 && this.raycaster.ray.origin.y >= CONDUIT_HEIGHT) {
+      const cHit = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(this.conduitPlane, cHit)) {
+        const [cc, cr] = worldToGrid(cHit.x, cHit.z);
+        if (this.pathfinder.inBounds(cc, cr) && this.pathfinder.conduitMask[cr][cc]) {
+          return cHit;
+        }
+      }
+    }
     const out = new THREE.Vector3();
     return this.raycaster.ray.intersectPlane(this.floorPlane, out);
   }
 
-  private validateBuildTile(
-    col: number,
-    row: number,
-    type: TowerType
-  ): { ok: boolean; reason: string | null; sealsPaths?: boolean } {
-    if (!this.pathfinder.inBounds(col, row)) return { ok: false, reason: 'OUT OF BOUNDS' };
-    if (this.pathfinder.isVoid(col, row)) return { ok: false, reason: 'CHASM ABYSS' };
-    if (this.pathfinder.pillarMask[row][col]) return { ok: false, reason: 'STRUCTURAL PILLAR' };
-    if (this.pathfinder.isReserved(col, row)) return { ok: false, reason: 'BREACH / CORE ZONE' };
-    const existing = this.towers.find((t) => !t.hardpoint && t.col === col && t.row === row);
-    if (existing) return { ok: false, reason: 'TILE OCCUPIED' };
+  private computeWallPlacement(
+    type: TowerType,
+    ro: THREE.Vector3,
+    rd: THREE.Vector3
+  ): BuildPlacementPreview | null {
+    this.raycaster.set(ro, rd);
+    const hits = this.raycaster.intersectObjects(this.dungeon.wallSurfaces, false);
+    let chosen: { point: THREE.Vector3; normal: THREE.Vector3 } | null = null;
+    for (const h of hits) {
+      if (!h.face || h.distance < 0.8 || h.distance > 74) continue;
+      const n = h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize();
+      if (Math.abs(n.y) > 0.25) continue;
+      chosen = { point: h.point.clone(), normal: new THREE.Vector3(n.x, 0, n.z).normalize() };
+      break;
+    }
+    if (!chosen) return null;
+
+    const wallAngle = this.buildWallAngle;
+    const ca = Math.cos(wallAngle);
+    const sa = Math.sin(wallAngle);
+    // Rotate surface normal horizontally by wallAngle (Three.js +Y rotation)
+    const fx = chosen.normal.x * ca + chosen.normal.z * sa;
+    const fz = -chosen.normal.x * sa + chosen.normal.z * ca;
+    const forwardOut = 0.03 + Math.sin(Math.abs(wallAngle)) * 0.92;
+
+    const clampedY = THREE.MathUtils.clamp(chosen.point.y, 1.25, 7.6);
+    const px = chosen.point.x + chosen.normal.x * forwardOut;
+    const pz = chosen.point.z + chosen.normal.z * forwardOut;
+    const [col, row] = worldToGrid(px, pz);
 
     const spec = TOWER_MAP[type];
     const cost = Math.round(spec.cost * (1 - this.mods.buildDiscount));
-    if (this.scrap < cost) return { ok: false, reason: `NEED ${cost} SCRAP` };
+    const deg = Math.round((wallAngle * 180) / Math.PI);
+    let valid = true;
+    let message: string | null = `FREE WALL PLACEMENT • ${deg}° • [R/WHEEL] ROTATE`;
 
-    const sealsPaths = spec.blocksGround && this.pathfinder.wouldSealAllPaths(col, row);
-    return { ok: true, reason: sealsPaths ? 'PATHS SEALED — ALIENS WILL BREACH' : null, sealsPaths };
+    for (const portal of this.dungeon.portals) {
+      const dist = Math.hypot(px - portal.x, clampedY - portal.y, pz - portal.z);
+      if (chosen.normal.x > 0.5 && dist < portal.radius) {
+        valid = false;
+        message = 'RIFT PORTAL OBSTRUCTION';
+        break;
+      }
+    }
+
+    if (valid) {
+      const overlap = this.towers.some((tw) => {
+        if (tw.mountKind !== 'wall') return false;
+        const dot =
+          tw.mountNormal[0] * fx +
+          tw.mountNormal[2] * fz;
+        if (dot < 0.35) return false;
+        return Math.hypot(tw.pos.x - px, tw.pos.y - clampedY, tw.pos.z - pz) < 2.25;
+      });
+      if (overlap) {
+        valid = false;
+        message = 'OVERLAPS EXISTING WALL TRAP';
+      }
+    }
+
+    if (valid && this.scrap < cost) {
+      valid = false;
+      message = `NEED ${cost} SCRAP`;
+    }
+
+    return {
+      valid,
+      mount: 'wall',
+      worldPos: [px, clampedY, pz],
+      normal: [fx, 0, fz],
+      yaw: wallAngle,
+      col,
+      row,
+      message,
+    };
+  }
+
+  private computeCeilingPlacement(
+    type: TowerType,
+    ro: THREE.Vector3,
+    rd: THREE.Vector3
+  ): BuildPlacementPreview | null {
+    this.raycaster.set(ro, rd);
+    let hitPos: THREE.Vector3 | null = null;
+
+    if (this.tacticalCam) {
+      const out = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(this.ceilingPlane, out)) {
+        hitPos = out;
+      }
+    } else {
+      let nearestWallDist = Infinity;
+      const wallHits = this.raycaster.intersectObjects(this.dungeon.wallSurfaces, false);
+      if (wallHits.length > 0) nearestWallDist = wallHits[0].distance;
+
+      const ceilHits = this.raycaster.intersectObjects(this.dungeon.ceilingSurfaces, false);
+      for (const h of ceilHits) {
+        if (!h.face || h.distance < 0.8 || h.distance > 82) continue;
+        if (h.distance > nearestWallDist + 0.08) break;
+        const n = h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize();
+        if (n.y < -0.8) {
+          hitPos = new THREE.Vector3(h.point.x, h.point.y - 0.01, h.point.z);
+          break;
+        }
+      }
+    }
+
+    if (!hitPos) return null;
+
+    const [col, row] = worldToGrid(hitPos.x, hitPos.z);
+    const spec = TOWER_MAP[type];
+    const cost = Math.round(spec.cost * (1 - this.mods.buildDiscount));
+    const deg = Math.round((this.buildYaw * 180) / Math.PI);
+    let valid = true;
+    let message: string | null = `FREE CEILING PLACEMENT • ${deg}° • [R/WHEEL] ROTATE`;
+
+    if (this.dungeon.isInsideSkylight(hitPos.x, hitPos.z, 0.72)) {
+      valid = false;
+      message = 'SKYLIGHT OPENING — AIM AT CEILING PANEL';
+    } else if (!this.pathfinder.inBounds(col, row) || this.pathfinder.isVoid(col, row) || this.pathfinder.pillarMask[row][col]) {
+      valid = false;
+      message = 'OUTSIDE CEILING CORRIDOR';
+    } else if (this.towers.some((tw) => tw.mountKind === 'ceiling' && Math.hypot(tw.pos.x - hitPos!.x, tw.pos.z - hitPos!.z) < 2.45)) {
+      valid = false;
+      message = 'OVERLAPS EXISTING CEILING TRAP';
+    } else if (this.scrap < cost) {
+      valid = false;
+      message = `NEED ${cost} SCRAP`;
+    }
+
+    return {
+      valid,
+      mount: 'ceiling',
+      worldPos: [hitPos.x, hitPos.y, hitPos.z],
+      normal: [0, -1, 0],
+      yaw: this.buildYaw,
+      col,
+      row,
+      message,
+    };
+  }
+
+  private computeFreeFloorPlacement(type: TowerType, hit: THREE.Vector3): BuildPlacementPreview {
+    const yaw = this.buildYaw;
+    const spec = TOWER_MAP[type];
+    const cost = Math.round(spec.cost * (1 - this.mods.buildDiscount));
+    const fp = getTowerFootprintSpec(type);
+    const [col, row] = worldToGrid(hit.x, hit.z);
+    const isConduitCenter = this.pathfinder.inBounds(col, row) && this.pathfinder.conduitMask[row][col];
+    const floorY = isConduitCenter ? CONDUIT_HEIGHT : 0;
+    const deg = Math.round((yaw * 180) / Math.PI);
+
+    let valid = true;
+    let sealsPaths = false;
+    let sealsLarge = false;
+    let message: string | null = `FREE PLACEMENT • ${deg}° • [R/WHEEL] ROTATE`;
+
+    if (!this.pathfinder.inBounds(col, row)) {
+      valid = false;
+      message = 'OUT OF BOUNDS';
+    } else if (this.pathfinder.isVoid(col, row)) {
+      valid = false;
+      message = 'OUTSIDE FACILITY';
+    } else if (this.pathfinder.pillarMask[row][col]) {
+      valid = false;
+      message = 'STRUCTURAL PILLAR';
+    } else if (isConduitCenter && (type === 'barricade' || spec.isFloorTrap)) {
+      valid = false;
+      message = 'TURRET HARD-DECK ONLY';
+    } else if (this.pathfinder.isPointReserved(hit.x, hit.z, fp.shape === 'circle' ? fp.radius * 0.4 : 0.6)) {
+      valid = false;
+      message = 'BREACH / CORE ZONE';
+    } else {
+      const pts = sampleFootprintPoints(hit.x, hit.z, yaw, fp);
+      const ptsOk = pts.every(([px, pz]) => {
+        const [tc, tr] = worldToGrid(px, pz);
+        if (!this.pathfinder.inBounds(tc, tr)) return false;
+        if (this.pathfinder.isVoid(tc, tr) || this.pathfinder.pillarMask[tr][tc]) return false;
+        if (isConduitCenter) return this.pathfinder.conduitMask[tr][tc];
+        return !this.pathfinder.conduitMask[tr][tc];
+      });
+      if (!ptsOk) {
+        valid = false;
+        message = 'TOO CLOSE TO WALL, EDGE OR PILLAR';
+      }
+    }
+
+    if (valid) {
+      const overlaps = this.towers.some((tw) => {
+        if (tw.mountKind !== 'floor') return false;
+        const otherFp = getTowerFootprintSpec(tw.type);
+        const pad = spec.isFloorTrap && TOWER_MAP[tw.type].isFloorTrap ? 0.04 : 0.06;
+        return footprintsOverlap(hit.x, hit.z, yaw, fp, tw.pos.x, tw.pos.z, tw.yaw, otherFp, pad);
+      });
+      if (overlaps) {
+        valid = false;
+        message = 'OVERLAPS EXISTING DEFENSE';
+      }
+    }
+
+    if (valid && this.scrap < cost) {
+      valid = false;
+      message = `NEED ${cost} SCRAP`;
+    }
+
+    if (valid && spec.blocksGround && !isConduitCenter) {
+      const cacheKey = `${type}:${Math.round(hit.x * 3)}:${Math.round(hit.z * 3)}:${Math.round(yaw * 12)}:${this.towers.length}`;
+      if (cacheKey !== this.sealCacheKey) {
+        this.sealCacheKey = cacheKey;
+        this.sealCacheResult = this.pathfinder.testPlacementSealsPaths({
+          id: -999,
+          type,
+          x: hit.x,
+          z: hit.z,
+          yaw,
+          isBarricade: type === 'barricade',
+          hpRatio: 1,
+        });
+      }
+      sealsPaths = this.sealCacheResult.sealsAll;
+      sealsLarge = this.sealCacheResult.sealsLarge;
+      if (sealsPaths) {
+        message = 'PATHS SEALED — ALIENS WILL BREACH';
+      } else if (sealsLarge) {
+        message = 'NARROW GAP — LARGE ALIENS WILL BREACH';
+      }
+    }
+
+    return {
+      valid,
+      mount: 'floor',
+      worldPos: [hit.x, floorY, hit.z],
+      normal: [0, 1, 0],
+      yaw,
+      col,
+      row,
+      sealsPaths,
+      sealsLarge,
+      message,
+    };
   }
 
   private tryPlaceSelectedTower(): void {
     if (!this.selectedBuild) return;
     const spec = TOWER_MAP[this.selectedBuild];
     const cost = Math.round(spec.cost * (1 - this.mods.buildDiscount));
+    const preview = this.currentBuildPreview;
 
-    if (spec.mount === 'wall' || spec.mount === 'ceiling') {
-      if (!this.hoveredHardpoint) {
-        this.buildWarning = `AIM CROSSHAIR AT ${spec.mount.toUpperCase()} MOUNT`;
-        this.sound.playError();
-        this.emitHud();
-        return;
-      }
-      if (this.scrap < cost) {
-        this.buildWarning = `NEED ${cost} SCRAP`;
-        this.sound.playError();
-        this.emitHud();
-        return;
-      }
-      this.scrap -= cost;
-      const hp = this.hoveredHardpoint;
-      const tw = this.placeTowerInternal(hp.col, hp.row, this.selectedBuild, 1, hp);
-      this.spawnShockwave(tw.pos.x, Math.max(0.25, tw.pos.y - 1.2), tw.pos.z, 2.8, spec.accentColor, 0.35);
-      this.sound.playBuild();
-      this.selectedTowerId = tw.id;
-      this.hoveredHardpoint = null;
-      this.updateHardpointVisuals();
-      this.emitHud();
-      return;
-    }
-
-    if (!this.hoverTile) return;
-    const [col, row] = this.hoverTile;
-    const v = this.validateBuildTile(col, row, this.selectedBuild);
-    if (!v.ok) {
-      this.buildWarning = v.reason;
+    if (!preview || !preview.valid) {
+      this.buildWarning =
+        preview?.message ??
+        (spec.mount === 'wall'
+          ? 'AIM AT ANY WALL OR PILLAR'
+          : spec.mount === 'ceiling'
+          ? 'AIM AT ANY CEILING PANEL OR BEAM'
+          : 'AIM AT FLOOR SURFACE');
+      this.buildValid = false;
       this.sound.playError();
       this.emitHud();
       return;
     }
+
     this.scrap -= cost;
-    const tw = this.placeTowerInternal(col, row, this.selectedBuild, 1);
-    if (spec.blocksGround) this.syncPathfinder();
-    this.spawnShockwave(tw.pos.x, 0.2, tw.pos.z, 2.4, spec.accentColor, 0.35);
+    const tw = this.placeTowerInternal(
+      preview.col,
+      preview.row,
+      this.selectedBuild,
+      1,
+      preview.mount,
+      preview.worldPos,
+      preview.normal,
+      preview.yaw
+    );
+    if (spec.blocksGround && preview.mount === 'floor') {
+      this.syncPathfinder();
+    }
+    this.spawnShockwave(
+      tw.pos.x,
+      preview.mount === 'floor' ? tw.pos.y + 0.2 : Math.max(0.25, tw.pos.y - 1.2),
+      tw.pos.z,
+      2.8,
+      spec.accentColor,
+      0.35
+    );
     this.sound.playBuild();
-    if (v.sealsPaths) {
+    if (preview.sealsPaths) {
       this.showBanner('ALL PATHS SEALED — ALIENS BREACHING BARRICADES', '#ffb84d');
+    } else if (preview.sealsLarge) {
+      this.showBanner('NARROW GAP — LARGE ALIENS REROUTING / BREACHING', '#ffd166');
     }
     this.selectedTowerId = tw.id;
+    this.currentBuildPreview = null;
     this.emitHud();
   }
 
@@ -1328,7 +1881,7 @@ export class XenocryptEngine {
     this.laserBeamMesh.visible = false;
     this.laserBeamCore.visible = false;
     this.laserSightLine.visible = false;
-    this.dungeon.buildGhost.visible = false;
+    this.hideBuildPreviews();
   }
 
   private updateGameplayCamera(dt: number): void {
@@ -1403,19 +1956,24 @@ export class XenocryptEngine {
 
     const moving = move.lengthSq() > 0.001 ? 1 : 0;
     const speed = 12.2 * this.mods.playerMoveSpeedMult;
+    let nextX = this.playerPos.x;
+    let nextZ = this.playerPos.z;
     if (this.dashTimer > 0) {
       this.dashTimer -= dt;
-      const nx = this.playerPos.x + this.dashDir.x * 30 * dt;
-      const nz = this.playerPos.z + this.dashDir.z * 30 * dt;
-      if (!this.collidesWithSolid(nx, this.playerPos.z)) this.playerPos.x = nx;
-      if (!this.collidesWithSolid(this.playerPos.x, nz)) this.playerPos.z = nz;
+      nextX += this.dashDir.x * 30 * dt;
+      nextZ += this.dashDir.z * 30 * dt;
     } else if (moving) {
       move.normalize();
-      const nx = this.playerPos.x + move.x * speed * dt;
-      const nz = this.playerPos.z + move.z * speed * dt;
-      if (!this.collidesWithSolid(nx, this.playerPos.z)) this.playerPos.x = nx;
-      if (!this.collidesWithSolid(this.playerPos.x, nz)) this.playerPos.z = nz;
+      nextX += move.x * speed * dt;
+      nextZ += move.z * speed * dt;
     }
+
+    // Clamp first, then push out smoothly against ALL solid geometry regardless of jump height
+    nextX = THREE.MathUtils.clamp(nextX, -ARENA_WIDTH / 2 + 1.2, ARENA_WIDTH / 2 - 1.2);
+    nextZ = THREE.MathUtils.clamp(nextZ, -ARENA_DEPTH / 2 + 1.2, ARENA_DEPTH / 2 - 1.2);
+    const resolved = this.pathfinder.resolvePlayerCollisions(nextX, nextZ, 0.72, this.dungeon.propColliders);
+    this.playerPos.x = THREE.MathUtils.clamp(resolved.x, -ARENA_WIDTH / 2 + 1.2, ARENA_WIDTH / 2 - 1.2);
+    this.playerPos.z = THREE.MathUtils.clamp(resolved.z, -ARENA_DEPTH / 2 + 1.2, ARENA_DEPTH / 2 - 1.2);
 
     if (this.playerPos.y > 0 || this.playerVelY > 0) {
       this.playerVelY -= 24 * dt;
@@ -1426,8 +1984,6 @@ export class XenocryptEngine {
       }
     }
 
-    this.playerPos.x = THREE.MathUtils.clamp(this.playerPos.x, -ARENA_WIDTH / 2 + 1.2, ARENA_WIDTH / 2 - 1.2);
-    this.playerPos.z = THREE.MathUtils.clamp(this.playerPos.z, -ARENA_DEPTH / 2 + 1.2, ARENA_DEPTH / 2 - 1.2);
     this.playerRig.root.position.copy(this.playerPos);
 
     // Character ALWAYS turns strictly with the mouse / camera forward direction!
@@ -1437,7 +1993,8 @@ export class XenocryptEngine {
       this.playerYaw = Math.atan2(move.x, move.z);
     }
     this.playerRig.root.rotation.y = this.playerYaw;
-    this.playerRig.rightArm.rotation.x = THREE.MathUtils.clamp(this.camPitch * 0.55, -0.55, 0.55);
+    const armPitch = this.tacticalCam ? 0 : THREE.MathUtils.clamp(this.camPitch * 0.85, -0.75, 0.88);
+    this.playerRig.rightArm.rotation.x = armPitch;
 
     const aimPoint = this.computeAimPoint();
     const muzzle = this.playerRig.muzzleWorldPos();
@@ -1445,8 +2002,9 @@ export class XenocryptEngine {
     if (this.laserSightLine.visible) {
       const attr = this.laserSightLine.geometry.getAttribute('position') as THREE.BufferAttribute;
       attr.setXYZ(0, muzzle.x, muzzle.y, muzzle.z);
+      const aimDist = muzzle.distanceTo(aimPoint);
       const dir = this.tmpV2.copy(aimPoint).sub(muzzle).normalize();
-      const end = this.tmpV3.copy(muzzle).addScaledVector(dir, Math.min(28, muzzle.distanceTo(aimPoint)));
+      const end = this.tmpV3.copy(muzzle).addScaledVector(dir, Math.min(48, aimDist));
       attr.setXYZ(1, end.x, end.y, end.z);
       attr.needsUpdate = true;
       (this.laserSightLine.material as THREE.LineBasicMaterial).color.set(WEAPON_MAP[this.activeWeapon].color);
@@ -1469,29 +2027,81 @@ export class XenocryptEngine {
       this.laserBeamCore.visible = false;
     }
 
-    this.playerRig.updateAnim(this.elapsed, dt, moving, this.dashTimer > 0);
+    this.playerRig.updateAnim(this.elapsed, dt, moving, this.dashTimer > 0, armPitch);
   }
 
-  private collidesWithSolid(x: number, z: number): boolean {
-    const [col, row] = worldToGrid(x, z);
-    if (!this.pathfinder.inBounds(col, row)) return true;
-    // Never fall into abyss void or clip structural pillars!
-    if (this.pathfinder.isVoid(col, row) || this.pathfinder.pillarMask[row][col]) return true;
-    if (this.playerPos.y > 1.7) return false; // Jumping over barricades is allowed
-    const [tx, tz] = gridToWorld(col, row);
-    if (this.pathfinder.isBlocked(col, row) && Math.abs(x - tx) < TILE_SIZE * 0.46 && Math.abs(z - tz) < TILE_SIZE * 0.46) {
-      return true;
+  private raycastWorldSurface(origin: THREE.Vector3, dir: THREE.Vector3, maxDist: number): SurfaceHit | null {
+    const prevNear = this.raycaster.near;
+    const prevFar = this.raycaster.far;
+    this.raycaster.set(origin, dir);
+    this.raycaster.near = 0.01;
+    this.raycaster.far = maxDist;
+
+    let best: SurfaceHit | null = null;
+
+    const considerHit = (h: THREE.Intersection, kind: 'wall' | 'ceiling' | 'floor') => {
+      if (!h.face || h.distance > maxDist) return;
+      if (best && h.distance >= best.distance) return;
+      const n = h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize();
+      if (n.dot(dir) > 0) n.negate();
+      best = {
+        point: h.point.clone(),
+        normal: n,
+        distance: h.distance,
+        kind,
+      };
+    };
+
+    const wallHits = this.raycaster.intersectObjects(this.dungeon.wallSurfaces, false);
+    if (wallHits.length > 0) considerHit(wallHits[0], 'wall');
+
+    const conduitHits = this.raycaster.intersectObjects(this.dungeon.conduitSurfaces, false);
+    if (conduitHits.length > 0) {
+      const ch = conduitHits[0];
+      const n = ch.face
+        ? ch.face.normal.clone().transformDirection(ch.object.matrixWorld).normalize()
+        : this.yAxis;
+      considerHit(ch, Math.abs(n.y) > 0.7 ? 'floor' : 'wall');
     }
-    return false;
+
+    if (this.dungeon.raftersGroup.visible) {
+      const ceilHits = this.raycaster.intersectObjects(this.dungeon.ceilingSurfaces, false);
+      if (ceilHits.length > 0) considerHit(ceilHits[0], 'ceiling');
+    }
+
+    this.raycaster.near = prevNear;
+    this.raycaster.far = prevFar;
+
+    // Analytic floor plane (y = 0)
+    if (dir.y < -0.001) {
+      if (origin.y >= 0) {
+        const ft = -origin.y / dir.y;
+        if (ft >= 0 && ft <= maxDist && (!best || ft < (best as SurfaceHit).distance)) {
+          const fx = origin.x + dir.x * ft;
+          const fz = origin.z + dir.z * ft;
+          const [col, row] = worldToGrid(fx, fz);
+          if (this.pathfinder.inBounds(col, row) && !this.pathfinder.isVoid(col, row)) {
+            best = {
+              point: new THREE.Vector3(fx, 0, fz),
+              normal: new THREE.Vector3(0, 1, 0),
+              distance: ft,
+              kind: 'floor',
+            };
+          }
+        }
+      }
+    }
+
+    return best;
   }
 
   private computeAimPoint(): THREE.Vector3 {
     const ndc = !this.tacticalCam ? new THREE.Vector2(0, 0) : this.mouseNdc;
     this.raycaster.setFromCamera(ndc, this.camera);
 
+    const ro = this.raycaster.ray.origin.clone();
+    const rd = this.raycaster.ray.direction.clone();
     let bestT = Infinity;
-    const ro = this.raycaster.ray.origin;
-    const rd = this.raycaster.ray.direction;
     for (const a of this.aliens) {
       if (a.dead) continue;
       const spec = ALIEN_SPECIES[a.species];
@@ -1505,11 +2115,23 @@ export class XenocryptEngine {
       const r = a.radius + 0.65;
       if (distSq < r * r && proj < bestT) bestT = proj;
     }
-    if (bestT < 110) return ro.clone().addScaledVector(rd, bestT);
+
+    const surfHit = this.raycastWorldSurface(ro, rd, 110);
+    if (bestT < 110 && (!surfHit || bestT <= surfHit.distance)) {
+      return ro.clone().addScaledVector(rd, bestT);
+    }
+    if (surfHit) {
+      if (this.tacticalCam && surfHit.kind === 'floor') {
+        const pt = surfHit.point.clone();
+        pt.y += 1.25;
+        return pt;
+      }
+      return surfHit.point;
+    }
 
     const hit = new THREE.Vector3();
     if (this.raycaster.ray.intersectPlane(this.floorPlane, hit)) {
-      hit.y = 1.25;
+      if (this.tacticalCam) hit.y = 1.25;
       return hit;
     }
     return ro.clone().addScaledVector(rd, 36);
@@ -1518,11 +2140,33 @@ export class XenocryptEngine {
   private fireContinuousLaser(dt: number, muzzle: THREE.Vector3, aimPoint: THREE.Vector3): void {
     const spec = WEAPON_MAP.laser;
     const dir = aimPoint.clone().sub(muzzle).normalize();
-    const maxLen = spec.range;
+    let maxLen = spec.range;
+    const surfaceHit = this.raycastWorldSurface(muzzle, dir, spec.range);
+    if (surfaceHit) {
+      maxLen = surfaceHit.distance;
+    }
     const end = muzzle.clone().addScaledVector(dir, maxLen);
 
+    if (surfaceHit) {
+      const distSinceLast = surfaceHit.point.distanceTo(this.lastLaserMarkPos);
+      const timeSinceLast = this.elapsed - this.lastLaserMarkTime;
+      if (distSinceLast >= 0.34 || timeSinceLast >= 0.14) {
+        this.spawnSurfaceImpact('laser', surfaceHit.point, surfaceHit.normal, spec.color, {
+          scale: 0.72 + Math.random() * 0.24,
+          skipRing: timeSinceLast < 0.18,
+          lightSparks: true,
+        });
+        this.lastLaserMarkPos.copy(surfaceHit.point);
+        this.lastLaserMarkTime = this.elapsed;
+      } else if (this.elapsed - this.lastLaserFlareTime >= 0.045) {
+        this.spawnDirectionalBurst(surfaceHit.point, surfaceHit.normal, 2, '#ff8f3a', 6.5, 0.9, 12, 0.2);
+        this.spawnDirectionalBurst(surfaceHit.point, surfaceHit.normal, 1, '#fff0c2', 5.0, 0.5, 8, 0.14);
+        this.lastLaserFlareTime = this.elapsed;
+      }
+    }
+
     const mid = muzzle.clone().add(end).multiplyScalar(0.5);
-    const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    const quat = new THREE.Quaternion().setFromUnitVectors(this.yAxis, dir);
     const w = this.mods.laserWidthMult;
 
     this.laserBeamMesh.visible = true;
@@ -1549,7 +2193,9 @@ export class XenocryptEngine {
       const closest = this.tmpV2.copy(muzzle).addScaledVector(dir, t);
       if (closest.distanceTo(ap) <= a.radius + beamRadius) {
         this.damageAlien(a, dps * dt, true, false, 'player');
-        if (Math.random() < 0.35) this.spawnBurst(closest.x, closest.y, closest.z, 1, '#ff5c8a', 5);
+        if (Math.random() < 0.45) {
+          this.spawnDirectHitFX('laser', closest, dir, '#ff5c8a');
+        }
       }
     }
   }
@@ -1608,9 +2254,9 @@ export class XenocryptEngine {
 
   private updateBuildGhost(): void {
     if (!this.selectedBuild) {
-      this.dungeon.buildGhost.visible = false;
-      this.hoveredHardpoint = null;
-      this.hoverTile = null;
+      this.hideBuildPreviews();
+      this.currentBuildPreview = null;
+      this.buildValid = false;
       return;
     }
 
@@ -1629,84 +2275,134 @@ export class XenocryptEngine {
 
     if (spec.mount === 'wall' || spec.mount === 'ceiling') {
       this.raycaster.setFromCamera(ndc, this.camera);
-      const ro = this.raycaster.ray.origin;
-      const rd = this.raycaster.ray.direction;
-      const occupied = this.getOccupiedHardpointIds();
-      let best: HardpointDef | null = null;
-      let bestScore = Infinity;
-      for (const hp of HARDPOINTS) {
-        if (hp.kind !== spec.mount || occupied.has(hp.id)) continue;
-        const p = this.tmpV1.set(hp.worldPos[0], hp.worldPos[1], hp.worldPos[2]);
-        const proj = p.clone().sub(ro).dot(rd);
-        if (proj < 1.5) continue;
-        const closest = this.tmpV2.copy(ro).addScaledVector(rd, proj);
-        const dist = closest.distanceTo(p);
-        const maxPerp = Math.min(4.6, 1.8 + proj * 0.14);
-        if (dist > maxPerp) continue;
-        const score = dist + proj * 0.04;
-        if (score < bestScore) {
-          bestScore = score;
-          best = hp;
+      const ro = this.raycaster.ray.origin.clone();
+      const rd = this.raycaster.ray.direction.clone();
+      const preview =
+        spec.mount === 'wall'
+          ? this.computeWallPlacement(this.selectedBuild, ro, rd)
+          : this.computeCeilingPlacement(this.selectedBuild, ro, rd);
+
+      this.currentBuildPreview = preview;
+      this.dungeon.buildGhost.visible = false;
+
+      if (!preview) {
+        this.buildPreviewRoot.visible = false;
+        this.buildPreviewDropLine.visible = false;
+        this.buildPreviewRangeRing.visible = false;
+        this.buildPreviewLaneMesh.visible = false;
+        this.buildPreviewConeMesh.visible = false;
+        this.buildValid = false;
+        this.buildWarning =
+          spec.mount === 'wall'
+            ? 'AIM AT ANY WALL OR PILLAR — FREE PLACEMENT'
+            : 'AIM AT ANY CEILING PANEL OR BEAM — FREE PLACEMENT';
+        updateBuildLaser(
+          this.tmpV3.copy(ro).addScaledVector(rd, 24),
+          spec.mount === 'wall' ? 0xffa638 : 0x48e0ff
+        );
+        return;
+      }
+
+      const ghostColor = preview.valid ? 0x4effb8 : 0xff3b5c;
+      this.buildValid = preview.valid;
+      this.buildWarning = preview.message;
+
+      this.setActivePreviewRig(this.selectedBuild, ghostColor, preview.valid ? 0.54 : 0.42);
+      this.buildPreviewRoot.visible = true;
+      this.buildPreviewRoot.position.set(preview.worldPos[0], preview.worldPos[1], preview.worldPos[2]);
+      if (spec.mount === 'wall') {
+        this.buildPreviewRoot.rotation.set(0, 0, 0);
+        this.buildPreviewRoot.lookAt(
+          preview.worldPos[0] + preview.normal[0],
+          preview.worldPos[1] + preview.normal[1],
+          preview.worldPos[2] + preview.normal[2]
+        );
+      } else {
+        this.buildPreviewRoot.rotation.set(0, preview.yaw, 0);
+      }
+
+      const range = spec.range * this.mods.towerRangeMult;
+      if (spec.mount === 'ceiling') {
+        const dropAttr = this.buildPreviewDropLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+        dropAttr.setXYZ(0, preview.worldPos[0], preview.worldPos[1] - 0.6, preview.worldPos[2]);
+        dropAttr.setXYZ(1, preview.worldPos[0], 0.12, preview.worldPos[2]);
+        dropAttr.needsUpdate = true;
+        (this.buildPreviewDropLine.material as THREE.LineBasicMaterial).color.setHex(ghostColor);
+        this.buildPreviewDropLine.visible = true;
+
+        const groundRadius = this.selectedBuild === 'ceil_crusher' ? range * 0.62 : range;
+        this.buildPreviewRangeRing.position.set(preview.worldPos[0], 0.12, preview.worldPos[2]);
+        this.buildPreviewRangeRing.scale.set(groundRadius, groundRadius, 1);
+        (this.buildPreviewRangeRing.material as THREE.MeshBasicMaterial).color.setHex(ghostColor);
+        this.buildPreviewRangeRing.visible = true;
+        this.buildPreviewLaneMesh.visible = false;
+        this.buildPreviewConeMesh.visible = false;
+      } else {
+        this.buildPreviewDropLine.visible = false;
+        this.buildPreviewRangeRing.visible = false;
+
+        const yaw = Math.atan2(preview.normal[0], preview.normal[2]);
+        const guideLen = Math.min(range, 16);
+        if (this.selectedBuild === 'wall_blades') {
+          this.buildPreviewLaneMesh.position.set(preview.worldPos[0], preview.worldPos[1], preview.worldPos[2]);
+          this.buildPreviewLaneMesh.rotation.set(0, yaw, 0);
+          this.buildPreviewLaneMesh.scale.set(1, 1, guideLen);
+          (this.buildPreviewLaneMesh.material as THREE.MeshBasicMaterial).color.setHex(ghostColor);
+          this.buildPreviewLaneMesh.visible = true;
+          this.buildPreviewConeMesh.visible = false;
+        } else {
+          this.buildPreviewConeMesh.position.set(preview.worldPos[0], preview.worldPos[1], preview.worldPos[2]);
+          this.buildPreviewConeMesh.rotation.set(0, yaw, 0);
+          this.buildPreviewConeMesh.scale.set(guideLen, 1, guideLen);
+          (this.buildPreviewConeMesh.material as THREE.MeshBasicMaterial).color.setHex(ghostColor);
+          this.buildPreviewConeMesh.visible = true;
+          this.buildPreviewLaneMesh.visible = false;
         }
       }
-      this.hoveredHardpoint = best;
-      this.hoverTile = null;
-      this.buildWarning = best ? null : `AIM CROSSHAIR AT ${spec.mount.toUpperCase()} MOUNT`;
 
-      if (best && spec.mount === 'ceiling') {
-        const range = spec.range * this.mods.towerRangeMult;
-        this.dungeon.buildGhost.visible = true;
-        this.dungeon.buildGhostTile.visible = false;
-        this.dungeon.buildGhostWire.visible = false;
-        this.dungeon.buildGhost.position.set(best.worldPos[0], 0, best.worldPos[2]);
-        this.dungeon.buildRangeRing.scale.set(range, range, 1);
-        (this.dungeon.buildRangeRing.material as THREE.MeshBasicMaterial).color.setHex(0x4effb8);
-      } else {
-        this.dungeon.buildGhost.visible = false;
-      }
-
-      if (best) {
-        updateBuildLaser(this.tmpV3.set(best.worldPos[0], best.worldPos[1], best.worldPos[2]), 0x4effb8);
-      } else {
-        updateBuildLaser(this.tmpV3.copy(ro).addScaledVector(rd, 22), spec.mount === 'wall' ? 0xffa638 : 0x48e0ff);
-      }
-      this.updateHardpointVisuals();
+      updateBuildLaser(
+        this.tmpV3.set(preview.worldPos[0], preview.worldPos[1], preview.worldPos[2]),
+        ghostColor
+      );
       return;
     }
 
+    // ALL floor defenses (barricades, towers, and spike traps) are FREE-placed & rotatable!
     const hit = this.getFloorHitPoint();
     if (!hit) {
-      this.hoverTile = null;
-      this.buildWarning = 'AIM AT FLOOR TILE';
-      this.dungeon.buildGhost.visible = false;
+      this.currentBuildPreview = null;
+      this.buildValid = false;
+      this.buildWarning = 'AIM AT FLOOR SURFACE';
+      this.hideBuildPreviews();
       this.laserSightLine.visible = false;
       return;
     }
-    const [col, row] = worldToGrid(hit.x, hit.z);
-    if (!this.pathfinder.inBounds(col, row)) {
-      this.hoverTile = null;
-      this.buildWarning = 'AIM AT FLOOR TILE';
-      this.dungeon.buildGhost.visible = false;
-      this.laserSightLine.visible = false;
-      return;
-    }
-    this.hoverTile = [col, row];
-    const [wx, wz] = gridToWorld(col, row);
-    const v = this.validateBuildTile(col, row, this.selectedBuild);
-    const ghostColor = !v.ok ? 0xff3b5c : v.sealsPaths ? 0xffb84d : 0x4effb8;
-    this.buildWarning = v.reason;
-    this.dungeon.buildGhost.visible = true;
-    this.dungeon.buildGhostTile.visible = true;
-    this.dungeon.buildGhostWire.visible = true;
-    this.dungeon.buildGhost.position.set(wx, 0, wz);
-    this.dungeon.buildGhostMat.color.setHex(ghostColor);
 
-    const range = spec.range * this.mods.towerRangeMult;
-    this.dungeon.buildRangeRing.scale.set(range, range, 1);
-    (this.dungeon.buildRangeRing.material as THREE.MeshBasicMaterial).color.setHex(
-      !v.ok ? 0xff3b5c : v.sealsPaths ? 0xffb84d : 0x48e0ff
+    this.buildPreviewDropLine.visible = false;
+    this.buildPreviewLaneMesh.visible = false;
+    this.buildPreviewConeMesh.visible = false;
+    this.dungeon.buildGhost.visible = false;
+
+    const preview = this.computeFreeFloorPlacement(this.selectedBuild, hit);
+    this.currentBuildPreview = preview;
+    const ghostColor = !preview.valid ? 0xff3b5c : preview.sealsPaths || preview.sealsLarge ? 0xffb84d : 0x4effb8;
+    this.buildValid = preview.valid;
+    this.buildWarning = preview.message;
+
+    this.setActivePreviewRig(this.selectedBuild, ghostColor, preview.valid ? 0.52 : 0.36);
+    this.buildPreviewRoot.visible = true;
+    this.buildPreviewRoot.rotation.set(0, preview.yaw, 0);
+    this.buildPreviewRoot.position.set(preview.worldPos[0], preview.worldPos[1] + (spec.isFloorTrap ? 0.04 : 0), preview.worldPos[2]);
+
+    const ringRadius = spec.isFloorTrap ? TILE_SIZE * 0.56 : spec.range * this.mods.towerRangeMult;
+    this.buildPreviewRangeRing.position.set(preview.worldPos[0], preview.worldPos[1] + 0.08, preview.worldPos[2]);
+    this.buildPreviewRangeRing.scale.set(ringRadius, ringRadius, 1);
+    (this.buildPreviewRangeRing.material as THREE.MeshBasicMaterial).color.setHex(
+      !preview.valid ? 0xff3b5c : preview.sealsPaths || preview.sealsLarge ? 0xffb84d : spec.isFloorTrap ? 0x4effb8 : 0x48e0ff
     );
-    updateBuildLaser(this.tmpV3.set(wx, 0.25, wz), ghostColor);
+    this.buildPreviewRangeRing.visible = true;
+
+    updateBuildLaser(this.tmpV3.set(preview.worldPos[0], preview.worldPos[1] + 0.25, preview.worldPos[2]), ghostColor);
   }
 
   private updateWaveSpawner(dt: number): void {
@@ -1808,8 +2504,12 @@ export class XenocryptEngine {
       if (tw.cooldown > 0) continue;
 
       if (tw.type === 'spikes') {
+        const fp = getTowerFootprintSpec('spikes');
         const targets = this.aliens.filter(
-          (a) => !a.dead && !a.flying && Math.abs(a.pos.x - tw.pos.x) < TILE_SIZE * 0.56 && Math.abs(a.pos.z - tw.pos.z) < TILE_SIZE * 0.56
+          (a) =>
+            !a.dead &&
+            !a.flying &&
+            signedDistToOBB(a.pos.x, a.pos.z, tw.pos.x, tw.pos.z, fp.halfW + 0.16, fp.halfD + 0.16, tw.yaw) <= a.radius * 0.45
         );
         if (targets.length > 0) {
           tw.cooldown = 1 / fireRate;
@@ -1836,7 +2536,9 @@ export class XenocryptEngine {
           tw.activeAnimTimer = 0.48;
           this.sound.playRail();
           this.spawnShockwave(tw.pos.x, 0.25, tw.pos.z, range * 0.72, '#ffd166', 0.42);
-          this.spawnBurst(tw.pos.x, 0.9, tw.pos.z, 16, '#ffd27a', 9);
+          this.spawnSurfaceImpact('crush', new THREE.Vector3(tw.pos.x, 0, tw.pos.z), this.yAxis, '#ffd166', {
+            scale: 2.3,
+          });
           for (const t of targets) {
             t.stunTimer = Math.max(t.stunTimer, 0.75);
             this.damageAlien(t, damage, true, false, 'tower', tw);
@@ -1845,19 +2547,24 @@ export class XenocryptEngine {
         continue;
       }
 
-      if (tw.type === 'wall_blades' && tw.hardpoint) {
-        const dir = new THREE.Vector3(...tw.hardpoint.normal).normalize();
-        const hasTarget = this.aliens.some((a) => {
+      if (tw.type === 'wall_blades' && tw.mountKind === 'wall') {
+        const horizDir = new THREE.Vector3(tw.mountNormal[0], 0, tw.mountNormal[2]).normalize();
+        const trigger = this.aliens.find((a) => {
           if (a.dead) return false;
           const rel = this.tmpV1.set(a.pos.x - tw.pos.x, 0, a.pos.z - tw.pos.z);
-          const along = rel.dot(dir);
+          const along = rel.dot(horizDir);
           if (along < 0 || along > range) return false;
-          const perp = rel.addScaledVector(dir, -along).length();
+          const perp = rel.addScaledVector(horizDir, -along).length();
           return perp < 3.0;
         });
-        if (hasTarget) {
+        if (trigger) {
           tw.cooldown = 1 / fireRate;
           this.sound.playSpikes();
+          const targetY = trigger.flying ? 2.4 : ALIEN_SPECIES[trigger.species].height * 0.52;
+          const alongDist = Math.max(2.0, Math.hypot(trigger.pos.x - tw.pos.x, trigger.pos.z - tw.pos.z));
+          const slopeY = THREE.MathUtils.clamp((targetY - tw.pos.y) / alongDist, -0.58, 0.35);
+          const dir = horizDir.clone().setY(slopeY).normalize();
+
           const disc = new THREE.Mesh(this.geoSaw, new THREE.MeshBasicMaterial({ color: tw.tier === 3 ? 0x80f2ff : 0xddeeff }));
           disc.position.copy(tw.pos);
           this.scene.add(disc);
@@ -1879,26 +2586,32 @@ export class XenocryptEngine {
         continue;
       }
 
-      if (tw.type === 'wall_flame' && tw.hardpoint) {
-        const dir = new THREE.Vector3(...tw.hardpoint.normal).normalize();
+      if (tw.type === 'wall_flame' && tw.mountKind === 'wall') {
+        const horizDir = new THREE.Vector3(tw.mountNormal[0], 0, tw.mountNormal[2]).normalize();
         const victims = this.aliens.filter((a) => {
           if (a.dead) return false;
           const rel = this.tmpV1.set(a.pos.x - tw.pos.x, 0, a.pos.z - tw.pos.z);
-          const along = rel.dot(dir);
+          const along = rel.dot(horizDir);
           if (along < 0 || along > range) return false;
-          const perp = rel.addScaledVector(dir, -along).length();
+          const perp = rel.addScaledVector(horizDir, -along).length();
           return perp < 1.8 + along * 0.34;
         });
         if (victims.length > 0) {
           tw.cooldown = 1 / fireRate;
           this.sound.playWeapon('cryo');
+          const primary = victims[0];
+          const targetY = primary.flying ? 2.4 : ALIEN_SPECIES[primary.species].height * 0.52;
+          const alongDist = Math.max(2.0, Math.hypot(primary.pos.x - tw.pos.x, primary.pos.z - tw.pos.z));
+          const slopeY = THREE.MathUtils.clamp((targetY - tw.pos.y) / alongDist, -0.58, 0.35);
+
           for (let f = 0; f < 4; f++) {
             const sp = new THREE.Mesh(new THREE.SphereGeometry(0.45 + f * 0.14, 8, 8), new THREE.MeshBasicMaterial({ color: f % 2 === 0 ? 0xff7824 : 0xffd058, transparent: true, opacity: 0.72 }));
-            const start = tw.pos.clone().addScaledVector(dir, 0.8);
+            const start = tw.pos.clone().addScaledVector(horizDir, 0.8);
             sp.position.copy(start);
             this.scene.add(sp);
-            const fDir = dir.clone();
+            const fDir = horizDir.clone();
             fDir.x += (Math.random() - 0.5) * 0.36;
+            fDir.y = slopeY + (Math.random() - 0.5) * 0.14;
             fDir.z += (Math.random() - 0.5) * 0.36;
             fDir.normalize();
             this.projectiles.push({
@@ -1951,13 +2664,24 @@ export class XenocryptEngine {
 
       if (tw.type === 'ceil_laser') {
         this.sound.playWeapon('laser');
-        this.spawnBeamLine(muzzlePos, aimVec, tw.tier === 3 ? '#d462ff' : '#ff3674', 0.16 + tw.tier * 0.04, 0.22);
-        this.spawnBurst(aimVec.x, aimVec.y, aimVec.z, 5, '#ff5c8a', 6);
+        const beamHex = tw.tier === 3 ? '#d462ff' : '#ff3674';
+        this.spawnBeamLine(muzzlePos, aimVec, beamHex, 0.16 + tw.tier * 0.04, 0.22);
+        const beamDir = aimVec.clone().sub(muzzlePos).normalize();
+        this.spawnDirectHitFX('laser', aimVec, beamDir, beamHex);
+        const floorMark = this.raycastWorldSurface(muzzlePos, beamDir, range + 14);
+        if (floorMark) {
+          this.spawnSurfaceImpact('laser', floorMark.point, floorMark.normal, beamHex, {
+            scale: 0.9 + tw.tier * 0.14,
+            lightSparks: true,
+          });
+        }
         this.damageAlien(target, damage, true, false, 'tower', tw);
       } else if (tw.type === 'sentry') {
         tw.rig.spinSpeed = 18;
-        this.spawnBeamLine(muzzlePos, aimVec, tw.tier === 3 ? '#4effc6' : '#ffcf6b', 0.08, 0.08);
-        this.spawnBurst(aimVec.x, aimVec.y, aimVec.z, 3, '#ffd27a', 5);
+        const tracerHex = tw.tier === 3 ? '#4effc6' : '#ffcf6b';
+        this.spawnBeamLine(muzzlePos, aimVec, tracerHex, 0.08, 0.08);
+        const shotDir = aimVec.clone().sub(muzzlePos).normalize();
+        this.spawnDirectHitFX(tw.tier === 3 ? 'plasma' : 'bullet', aimVec, shotDir, tracerHex);
         this.damageAlien(target, damage, false, false, 'tower', tw);
       } else if (tw.type === 'arc') {
         this.sound.playArc();
@@ -1970,6 +2694,13 @@ export class XenocryptEngine {
           const cur = hitList[c];
           const curPos = new THREE.Vector3(cur.pos.x, cur.flying ? 2.4 : 1.3, cur.pos.z);
           this.spawnLightningBolt(prevPos, curPos, '#5ae2ff');
+          this.spawnDirectHitFX('arc', curPos, this.downVec, '#5ae2ff');
+          if (!cur.flying && c === 0) {
+            this.spawnSurfaceImpact('arc', new THREE.Vector3(cur.pos.x, 0, cur.pos.z), this.yAxis, '#5ae2ff', {
+              scale: 0.95,
+              lightSparks: true,
+            });
+          }
           cur.stunTimer = Math.max(cur.stunTimer, 0.65 + (tw.tier - 1) * 0.25 + this.mods.arcStunBonus);
           this.damageAlien(cur, damage * Math.pow(0.84, c), false, false, 'tower', tw);
           prevPos = curPos;
@@ -1990,8 +2721,15 @@ export class XenocryptEngine {
         }
       } else if (tw.type === 'rail') {
         this.sound.playRail();
-        this.spawnBeamLine(muzzlePos, aimVec, tw.tier === 3 ? '#d06bff' : '#ff4d7e', 0.22 + tw.tier * 0.06, 0.24);
-        this.spawnShockwave(aimVec.x, aimVec.y, aimVec.z, 2.8 + tw.tier * 0.5, '#ff4d7e', 0.34);
+        const railHex = tw.tier === 3 ? '#d06bff' : '#ff4d7e';
+        const railDir = aimVec.clone().sub(muzzlePos).normalize();
+        this.spawnBeamLine(muzzlePos, aimVec, railHex, 0.22 + tw.tier * 0.06, 0.24);
+        this.spawnShockwave(aimVec.x, aimVec.y, aimVec.z, 2.8 + tw.tier * 0.5, railHex, 0.34);
+        this.spawnDirectHitFX('rail', aimVec, railDir, railHex);
+        const bgMark = this.raycastWorldSurface(muzzlePos, railDir, range + 16);
+        if (bgMark) {
+          this.spawnSurfaceImpact('rail', bgMark.point, bgMark.normal, railHex, { scale: 1.25 + tw.tier * 0.2 });
+        }
         this.damageAlien(target, damage, true, false, 'tower', tw);
         for (const other of this.aliens) {
           if (other.dead || other.id === target.id) continue;
@@ -2052,27 +2790,37 @@ export class XenocryptEngine {
       let dz = 0;
       let breachingBlock: TowerEntity | null = null;
 
+      const physR = getAlienPhysicalRadius(a.radius);
+      let isBreachingRoute = false;
+
       if (a.flying) {
         const d = Math.hypot(coreX - a.pos.x, coreZ - a.pos.z) || 1;
         dx = (coreX - a.pos.x) / d;
         dz = (coreZ - a.pos.z) / d;
       } else {
-        const st = this.pathfinder.getSteering(a.pos.x, a.pos.z, a.routePref, a.lateralBias);
+        const st = this.pathfinder.getSteering(a.pos.x, a.pos.z, a.routePref, a.lateralBias, a.radius);
         dx = st.dx;
         dz = st.dz;
-        if (st.targetBlock) {
-          const [bc, br] = st.targetBlock;
+        isBreachingRoute = st.breaching;
+        if (st.targetTowerId !== null) {
           breachingBlock =
-            this.towers.find((t) => !t.hardpoint && t.col === bc && t.row === br && TOWER_MAP[t.type].blocksGround) ??
-            null;
+            this.towers.find((t) => t.id === st.targetTowerId && TOWER_MAP[t.type].blocksGround) ?? null;
         }
       }
 
       a.meleeCooldown = Math.max(0, a.meleeCooldown - dt);
       let attackingBarrier = false;
       if (breachingBlock && !a.flying) {
-        const distToBlock = Math.hypot(breachingBlock.pos.x - a.pos.x, breachingBlock.pos.z - a.pos.z);
-        if (distToBlock < TILE_SIZE * 0.62 + a.radius * 0.65) {
+        const fp = getTowerFootprintSpec(breachingBlock.type);
+        const surfDist = signedDistToFootprint(
+          a.pos.x,
+          a.pos.z,
+          breachingBlock.pos.x,
+          breachingBlock.pos.z,
+          breachingBlock.yaw,
+          fp
+        );
+        if (surfDist < physR + 0.65) {
           attackingBarrier = true;
           if (a.stunTimer <= 0 && a.meleeCooldown <= 0) {
             a.meleeCooldown = a.species === 'drone' ? 0.72 : a.species === 'juggernaut' ? 1.15 : 0.95;
@@ -2116,10 +2864,30 @@ export class XenocryptEngine {
           a.pos.x = nx;
           a.pos.z = nz;
         } else {
-          const [nc, nr] = worldToGrid(nx, nz);
-          if (!this.pathfinder.isVoid(nc, nr)) {
-            a.pos.x = nx;
-            a.pos.z = nz;
+          const resolved = this.pathfinder.resolveAllCollisions(nx, nz, physR);
+          const [nc, nr] = worldToGrid(resolved.x, resolved.z);
+          if (!this.pathfinder.isVoid(nc, nr) && !this.pathfinder.conduitMask[nr][nc]) {
+            a.pos.x = resolved.x;
+            a.pos.z = resolved.z;
+          }
+          // If physically blocked against a barricade/tower while no open route exists for this alien's size, breach it!
+          if (isBreachingRoute && resolved.hitTowerId !== null && a.stunTimer <= 0 && a.meleeCooldown <= 0) {
+            const hitTw = this.towers.find((t) => t.id === resolved.hitTowerId && TOWER_MAP[t.type].blocksGround);
+            if (hitTw) {
+              attackingBarrier = true;
+              a.meleeCooldown = a.species === 'drone' ? 0.72 : a.species === 'juggernaut' ? 1.15 : 0.95;
+              const bDmg =
+                a.species === 'matriarch'
+                  ? 110
+                  : a.species === 'juggernaut'
+                  ? 68
+                  : a.species === 'spitter'
+                  ? 32
+                  : a.species === 'stalker'
+                  ? 28
+                  : 15;
+              this.damageTower(hitTw, bDmg, a);
+            }
           }
         }
       }
@@ -2294,10 +3062,31 @@ export class XenocryptEngine {
     }
   }
 
+  private getProjectileImpactKind(p: ProjectileEntity): ImpactKind {
+    if (p.isEnemyAcid) return 'acid';
+    if (p.isFlame) return 'flame';
+    if (p.isSawBlade) return 'saw';
+    switch (p.weaponId) {
+      case 'shotgun':
+        return 'shotgun';
+      case 'plasma':
+        return 'plasma';
+      case 'laser':
+        return 'laser';
+      case 'cryo':
+        return 'cryo';
+      case 'singularity':
+        return 'singularity';
+      default:
+        return 'bullet';
+    }
+  }
+
   private updateProjectiles(dt: number): void {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.life += dt;
+      const prevPos = this.tmpV1.copy(p.pos);
       p.pos.addScaledVector(p.vel, dt);
       p.mesh.position.copy(p.pos);
       if (p.isSawBlade) p.mesh.rotation.y += dt * 22;
@@ -2306,12 +3095,23 @@ export class XenocryptEngine {
         (p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.72 * (1 - p.life / p.maxLife));
       }
 
+      const stepVec = this.tmpV2.copy(p.pos).sub(prevPos);
+      const stepDist = stepVec.length();
+      const stepDir = stepDist > 0.0001 ? this.tmpV3.copy(stepVec).divideScalar(stepDist) : this.tmpV3.copy(p.vel).normalize();
+      const skipOwnWall = p.sourceTower?.mountKind === 'wall' && p.life < 0.08;
+      const surfaceHit = stepDist > 0.0001 && !skipOwnWall ? this.raycastWorldSurface(prevPos, stepDir, stepDist + 0.14) : null;
+      const impactKind = this.getProjectileImpactKind(p);
+      const hex = '#' + p.color.getHexString();
+
       let remove = p.life >= p.maxLife;
+      let hitSurface = false;
+
       if (p.isEnemyAcid) {
-        if (p.pos.distanceTo(this.playerPos.clone().add(new THREE.Vector3(0, 1.1, 0))) < 1.05) {
+        const playerCenter = new THREE.Vector3(this.playerPos.x, this.playerPos.y + 1.1, this.playerPos.z);
+        if (p.pos.distanceTo(playerCenter) < 1.05) {
           this.playerHp = Math.max(20, this.playerHp - p.damage);
           this.damageFlash = 0.48;
-          this.spawnBurst(p.pos.x, p.pos.y, p.pos.z, 8, '#' + p.color.getHexString(), 6);
+          this.spawnDirectHitFX('acid', p.pos, stepDir, hex);
           remove = true;
         }
       } else {
@@ -2321,16 +3121,18 @@ export class XenocryptEngine {
           const hitRad = p.isFlame ? 1.35 : p.isSawBlade ? 0.95 : p.weaponId === 'singularity' ? 0.9 : 0.5;
           const dist = Math.hypot(p.pos.x - a.pos.x, p.pos.y - ay, p.pos.z - a.pos.z);
           if (dist < a.radius + hitRad) {
+            if (surfaceHit && prevPos.distanceTo(a.pos) > surfaceHit.distance + a.radius) continue;
             p.hitIds.add(a.id);
 
             if (p.isFlame) {
               a.burnTimer = Math.max(a.burnTimer, 2.8);
               this.damageAlien(a, p.damage, false, false, 'tower', p.sourceTower);
+              this.spawnDirectHitFX('flame', p.pos, stepDir, hex);
               continue;
             }
             if (p.isSawBlade) {
               this.damageAlien(a, p.damage, true, false, 'tower', p.sourceTower);
-              this.spawnBurst(p.pos.x, p.pos.y, p.pos.z, 6, '#dcefff', 7);
+              this.spawnDirectHitFX('saw', p.pos, stepDir, '#dcefff');
               p.pierceLeft--;
               if (p.pierceLeft <= 0) {
                 remove = true;
@@ -2340,12 +3142,23 @@ export class XenocryptEngine {
             }
             if (p.weaponId === 'singularity' && p.aoeRadius) {
               this.spawnVortex(p.pos, p.aoeRadius, p.pullStrength ?? 12, p.damage);
+              this.spawnDirectHitFX('singularity', p.pos, stepDir, hex);
               remove = true;
               break;
             }
             if (p.aoeRadius) {
-              this.spawnShockwave(p.pos.x, Math.max(0.25, p.pos.y * 0.4), p.pos.z, p.aoeRadius, '#' + p.color.getHexString(), 0.45);
-              this.spawnBurst(p.pos.x, p.pos.y, p.pos.z, 12, '#' + p.color.getHexString(), 8);
+              this.spawnShockwave(p.pos.x, Math.max(0.25, p.pos.y * 0.4), p.pos.z, p.aoeRadius, hex, 0.45);
+              this.spawnDirectHitFX(impactKind, p.pos, stepDir, hex);
+              if (p.pos.y < 3.6) {
+                const floorCheck = this.raycastWorldSurface(p.pos, this.downVec, 4.0);
+                if (floorCheck) {
+                  this.spawnSurfaceImpact(impactKind, floorCheck.point, floorCheck.normal, hex, {
+                    scale: p.weaponId === 'cryo' ? 2.2 : 1.5,
+                    skipRing: true,
+                    lightSparks: true,
+                  });
+                }
+              }
               for (const other of this.aliens) {
                 if (other.dead) continue;
                 if (other.pos.distanceTo(p.pos) <= p.aoeRadius) {
@@ -2367,7 +3180,7 @@ export class XenocryptEngine {
               const kd = p.vel.clone().setY(0).normalize();
               a.vel.addScaledVector(kd, p.knockback * 2.2);
             }
-            this.spawnBurst(p.pos.x, p.pos.y, p.pos.z, 5, '#' + p.color.getHexString(), 6);
+            this.spawnDirectHitFX(impactKind, p.pos, stepDir, hex);
 
             p.pierceLeft--;
             if (p.pierceLeft <= 0) {
@@ -2378,8 +3191,42 @@ export class XenocryptEngine {
         }
       }
 
+      // Check world surface impacts (walls, pillars, ceilings, floors, conduit decks) for ALL projectiles!
+      if (!remove && surfaceHit) {
+        hitSurface = true;
+        remove = true;
+        p.pos.copy(surfaceHit.point);
+        p.mesh.position.copy(surfaceHit.point);
+
+        if (p.weaponId === 'singularity' && p.aoeRadius) {
+          const vortexPos = surfaceHit.point.clone().addScaledVector(surfaceHit.normal, 0.95);
+          this.spawnVortex(vortexPos, p.aoeRadius, p.pullStrength ?? 12, p.damage);
+          this.spawnSurfaceImpact('singularity', surfaceHit.point, surfaceHit.normal, hex, { scale: 1.9 });
+        } else if (p.aoeRadius) {
+          this.spawnSurfaceImpact(impactKind, surfaceHit.point, surfaceHit.normal, hex, {
+            scale: p.weaponId === 'cryo' ? 2.4 : 1.5,
+          });
+          this.spawnOrientedRing(surfaceHit.point, surfaceHit.normal, p.aoeRadius, hex, 0.45, 0.78);
+          for (const other of this.aliens) {
+            if (other.dead) continue;
+            if (other.pos.distanceTo(surfaceHit.point) <= p.aoeRadius) {
+              this.damageAlien(other, p.damage, false, false, 'player');
+              if (p.slowAmount) {
+                other.slowAmount = Math.max(other.slowAmount, p.slowAmount);
+                other.slowTimer = Math.max(other.slowTimer, p.slowDuration ?? 3.5);
+              }
+            }
+          }
+        } else {
+          this.spawnSurfaceImpact(impactKind, surfaceHit.point, surfaceHit.normal, hex, {
+            tangentDir: stepDir,
+            scale: p.isFlame ? 1.15 : p.isSawBlade ? 1.35 : p.isEnemyAcid ? 1.25 : 1.0,
+          });
+        }
+      }
+
       if (remove) {
-        if (p.weaponId === 'singularity' && p.life >= p.maxLife && p.aoeRadius) {
+        if (!hitSurface && p.weaponId === 'singularity' && p.life >= p.maxLife && p.aoeRadius) {
           this.spawnVortex(p.pos, p.aoeRadius, p.pullStrength ?? 12, p.damage);
         }
         this.scene.remove(p.mesh);
@@ -2422,6 +3269,13 @@ export class XenocryptEngine {
       if (v.life >= v.maxLife) {
         this.spawnShockwave(v.pos.x, 0.45, v.pos.z, v.radius * 1.15, '#c975ff', 0.55);
         this.spawnBurst(v.pos.x, v.pos.y, v.pos.z, 26, '#c975ff', 13);
+        const floorMark = this.raycastWorldSurface(v.pos, this.downVec, 6.0);
+        if (floorMark) {
+          this.spawnSurfaceImpact('singularity', floorMark.point, floorMark.normal, '#c975ff', {
+            scale: 2.8,
+            skipRing: true,
+          });
+        }
         this.recoilShake = 0.95;
         for (const a of this.aliens) {
           if (!a.dead && a.pos.distanceTo(v.pos) <= v.radius * 1.05) {
@@ -2474,11 +3328,118 @@ export class XenocryptEngine {
     mesh.position.set(x, y, z);
     mesh.scale.setScalar(0.2);
     this.scene.add(mesh);
-    this.shockwaves.push({ mesh, life: 0, maxLife, maxRadius });
+    this.shockwaves.push({ mesh, life: 0, maxLife, maxRadius, baseOpacity: 0.8 });
+  }
+
+  private spawnOrientedRing(
+    pos: THREE.Vector3,
+    normal: THREE.Vector3,
+    maxRadius: number,
+    hex: string,
+    maxLife: number,
+    baseOpacity = 0.9
+  ): void {
+    const mesh = new THREE.Mesh(
+      this.geoImpactPlane,
+      new THREE.MeshBasicMaterial({
+        color: hex,
+        map: this.tex.impactRing,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: baseOpacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    mesh.position.copy(pos).addScaledVector(normal, 0.045);
+    mesh.quaternion.setFromUnitVectors(this.zAxis, normal);
+    mesh.scale.setScalar(0.15);
+    this.scene.add(mesh);
+    this.shockwaves.push({ mesh, life: 0, maxLife, maxRadius, baseOpacity });
+  }
+
+  private spawnPuff(
+    pos: THREE.Vector3,
+    normal: THREE.Vector3,
+    count: number,
+    hex: string,
+    startScale: number,
+    endScale: number,
+    speed: number,
+    maxLifeBase: number,
+    baseOpacity = 0.55,
+    rise = 1.4,
+    additive = false
+  ): void {
+    if (this.puffs.length > 96) return;
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.SpriteMaterial({
+        color: hex,
+        map: this.tex.flamePuff,
+        transparent: true,
+        opacity: baseOpacity,
+        depthWrite: false,
+        blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.position.copy(pos).addScaledVector(normal, 0.08 + Math.random() * 0.14);
+      sprite.scale.setScalar(startScale);
+      const vel = normal
+        .clone()
+        .multiplyScalar(speed * (0.45 + Math.random() * 0.7))
+        .add(
+          new THREE.Vector3(
+            (Math.random() - 0.5) * speed * 1.1,
+            (Math.random() - 0.15) * speed * 0.65,
+            (Math.random() - 0.5) * speed * 1.1
+          )
+        );
+      this.scene.add(sprite);
+      this.puffs.push({
+        sprite,
+        vel,
+        life: 0,
+        maxLife: maxLifeBase * (0.75 + Math.random() * 0.55),
+        startScale,
+        endScale: endScale * (0.85 + Math.random() * 0.35),
+        baseOpacity,
+        rise,
+      });
+    }
+  }
+
+  private spawnDirectionalBurst(
+    pos: THREE.Vector3,
+    normal: THREE.Vector3,
+    count: number,
+    hex: string,
+    speed: number,
+    spread = 0.85,
+    gravity = 14,
+    maxLifeBase = 0.28
+  ): void {
+    if (this.particles.length > 320) return;
+    const mat = new THREE.MeshBasicMaterial({ color: hex });
+    const n = normal.clone().normalize();
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(this.geoParticle, mat);
+      m.position.copy(pos).addScaledVector(n, 0.06);
+      const randVec = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+      const dir = n.clone().addScaledVector(randVec, spread).normalize();
+      const sp = (0.35 + Math.random() * 0.8) * speed;
+      this.scene.add(m);
+      this.particles.push({
+        mesh: m,
+        vel: dir.multiplyScalar(sp),
+        life: 0,
+        maxLife: maxLifeBase + Math.random() * 0.26,
+        gravity,
+      });
+    }
   }
 
   private spawnBurst(x: number, y: number, z: number, count: number, hex: string, speed: number): void {
-    if (this.particles.length > 280) return;
+    if (this.particles.length > 320) return;
     const mat = new THREE.MeshBasicMaterial({ color: hex });
     for (let i = 0; i < count; i++) {
       const m = new THREE.Mesh(this.geoParticle, mat);
@@ -2497,21 +3458,388 @@ export class XenocryptEngine {
     }
   }
 
-  private spawnDecal(x: number, z: number, hex: string, scale: number): void {
-    if (this.decals.length > 32) {
-      const oldest = this.decals.shift()!;
-      this.scene.remove(oldest.mesh);
+  private spawnSurfaceMark(
+    pos: THREE.Vector3,
+    normal: THREE.Vector3,
+    map: THREE.CanvasTexture,
+    hex: string,
+    scale: number,
+    maxLife: number,
+    opts?: {
+      opacity?: number;
+      glowMap?: THREE.CanvasTexture;
+      glowHex?: string;
+      glowCoolHex?: string;
+      glowOpacity?: number;
+      glowCoolTime?: number;
+      glowScale?: number;
+      flicker?: boolean;
+      additiveBase?: boolean;
+      tangentDir?: THREE.Vector3;
+      stretchX?: number;
     }
+  ): void {
+    if (this.decals.length >= 96) {
+      const oldest = this.decals.shift()!;
+      this.disposeDecal(oldest);
+    }
+    const n = normal.clone().normalize();
+    const depthOff = 0.022 + (this.decalSeq++ % 28) * 0.0014;
+    const quat = new THREE.Quaternion().setFromUnitVectors(this.zAxis, n);
+
+    let spinAngle = Math.random() * Math.PI * 2;
+    if (opts?.tangentDir) {
+      const proj = opts.tangentDir.clone().addScaledVector(n, -opts.tangentDir.dot(n));
+      if (proj.lengthSq() > 0.001) {
+        proj.normalize();
+        const localX = new THREE.Vector3(1, 0, 0).applyQuaternion(quat);
+        const localY = new THREE.Vector3(0, 1, 0).applyQuaternion(quat);
+        spinAngle = Math.atan2(proj.dot(localY), proj.dot(localX));
+      }
+    }
+    const spinQuat = new THREE.Quaternion().setFromAxisAngle(this.zAxis, spinAngle);
+    quat.multiply(spinQuat);
+
+    const baseOpacity = opts?.opacity ?? 0.82;
     const m = new THREE.Mesh(
       this.geoDecal,
-      new THREE.MeshBasicMaterial({ color: hex, map: this.tex.splatDecal, transparent: true, opacity: 0.55, depthWrite: false })
+      new THREE.MeshBasicMaterial({
+        color: hex,
+        map,
+        transparent: true,
+        opacity: baseOpacity,
+        depthWrite: false,
+        blending: opts?.additiveBase ? THREE.AdditiveBlending : THREE.NormalBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      })
     );
-    m.rotation.x = -Math.PI / 2;
-    m.rotation.z = Math.random() * Math.PI * 2;
-    m.position.set(x, 0.032, z);
-    m.scale.setScalar(scale);
+    m.quaternion.copy(quat);
+    m.position.copy(pos).addScaledVector(n, depthOff);
+    m.scale.set(scale * (opts?.stretchX ?? 1), scale, 1);
     this.scene.add(m);
-    this.decals.push({ mesh: m, life: 0, maxLife: 14 });
+
+    let glowMesh: THREE.Mesh | undefined;
+    const glowBaseOpacity = opts?.glowOpacity ?? 0;
+    if (opts?.glowMap && glowBaseOpacity > 0) {
+      glowMesh = new THREE.Mesh(
+        this.geoDecal,
+        new THREE.MeshBasicMaterial({
+          color: opts.glowHex ?? hex,
+          map: opts.glowMap,
+          transparent: true,
+          opacity: glowBaseOpacity,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        })
+      );
+      glowMesh.quaternion.copy(quat);
+      glowMesh.position.copy(pos).addScaledVector(n, depthOff + 0.006);
+      const gs = scale * (opts.glowScale ?? 1.0);
+      glowMesh.scale.set(gs * (opts?.stretchX ?? 1), gs, 1);
+      this.scene.add(glowMesh);
+    }
+
+    this.decals.push({
+      mesh: m,
+      glowMesh,
+      life: 0,
+      maxLife,
+      baseOpacity,
+      glowBaseOpacity,
+      glowCoolTime: opts?.glowCoolTime ?? maxLife * 0.45,
+      flicker: !!opts?.flicker,
+      phase: Math.random() * Math.PI * 2,
+      hotColor: opts?.glowHex ? new THREE.Color(opts.glowHex) : undefined,
+      coolColor: opts?.glowCoolHex ? new THREE.Color(opts.glowCoolHex) : undefined,
+    });
+  }
+
+  private disposeDecal(d: DecalFX): void {
+    this.scene.remove(d.mesh);
+    (d.mesh.material as THREE.Material).dispose();
+    if (d.glowMesh) {
+      this.scene.remove(d.glowMesh);
+      (d.glowMesh.material as THREE.Material).dispose();
+    }
+  }
+
+  private spawnSurfaceImpact(
+    kind: ImpactKind,
+    point: THREE.Vector3,
+    normal: THREE.Vector3,
+    colorHex: string,
+    opts?: { scale?: number; tangentDir?: THREE.Vector3; skipRing?: boolean; lightSparks?: boolean }
+  ): void {
+    const s = opts?.scale ?? 1.0;
+    const sparkMult = opts?.lightSparks ? 0.55 : 1.0;
+
+    switch (kind) {
+      case 'bullet': {
+        this.spawnDirectionalBurst(point, normal, Math.ceil(6 * sparkMult), colorHex, 8.5, 0.85, 16, 0.18);
+        this.spawnDirectionalBurst(point, normal, 2, '#fff4cc', 6.0, 0.5, 10, 0.12);
+        this.spawnPuff(point, normal, 1, '#98a6b5', 0.25, 0.85, 1.4, 0.36, 0.35, 0.8);
+        this.spawnSurfaceMark(point, normal, this.tex.bulletMark, '#ffffff', 0.52 * s, 18, {
+          opacity: 0.9,
+          glowMap: this.tex.emberGlow,
+          glowHex: colorHex,
+          glowCoolHex: '#ff6a22',
+          glowOpacity: 0.72,
+          glowCoolTime: 0.85,
+          glowScale: 0.65,
+        });
+        break;
+      }
+      case 'shotgun': {
+        this.spawnDirectionalBurst(point, normal, Math.ceil(5 * sparkMult), '#ffb85c', 9.5, 1.0, 17, 0.2);
+        this.spawnPuff(point, normal, 1, '#b8a088', 0.22, 0.72, 1.6, 0.34, 0.36, 0.6);
+        this.spawnSurfaceMark(point, normal, this.tex.bulletMark, '#dcd2c8', 0.44 * s, 18, {
+          opacity: 0.88,
+          glowMap: this.tex.emberGlow,
+          glowHex: '#ffae42',
+          glowCoolHex: '#b83214',
+          glowOpacity: 0.78,
+          glowCoolTime: 1.4,
+          glowScale: 0.7,
+        });
+        break;
+      }
+      case 'plasma': {
+        if (!opts?.skipRing) {
+          this.spawnOrientedRing(point, normal, 0.85 * s, colorHex, 0.28, 0.92);
+        }
+        this.spawnDirectionalBurst(point, normal, Math.ceil(9 * sparkMult), colorHex, 8.2, 0.95, 11, 0.28);
+        this.spawnPuff(point, normal, 1, colorHex, 0.3, 1.05, 1.6, 0.36, 0.44, 0.9, true);
+        this.spawnSurfaceMark(point, normal, this.tex.scorchBurn, '#ffffff', 1.05 * s, 20, {
+          opacity: 0.82,
+          glowMap: this.tex.plasmaSplash,
+          glowHex: colorHex,
+          glowCoolHex: '#188868',
+          glowOpacity: 0.95,
+          glowCoolTime: 4.2,
+          glowScale: 1.15,
+          flicker: true,
+        });
+        break;
+      }
+      case 'laser': {
+        if (!opts?.skipRing) {
+          this.spawnOrientedRing(point, normal, 0.75 * s, '#ff6a38', 0.24, 0.85);
+        }
+        this.spawnDirectionalBurst(point, normal, Math.ceil(6 * sparkMult), '#ff923a', 7.8, 0.95, 13, 0.26);
+        this.spawnDirectionalBurst(point, normal, Math.ceil(3 * sparkMult), '#fff0b8', 5.8, 0.55, 8, 0.16);
+        this.spawnPuff(point, normal, 1, '#ff6438', 0.26, 0.92, 1.5, 0.42, 0.46, 2.2, true);
+        this.spawnPuff(point, normal, 1, '#261e1a', 0.3, 1.25, 0.9, 0.68, 0.42, 2.0, false);
+        this.spawnSurfaceMark(point, normal, this.tex.scorchBurn, '#ffffff', 0.98 * s, 24, {
+          opacity: 0.92,
+          glowMap: this.tex.emberGlow,
+          glowHex: '#ffcf66',
+          glowCoolHex: '#ff3418',
+          glowOpacity: 1.0,
+          glowCoolTime: 7.5,
+          glowScale: 0.95,
+          flicker: true,
+        });
+        break;
+      }
+      case 'cryo': {
+        if (!opts?.skipRing) {
+          this.spawnOrientedRing(point, normal, 1.5 * s, '#8ef4ff', 0.38, 0.9);
+        }
+        this.spawnDirectionalBurst(point, normal, Math.ceil(12 * sparkMult), '#b8f8ff', 8.0, 1.05, 12, 0.38);
+        this.spawnPuff(point, normal, 3, '#c8f5ff', 0.45, 2.1, 2.4, 0.72, 0.42, 0.45);
+        this.spawnSurfaceMark(point, normal, this.tex.frostRime, '#d6f8ff', 1.45 * s, 20, {
+          opacity: 0.88,
+          glowMap: this.tex.frostRime,
+          glowHex: '#7ef0ff',
+          glowCoolHex: '#3aa8d8',
+          glowOpacity: 0.52,
+          glowCoolTime: 6.5,
+          glowScale: 1.02,
+        });
+        break;
+      }
+      case 'singularity': {
+        if (!opts?.skipRing) {
+          this.spawnOrientedRing(point, normal, 1.65 * s, '#d07cff', 0.44, 0.95);
+        }
+        this.spawnDirectionalBurst(point, normal, Math.ceil(14 * sparkMult), '#c975ff', 9.0, 1.15, 6, 0.42);
+        this.spawnPuff(point, normal, 2, '#9a46e8', 0.42, 1.85, 2.0, 0.58, 0.5, 0.7, true);
+        this.spawnSurfaceMark(point, normal, this.tex.voidCrater, '#ffffff', 1.55 * s, 26, {
+          opacity: 0.92,
+          glowMap: this.tex.plasmaSplash,
+          glowHex: '#df9eff',
+          glowCoolHex: '#5c1aa8',
+          glowOpacity: 0.78,
+          glowCoolTime: 7.0,
+          glowScale: 1.05,
+          flicker: true,
+        });
+        break;
+      }
+      case 'flame': {
+        if (!opts?.skipRing) {
+          this.spawnOrientedRing(point, normal, 0.95 * s, '#ff8a2b', 0.3, 0.78);
+        }
+        this.spawnDirectionalBurst(point, normal, Math.ceil(6 * sparkMult), '#ff9c38', 6.8, 1.1, 6, 0.32);
+        this.spawnPuff(point, normal, 2, '#ff7824', 0.42, 1.45, 2.1, 0.52, 0.62, 2.6, true);
+        this.spawnPuff(point, normal, 1, '#261a14', 0.4, 1.75, 1.2, 0.85, 0.46, 2.4, false);
+        this.spawnSurfaceMark(point, normal, this.tex.scorchBurn, '#ffffff', 1.35 * s, 22, {
+          opacity: 0.86,
+          glowMap: this.tex.emberGlow,
+          glowHex: '#ffbe44',
+          glowCoolHex: '#ff3c14',
+          glowOpacity: 0.96,
+          glowCoolTime: 6.5,
+          glowScale: 0.9,
+          flicker: true,
+        });
+        break;
+      }
+      case 'saw': {
+        this.spawnDirectionalBurst(point, normal, Math.ceil(14 * sparkMult), '#fff0c8', 11.5, 0.95, 18, 0.24);
+        this.spawnDirectionalBurst(point, normal, 5, '#9ed8ff', 9.0, 0.8, 14, 0.2);
+        this.spawnPuff(point, normal, 1, '#b8c4d0', 0.28, 0.95, 1.8, 0.38, 0.34, 0.5);
+        this.spawnSurfaceMark(point, normal, this.tex.slashMark, '#ffffff', 1.35 * s, 22, {
+          opacity: 0.94,
+          tangentDir: opts?.tangentDir,
+          stretchX: 1.55,
+          glowMap: this.tex.emberGlow,
+          glowHex: '#ffd28a',
+          glowCoolHex: '#d84e18',
+          glowOpacity: 0.65,
+          glowCoolTime: 2.2,
+          glowScale: 0.72,
+        });
+        break;
+      }
+      case 'rail': {
+        if (!opts?.skipRing) {
+          this.spawnOrientedRing(point, normal, 1.85 * s, colorHex, 0.38, 0.96);
+        }
+        this.spawnDirectionalBurst(point, normal, Math.ceil(16 * sparkMult), colorHex, 12.0, 0.9, 14, 0.32);
+        this.spawnPuff(point, normal, 2, colorHex, 0.38, 1.5, 2.2, 0.44, 0.46, 1.2, true);
+        this.spawnSurfaceMark(point, normal, this.tex.scorchBurn, '#ffffff', 1.65 * s, 26, {
+          opacity: 0.95,
+          glowMap: this.tex.emberGlow,
+          glowHex: '#ffdaf0',
+          glowCoolHex: colorHex,
+          glowOpacity: 1.0,
+          glowCoolTime: 8.0,
+          glowScale: 1.1,
+          flicker: true,
+        });
+        break;
+      }
+      case 'arc': {
+        this.spawnDirectionalBurst(point, normal, Math.ceil(8 * sparkMult), '#8ef2ff', 8.8, 1.1, 8, 0.22);
+        this.spawnSurfaceMark(point, normal, this.tex.voidCrater, '#78e6ff', 0.9 * s, 14, {
+          opacity: 0.52,
+          glowMap: this.tex.plasmaSplash,
+          glowHex: '#8ef6ff',
+          glowCoolHex: '#2090d8',
+          glowOpacity: 0.85,
+          glowCoolTime: 1.8,
+          glowScale: 0.95,
+          flicker: true,
+        });
+        break;
+      }
+      case 'acid': {
+        if (!opts?.skipRing) {
+          this.spawnOrientedRing(point, normal, 0.95 * s, colorHex, 0.32, 0.86);
+        }
+        this.spawnDirectionalBurst(point, normal, Math.ceil(11 * sparkMult), colorHex, 7.2, 1.05, 16, 0.36);
+        this.spawnPuff(point, normal, 1, colorHex, 0.32, 1.15, 1.3, 0.55, 0.38, 1.5, true);
+        this.spawnSurfaceMark(point, normal, this.tex.acidSplash, colorHex, 1.45 * s, 20, {
+          opacity: 0.88,
+          glowMap: this.tex.acidSplash,
+          glowHex: '#e6ffaa',
+          glowCoolHex: colorHex,
+          glowOpacity: 0.42,
+          glowCoolTime: 4.5,
+          glowScale: 0.92,
+        });
+        break;
+      }
+      case 'crush': {
+        this.spawnDirectionalBurst(point, normal, 18, '#ffd27a', 10.5, 1.15, 18, 0.42);
+        this.spawnPuff(point, normal, 4, '#9a8e7a', 0.65, 2.5, 3.0, 0.65, 0.48, 0.9);
+        this.spawnSurfaceMark(point, normal, this.tex.scorchBurn, '#dcd0bc', 2.1 * s, 24, {
+          opacity: 0.86,
+          glowMap: this.tex.bulletMark,
+          glowHex: '#ffb84d',
+          glowCoolHex: '#6a4020',
+          glowOpacity: 0.58,
+          glowCoolTime: 3.0,
+          glowScale: 1.0,
+        });
+        break;
+      }
+    }
+  }
+
+  private spawnDirectHitFX(kind: ImpactKind, point: THREE.Vector3, incomingDir: THREE.Vector3, colorHex: string): void {
+    const back = incomingDir.clone().negate();
+    if (back.lengthSq() < 0.001) back.set(0, 1, 0);
+    else back.normalize();
+
+    switch (kind) {
+      case 'laser':
+      case 'rail':
+        this.spawnDirectionalBurst(point, back, kind === 'rail' ? 12 : 3, '#ff9c3a', 8.0, 1.0, 10, 0.22);
+        this.spawnPuff(point, back, 1, colorHex, 0.24, 0.85, 1.2, 0.28, 0.52, 1.4, true);
+        break;
+      case 'plasma':
+        this.spawnOrientedRing(point, back, 0.68, colorHex, 0.22, 0.85);
+        this.spawnDirectionalBurst(point, back, 6, colorHex, 7.2, 1.1, 10, 0.26);
+        break;
+      case 'cryo':
+        this.spawnOrientedRing(point, back, 0.95, '#9af6ff', 0.3, 0.85);
+        this.spawnDirectionalBurst(point, back, 9, '#c8fbff', 7.5, 1.2, 12, 0.34);
+        this.spawnPuff(point, back, 2, '#c8f6ff', 0.38, 1.65, 1.8, 0.52, 0.4, 0.4);
+        break;
+      case 'flame':
+        this.spawnPuff(point, back, 1, '#ff7d24', 0.34, 1.2, 1.5, 0.38, 0.56, 2.2, true);
+        this.spawnDirectionalBurst(point, back, 3, '#ffd268', 5.5, 1.1, 5, 0.26);
+        break;
+      case 'saw':
+        this.spawnDirectionalBurst(point, back, 8, '#fff0cc', 10.0, 1.0, 16, 0.22);
+        break;
+      case 'arc':
+        this.spawnDirectionalBurst(point, back, 5, '#8ef2ff', 7.8, 1.2, 6, 0.18);
+        break;
+      case 'acid':
+        this.spawnOrientedRing(point, back, 0.85, colorHex, 0.28, 0.82);
+        this.spawnDirectionalBurst(point, back, 8, colorHex, 6.8, 1.1, 15, 0.32);
+        break;
+      case 'singularity':
+        this.spawnOrientedRing(point, back, 1.35, '#d682ff', 0.36, 0.9);
+        this.spawnDirectionalBurst(point, back, 10, '#c975ff', 8.5, 1.2, 4, 0.36);
+        break;
+      case 'shotgun':
+        this.spawnDirectionalBurst(point, back, 4, '#ffb85c', 8.5, 1.0, 14, 0.18);
+        break;
+      default:
+        this.spawnDirectionalBurst(point, back, 5, colorHex, 7.2, 0.9, 14, 0.2);
+        break;
+    }
+  }
+
+  private spawnDecal(x: number, z: number, hex: string, scale: number): void {
+    this.spawnSurfaceMark(
+      new THREE.Vector3(x, 0, z),
+      this.yAxis,
+      this.tex.splatDecal,
+      hex,
+      scale * 2.1,
+      16,
+      { opacity: 0.62 }
+    );
   }
 
   private updateFX(dt: number): void {
@@ -2538,11 +3866,27 @@ export class XenocryptEngine {
       const s = this.shockwaves[i];
       s.life += dt;
       const p = s.life / s.maxLife;
-      s.mesh.scale.setScalar(THREE.MathUtils.lerp(0.4, s.maxRadius, p));
-      (s.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.8;
+      s.mesh.scale.setScalar(THREE.MathUtils.lerp(0.28, s.maxRadius, p));
+      (s.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - p) * s.baseOpacity;
       if (s.life >= s.maxLife) {
         this.scene.remove(s.mesh);
+        (s.mesh.material as THREE.Material).dispose();
         this.shockwaves.splice(i, 1);
+      }
+    }
+    for (let i = this.puffs.length - 1; i >= 0; i--) {
+      const pf = this.puffs[i];
+      pf.life += dt;
+      const p = Math.min(1, pf.life / pf.maxLife);
+      pf.vel.y += pf.rise * dt;
+      pf.vel.multiplyScalar(Math.pow(0.28, dt));
+      pf.sprite.position.addScaledVector(pf.vel, dt);
+      pf.sprite.scale.setScalar(THREE.MathUtils.lerp(pf.startScale, pf.endScale, p));
+      (pf.sprite.material as THREE.SpriteMaterial).opacity = Math.max(0, (1 - p) * pf.baseOpacity);
+      if (pf.life >= pf.maxLife) {
+        this.scene.remove(pf.sprite);
+        (pf.sprite.material as THREE.Material).dispose();
+        this.puffs.splice(i, 1);
       }
     }
     for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -2559,11 +3903,22 @@ export class XenocryptEngine {
     for (let i = this.decals.length - 1; i >= 0; i--) {
       const d = this.decals[i];
       d.life += dt;
-      if (d.life > d.maxLife - 3) {
-        (d.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.55 * (d.maxLife - d.life) / 3);
+      const fadeStart = d.maxLife - 3.5;
+      const baseFade = d.life > fadeStart ? Math.max(0, (d.maxLife - d.life) / 3.5) : 1;
+      (d.mesh.material as THREE.MeshBasicMaterial).opacity = d.baseOpacity * baseFade;
+      if (d.glowMesh) {
+        const coolFrac = Math.min(1, d.life / Math.max(0.1, d.glowCoolTime));
+        const gMat = d.glowMesh.material as THREE.MeshBasicMaterial;
+        const flicker = d.flicker
+          ? 0.72 + 0.28 * Math.sin(this.elapsed * 22 + d.phase) * Math.sin(this.elapsed * 9.3 + d.phase * 1.7)
+          : 1;
+        gMat.opacity = Math.max(0, d.glowBaseOpacity * Math.pow(1 - coolFrac, 1.35) * flicker * baseFade);
+        if (d.hotColor && d.coolColor) {
+          gMat.color.copy(d.hotColor).lerp(d.coolColor, Math.min(1, coolFrac * 1.15));
+        }
       }
       if (d.life >= d.maxLife) {
-        this.scene.remove(d.mesh);
+        this.disposeDecal(d);
         this.decals.splice(i, 1);
       }
     }
@@ -2606,7 +3961,7 @@ export class XenocryptEngine {
     }
 
     for (const tw of this.towers) {
-      if (tw.hp >= tw.maxHp || tw.hardpoint) continue;
+      if (tw.hp >= tw.maxHp || tw.mountKind !== 'floor' || TOWER_MAP[tw.type].isFloorTrap) continue;
       proj.set(tw.pos.x, 2.55, tw.pos.z).project(this.camera);
       if (proj.z > 1) continue;
       const sx = (proj.x * 0.5 + 0.5) * w;
@@ -2692,6 +4047,8 @@ export class XenocryptEngine {
       bannerText: this.bannerText,
       bannerColor: this.bannerColor,
       buildWarning: this.buildWarning,
+      buildValid: this.buildValid,
+      buildRotationDeg: this.getCurrentBuildRotationDeg(),
       hitMarker: this.hitMarker,
       hitMarkerCrit: this.hitMarkerCrit,
       damageFlash: this.damageFlash,

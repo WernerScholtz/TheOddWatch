@@ -75,6 +75,8 @@ export class HudRenderer {
       snap.bossInfo?.hp,
       snap.bannerText,
       snap.buildWarning,
+      snap.buildValid,
+      snap.buildRotationDeg,
       snap.hitMarker > 0.25 ? (snap.hitMarkerCrit ? 2 : 1) : 0,
       snap.damageFlash > 0.12 ? Math.round(snap.damageFlash * 5) : 0,
       snap.labSpecies,
@@ -287,7 +289,11 @@ export class HudRenderer {
       ${
         snap.selectedBuild && snap.buildWarning
           ? `<div class="build-warning" style="${
-              snap.buildWarning.includes('BREACH') || snap.buildWarning.includes('MOUNT')
+              snap.buildValid && snap.buildWarning.includes('BREACH')
+                ? 'color:#ffd166;background:rgba(36,24,6,0.9);border-color:rgba(255,184,77,0.75);'
+                : snap.buildValid
+                ? 'color:#6bffd2;background:rgba(6,28,26,0.9);border-color:rgba(78,255,184,0.72);'
+                : snap.buildWarning.startsWith('AIM AT')
                 ? 'color:#7ef2ff;background:rgba(8,24,38,0.9);border-color:rgba(78,224,255,0.65);'
                 : ''
             }">${snap.buildWarning}</div>`
@@ -296,7 +302,7 @@ export class HudRenderer {
       ${inspectorHtml}
 
       <div class="controls-hint">
-        Mouse Turns Character & Aim &nbsp;•&nbsp; WASD Move &nbsp;•&nbsp; Click Fire / Place Trap &nbsp;•&nbsp; Right-Click / Esc Cancel Build &nbsp;•&nbsp; 1–6 Weapons &nbsp;•&nbsp; Z–N Floor &nbsp;•&nbsp; 7–0 Wall & Ceiling &nbsp;•&nbsp; T Overview &nbsp;•&nbsp; U Tree
+        Mouse Turn & Aim &nbsp;•&nbsp; WASD Move &nbsp;•&nbsp; Click Fire / Place &nbsp;•&nbsp; R / Wheel Rotate &nbsp;•&nbsp; Right-Click Select / Cancel &nbsp;•&nbsp; 1–6 Weapons &nbsp;•&nbsp; Z–0 All Defenses Free &nbsp;•&nbsp; T Overview &nbsp;•&nbsp; U Tree
       </div>
 
       <div class="hud-bottom">

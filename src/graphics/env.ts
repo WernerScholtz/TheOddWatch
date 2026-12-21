@@ -53,7 +53,7 @@ export function createDungeonEnvironment(renderer: THREE.WebGLRenderer): THREE.T
 
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(40, 40),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.06, 0.08, 0.13) })
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.22, 0.28, 0.36) })
   );
   floor.position.set(0, -6, 0);
   floor.rotation.x = -Math.PI / 2;
