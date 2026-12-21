@@ -113,8 +113,8 @@ export const STORY_BEATS: Record<string, RadioMessage[]> = {
     {
       id: 'w1_clear_solaris',
       speaker: 'solaris',
-      text: 'Gold star, Patch. Enjoy the quiet — my hull sensors just twitched on the North Cryo wall.',
-      duration: 4.4,
+      text: 'Gold star, Patch. I unlocked your thruster double-jump — go hop onto the conduit decks! Oh, and my hull sensors just twitched on the North Cryo wall.',
+      duration: 4.8,
     },
   ],
 

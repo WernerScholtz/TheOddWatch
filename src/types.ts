@@ -187,6 +187,8 @@ export interface ComputedModifiers {
   towerFireRateMult: number;
   towerRangeMult: number;
   maxTowerTier: 1 | 2 | 3;
+  sentryBarrelCount: 1 | 3 | 6;
+  sentryFireRateMult: number;
   arcChainBonus: number;
   arcStunBonus: number;
   cryoSlowBonus: number;
@@ -225,8 +227,15 @@ export interface HudSnapshot {
   combo: number;
   playerHp: number;
   playerMaxHp: number;
+  playerSlowPct: number;
+  playerSlowRemaining: number;
+  playerSlowColor: string;
+  playerCorroding: boolean;
+  playerInPool: 'none' | 'damage' | 'slow' | 'both';
   playerZone: string;
   dashReady: number;
+  doubleJumpUnlocked?: boolean;
+  doubleJumpReady?: boolean;
   activeWeapon: WeaponId;
   unlockedWeapons?: WeaponId[];
   newlyUnlockedWeapon?: WeaponId | null;
@@ -271,6 +280,8 @@ export interface HudSnapshot {
   hitMarker: number;
   hitMarkerCrit: boolean;
   damageFlash: number;
+  slowFlash: number;
+  corrodeFlash: number;
   labSpecies: AlienSpeciesId;
   labAnim: AlienAnimState;
   labLighting: 'biolab' | 'dungeon' | 'noir';

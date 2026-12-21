@@ -3,6 +3,7 @@ import type { PatchMood, WeaponId } from '../types';
 import { WEAPON_MAP } from '../game/data';
 import { createPatchTextureSet, createPatchVisorTexture } from '../graphics/patchTextures';
 import { batchStaticMeshes } from '../graphics/staticBatcher';
+import { getGooPalette, type GooEffectKind } from '../graphics/gooVisuals';
 
 export interface PlayerVisualRig {
   root: THREE.Group;
@@ -27,6 +28,8 @@ export interface PlayerVisualRig {
   ) => void;
   setMood?: (mood: PatchMood) => void;
   triggerHappyBounce?: () => void;
+  triggerDoubleJump?: () => void;
+  setGooState?: (intensity: number, kind: GooEffectKind, t: number, dt: number) => void;
 }
 
 interface WeaponEntry {
@@ -73,7 +76,7 @@ function buildWeaponMesh(
 
   const lockPlug = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.12, 10), brassMat);
   lockPlug.rotation.x = Math.PI / 2;
-  lockPlug.position.set(-0.07, 0.04, -0.05);
+  lockPlug.position.set(0.07, 0.04, -0.05);
   group.add(lockPlug);
 
   if (id === 'pistol') {
@@ -499,8 +502,9 @@ export function createPlayerRig(): PlayerVisualRig {
     return { hip: leg, knee: kneePivot, ankle: anklePivot, pistonGroup, pistonRod, updatePiston };
   };
 
-  const leftLegRig = makeLeg(-1);
-  const rightLegRig = makeLeg(1);
+  // Facing +Z, character's anatomical left is +X and right is -X
+  const leftLegRig = makeLeg(1);
+  const rightLegRig = makeLeg(-1);
   const leftLeg = leftLegRig.hip;
   const rightLeg = rightLegRig.hip;
   body.add(leftLeg, rightLeg);
@@ -662,8 +666,8 @@ export function createPlayerRig(): PlayerVisualRig {
   // Expose left plume as canonical thrusterFlame property (both toggle together in updateAnim)
   const thrusterFlame = thrusterFlameL;
 
-  // Right-side backpack power cable socket
-  const cableSocketPos = new THREE.Vector3(0.24, 0.08, -0.02);
+  // Right-side backpack power cable socket (character faces +Z, so right is -X)
+  const cableSocketPos = new THREE.Vector3(-0.24, 0.08, -0.02);
   const cableSocket = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.08, 10), brassMat);
   cableSocket.rotation.z = Math.PI / 2;
   cableSocket.position.copy(cableSocketPos);
@@ -787,9 +791,10 @@ export function createPlayerRig(): PlayerVisualRig {
 
   // =========================================================================
   // LEFT UTILITY GRIPPER ARM + BUILD-MODE HOLOGRAPHIC WRENCH / SCANNER RING
+  // (character faces +Z, so anatomical left is +X)
   // =========================================================================
   const leftArm = new THREE.Group();
-  leftArm.position.set(-0.42, 0.90, 0.02);
+  leftArm.position.set(0.42, 0.90, 0.02);
   body.add(leftArm);
 
   const laShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 10), jointMat);
@@ -797,24 +802,24 @@ export function createPlayerRig(): PlayerVisualRig {
   leftArm.add(laShoulder);
 
   const laUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.05, 0.22, 10), ceramicMat);
-  laUpper.position.set(-0.02, -0.10, 0.07);
+  laUpper.position.set(0.02, -0.10, 0.07);
   laUpper.rotation.x = 0.65;
   laUpper.castShadow = true;
   leftArm.add(laUpper);
 
   const laElbow = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), jointMat);
-  laElbow.position.set(-0.02, -0.185, 0.145);
+  laElbow.position.set(0.02, -0.185, 0.145);
   leftArm.add(laElbow);
 
   const laCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.22, 12), yellowMat);
-  laCuff.position.set(-0.02, -0.175, 0.28);
+  laCuff.position.set(0.02, -0.175, 0.28);
   laCuff.rotation.x = Math.PI * 0.44;
   laCuff.castShadow = true;
   leftArm.add(laCuff);
 
   // Articulated 3-prong mechanical gripper claw
   const clawGroup = new THREE.Group();
-  clawGroup.position.set(-0.02, -0.155, 0.41);
+  clawGroup.position.set(0.02, -0.155, 0.41);
   leftArm.add(clawGroup);
 
   const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.05, 10), jointMat);
@@ -880,9 +885,10 @@ export function createPlayerRig(): PlayerVisualRig {
 
   // =========================================================================
   // RIGHT MODULAR HARDPOINT WEAPON MOUNT + ALL 6 WEAPONS
+  // (character faces +Z, so anatomical right is -X)
   // =========================================================================
   const rightArm = new THREE.Group();
-  rightArm.position.set(0.42, 0.90, 0.04);
+  rightArm.position.set(-0.42, 0.90, 0.04);
   body.add(rightArm);
 
   const raShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), jointMat);
@@ -890,19 +896,19 @@ export function createPlayerRig(): PlayerVisualRig {
   rightArm.add(raShoulder);
 
   const raMount = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.30), ceramicMat);
-  raMount.position.set(0.02, -0.04, 0.14);
+  raMount.position.set(-0.02, -0.04, 0.14);
   raMount.castShadow = true;
   rightArm.add(raMount);
 
   const raCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.08, 12), hazardMat);
   raCollar.rotation.x = Math.PI / 2;
-  raCollar.position.set(0.02, -0.04, 0.27);
+  raCollar.position.set(-0.02, -0.04, 0.27);
   rightArm.add(raCollar);
 
   const weapons = {} as Record<WeaponId, WeaponEntry>;
   (['pistol', 'shotgun', 'plasma', 'laser', 'cryo', 'singularity'] as WeaponId[]).forEach((id) => {
     const w = buildWeaponMesh(id, yellowMat, ceramicMat);
-    w.group.position.set(0.02, -0.06, 0.26);
+    w.group.position.set(-0.02, -0.06, 0.26);
     w.group.visible = id === 'plasma';
     rightArm.add(w.group);
     weapons[id] = w;
@@ -966,10 +972,10 @@ export function createPlayerRig(): PlayerVisualRig {
   const qSeg = new THREE.Quaternion();
   const oneScale = new THREE.Vector3(1, 1, 1);
   const beadMat4 = new THREE.Matrix4();
-  const localWeaponPlug = new THREE.Vector3(-0.04, 0.0, 0.22);
+  const localWeaponPlug = new THREE.Vector3(0.04, 0.0, 0.22);
 
-  const muzzleLight = new THREE.PointLight(0x4effc6, 0, 12, 1.6);
-  muzzleLight.position.set(0.45, 0.92, 1.35);
+  const muzzleLight = new THREE.PointLight(0x4effc6, 0, 7.5, 2.0);
+  muzzleLight.position.set(-0.45, 0.92, 1.35);
   body.add(muzzleLight);
 
   // =========================================================================
@@ -995,6 +1001,7 @@ export function createPlayerRig(): PlayerVisualRig {
   let landStrength = 0;
   let landMoveBlend = 0;
   let bootFlash = 0;
+  let doubleJumpBurstTimer = 0;
 
   // Antenna spring-damper physics
   let antPitch = 0;
@@ -1011,6 +1018,16 @@ export function createPlayerRig(): PlayerVisualRig {
     happyBounceVel = 4.6;
     antPitchVel += 9.5;
     antRollVel += (Math.random() > 0.5 ? 1 : -1) * 6.5;
+  };
+
+  const triggerDoubleJump = () => {
+    jumpLaunchTimer = 0.24;
+    doubleJumpBurstTimer = 0.28;
+    bootFlash = 1.0;
+    landTimer = 0;
+    jumpLeadSign = -jumpLeadSign;
+    antPitchVel -= 10.5;
+    antRollVel += jumpLeadSign * 4.5;
   };
 
   const setWeapon = (id: WeaponId) => {
@@ -1031,7 +1048,7 @@ export function createPlayerRig(): PlayerVisualRig {
 
   const triggerRecoil = () => {
     recoil = 1;
-    muzzleLight.intensity = 16;
+    muzzleLight.intensity = 6.0;
     antPitchVel -= 4.2;
   };
 
@@ -1087,8 +1104,8 @@ export function createPlayerRig(): PlayerVisualRig {
   const updateCable = (moveAmount: number, recoilAmount: number) => {
     p0.copy(cableSocketPos).add(backpack.position).add(torsoGroup.position);
     p3.copy(localWeaponPlug).applyEuler(rightArm.rotation).add(rightArm.position);
-    p1.set(p0.x + 0.18, p0.y - 0.06, p0.z + 0.04);
-    p2.set(p3.x + 0.06, p3.y - 0.15 - moveAmount * 0.03, p3.z - 0.16 + recoilAmount * 0.06);
+    p1.set(p0.x - 0.18, p0.y - 0.06, p0.z + 0.04);
+    p2.set(p3.x - 0.06, p3.y - 0.15 - moveAmount * 0.03, p3.z - 0.16 + recoilAmount * 0.06);
 
     let rIdx = 0;
     let aIdx = 0;
@@ -1114,6 +1131,240 @@ export function createPlayerRig(): PlayerVisualRig {
   };
   updateCable(0, 0);
 
+  // =========================================================================
+  // STICKY DRIPPING GOO COATING (appears when hit by slow/acid bile & drips off!)
+  // =========================================================================
+  const gooMat = new THREE.MeshPhysicalMaterial({
+    color: 0x16c9d9,
+    emissive: 0x0a6c7a,
+    emissiveIntensity: 0.42,
+    roughness: 0.08,
+    metalness: 0.05,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const gooBlobGeo = new THREE.SphereGeometry(0.11, 14, 10);
+  const gooStrandGeo = new THREE.CapsuleGeometry(0.026, 0.14, 6, 10);
+  const gooDropGeo = new THREE.SphereGeometry(0.032, 10, 8);
+  gooDropGeo.scale(0.82, 1.38, 0.82);
+
+  interface GooCap {
+    mesh: THREE.Mesh;
+    basePos: THREE.Vector3;
+    baseScale: THREE.Vector3;
+    slideY: number;
+    phase: number;
+  }
+  interface GooStrand {
+    mesh: THREE.Mesh;
+    basePos: THREE.Vector3;
+    baseScale: THREE.Vector3;
+    stretchExtra: number;
+    slideY: number;
+    phase: number;
+  }
+  interface GooDrop {
+    mesh: THREE.Mesh;
+    origin: THREE.Vector3;
+    fallDist: number;
+    speed: number;
+    progress: number;
+    phase: number;
+  }
+
+  const gooCaps: GooCap[] = [];
+  const gooStrands: GooStrand[] = [];
+  const gooDrops: GooDrop[] = [];
+  const gooMeshes: THREE.Mesh[] = [];
+
+  const addGooCap = (
+    parent: THREE.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    rx = 0,
+    rz = 0,
+    slideY = 0.04
+  ) => {
+    const m = new THREE.Mesh(gooBlobGeo, gooMat);
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.rotation.set(rx, Math.random() * Math.PI * 2, rz);
+    m.visible = false;
+    parent.add(m);
+    gooMeshes.push(m);
+    gooCaps.push({
+      mesh: m,
+      basePos: new THREE.Vector3(x, y, z),
+      baseScale: new THREE.Vector3(sx, sy, sz),
+      slideY,
+      phase: Math.random() * Math.PI * 2,
+    });
+  };
+
+  const addGooStrand = (
+    parent: THREE.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    rx = 0,
+    rz = 0
+  ) => {
+    const m = new THREE.Mesh(gooStrandGeo, gooMat);
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.rotation.set(rx, 0, rz);
+    m.visible = false;
+    parent.add(m);
+    gooMeshes.push(m);
+    gooStrands.push({
+      mesh: m,
+      basePos: new THREE.Vector3(x, y, z),
+      baseScale: new THREE.Vector3(sx, sy, sz),
+      stretchExtra: 0.45 + Math.random() * 0.45,
+      slideY: 0.09 + Math.random() * 0.06,
+      phase: Math.random() * Math.PI * 2,
+    });
+  };
+
+  const addGooDrop = (parent: THREE.Object3D, x: number, y: number, z: number, fallDist: number) => {
+    const m = new THREE.Mesh(gooDropGeo, gooMat);
+    m.position.set(x, y, z);
+    m.visible = false;
+    parent.add(m);
+    gooMeshes.push(m);
+    gooDrops.push({
+      mesh: m,
+      origin: new THREE.Vector3(x, y, z),
+      fallDist,
+      speed: 0.65 + Math.random() * 0.5,
+      progress: Math.random(),
+      phase: Math.random() * Math.PI * 2,
+    });
+  };
+
+  // Helmet top dome + rim drapes (super readable from over-the-shoulder camera!)
+  addGooCap(head, 0.05, 0.42, -0.06, 1.95, 0.42, 1.45, 0.14, -0.1, 0.04);
+  addGooCap(head, -0.17, 0.34, -0.15, 1.15, 0.44, 0.95, 0.38, 0.42, 0.06);
+  addGooCap(head, 0.24, 0.29, -0.08, 0.92, 0.46, 0.82, 0.25, -0.58, 0.06);
+  addGooStrand(head, 0.11, 0.23, -0.28, 1.15, 1.35, 1.0, 0.12, 0);
+  addGooStrand(head, -0.12, 0.21, -0.27, 0.95, 1.15, 0.95, 0.1, 0.08);
+  addGooStrand(head, 0.29, 0.16, -0.16, 0.85, 1.25, 0.85, 0.05, -0.22);
+  addGooStrand(head, -0.31, 0.15, -0.12, 0.82, 1.05, 0.82, 0.05, 0.22);
+  addGooDrop(head, 0.11, 0.1, -0.29, 0.55);
+  addGooDrop(head, -0.12, 0.08, -0.28, 0.52);
+  addGooDrop(head, 0.32, 0.06, -0.16, 0.48);
+
+  // Backpack canister dome & rear pack (dead center in 3rd-person view!)
+  addGooCap(backpack, 0.0, 0.29, -0.16, 1.42, 0.48, 1.32, -0.12, 0, 0.05);
+  addGooCap(backpack, -0.14, 0.2, -0.05, 1.05, 0.38, 0.78, 0.1, 0.28, 0.05);
+  addGooStrand(backpack, 0.08, 0.05, -0.28, 1.0, 1.3, 0.95, 0.08, -0.05);
+  addGooStrand(backpack, -0.09, 0.08, -0.27, 0.88, 1.15, 0.9, 0.08, 0.06);
+  addGooStrand(backpack, 0.2, 0.01, -0.12, 0.85, 0.95, 0.85, 0.0, 0.0);
+  addGooDrop(backpack, 0.08, -0.08, -0.29, 0.62);
+  addGooDrop(backpack, -0.09, -0.06, -0.28, 0.58);
+
+  // Shoulder collar puddles
+  addGooCap(torsoGroup, 0.35, 0.43, -0.04, 1.18, 0.38, 1.12, 0.1, -0.24, 0.05);
+  addGooCap(torsoGroup, -0.35, 0.43, -0.04, 1.12, 0.36, 1.05, 0.1, 0.24, 0.05);
+  addGooDrop(torsoGroup, 0.38, 0.24, -0.06, 0.45);
+  addGooDrop(torsoGroup, -0.38, 0.24, -0.06, 0.45);
+
+  // Boots & lower shins (wading through goo!)
+  addGooCap(leftLegRig.hip, 0.02, -0.44, -0.02, 1.3, 0.45, 1.45, 0, 0, 0.02);
+  addGooCap(rightLegRig.hip, -0.02, -0.44, -0.02, 1.3, 0.45, 1.45, 0, 0, 0.02);
+
+  let currentGooIntensity = 0;
+  let activeGooKind: GooEffectKind | null = null;
+  const setGooState = (intensity: number, kind: GooEffectKind, t: number, dt: number) => {
+    const clamped = Math.max(0, Math.min(1, intensity));
+    // Fast splat on, slow smooth melt/drip off
+    const rate = clamped > currentGooIntensity ? 12 : 4.2;
+    currentGooIntensity += (clamped - currentGooIntensity) * Math.min(1, Math.max(0.001, dt) * rate);
+    if (clamped > 0.02 && kind !== activeGooKind) {
+      activeGooKind = kind;
+      const pal = getGooPalette(kind);
+      gooMat.color.set(pal.body);
+      gooMat.emissive.setHex(pal.emissive);
+    }
+
+    const vis = currentGooIntensity > 0.015;
+    if (!vis) {
+      for (let i = 0; i < gooMeshes.length; i++) gooMeshes[i].visible = false;
+      return;
+    }
+
+    // Thick wet opacity stays strong while slowing, then thins & fades cleanly near the end
+    const fadeAlpha = Math.pow(currentGooIntensity, 0.65);
+    gooMat.opacity = Math.min(0.92, 0.92 * fadeAlpha);
+    // Slightly higher sheen/melt droop as the slow effect wears off
+    const melt = 1 - currentGooIntensity;
+
+    for (let i = 0; i < gooCaps.length; i++) {
+      const c = gooCaps[i];
+      const wobble = 1 + 0.06 * Math.sin(t * 4.5 + c.phase);
+      c.mesh.visible = true;
+      const s = 0.35 + 0.65 * Math.pow(currentGooIntensity, 0.55);
+      c.mesh.scale.set(
+        c.baseScale.x * s * wobble,
+        c.baseScale.y * (0.28 + 0.72 * currentGooIntensity),
+        c.baseScale.z * s * (2 - wobble)
+      );
+      c.mesh.position.set(
+        c.basePos.x,
+        c.basePos.y - c.slideY * melt,
+        c.basePos.z
+      );
+    }
+
+    for (let i = 0; i < gooStrands.length; i++) {
+      const st = gooStrands[i];
+      const ooze = 0.5 + 0.5 * Math.sin(t * 2.8 + st.phase);
+      const lenScale = (0.45 + 0.55 * currentGooIntensity) * (1 + st.stretchExtra * (0.35 * ooze + 0.65 * melt));
+      const thin = Math.max(0.22, Math.pow(currentGooIntensity, 0.72));
+      st.mesh.visible = true;
+      st.mesh.scale.set(st.baseScale.x * thin, st.baseScale.y * lenScale, st.baseScale.z * thin);
+      st.mesh.position.set(
+        st.basePos.x,
+        st.basePos.y - st.slideY * (0.3 * ooze + melt),
+        st.basePos.z
+      );
+    }
+
+    for (let i = 0; i < gooDrops.length; i++) {
+      const d = gooDrops[i];
+      d.progress += dt * d.speed * (0.55 + 0.65 * currentGooIntensity);
+      if (d.progress >= 1) {
+        d.progress -= 1;
+      }
+      const p = d.progress;
+      // Hold under the rim & swell for the first 35%, then pinch off & accelerate downward
+      if (p < 0.35) {
+        const swell = p / 0.35;
+        d.mesh.visible = currentGooIntensity > 0.06;
+        d.mesh.position.set(d.origin.x, d.origin.y - swell * 0.04, d.origin.z);
+        const ds = (0.35 + 0.75 * swell) * (0.45 + 0.55 * currentGooIntensity);
+        d.mesh.scale.set(ds * 0.85, ds * (1.1 + 0.45 * swell), ds * 0.85);
+      } else {
+        const fallT = (p - 0.35) / 0.65;
+        const dropY = d.origin.y - 0.04 - d.fallDist * fallT * fallT;
+        d.mesh.visible = currentGooIntensity > 0.06 && fallT < 0.96;
+        d.mesh.position.set(d.origin.x, dropY, d.origin.z);
+        const ds = (1 - fallT * 0.55) * (0.45 + 0.55 * currentGooIntensity);
+        d.mesh.scale.set(ds * 0.68, ds * (1.45 + fallT * 0.5), ds * 0.68);
+      }
+    }
+  };
+
   const updateAnim = (
     t: number,
     dt: number,
@@ -1125,7 +1376,7 @@ export function createPlayerRig(): PlayerVisualRig {
   ) => {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     recoil = Math.max(0, recoil - safeDt * 11);
-    muzzleLight.intensity = Math.max(0, muzzleLight.intensity - safeDt * 95);
+    muzzleLight.intensity = Math.max(0, muzzleLight.intensity - safeDt * 60);
 
     if (happyTimer > 0) happyTimer = Math.max(0, happyTimer - safeDt);
 
@@ -1181,6 +1432,7 @@ export function createPlayerRig(): PlayerVisualRig {
     prevVelY = velY;
 
     if (jumpLaunchTimer > 0) jumpLaunchTimer = Math.max(0, jumpLaunchTimer - safeDt);
+    if (doubleJumpBurstTimer > 0) doubleJumpBurstTimer = Math.max(0, doubleJumpBurstTimer - safeDt);
     if (landTimer > 0) landTimer = Math.max(0, landTimer - safeDt);
     if (bootFlash > 0) bootFlash = Math.max(0, bootFlash - safeDt * 4.5);
 
@@ -1230,7 +1482,7 @@ export function createPlayerRig(): PlayerVisualRig {
     let targetSy = 1;
     let targetSz = 1;
     let targetLeftArmX = -walkStride * 0.48 + Math.sin(t * 2.1) * 0.04;
-    let targetLeftArmZ = -0.04;
+    let targetLeftArmZ = 0.04;
     let legLerpSpeed = 16;
     let bodyPosLerp = 22;
 
@@ -1251,7 +1503,7 @@ export function createPlayerRig(): PlayerVisualRig {
         targetLeftSplay = 0.05;
         targetRightSplay = 0.05;
         targetLeftArmX = 0.35;
-        targetLeftArmZ = -0.18;
+        targetLeftArmZ = 0.18;
       } else {
         targetLeftKnee = 0.16;
         targetRightKnee = 0.16;
@@ -1288,7 +1540,7 @@ export function createPlayerRig(): PlayerVisualRig {
       const stLean = THREE.MathUtils.lerp(pRise * 0.09 + pApex * 0.03 + pFall * 0.12, 0.06, launchW);
       const stRoll = Math.sin(t * 5.0) * 0.02 * pApex;
       const stArmX = THREE.MathUtils.lerp(pRise * -0.34 + pApex * -0.52 + pFall * -0.68, 0.18, launchW);
-      const stArmZ = THREE.MathUtils.lerp(pRise * -0.22 + pApex * -0.30 + pFall * -0.36, -0.14, launchW);
+      const stArmZ = THREE.MathUtils.lerp(pRise * 0.22 + pApex * 0.30 + pFall * 0.36, 0.14, launchW);
       const stSy = THREE.MathUtils.lerp(1 + pRise * 0.05 - pApex * 0.025 + pFall * 0.065, 1.14, launchW);
 
       // --- RUNNING JUMP (dynamic split leap anchored to takeoff stride leg) ---
@@ -1308,7 +1560,7 @@ export function createPlayerRig(): PlayerVisualRig {
         jumpLeadSign < 0
           ? pRise * 0.38 + pApex * 0.20 + pFall * -0.12
           : pRise * -0.72 + pApex * -0.58 + pFall * -0.44;
-      const rnArmZ = -0.22 - pApex * 0.06;
+      const rnArmZ = 0.22 + pApex * 0.06;
       const rnSy = THREE.MathUtils.lerp(1 + pRise * 0.04 - pApex * 0.015 + pFall * 0.05, 1.11, launchW);
 
       // Blend standing <-> running jump poses cleanly
@@ -1377,7 +1629,7 @@ export function createPlayerRig(): PlayerVisualRig {
 
         targetLean += (0.16 + landMoveBlend * 0.06) * crouch;
         targetLeftArmX += 0.14 * crouch;
-        targetLeftArmZ -= 0.14 * crouch;
+        targetLeftArmZ += 0.14 * crouch;
 
         // Impact squash-and-stretch
         targetSy = 1 - 0.15 * crouch;
@@ -1401,8 +1653,8 @@ export function createPlayerRig(): PlayerVisualRig {
     const legAlpha = Math.min(1, safeDt * legLerpSpeed);
     leftLegRig.hip.rotation.x += (targetLeftHip - leftLegRig.hip.rotation.x) * legAlpha;
     rightLegRig.hip.rotation.x += (targetRightHip - rightLegRig.hip.rotation.x) * legAlpha;
-    leftLegRig.hip.rotation.z += (-targetLeftSplay - leftLegRig.hip.rotation.z) * legAlpha;
-    rightLegRig.hip.rotation.z += (targetRightSplay - rightLegRig.hip.rotation.z) * legAlpha;
+    leftLegRig.hip.rotation.z += (targetLeftSplay - leftLegRig.hip.rotation.z) * legAlpha;
+    rightLegRig.hip.rotation.z += (-targetRightSplay - rightLegRig.hip.rotation.z) * legAlpha;
 
     leftLegRig.knee.rotation.x += (targetLeftKnee - leftLegRig.knee.rotation.x) * legAlpha;
     rightLegRig.knee.rotation.x += (targetRightKnee - rightLegRig.knee.rotation.x) * legAlpha;
@@ -1455,10 +1707,10 @@ export function createPlayerRig(): PlayerVisualRig {
     if (resolvedMood === 'build') {
       const buildPoseX = -0.28 + Math.sin(t * 2.6) * 0.04;
       resolvedLaX = grounded ? buildPoseX : THREE.MathUtils.lerp(buildPoseX, targetLeftArmX, 0.45);
-      resolvedLaZ = grounded ? -0.06 : THREE.MathUtils.lerp(-0.06, targetLeftArmZ, 0.45);
+      resolvedLaZ = grounded ? 0.06 : THREE.MathUtils.lerp(0.06, targetLeftArmZ, 0.45);
     } else if (happyTimer > 0 && grounded) {
       resolvedLaX = -0.45 + Math.sin(t * 14) * 0.18;
-      resolvedLaZ = -0.2;
+      resolvedLaZ = 0.2;
     }
     leftArm.rotation.x += (resolvedLaX - leftArm.rotation.x) * Math.min(1, safeDt * 11);
     leftArm.rotation.z += (resolvedLaZ - leftArm.rotation.z) * Math.min(1, safeDt * 11);
@@ -1497,15 +1749,22 @@ export function createPlayerRig(): PlayerVisualRig {
     // Update braided power cable curving from backpack socket -> weapon breech
     updateCable(moveClamped, recoil);
 
-    // Twin angled micro-thruster exhaust plumes on dash OR brief softer takeoff puff on jump
+    // Twin angled micro-thruster exhaust plumes on dash, jump takeoff, OR brighter double-jump burst
+    const showDoubleBurst = !dashing && !grounded && doubleJumpBurstTimer > 0;
     const showJumpPuff = !dashing && !grounded && jumpLaunchTimer > 0;
-    thrusterFlameL.visible = dashing || showJumpPuff;
-    thrusterFlameR.visible = dashing || showJumpPuff;
+    thrusterFlameL.visible = dashing || showJumpPuff || showDoubleBurst;
+    thrusterFlameR.visible = dashing || showJumpPuff || showDoubleBurst;
     if (dashing) {
       const flickerL = 0.85 + Math.random() * 0.45;
       const flickerR = 0.85 + Math.random() * 0.45;
       thrusterFlameL.scale.set(0.95 + Math.random() * 0.15, flickerL, 0.95 + Math.random() * 0.15);
       thrusterFlameR.scale.set(0.95 + Math.random() * 0.15, flickerR, 0.95 + Math.random() * 0.15);
+    } else if (showDoubleBurst) {
+      const burst = Math.min(1, doubleJumpBurstTimer / 0.28);
+      const scaleW = 0.85 + burst * 0.42;
+      const scaleL = (0.72 + burst * 0.95) * (0.88 + Math.random() * 0.26);
+      thrusterFlameL.scale.set(scaleW, scaleL, scaleW);
+      thrusterFlameR.scale.set(scaleW, scaleL, scaleW);
     } else if (showJumpPuff) {
       const puff = Math.min(1, jumpLaunchTimer / 0.2);
       const scaleW = 0.55 + puff * 0.2;
@@ -1553,5 +1812,7 @@ export function createPlayerRig(): PlayerVisualRig {
     updateAnim,
     setMood,
     triggerHappyBounce,
+    triggerDoubleJump,
+    setGooState,
   };
 }

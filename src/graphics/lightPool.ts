@@ -3,22 +3,25 @@ import * as THREE from 'three';
 interface VirtualPointLight {
   source: THREE.PointLight;
   anchor: THREE.Object3D;
-  isMuzzle: boolean;
   isHero: boolean;
   worldPos: THREE.Vector3;
   score: number;
 }
 
 /**
- * Replaces dozens of scene PointLights with a fixed-size pool of real THREE.PointLights.
+ * Replaces dozens of scene PointLights with a fixed-size pool of real THREE.PointLights
+ * plus 1 dedicated hardware PointLight reserved exclusively for the player weapon muzzle flash.
  *
  * Benefits:
- * - Cuts per-fragment PBR light evaluations from ~40 down to `poolSize` (default 8).
+ * - Cuts per-fragment PBR light evaluations from ~40 down to `poolSize + 1` (default 8 + 1).
+ * - Weapon muzzle flashes never evict environment/pillar lights from the shared pool.
  * - Keeps NUM_POINT_LIGHTS constant across Title/Play/Tactical cameras -> zero shader recompiles.
  * - Preserves all existing animations & color/intensity mutations on the original PointLight objects.
  */
 export class DynamicPointLightPool {
   private readonly pool: THREE.PointLight[] = [];
+  private readonly muzzleHardwareLight: THREE.PointLight;
+  private muzzleVirtual: VirtualPointLight | null = null;
   private readonly slotOwner: Array<VirtualPointLight | null> = [];
   private readonly slotBlend: Float32Array;
   private readonly assignedFlags: Uint8Array;
@@ -45,6 +48,13 @@ export class DynamicPointLightPool {
       this.pool.push(pl);
       this.slotOwner.push(null);
     }
+
+    // Dedicated muzzle flash slot so firing never competes with or evicts environment lights
+    this.muzzleHardwareLight = new THREE.PointLight(0xffffff, 0, 1, 2.0);
+    this.muzzleHardwareLight.castShadow = false;
+    this.muzzleHardwareLight.visible = true;
+    this.muzzleHardwareLight.position.set(0, -100, 0);
+    scene.add(this.muzzleHardwareLight);
   }
 
   /**
@@ -64,7 +74,7 @@ export class DynamicPointLightPool {
       if (obj === excludeRoot) return;
       if ((obj as THREE.PointLight).isPointLight) {
         const pl = obj as THREE.PointLight;
-        if (!this.pool.includes(pl) && !pl.castShadow) {
+        if (pl !== this.muzzleHardwareLight && !this.pool.includes(pl) && !pl.castShadow) {
           found.push(pl);
         }
       }
@@ -83,14 +93,18 @@ export class DynamicPointLightPool {
       parent.add(anchor);
       parent.remove(pl);
 
-      this.virtualLights.push({
+      const vl: VirtualPointLight = {
         source: pl,
         anchor,
-        isMuzzle: pl === muzzleLight,
         isHero: pl.distance >= 40,
         worldPos: new THREE.Vector3(),
         score: 0,
-      });
+      };
+      if (pl === muzzleLight) {
+        this.muzzleVirtual = vl;
+      } else {
+        this.virtualLights.push(vl);
+      }
     }
     return found.length;
   }
@@ -109,6 +123,7 @@ export class DynamicPointLightPool {
       this.slotOwner[i] = null;
       this.slotBlend[i] = 0;
     }
+    this.muzzleHardwareLight.intensity = 0;
   }
 
   private isAnchorVisible(anchor: THREE.Object3D): boolean {
@@ -159,16 +174,10 @@ export class DynamicPointLightPool {
         continue;
       }
 
-      let score: number;
-      if (vl.isMuzzle) {
-        // Always prioritize active weapon muzzle flash
-        score = 1e6 + src.intensity;
-      } else {
-        const dist = vl.worldPos.distanceTo(this.focusPoint);
-        const heroBoost = vl.isHero ? (isOverview ? 3.2 : 1.75) : 1.0;
-        const reach = Math.max(10, radius);
-        score = (src.intensity * reach * heroBoost) / Math.pow(dist + 7.5, isOverview ? 0.55 : 1.35);
-      }
+      const dist = vl.worldPos.distanceTo(this.focusPoint);
+      const heroBoost = vl.isHero ? (isOverview ? 3.2 : 1.75) : 1.0;
+      const reach = Math.max(10, radius);
+      const score = (src.intensity * reach * heroBoost) / Math.pow(dist + 7.5, isOverview ? 0.55 : 1.35);
       vl.score = score;
 
       // Maintain top-K sorted descending without allocating
@@ -219,7 +228,7 @@ export class DynamicPointLightPool {
       while (nextSlot < k && slotUsed[nextSlot]) nextSlot++;
       if (nextSlot >= k) break;
       this.slotOwner[nextSlot] = this.selected[i];
-      this.slotBlend[nextSlot] = this.selected[i].isMuzzle ? 1 : 0.25;
+      this.slotBlend[nextSlot] = 0.25;
       slotUsed[nextSlot] = 1;
     }
 
@@ -231,13 +240,27 @@ export class DynamicPointLightPool {
         pl.intensity = 0;
         continue;
       }
-      this.slotBlend[s] = owner.isMuzzle ? 1 : Math.min(1, this.slotBlend[s] + rampStep);
+      this.slotBlend[s] = Math.min(1, this.slotBlend[s] + rampStep);
       const src = owner.source;
       pl.position.copy(owner.worldPos);
       pl.color.copy(src.color);
       pl.distance = src.distance;
       pl.decay = src.decay;
       pl.intensity = src.intensity * this.slotBlend[s];
+    }
+
+    // Update dedicated weapon muzzle light independently of the shared environment pool
+    const mv = this.muzzleVirtual;
+    if (!mv || !mv.source.visible || mv.source.intensity <= 0.05 || !this.isAnchorVisible(mv.anchor)) {
+      this.muzzleHardwareLight.intensity = 0;
+    } else {
+      mv.anchor.position.copy(mv.source.position);
+      mv.anchor.getWorldPosition(mv.worldPos);
+      this.muzzleHardwareLight.position.copy(mv.worldPos);
+      this.muzzleHardwareLight.color.copy(mv.source.color);
+      this.muzzleHardwareLight.distance = mv.source.distance;
+      this.muzzleHardwareLight.decay = mv.source.decay;
+      this.muzzleHardwareLight.intensity = mv.source.intensity;
     }
   }
 }

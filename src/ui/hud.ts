@@ -11,6 +11,7 @@ import { PATCH_FIELD_NOTES, STORY_ACTS } from '../game/story';
 import {
   KEY_BIND_LIST,
   formatKeyCode,
+  type AimConvergenceMode,
   type GraphicsPreset,
   type KeyBindAction,
   type ShadowQuality,
@@ -173,20 +174,30 @@ const BRANCH_META: Record<UpgradeBranch, { title: string; subtitle: string; colo
   },
 };
 
-function nodePosPercent(tier: number, col: number): { x: number; y: number } {
+function nodePosPercent(tier: number, col: number, hasTier3 = false): { x: number; y: number } {
   const xMap = [26, 50, 74];
-  const yMap: Record<number, number> = {
-    0: 11,
-    1: 34,
-    2: 60,
-    3: 75,
-    4: 87,
-  };
+  const yMap: Record<number, number> = hasTier3
+    ? {
+        0: 9.5,
+        1: 29.5,
+        2: 50,
+        3: 70.5,
+        4: 90,
+      }
+    : {
+        0: 11,
+        1: 34,
+        2: 60,
+        3: 75,
+        4: 87,
+      };
   return { x: xMap[col] ?? 50, y: yMap[tier] ?? 50 };
 }
 
 interface PlayHudRefs {
   damageFlash: HTMLDivElement;
+  slowFlash: HTMLDivElement;
+  corrodeFlash: HTMLDivElement;
   crosshair: HTMLDivElement;
   hitMarker: HTMLDivElement;
   zoneVal: HTMLDivElement;
@@ -195,6 +206,15 @@ interface PlayHudRefs {
   coreFill: HTMLDivElement;
   shieldWrap: HTMLDivElement;
   shieldFill: HTMLDivElement;
+  suitHpCard: HTMLDivElement;
+  suitHpVal: HTMLSpanElement;
+  suitHpFill: HTMLDivElement;
+  corrodePill: HTMLSpanElement;
+  corrodeText: HTMLSpanElement;
+  slowPill: HTMLSpanElement;
+  slowText: HTMLSpanElement;
+  djumpPill: HTMLSpanElement;
+  djumpText: HTMLSpanElement;
   scrapVal: HTMLDivElement;
   hostilesVal: HTMLDivElement;
   comboCard: HTMLDivElement;
@@ -233,6 +253,15 @@ interface PlayHudRefs {
   // Last-applied scalar cache to skip redundant DOM writes
   prev: {
     damageFlashBucket: number;
+    slowFlashBucket: number;
+    slowFlashColor: string;
+    corrodeFlashBucket: number;
+    suitHpText: string;
+    suitHpPct: string;
+    suitHpState: string;
+    corrodeKey: string;
+    slowKey: string;
+    djumpKey: string;
     tacticalCam: boolean;
     crosshairClass: string;
     crosshairColor: string;
@@ -284,7 +313,7 @@ export class HudRenderer {
   private lastKey = '';
   private activeView: 'none' | 'title' | 'play' | 'upgrades' | 'lab' | 'paused' = 'none';
   private playRefs: PlayHudRefs | null = null;
-  private pauseTab: 'root' | 'settings' = 'root';
+  private pauseTab: 'root' | 'settings' | 'gameplay' = 'root';
   private settingsTab: 'sound' | 'controls' | 'graphics' = 'sound';
   private controlsSubTab: 'mouse' | 'keyboard' = 'mouse';
   private rebindingAction: KeyBindAction | null = null;
@@ -442,12 +471,19 @@ export class HudRenderer {
         snap.settings.graphics.bloom,
         snap.settings.graphics.fog,
         snap.settings.graphics.showFps,
+        snap.settings.gameplay.aimConvergence,
         kbSig,
         snap.playerZone,
         snap.wave,
         snap.coreHp,
         snap.scrap,
         snap.kills,
+        snap.unlockedWeapons?.length ?? 0,
+        snap.unlockedTowers?.length ?? 0,
+        snap.unlockedWings?.length ?? 0,
+        Boolean(snap.cryoWingUnlocked),
+        snap.totalUpgradeRanks,
+        snap.allUpgradesUnlocked,
       ]);
       if (pauseKey === this.lastKey) return;
       this.lastKey = pauseKey;
@@ -563,6 +599,8 @@ export class HudRenderer {
 
     this.contentEl.innerHTML = `
       <div class="damage-flash js-damage-flash" style="display:none"></div>
+      <div class="slow-flash js-slow-flash" style="display:none"></div>
+      <div class="corrode-flash js-corrode-flash" style="display:none"></div>
       <div class="crosshair js-crosshair"></div>
       <div class="hit-marker js-hit-marker" style="opacity:0"></div>
 
@@ -612,6 +650,27 @@ export class HudRenderer {
             </div>
             <div class="wing-status-pills">${wingPillsHtml}</div>
             <span class="wing-pill shutter-alert js-shutter-pill" style="display:none"><span class="wing-dot"></span>SOUTH SHUTTER</span>
+          </div>
+
+          <div class="player-vitals-bar">
+            <div class="suit-hp-card js-suit-hp-card">
+              <div class="suit-hp-head">
+                <span class="suit-hp-label">PATCH SUIT</span>
+                <span class="suit-hp-val js-suit-hp-val">150/150</span>
+              </div>
+              <div class="suit-hp-track">
+                <div class="suit-hp-fill js-suit-hp-fill"></div>
+              </div>
+            </div>
+            <span class="status-pill status-corrode js-corrode-pill" style="display:none">
+              <span class="status-dot"></span><span class="js-corrode-text">CORRODING</span>
+            </span>
+            <span class="status-pill status-slow js-slow-pill" style="display:none">
+              <span class="status-dot"></span><span class="js-slow-text">SLOWED</span>
+            </span>
+            <span class="status-pill status-djump js-djump-pill" data-state="locked">
+              <span class="status-dot"></span><span class="js-djump-text">2× JUMP · W2</span>
+            </span>
           </div>
         </div>
 
@@ -722,6 +781,8 @@ export class HudRenderer {
 
     this.playRefs = {
       damageFlash: q<HTMLDivElement>('.js-damage-flash'),
+      slowFlash: q<HTMLDivElement>('.js-slow-flash'),
+      corrodeFlash: q<HTMLDivElement>('.js-corrode-flash'),
       crosshair: q<HTMLDivElement>('.js-crosshair'),
       hitMarker: q<HTMLDivElement>('.js-hit-marker'),
       zoneVal: q<HTMLDivElement>('.js-zone'),
@@ -730,6 +791,15 @@ export class HudRenderer {
       coreFill: q<HTMLDivElement>('.js-core-fill'),
       shieldWrap: q<HTMLDivElement>('.js-shield-wrap'),
       shieldFill: q<HTMLDivElement>('.js-shield-fill'),
+      suitHpCard: q<HTMLDivElement>('.js-suit-hp-card'),
+      suitHpVal: q<HTMLSpanElement>('.js-suit-hp-val'),
+      suitHpFill: q<HTMLDivElement>('.js-suit-hp-fill'),
+      corrodePill: q<HTMLSpanElement>('.js-corrode-pill'),
+      corrodeText: q<HTMLSpanElement>('.js-corrode-text'),
+      slowPill: q<HTMLSpanElement>('.js-slow-pill'),
+      slowText: q<HTMLSpanElement>('.js-slow-text'),
+      djumpPill: q<HTMLSpanElement>('.js-djump-pill'),
+      djumpText: q<HTMLSpanElement>('.js-djump-text'),
       scrapVal: q<HTMLDivElement>('.js-scrap'),
       hostilesVal: q<HTMLDivElement>('.js-hostiles'),
       comboCard: q<HTMLDivElement>('.js-combo-card'),
@@ -767,6 +837,15 @@ export class HudRenderer {
       removeBtn: q<HTMLButtonElement>('.js-remove-btn'),
       prev: {
         damageFlashBucket: -1,
+        slowFlashBucket: -1,
+        slowFlashColor: '',
+        corrodeFlashBucket: -1,
+        suitHpText: '',
+        suitHpPct: '',
+        suitHpState: '',
+        corrodeKey: '',
+        slowKey: '',
+        djumpKey: '',
         tacticalCam: false,
         crosshairClass: '',
         crosshairColor: '',
@@ -810,7 +889,7 @@ export class HudRenderer {
     const r = this.playRefs!;
     const p = r.prev;
 
-    // Damage flash
+    // Damage, slow & corrosion flashes
     const flashBucket = snap.damageFlash > 0.12 ? Math.round(snap.damageFlash * 20) : 0;
     if (flashBucket !== p.damageFlashBucket) {
       p.damageFlashBucket = flashBucket;
@@ -819,6 +898,30 @@ export class HudRenderer {
         r.damageFlash.style.opacity = String(snap.damageFlash);
       } else {
         r.damageFlash.style.display = 'none';
+      }
+    }
+
+    const slowFlashBucket = snap.slowFlash > 0.08 ? Math.round(snap.slowFlash * 20) : 0;
+    if (slowFlashBucket !== p.slowFlashBucket || snap.playerSlowColor !== p.slowFlashColor) {
+      p.slowFlashBucket = slowFlashBucket;
+      p.slowFlashColor = snap.playerSlowColor;
+      if (slowFlashBucket > 0) {
+        r.slowFlash.style.display = '';
+        r.slowFlash.style.opacity = String(snap.slowFlash);
+        r.slowFlash.style.setProperty('--slow-color', snap.playerSlowColor || '#40f6ff');
+      } else {
+        r.slowFlash.style.display = 'none';
+      }
+    }
+
+    const corrodeFlashBucket = snap.corrodeFlash > 0.08 ? Math.round(snap.corrodeFlash * 20) : 0;
+    if (corrodeFlashBucket !== p.corrodeFlashBucket) {
+      p.corrodeFlashBucket = corrodeFlashBucket;
+      if (corrodeFlashBucket > 0) {
+        r.corrodeFlash.style.display = '';
+        r.corrodeFlash.style.opacity = String(snap.corrodeFlash);
+      } else {
+        r.corrodeFlash.style.display = 'none';
       }
     }
 
@@ -891,6 +994,76 @@ export class HudRenderer {
         p.shieldPct = shieldPctStr;
         r.shieldFill.style.width = shieldPctStr;
       }
+    }
+
+    // Player Suit HP & Acid/Slow status pills
+    const hpRatio = snap.playerMaxHp > 0 ? Math.max(0, Math.min(1, snap.playerHp / snap.playerMaxHp)) : 0;
+    const suitHpText = `${snap.playerHp}/${snap.playerMaxHp}`;
+    if (suitHpText !== p.suitHpText) {
+      p.suitHpText = suitHpText;
+      r.suitHpVal.textContent = suitHpText;
+    }
+    const suitHpPct = `${(hpRatio * 100).toFixed(1)}%`;
+    if (suitHpPct !== p.suitHpPct) {
+      p.suitHpPct = suitHpPct;
+      r.suitHpFill.style.width = suitHpPct;
+    }
+    const suitHpState = snap.playerCorroding
+      ? 'corrode'
+      : hpRatio <= 0.25
+      ? 'critical'
+      : hpRatio <= 0.55
+      ? 'warn'
+      : 'ok';
+    if (suitHpState !== p.suitHpState) {
+      p.suitHpState = suitHpState;
+      r.suitHpCard.dataset.state = suitHpState;
+    }
+
+    const corrodeKey = snap.playerCorroding
+      ? snap.playerInPool === 'damage' || snap.playerInPool === 'both'
+        ? 'ACID POOL'
+        : 'CORRODING'
+      : '';
+    if (corrodeKey !== p.corrodeKey) {
+      p.corrodeKey = corrodeKey;
+      if (corrodeKey) {
+        r.corrodePill.style.display = '';
+        r.corrodeText.textContent = corrodeKey;
+      } else {
+        r.corrodePill.style.display = 'none';
+      }
+    }
+
+    const slowActive = snap.playerSlowRemaining > 0 && snap.playerSlowPct > 0;
+    const slowLabel = slowActive
+      ? snap.playerInPool === 'slow' || snap.playerInPool === 'both'
+        ? `SLOWED ${snap.playerSlowPct}% • POOL`
+        : `SLOWED ${snap.playerSlowPct}% • ${snap.playerSlowRemaining.toFixed(1)}s`
+      : '';
+    const slowKey = slowActive ? `${slowLabel}|${snap.playerSlowColor}` : '';
+    if (slowKey !== p.slowKey) {
+      p.slowKey = slowKey;
+      if (slowActive) {
+        r.slowPill.style.display = '';
+        r.slowPill.style.setProperty('--status-color', snap.playerSlowColor || '#40f6ff');
+        r.slowText.textContent = slowLabel;
+      } else {
+        r.slowPill.style.display = 'none';
+      }
+    }
+
+    const djumpState = snap.doubleJumpUnlocked
+      ? snap.doubleJumpReady
+        ? 'ready'
+        : 'spent'
+      : 'locked';
+    const djumpText = snap.doubleJumpUnlocked ? '2× JUMP' : '2× JUMP · W2';
+    const djumpKey = `${djumpState}|${djumpText}`;
+    if (djumpKey !== p.djumpKey) {
+      p.djumpKey = djumpKey;
+      r.djumpPill.dataset.state = djumpState;
+      r.djumpText.textContent = djumpText;
     }
     const scrapText = `${snap.scrap}◆`;
     if (scrapText !== p.scrapText) {
@@ -1267,15 +1440,16 @@ export class HudRenderer {
         const meta = BRANCH_META[branch];
         const nodes = UPGRADE_TREE.filter((n) => n.branch === branch);
         const byId = new Map(nodes.map((n) => [n.id, n]));
+        const hasTier3 = nodes.some((n) => n.tier === 3);
 
         // Draw SVG connector lines between prerequisite nodes
         const linesSvg = nodes
           .flatMap((n) => {
-            const p2 = nodePosPercent(n.tier, n.col);
+            const p2 = nodePosPercent(n.tier, n.col, hasTier3);
             return n.requires.map((reqId) => {
               const req = byId.get(reqId);
               if (!req) return '';
-              const p1 = nodePosPercent(req.tier, req.col);
+              const p1 = nodePosPercent(req.tier, req.col, hasTier3);
               const active = this.engine.upgrades.getRank(reqId) > 0;
               const bothMax = active && this.engine.upgrades.getRank(n.id) >= n.maxRank;
               const stroke = bothMax ? meta.color : active ? 'rgba(255,220,120,0.8)' : 'rgba(130,165,200,0.28)';
@@ -1291,10 +1465,11 @@ export class HudRenderer {
             const unlocked = this.engine.upgrades.isUnlocked(n);
             const maxed = rank >= n.maxRank;
             const canBuy = this.engine.upgrades.canPurchase(n, snap.scrap);
-            const p = nodePosPercent(n.tier, n.col);
+            const p = nodePosPercent(n.tier, n.col, hasTier3);
             const cls = [
               'tree-node',
               n.tier === 4 ? 'capstone' : '',
+              hasTier3 ? 'compact' : '',
               maxed ? 'maxed' : canBuy ? 'available' : !unlocked ? 'locked' : '',
             ].join(' ');
             return `
@@ -1485,6 +1660,9 @@ export class HudRenderer {
               <button type="button" class="btn pause-btn" data-act="pause-open-settings">
                 <span>Settings</span><span class="pause-btn-meta">Audio • Controls • Graphics</span>
               </button>
+              <button type="button" class="btn pause-btn" data-act="pause-open-gameplay">
+                <span>Gameplay</span><span class="pause-btn-meta">Camera • Aiming • Overrides</span>
+              </button>
               <button type="button" class="btn btn-danger pause-btn" data-act="pause-exit-title">
                 <span>Exit to Main Menu</span><span class="pause-btn-meta">Title Screen</span>
               </button>
@@ -1494,6 +1672,187 @@ export class HudRenderer {
         </div>
       `;
       this.bindActions();
+      return;
+    }
+
+    if (this.pauseTab === 'gameplay') {
+      const unlockedWeaponCount = snap.unlockedWeapons?.length ?? 0;
+      const totalWeapons = WEAPONS.length;
+      const allWeaponsUnlocked = unlockedWeaponCount >= totalWeapons;
+
+      const unlockedTowerCount = snap.unlockedTowers?.length ?? 0;
+      const totalTowers = TOWERS.length;
+      const allTowersUnlocked = unlockedTowerCount >= totalTowers;
+
+      const wingCount = snap.unlockedWings?.length ?? 2;
+      const cryoOpen = Boolean(snap.cryoWingUnlocked);
+      const allUpgrades = snap.allUpgradesUnlocked;
+      const everythingUnlocked = cryoOpen && allWeaponsUnlocked && allTowersUnlocked && allUpgrades;
+      const aimMode = snap.settings.gameplay.aimConvergence;
+      const gp = snap.settings.gameplay;
+      const signedM = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2)}m`;
+      const aimModeOptions: Array<{ id: AimConvergenceMode; label: string }> = [
+        { id: 'dynamic', label: 'Dynamic' },
+        { id: 'world', label: 'World-Only' },
+        { id: 'clamped', label: 'Clamped' },
+      ];
+      const aimModeBtns = aimModeOptions
+        .map(
+          (opt) =>
+            `<button type="button" class="seg-btn ${aimMode === opt.id ? 'active' : ''}" data-aim-mode="${opt.id}">${opt.label}</button>`
+        )
+        .join('');
+      const aimModeDesc =
+        aimMode === 'world'
+          ? 'Default: ignores enemies when computing aim depth; converges only on walls, floor, and ceilings so passing enemies never shift trajectory.'
+          : aimMode === 'clamped'
+          ? 'Removes the +0.65m enemy sphere padding and ignores enemies within 3m of the muzzle so close passers-by do not whip the beam.'
+          : 'Legacy: snaps aim depth to enemies under/near the reticle (+0.65m padding) or world surfaces.';
+
+      this.contentEl.innerHTML = `
+        <div class="pause-overlay interactive" role="dialog" aria-modal="true" aria-label="Gameplay">
+          <div class="pause-card pause-card-wide">
+            <div class="settings-header">
+              <div class="settings-header-left">
+                <button type="button" class="btn btn-sm" data-act="pause-back-root">← Back</button>
+                <div>
+                  <div class="pause-kicker" style="margin-bottom:2px">CAMERA // AIMING // TESTING OVERRIDES</div>
+                  <h2 class="settings-title">GAMEPLAY</h2>
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm btn-primary" data-act="pause-resume">Resume [ESC]</button>
+            </div>
+
+            <div class="settings-body">
+              <div class="settings-section">
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <div class="setting-label">Weapon Aim Convergence</div>
+                    <div class="setting-desc">${aimModeDesc}</div>
+                  </div>
+                  <div class="setting-control seg-group">${aimModeBtns}</div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <div class="setting-label">Camera Height (Pivot)</div>
+                    <div class="setting-desc">Vertical look pivot above the floor. PATCH's weapon sits at 0.90m, head at 1.15m.</div>
+                  </div>
+                  <div class="setting-control setting-slider-wrap">
+                    <input type="range" class="setting-range" min="80" max="320" step="5" value="${Math.round(gp.cameraHeight * 100)}" data-range="cameraHeight" />
+                    <span class="setting-val" data-val="cameraHeight">${gp.cameraHeight.toFixed(2)}m</span>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <div class="setting-label">Camera Lift Offset</div>
+                    <div class="setting-desc">Extra vertical offset on top of the pivot. Lower values sit more inline with the weapon.</div>
+                  </div>
+                  <div class="setting-control setting-slider-wrap">
+                    <input type="range" class="setting-range" min="-80" max="220" step="5" value="${Math.round(gp.cameraLift * 100)}" data-range="cameraLift" />
+                    <span class="setting-val" data-val="cameraLift">${signedM(gp.cameraLift)}</span>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <div class="setting-label">Camera Distance (Boom)</div>
+                    <div class="setting-desc">Distance of the third-person camera behind PATCH.</div>
+                  </div>
+                  <div class="setting-control setting-slider-wrap">
+                    <input type="range" class="setting-range" min="300" max="1200" step="10" value="${Math.round(gp.cameraDistance * 100)}" data-range="cameraDistance" />
+                    <span class="setting-val" data-val="cameraDistance">${gp.cameraDistance.toFixed(1)}m</span>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <div class="setting-label">Shoulder Offset</div>
+                    <div class="setting-desc">Horizontal over-the-shoulder shift (negative = left, 0 = centered, positive = right).</div>
+                  </div>
+                  <div class="setting-control setting-slider-wrap">
+                    <input type="range" class="setting-range" min="-200" max="250" step="5" value="${Math.round(gp.cameraShoulder * 100)}" data-range="cameraShoulder" />
+                    <span class="setting-val" data-val="cameraShoulder">${signedM(gp.cameraShoulder)}</span>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <div class="setting-label">Camera Pitch Angle</div>
+                    <div class="setting-desc">Default vertical tilt on spawn; adjusting previews live behind this menu.</div>
+                  </div>
+                  <div class="setting-control setting-slider-wrap">
+                    <input type="range" class="setting-range" min="-10" max="25" step="1" value="${Math.round(gp.cameraDefaultPitch)}" data-range="cameraDefaultPitch" />
+                    <span class="setting-val" data-val="cameraDefaultPitch">${Math.round(gp.cameraDefaultPitch)}°</span>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <div class="setting-label">Unlock Rest of Map (Cryo Wing)</div>
+                    <div class="setting-desc">Open or seal Wing 2 (Cryo Foundry &amp; Med-Bay) bulkheads immediately. ${wingCount}/3 wings accessible.</div>
+                  </div>
+                  <div class="setting-control">
+                    <button type="button" class="toggle-pill ${cryoOpen ? 'is-on' : ''}" data-act="toggle-cryo-wing">
+                      <span class="toggle-knob"></span><span>${cryoOpen ? 'UNLOCKED' : 'LOCKED'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <div class="setting-label">Unlock All Weapons</div>
+                    <div class="setting-desc">Grant access to all ${totalWeapons} weapons immediately for testing. (${unlockedWeaponCount}/${totalWeapons} unlocked)</div>
+                  </div>
+                  <div class="setting-control">
+                    <button type="button" class="btn btn-sm ${allWeaponsUnlocked ? '' : 'btn-primary'}" data-act="gameplay-unlock-weapons" ${allWeaponsUnlocked ? 'disabled' : ''}>
+                      ${allWeaponsUnlocked ? 'All Unlocked' : 'Unlock All'}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <div class="setting-label">Unlock All Defenses</div>
+                    <div class="setting-desc">Unlock every floor, wall, and ceiling trap/tower in the build dock. (${unlockedTowerCount}/${totalTowers} unlocked)</div>
+                  </div>
+                  <div class="setting-control">
+                    <button type="button" class="btn btn-sm ${allTowersUnlocked ? '' : 'btn-primary'}" data-act="gameplay-unlock-towers" ${allTowersUnlocked ? 'disabled' : ''}>
+                      ${allTowersUnlocked ? 'All Unlocked' : 'Unlock All'}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <div class="setting-label">Unlock All Upgrades &amp; +Scrap</div>
+                    <div class="setting-desc">Max out the full upgrade tree and ensure at least 3,000 scrap. (${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks} ranks)</div>
+                  </div>
+                  <div class="setting-control">
+                    <button type="button" class="btn btn-sm ${allUpgrades ? '' : 'btn-primary'}" data-act="unlock-all" ${allUpgrades ? 'disabled' : ''}>
+                      ${allUpgrades ? 'All Unlocked' : 'Unlock All'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-footer">
+              <div style="display:flex;align-items:center;gap:8px">
+                <button type="button" class="btn btn-sm ${everythingUnlocked ? '' : 'btn-primary'}" data-act="gameplay-unlock-all" ${everythingUnlocked ? 'disabled' : ''}>
+                  ${everythingUnlocked ? 'Everything Unlocked' : 'Unlock Everything'}
+                </button>
+                <button type="button" class="btn btn-sm btn-danger" data-act="gameplay-reset-camera">Reset Camera Defaults</button>
+              </div>
+              <span class="pause-foot-inline">Applies immediately</span>
+              <button type="button" class="btn btn-sm" data-act="pause-back-root">Done</button>
+            </div>
+          </div>
+        </div>
+      `;
+      this.bindActions();
+      this.bindSettingsControls();
       return;
     }
 
@@ -1892,6 +2251,25 @@ export class HudRenderer {
         } else if (key === 'fov') {
           if (readout) readout.textContent = `${Math.round(raw)}°`;
           this.engine.updateSettings({ graphics: { fov: raw } });
+        } else if (key === 'cameraHeight') {
+          const val = raw / 100;
+          if (readout) readout.textContent = `${val.toFixed(2)}m`;
+          this.engine.updateSettings({ gameplay: { cameraHeight: val } });
+        } else if (key === 'cameraLift') {
+          const val = raw / 100;
+          if (readout) readout.textContent = `${val > 0 ? '+' : ''}${val.toFixed(2)}m`;
+          this.engine.updateSettings({ gameplay: { cameraLift: val } });
+        } else if (key === 'cameraDistance') {
+          const val = raw / 100;
+          if (readout) readout.textContent = `${val.toFixed(1)}m`;
+          this.engine.updateSettings({ gameplay: { cameraDistance: val } });
+        } else if (key === 'cameraShoulder') {
+          const val = raw / 100;
+          if (readout) readout.textContent = `${val > 0 ? '+' : ''}${val.toFixed(2)}m`;
+          this.engine.updateSettings({ gameplay: { cameraShoulder: val } });
+        } else if (key === 'cameraDefaultPitch') {
+          if (readout) readout.textContent = `${Math.round(raw)}°`;
+          this.engine.updateSettings({ gameplay: { cameraDefaultPitch: raw } });
         }
       };
     });
@@ -1975,6 +2353,20 @@ export class HudRenderer {
           this.engine.playUiClick();
           this.pauseTab = 'settings';
           this.forceRerender();
+        } else if (act === 'pause-open-gameplay') {
+          this.engine.playUiClick();
+          this.pauseTab = 'gameplay';
+          this.forceRerender();
+        } else if (act === 'gameplay-unlock-weapons') {
+          this.engine.unlockAllWeapons();
+        } else if (act === 'gameplay-unlock-towers') {
+          this.engine.unlockAllTowers();
+        } else if (act === 'gameplay-unlock-all') {
+          this.engine.unlockAllGameplay();
+        } else if (act === 'gameplay-reset-camera') {
+          this.engine.playUiClick();
+          this.engine.resetCameraSettings();
+          this.forceRerender();
         } else if (act === 'pause-back-root') {
           this.engine.playUiClick();
           if (this.rebindingAction) this.cancelRebind();
@@ -2008,6 +2400,16 @@ export class HudRenderer {
         else if (act === 'reset-tree') this.engine.resetUpgrades();
         else if (act === 'toggle-cryo-wing') (this.engine as unknown as OptionalEngineHooks).toggleCryoWing?.();
         else if (act === 'dismiss-radio') (this.engine as unknown as OptionalEngineHooks).dismissRadio?.();
+      };
+    });
+
+    container.querySelectorAll<HTMLElement>('[data-aim-mode]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        this.engine.updateSettings({
+          gameplay: { aimConvergence: el.dataset.aimMode as AimConvergenceMode },
+        });
       };
     });
 

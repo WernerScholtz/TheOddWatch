@@ -74,6 +74,7 @@ export class UpgradeState {
     const fortCryo = r('fort_cryo');
     const fortSpikes = r('fort_spikes');
     const fortRange = r('fort_range');
+    const fortRotary = r('fort_rotary');
     const fortApex = r('fort_apex');
 
     const cmdBase = r('cmd_base');
@@ -84,6 +85,8 @@ export class UpgradeState {
     const cmdApex = r('cmd_apex');
 
     const maxTowerTier: 1 | 2 | 3 = fortApex > 0 ? 3 : fortBase > 0 ? 2 : 1;
+    const sentryBarrelCount: 1 | 3 | 6 = fortRotary >= 2 ? 6 : fortRotary === 1 ? 3 : 1;
+    const sentryFireRateMult = fortRotary >= 2 ? 2.0 : fortRotary === 1 ? 1.45 : 1;
 
     return {
       weaponDamageMult: 1 + arsBase * 0.15 + arsThermal * 0.1 + arsApex * 0.45,
@@ -99,6 +102,8 @@ export class UpgradeState {
       towerFireRateMult: 1 + fortRange * 0.16,
       towerRangeMult: 1 + fortRange * 0.18,
       maxTowerTier,
+      sentryBarrelCount,
+      sentryFireRateMult,
       arcChainBonus: fortArc,
       arcStunBonus: fortArc * 0.4,
       cryoSlowBonus: fortCryo * 0.14,

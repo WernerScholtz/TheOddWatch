@@ -3,6 +3,7 @@ import {
   ARENA_DEPTH,
   ARENA_WIDTH,
   CITADEL_MAP,
+  CONDUIT_HEIGHT,
   CORE_TILES,
   GRID_COLS,
   GRID_ROWS,
@@ -1317,16 +1318,45 @@ export class DungeonPathfinder {
   }
 
   /**
-   * Iterative push-out resolver for the player trooper. Always runs regardless of jump height
-   * against solid world geometry (perimeter walls/curbs, pillars, conduit bastions, and
-   * ground-blocking towers/barricades) so the player smoothly slides along surfaces and can
-   * never clip or get trapped inside any obstacle.
+   * Returns the walkable support elevation under the player's boots at `(x, z)`.
+   * Center conduit bastions (`CONDUIT_HEIGHT`) are walkable once the player clears their deck top.
+   */
+  public getPlayerSupportHeight(x: number, z: number, footRadius = 0.44): number {
+    const halfTile = TILE_SIZE * 0.5;
+    const halfW = halfTile + 0.05; // matches conduitFp width (capped ends)
+    const halfD = halfTile;        // matches conduitFp depth (top hard-deck rails)
+    const [tc, tr] = worldToGrid(x, z);
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const c = tc + dc;
+        const r = tr + dr;
+        if (!this.inBounds(c, r) || !this.conduitMask[r][c]) continue;
+        const [cx, cz] = gridToWorld(c, r);
+        const dx = Math.max(0, Math.abs(x - cx) - halfW);
+        const dz = Math.max(0, Math.abs(z - cz) - halfD);
+        if (dx * dx + dz * dz <= footRadius * footRadius) {
+          return CONDUIT_HEIGHT;
+        }
+      }
+    }
+    return 0;
+  }
+
+  /**
+   * Iterative push-out resolver for the player trooper. Always runs against solid world
+   * geometry (perimeter walls/curbs, locked wing bulkheads, pillars, props, and ground-blocking
+   * towers/barricades) so the player smoothly slides along surfaces and never clips or gets stuck.
+   * When `allowConduitClear` is true, elevated conduit decks become walkable above deck height
+   * with a smooth silhouette radius ramp when stepping off an edge (preventing edge snaps).
    */
   public resolvePlayerCollisions(
     x: number,
     z: number,
     circleR: number,
-    props: Array<{ shape: 'circle' | 'obb'; x: number; z: number; halfW: number; halfD: number; radius: number }> = []
+    props: Array<{ shape: 'circle' | 'obb'; x: number; z: number; halfW: number; halfD: number; radius: number }> = [],
+    playerY = 0,
+    allowConduitClear = false,
+    conduitFootR = 0.44
   ): { x: number; z: number } {
     let rx = x;
     let rz = z;
@@ -1345,6 +1375,24 @@ export class DungeonPathfinder {
       halfD: halfTile, // matches side glass, plinth, and top hard-deck rails
       radius: halfTile + 0.05,
     };
+
+    // Conduit vertical pass-through & smooth edge-fall radius ramp:
+    // - While above/at deck lip (CONDUIT_HEIGHT - 0.02), conduits are walkable (no pushout).
+    // - When descending past an edge after clearing the deck, smoothly widen from foot radius
+    //   (0.44m, boots) to full shoulder radius (circleR, torso) over 0.60m to prevent snapping.
+    // - When below deck height without clearing (ground / single jump), full circleR blocks solidly.
+    const conduitLipY = CONDUIT_HEIGHT - 0.02;
+    const conduitRampBottomY = CONDUIT_HEIGHT - 0.62;
+    let skipConduits = false;
+    let conduitCollideR = circleR;
+    if (allowConduitClear) {
+      if (playerY >= conduitLipY) {
+        skipConduits = true;
+      } else if (playerY > conduitRampBottomY) {
+        const t = (conduitLipY - playerY) / (conduitLipY - conduitRampBottomY);
+        conduitCollideR = conduitFootR + (circleR - conduitFootR) * t;
+      }
+    }
 
     for (let iter = 0; iter < 3; iter++) {
       // Static room props (cryo vats, furnaces, hive eggs, core dais)
@@ -1366,7 +1414,7 @@ export class DungeonPathfinder {
         }
       }
 
-      // Nearby void perimeter walls/curbs, structural pillars, and conduit bastions
+      // Nearby void perimeter walls/curbs, structural pillars, locked doors, and conduit bastions
       const [tc, tr] = worldToGrid(rx, rz);
       for (let dr = -2; dr <= 2; dr++) {
         for (let dc = -2; dc <= 2; dc++) {
@@ -1386,9 +1434,16 @@ export class DungeonPathfinder {
               rx = res.x;
               rz = res.z;
             }
-          } else if (this.conduitMask[r][c] || this.lockedTileMask[r][c]) {
+          } else if (this.lockedTileMask[r][c]) {
             const [cx, cz] = gridToWorld(c, r);
             const res = resolveCircleVsFootprint(rx, rz, circleR, cx, cz, 0, conduitFp);
+            if (res.hit) {
+              rx = res.x;
+              rz = res.z;
+            }
+          } else if (this.conduitMask[r][c] && !skipConduits) {
+            const [cx, cz] = gridToWorld(c, r);
+            const res = resolveCircleVsFootprint(rx, rz, conduitCollideR, cx, cz, 0, conduitFp);
             if (res.hit) {
               rx = res.x;
               rz = res.z;

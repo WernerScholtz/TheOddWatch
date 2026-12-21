@@ -1265,32 +1265,139 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     chandelierLights.push(cLight);
   }
 
-  // Tall glowing skylight lightwell shafts descending gracefully from the 22m Atrium skylights!
-  const shaftMatEast = new THREE.MeshBasicMaterial({
-    color: 0x9ef2ff,
-    transparent: true,
-    opacity: 0.045,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const shaftMatWest = new THREE.MeshBasicMaterial({
-    color: 0x72d8ff,
-    transparent: true,
-    opacity: 0.045,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
+  // Soft radial Gaussian floor light-pool texture (matching the cleanup drones' natural beam pools)
+  function createSkylightFloorPoolTexture(): THREE.CanvasTexture {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    const half = size * 0.5;
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0.0, 'rgba(255,255,255,0.85)');
+    grad.addColorStop(0.28, 'rgba(255,255,255,0.48)');
+    grad.addColorStop(0.62, 'rgba(255,255,255,0.14)');
+    grad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    const poolTex = new THREE.CanvasTexture(canvas);
+    poolTex.generateMipmaps = false;
+    poolTex.minFilter = THREE.LinearFilter;
+    poolTex.magFilter = THREE.LinearFilter;
+    poolTex.needsUpdate = true;
+    return poolTex;
+  }
+
+  // Soft Fresnel + vertical-fade volumetric skylight beam material (modeled on the cleanup drones' beams)
+  // Eliminates hard silhouette edges, top seams, and flat bottom cutoffs.
+  function createSkylightVolumetricMaterial(
+    colorHex: number,
+    opacity: number,
+    phase: number
+  ): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0.0 },
+        uColor: { value: new THREE.Color(colorHex) },
+        uOpacity: { value: opacity },
+        uPhase: { value: phase },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewPos;
+        void main() {
+          vUv = uv;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mvPos.xyz;
+          vNormalView = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        uniform float uPhase;
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewPos;
+        void main() {
+          // vUv.y == 1.0 at skylight aperture, 0.0 at floor
+          float topFade = smoothstep(1.0, 0.86, vUv.y);
+          float bottomFade = smoothstep(0.0, 0.2, vUv.y) * (0.26 + 0.74 * pow(clamp(vUv.y, 0.0, 1.0), 1.3));
+          float edge = abs(dot(normalize(vNormalView), normalize(vViewPos)));
+          float fresnel = pow(edge, 2.45);
+          // Subtle, seamlessly wrapped drifting haze shimmer
+          float haze = 0.88 + 0.08 * sin(vUv.y * 10.0 - uTime * 0.45 + uPhase)
+                     + 0.04 * sin(vUv.x * 18.849556 + uTime * 0.22 + uPhase * 1.7);
+          float alpha = topFade * bottomFade * fresnel * haze * uOpacity;
+          if (alpha < 0.0008) discard;
+          gl_FragColor = vec4(uColor * (0.88 + 0.35 * vUv.y), alpha);
+        }
+      `,
+    });
+  }
+
+  // Soft volumetric skylight shafts + Gaussian floor light-pools + real lower-level bounce lights
+  // descending from the 22m Atrium skylights (zero hard edges, matching cleanup drone lighting).
+  const skylightShaftMats: THREE.ShaderMaterial[] = [];
+  const skylightDynamicObjects: THREE.Object3D[] = [];
+  const skylightFloorPoolTex = createSkylightFloorPoolTexture();
+  let skShaftIdx = 0;
   for (const sk of skylights) {
     if (!sk.inAtrium) continue;
-    const shaftH = ATRIUM_Y - 1.2;
-    const lightShaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(sk.radius * 0.78, sk.radius * 1.42, shaftH, 16, 1, true),
-      sk.x > 25 ? shaftMatEast : shaftMatWest
+    const isEast = sk.x > 25;
+    const beamColor = isEast ? 0xb8f0ff : 0x9cdfff;
+    const floorY = 0.0;
+    const topY = sk.y - 0.1;
+    const shaftH = topY - floorY;
+    const shaftMat = createSkylightVolumetricMaterial(
+      beamColor,
+      isEast ? 0.056 : 0.062,
+      skShaftIdx * 2.1
     );
-    lightShaft.position.set(sk.x, shaftH * 0.5 + 1.0, sk.z);
+    skylightShaftMats.push(shaftMat);
+    const lightShaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(sk.radius * 0.78, sk.radius * 1.48, shaftH, 32, 1, true),
+      shaftMat
+    );
+    lightShaft.position.set(sk.x, floorY + shaftH * 0.5, sk.z);
     raftersGroup.add(lightShaft);
+    skylightDynamicObjects.push(lightShaft);
+
+    // Soft Gaussian floor light-pool decal right beneath the skylight
+    const poolRadius = sk.radius * (isEast ? 2.15 : 1.95);
+    const poolMat = new THREE.MeshBasicMaterial({
+      map: skylightFloorPoolTex,
+      color: beamColor,
+      transparent: true,
+      opacity: isEast ? 0.14 : 0.22,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const poolMesh = new THREE.Mesh(new THREE.PlaneGeometry(poolRadius * 2, poolRadius * 2), poolMat);
+    poolMesh.rotation.x = -Math.PI / 2;
+    poolMesh.position.set(sk.x, 0.045, sk.z);
+    raftersGroup.add(poolMesh);
+    skylightDynamicObjects.push(poolMesh);
+
+    // Real lower-height cool starlight illuminating the floor, props, catwalk & wet-chitin aliens
+    // (Aegis Core already has coreLight at y=5.2, so skip duplicating a floor light there)
+    if (!isEast) {
+      const floorFillLight = new THREE.PointLight(0xc2e9ff, 54, 42, 1.25);
+      floorFillLight.position.set(sk.x, 5.2, sk.z);
+      raftersGroup.add(floorFillLight);
+    }
+
+    skShaftIdx++;
   }
 
   // Build multi-tiered octagonal skylight bezels, bright glowing LED wells, linear light bars & starry space domes
@@ -2064,6 +2171,9 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
       hGroup.add(led);
     }
 
+    // Batch static bay frame, tunnel walls, ribs, guide strips & beacons while keeping sliding doors independent
+    batchStaticMeshes(hGroup, { exclude: [leftLeaf, rightLeaf] });
+
     const pos = new THREE.Vector3(wx, def.y, hz);
     const norm = new THREE.Vector3(0, 0, nz);
     const exitPoint = pos.clone().addScaledVector(norm, 3.8);
@@ -2103,7 +2213,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     surfaceLists: { wall: wallSurfaces },
   });
   batchStaticMeshes(raftersGroup, {
-    exclude: [...chandelierRings],
+    exclude: [...chandelierRings, ...skylightDynamicObjects],
     surfaceLists: { ceiling: ceilingSurfaces },
   });
 
@@ -2111,6 +2221,9 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     portalShaderMat.uniforms.uTime.value = t;
     cryoPortalShaderMat.uniforms.uTime.value = t;
     spaceDomeMat.uniforms.uTime.value = t;
+    for (let i = 0; i < skylightShaftMats.length; i++) {
+      skylightShaftMats[i].uniforms.uTime.value = t;
+    }
 
     // Smoothly animate Cryo Wing blast bulkheads & breach portal activation
     const targetOpen = cryoUnlocked ? 1 : 0;

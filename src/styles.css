@@ -603,6 +603,20 @@ body,
   box-shadow: inset 0 0 90px rgba(255, 34, 72, 0.78);
 }
 
+.slow-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 110px color-mix(in srgb, var(--slow-color, #40f6ff) 72%, transparent);
+}
+
+.corrode-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 85px rgba(188, 255, 38, 0.56);
+}
+
 /* ============ BOTTOM DOCKS (WEAPONS & TOWERS) ============ */
 .hud-bottom {
   position: fixed;
@@ -866,7 +880,7 @@ body,
 .branch-canvas {
   position: relative;
   flex: 1;
-  min-height: 410px;
+  min-height: 495px;
 }
 
 .branch-svg {
@@ -915,6 +929,20 @@ body,
   width: 68%;
   max-width: 248px;
   border-width: 1.5px;
+}
+
+.tree-node.compact {
+  padding: 5px 8px;
+}
+
+.tree-node.compact .tn-desc {
+  font-size: 9.5px;
+  line-height: 1.2;
+  margin-top: 2px;
+}
+
+.tree-node.compact .tn-foot {
+  margin-top: 3px;
 }
 
 .tn-top {
@@ -1158,6 +1186,158 @@ body,
   flex-wrap: wrap;
 }
 
+/* ============ PLAYER SUIT HP & STATUS BAR ============ */
+.player-vitals-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.suit-hp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 176px;
+  padding: 5px 10px 6px;
+  background: var(--bg-glass);
+  border: 1px solid rgba(78, 255, 198, 0.34);
+  border-radius: 4px;
+  backdrop-filter: blur(10px);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.suit-hp-card[data-state="warn"] {
+  border-color: rgba(255, 200, 72, 0.62);
+}
+
+.suit-hp-card[data-state="critical"] {
+  border-color: rgba(255, 68, 92, 0.85);
+  box-shadow: 0 0 14px rgba(255, 48, 80, 0.34);
+  animation: suit-hp-pulse 0.85s ease-in-out infinite alternate;
+}
+
+.suit-hp-card[data-state="corrode"] {
+  border-color: rgba(200, 255, 36, 0.82);
+  box-shadow: 0 0 14px rgba(188, 255, 36, 0.32);
+}
+
+.suit-hp-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-mono);
+  line-height: 1;
+}
+
+.suit-hp-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-dim);
+}
+
+.suit-hp-val {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #e6fff7;
+}
+
+.suit-hp-track {
+  width: 100%;
+  height: 7px;
+  background: rgba(255, 255, 255, 0.09);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.suit-hp-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #2ee69d, #56ffca);
+  transition: width 0.14s ease, background 0.16s ease;
+}
+
+.suit-hp-card[data-state="warn"] .suit-hp-fill {
+  background: linear-gradient(90deg, #f59e0b, #ffd166);
+}
+
+.suit-hp-card[data-state="critical"] .suit-hp-fill {
+  background: linear-gradient(90deg, #e11d48, #ff5c7a);
+}
+
+.suit-hp-card[data-state="corrode"] .suit-hp-fill {
+  background: linear-gradient(90deg, #84cc16, #d9ff38);
+}
+
+@keyframes suit-hp-pulse {
+  from {
+    box-shadow: 0 0 8px rgba(255, 48, 80, 0.24);
+  }
+  to {
+    box-shadow: 0 0 18px rgba(255, 48, 80, 0.56);
+  }
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--status-color, #c8ff24);
+  color: var(--status-color, #c8ff24);
+  background: rgba(8, 14, 22, 0.84);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--status-color, #c8ff24) 28%, transparent);
+}
+
+.status-corrode {
+  --status-color: #c8ff24;
+}
+
+.status-slow {
+  --status-color: #40f6ff;
+}
+
+.status-djump[data-state="ready"] {
+  --status-color: #56f2ff;
+}
+
+.status-djump[data-state="spent"] {
+  --status-color: #56f2ff;
+  opacity: 0.45;
+  box-shadow: none;
+}
+
+.status-djump[data-state="locked"] {
+  --status-color: #8ea4b8;
+  border-style: dashed;
+  opacity: 0.62;
+  box-shadow: none;
+}
+
+.status-djump[data-state="locked"] .status-dot,
+.status-djump[data-state="spent"] .status-dot {
+  box-shadow: none;
+  opacity: 0.45;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-color, #c8ff24);
+  box-shadow: 0 0 6px var(--status-color, #c8ff24);
+}
+
 .wing-pill {
   display: inline-flex;
   align-items: center;
@@ -1219,7 +1399,7 @@ body,
 .radio-comms-card {
   position: fixed;
   left: 14px;
-  top: 146px;
+  top: 158px;
   width: min(392px, calc(100vw - 28px));
   display: flex;
   align-items: center;

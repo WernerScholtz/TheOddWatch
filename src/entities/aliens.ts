@@ -3039,7 +3039,7 @@ function buildTailRagdoll(
   };
 }
 
-function getCrushMinScaleY(species: AlienSpeciesId): number {
+export function getCrushMinScaleY(species: AlienSpeciesId): number {
   switch (species) {
     case 'drone':
       return 0.24;
@@ -3250,6 +3250,163 @@ export function triggerAlienDeathPose(
     tentacleMaxSpeed: 1.0,
     settleHold: 0,
   };
+}
+
+function nudgeVerletParticle(
+  p: VerletParticle,
+  ix: number,
+  iy: number,
+  iz: number,
+  maxStepVel = 0.055
+): void {
+  let vx = p.pos.x - p.prev.x + ix;
+  let vy = p.pos.y - p.prev.y + iy;
+  let vz = p.pos.z - p.prev.z + iz;
+  const lenSq = vx * vx + vy * vy + vz * vz;
+  if (lenSq > maxStepVel * maxStepVel) {
+    const s = maxStepVel / Math.sqrt(lenSq);
+    vx *= s;
+    vy *= s;
+    vz *= s;
+  }
+  p.prev.set(p.pos.x - vx, p.pos.y - vy, p.pos.z - vz);
+}
+
+/**
+ * Wakes a settled ragdoll corpse and applies a directional local-space momentum impulse
+ * to the torso and all Verlet chains (head, limbs, tail, tentacles) without popping
+ * completed death visuals.
+ */
+export function applyAlienRagdollImpulse(
+  rig: AlienVisualRig,
+  localDir: THREE.Vector3,
+  options?: {
+    strength?: number;
+    upKick?: number;
+    flash?: number;
+    continuous?: boolean;
+    dt?: number;
+  }
+): void {
+  const rd = rig.ragdoll;
+  if (!rd || !rd.initialized) return;
+
+  const continuous = Boolean(options?.continuous);
+  const dtScale = continuous ? Math.min(0.05, Math.max(0.004, options?.dt ?? 0.016)) * 28 : 1;
+  const crushed = (rig.crushSquash ?? 0) > 0.2;
+  const crushMul = crushed ? 0.35 : 1.0;
+  const str = (options?.strength ?? 1.0) * crushMul * dtScale;
+  if (str <= 0.0001) return;
+
+  let dx = localDir.x;
+  let dz = localDir.z;
+  const dLen = Math.hypot(dx, dz);
+  if (dLen > 1e-4) {
+    dx /= dLen;
+    dz /= dLen;
+  } else {
+    dx = 0;
+    dz = 1;
+  }
+
+  // Wake ragdoll while keeping death progress p = 1.0 (no deflation/glow/tentacle reset)
+  const dur = Math.max(0.6, rig.deathDuration);
+  rig.deathSettled = false;
+  rd.settleHold = 0;
+  if (rig.deathTime > dur) {
+    rig.deathTime = dur;
+  }
+
+  // Subtle torso kick + angular rock + slight permanent yaw twist
+  const linKick = 1.35 * str;
+  rd.bodyVx = THREE.MathUtils.clamp(rd.bodyVx + dx * linKick, -3.2, 3.2);
+  rd.bodyVz = THREE.MathUtils.clamp(rd.bodyVz + dz * linKick, -3.2, 3.2);
+
+  const upKick = (options?.upKick ?? 0) * crushMul * (continuous ? dtScale * 0.25 : 1);
+  if (upKick > 0) {
+    rd.bodyVy = Math.min(2.8, Math.max(rd.bodyVy, 0) + upKick);
+  }
+
+  const angKick = 4.6 * str;
+  rd.bodyVrx = THREE.MathUtils.clamp(rd.bodyVrx + dz * angKick, -9.0, 9.0);
+  rd.bodyVrz = THREE.MathUtils.clamp(rd.bodyVrz - dx * angKick, -9.0, 9.0);
+  const spinDir = Math.random() < 0.5 ? -1 : 1;
+  rd.bodyVry = THREE.MathUtils.clamp(rd.bodyVry + spinDir * 1.4 * str, -5.0, 5.0);
+  rd.bodyTry += spinDir * (continuous ? 0.04 : 0.14) * Math.min(1.5, str);
+
+  // Whip head, limbs, tail & tentacles in the shot direction
+  const partKick = 0.026 * str;
+  const partUp = continuous ? 0 : Math.min(0.022, Math.max(0.004, upKick * 0.012));
+  const maxPartVel = continuous ? 0.032 : 0.058;
+
+  if (rd.head) {
+    nudgeVerletParticle(
+      rd.head.tip,
+      dx * partKick * 1.15 + randRange(-0.006, 0.006) * str,
+      partUp * 0.9,
+      dz * partKick * 1.15 + randRange(-0.006, 0.006) * str,
+      maxPartVel
+    );
+  }
+
+  const nudgeLimbs = (chains: LimbRagdollChain[]) => {
+    for (const ch of chains) {
+      const jitterX = randRange(-0.35, 0.35);
+      const jitterZ = randRange(-0.35, 0.35);
+      nudgeVerletParticle(
+        ch.knee,
+        (dx + jitterX * 0.4) * partKick * 0.72,
+        partUp * 0.65,
+        (dz + jitterZ * 0.4) * partKick * 0.72,
+        maxPartVel
+      );
+      if (ch.tip) {
+        nudgeVerletParticle(
+          ch.tip,
+          (dx + jitterX * 0.6) * partKick * 1.05,
+          partUp,
+          (dz + jitterZ * 0.6) * partKick * 1.05,
+          maxPartVel
+        );
+      }
+    }
+  };
+  nudgeLimbs(rd.legs);
+  nudgeLimbs(rd.arms);
+
+  if (rd.tail) {
+    const n = rd.tail.nodes.length;
+    for (let i = 1; i < n; i++) {
+      const f = i / Math.max(1, n - 1);
+      nudgeVerletParticle(
+        rd.tail.nodes[i],
+        dx * partKick * (0.45 + f * 0.85),
+        partUp * f,
+        dz * partKick * (0.45 + f * 0.85),
+        maxPartVel
+      );
+    }
+  }
+
+  if (rig.ragdollTentacles && rig.ragdollTentacles.group.visible) {
+    for (const ch of rig.ragdollTentacles.chains) {
+      const n = ch.nodes.length;
+      for (let i = 1; i < n; i++) {
+        const f = i / Math.max(1, n - 1);
+        nudgeVerletParticle(
+          ch.nodes[i],
+          (dx + randRange(-0.22, 0.22)) * partKick * (0.35 + f * 0.95),
+          partUp * (0.5 + f * 0.6),
+          (dz + randRange(-0.22, 0.22)) * partKick * (0.35 + f * 0.95),
+          maxPartVel
+        );
+      }
+    }
+  }
+
+  if (options?.flash) {
+    rig.hitFlash = Math.max(rig.hitFlash, Math.min(0.24, options.flash));
+  }
 }
 
 export function computeAlienSupportMinY(rig: AlienVisualRig): number {

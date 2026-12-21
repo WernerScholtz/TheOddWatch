@@ -1245,7 +1245,18 @@ export class SoundEngine {
     this.noiseAt(out.in, 'white', 0, 0.025, 4400, 2200, 1.8, 'highpass', 0.09, 0.002);
   }
 
-  /** Colossal hydraulic ceiling slam (replaces wrong railgun sound!). */
+  /** Hydraulic release & air rush as a ceiling crusher starts falling. */
+  public playCrusherDrop(pos?: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.28, 12, 68);
+    if (sp.skip || !this.canPlay('crusher_drop', 140, true)) return;
+    const out = this.createVoiceOutput(sp, 0.42);
+    if (!out) return;
+    const p = randRange(0.94, 1.06);
+    this.oscAt(out.in, 0, 260 * p, 92, 0.14, 'triangle', 0.12, 0.006, 900);
+    this.noiseAt(out.in, 'pink', 0.01, 0.28, 2200, 420, 1.4, 'bandpass', 0.24, 0.012);
+  }
+
+  /** Colossal hydraulic ceiling slam timed to exact deck impact. */
   public playCrusher(pos?: AudioPos, tier = 1): void {
     const sp = this.getSpatial(pos, 0.44, 15, 74);
     if (sp.skip || !this.canPlay('crusher', 140, true)) return;
@@ -1254,10 +1265,8 @@ export class SoundEngine {
     const p = randRange(0.94, 1.05);
     const heavy = 1 + (tier - 1) * 0.09;
 
-    // Hydraulic drop whoosh
-    this.noiseAt(out.in, 'pink', 0, 0.09, 1800, 380, 1.6, 'bandpass', 0.22, 0.008);
-    // Seismic steel-on-deck KA-THOOM
-    const slam = 0.055;
+    // Seismic steel-on-deck KA-THOOM right on impact
+    const slam = 0.006;
     this.oscAt(out.in, slam, 96 * p, 22, 0.56, 'sine', 0.72 * heavy, 0.003);
     this.noiseAt(out.in, 'brown', slam, 0.62, 640 * p, 82, 0.9, 'lowpass', 0.62 * heavy, 0.003);
     this.noiseAt(out.in, 'pink', slam, 0.28, 1650, 290, 1.4, 'bandpass', 0.34, 0.002);
@@ -1421,6 +1430,15 @@ export class SoundEngine {
     if (!out) return;
     this.noiseAt(out.in, 'pink', 0, 0.2, 2200, 480, 1.4, 'bandpass', 0.28, 0.008);
     this.oscAt(out.in, 0, 180, 58, 0.13, 'sine', 0.2, 0.006);
+  }
+
+  public playDoubleJump(): void {
+    if (!this.canPlay('double_jump', 70, true)) return;
+    const out = this.createVoiceOutput(this.getSpatial(undefined, 0.16), 0.26);
+    if (!out) return;
+    this.noiseAt(out.in, 'pink', 0, 0.18, 1600, 3200, 1.6, 'bandpass', 0.24, 0.008);
+    this.oscAt(out.in, 0, 240, 560, 0.12, 'triangle', 0.16, 0.005, 1100);
+    this.oscAt(out.in, 0.02, 160, 92, 0.11, 'sine', 0.16, 0.005);
   }
 
   public playError(): void {
@@ -1597,6 +1615,29 @@ export class SoundEngine {
     this.metallicPing(out.in, impact, 218, 0.2, 0.44);
   }
 
+  /** Cable release snap when the cargo crate begins falling. */
+  public playCargoSnap(): void {
+    if (!this.canPlay('cargo_snap', 200, true)) return;
+    const out = this.createVoiceOutput(this.getSpatial(undefined, 0.32), 0.45);
+    if (!out) return;
+    this.oscAt(out.in, 0.0, 1620, 220, 0.09, 'triangle', 0.14, 0.002, 2400);
+    this.noiseAt(out.in, 'white', 0.0, 0.08, 4400, 1200, 2.4, 'bandpass', 0.22, 0.002);
+    this.noiseAt(out.in, 'pink', 0.03, 0.36, 1800, 340, 1.3, 'bandpass', 0.18, 0.02);
+  }
+
+  /** Heavy 8-ton cargo container slam timed to exact deck impact. */
+  public playCargoImpact(pos?: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.46, 16, 80);
+    if (sp.skip || !this.canPlay('cargo_impact', 200, true)) return;
+    const out = this.createVoiceOutput(sp, 0.9, { drive: 'hard' });
+    if (!out) return;
+    const impact = 0.006;
+    this.oscAt(out.in, impact, 118, 26, 0.58, 'sine', 0.68, 0.004);
+    this.noiseAt(out.in, 'brown', impact, 0.62, 1400, 160, 1.1, 'lowpass', 0.6, 0.004);
+    this.noiseAt(out.in, 'pink', impact, 0.3, 2400, 620, 2.0, 'bandpass', 0.3, 0.003);
+    this.metallicPing(out.in, impact, 218, 0.2, 0.46);
+  }
+
   public playCryoBurst(): void {
     if (!this.canPlay('cryo_burst', 300, true)) return;
     const out = this.createVoiceOutput(this.getSpatial(undefined, 0.34), 1.35);
@@ -1650,5 +1691,26 @@ export class SoundEngine {
       this.oscAt(out.in, i * 0.025, f * 1.004, f, 1.18, 'triangle', 0.026, 0.2, 1200);
     }
     this.noiseAt(out.in, 'pink', 0.04, 0.68, 1200, 4200, 2.6, 'bandpass', 0.09, 0.08);
+  }
+
+  public playAcidSplash(kind: 'damage' | 'slow' | 'both', pos?: AudioPos): void {
+    if (!this.canPlay(`acid_splash_${kind}`, 90, false)) return;
+    const out = this.createVoiceOutput(this.getSpatial(pos, kind === 'both' ? 0.34 : 0.24), 0.52);
+    if (!out) return;
+    if (kind === 'slow') {
+      // Thick viscous bio-gel splat
+      this.oscAt(out.in, 0.0, 240, 88, 0.18, 'sine', 0.26, 0.008);
+      this.oscAt(out.in, 0.05, 165, 310, 0.14, 'triangle', 0.09, 0.02, 720);
+      this.noiseAt(out.in, 'pink', 0.0, 0.26, 950, 260, 1.6, 'lowpass', 0.24, 0.006);
+    } else if (kind === 'both') {
+      // Heavy apex bile impact + caustic sizzle
+      this.oscAt(out.in, 0.0, 190, 56, 0.24, 'sine', 0.34, 0.006);
+      this.noiseAt(out.in, 'white', 0.02, 0.42, 3400, 1200, 1.8, 'bandpass', 0.22, 0.01);
+      this.noiseAt(out.in, 'pink', 0.0, 0.32, 1200, 320, 1.2, 'lowpass', 0.26, 0.006);
+    } else {
+      // Corrosive acid splash + hiss
+      this.oscAt(out.in, 0.0, 290, 108, 0.14, 'triangle', 0.16, 0.006, 900);
+      this.noiseAt(out.in, 'white', 0.0, 0.34, 4200, 1750, 2.2, 'bandpass', 0.24, 0.008);
+    }
   }
 }

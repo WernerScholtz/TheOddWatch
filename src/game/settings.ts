@@ -1,5 +1,6 @@
 export type GraphicsPreset = 'low' | 'medium' | 'high' | 'ultra' | 'custom';
 export type ShadowQuality = 'off' | 'standard' | 'high';
+export type AimConvergenceMode = 'dynamic' | 'world' | 'clamped';
 
 export type KeyBindAction =
   | 'moveForward'
@@ -44,11 +45,21 @@ export interface GraphicsSettings {
   showFps: boolean;
 }
 
+export interface GameplaySettings {
+  aimConvergence: AimConvergenceMode;
+  cameraHeight: number; // 0.8..3.2 m (vertical pivot height above floor)
+  cameraLift: number; // -0.8..2.2 m (extra vertical offset relative to pivot)
+  cameraDistance: number; // 3.0..12.0 m (spring-arm boom distance behind character)
+  cameraShoulder: number; // -2.0..2.5 m (lateral right+/left- shoulder offset)
+  cameraDefaultPitch: number; // -10..25 deg (starting / neutral camera pitch angle)
+}
+
 export interface GameSettings {
   sound: SoundSettings;
   mouse: MouseSettings;
   keyboard: KeyBindings;
   graphics: GraphicsSettings;
+  gameplay: GameplaySettings;
 }
 
 export interface KeyBindMeta {
@@ -62,7 +73,7 @@ export const KEY_BIND_LIST: KeyBindMeta[] = [
   { action: 'moveBack', label: 'Move Backward', group: 'Movement' },
   { action: 'moveLeft', label: 'Strafe Left', group: 'Movement' },
   { action: 'moveRight', label: 'Strafe Right', group: 'Movement' },
-  { action: 'jump', label: 'Jump', group: 'Movement' },
+  { action: 'jump', label: 'Jump / Double Jump', group: 'Movement' },
   { action: 'dash', label: 'Thruster Dash', group: 'Movement' },
   { action: 'interact', label: 'Use Room Prop', group: 'Combat & Build' },
   { action: 'upgrade', label: 'Upgrade Tower', group: 'Combat & Build' },
@@ -149,6 +160,14 @@ export const DEFAULT_SETTINGS: GameSettings = {
     fog: true,
     showFps: false,
   },
+  gameplay: {
+    aimConvergence: 'world',
+    cameraHeight: 1.55,
+    cameraLift: 0.2,
+    cameraDistance: 6.8,
+    cameraShoulder: 1.2,
+    cameraDefaultPitch: 5,
+  },
 };
 
 const STORAGE_KEY = 'xenocrypt.settings.v1';
@@ -164,6 +183,7 @@ export function cloneSettings(s: GameSettings): GameSettings {
     mouse: { ...s.mouse },
     keyboard: { ...s.keyboard },
     graphics: { ...s.graphics },
+    gameplay: { ...s.gameplay },
   };
 }
 
@@ -234,6 +254,28 @@ export function loadSettings(): GameSettings {
       }
       if (typeof g.fog === 'boolean') base.graphics.fog = g.fog;
       if (typeof g.showFps === 'boolean') base.graphics.showFps = g.showFps;
+    }
+
+    if (parsed.gameplay) {
+      const mode = parsed.gameplay.aimConvergence;
+      if (mode === 'dynamic' || mode === 'world' || mode === 'clamped') {
+        base.gameplay.aimConvergence = mode;
+      }
+      if (typeof parsed.gameplay.cameraHeight === 'number') {
+        base.gameplay.cameraHeight = clamp(parsed.gameplay.cameraHeight, 0.8, 3.2);
+      }
+      if (typeof parsed.gameplay.cameraLift === 'number') {
+        base.gameplay.cameraLift = clamp(parsed.gameplay.cameraLift, -0.8, 2.2);
+      }
+      if (typeof parsed.gameplay.cameraDistance === 'number') {
+        base.gameplay.cameraDistance = clamp(parsed.gameplay.cameraDistance, 3.0, 12.0);
+      }
+      if (typeof parsed.gameplay.cameraShoulder === 'number') {
+        base.gameplay.cameraShoulder = clamp(parsed.gameplay.cameraShoulder, -2.0, 2.5);
+      }
+      if (typeof parsed.gameplay.cameraDefaultPitch === 'number') {
+        base.gameplay.cameraDefaultPitch = clamp(parsed.gameplay.cameraDefaultPitch, -10, 25);
+      }
     }
   } catch {
     // Ignore storage read errors in restricted environments
