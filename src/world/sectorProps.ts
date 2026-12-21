@@ -5,6 +5,7 @@ import type { InteractivePropKind, PropPromptInfo, WingId } from '../types';
 import type { PropAnchorDef } from '../game/shipLayout';
 import type { SectorDef } from '../game/sectors';
 import { sectorGridToWorld } from '../game/sectors';
+import { getSectorTerrain } from './terrain';
 import type {
   CargoDropState,
   PropActivationResult,
@@ -241,6 +242,7 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
     centerX: 0,
     centerZ: 0,
     bottomY: 9.0,
+    floorY: 0,
     halfW: 1.9,
     halfD: 1.4,
     effectRadius: 11.0,
@@ -252,12 +254,13 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
   const screenGeo = trackGeo(new THREE.PlaneGeometry(1.04, 0.6));
   const beaconGeo = trackGeo(new THREE.SphereGeometry(0.14, 10, 8));
 
+  const terrain = getSectorTerrain(sector);
   for (let idx = 0; idx < props.length; idx++) {
     const def = props[idx];
     const [cx, cz] = sectorGridToWorld(sector, def.col, def.row);
     const [tx, tz] = sectorGridToWorld(sector, def.targetCol, def.targetRow);
-    const consolePos = new THREE.Vector3(cx, 0, cz);
-    const targetPos = new THREE.Vector3(tx, 0, tz);
+    const consolePos = new THREE.Vector3(cx, terrain.heightAt(cx, cz), cz);
+    const targetPos = new THREE.Vector3(tx, terrain.heightAt(tx, tz), tz);
     const accent = new THREE.Color(def.accentColor);
 
     const pGroup = new THREE.Group();
@@ -361,7 +364,7 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
         vortexMat
       );
       vortex.position.copy(targetPos).add(new THREE.Vector3(0, 2.2, 0));
-      vortex.lookAt(consolePos.x, 2.2, consolePos.z);
+      vortex.lookAt(consolePos.x, targetPos.y + 2.2, consolePos.z);
       vortex.rotateX(Math.PI * 0.5);
       group.add(vortex);
 
@@ -385,20 +388,22 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
       );
       const dropDecal = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(5.2, 5.2)), dropMat);
       dropDecal.rotation.x = -Math.PI * 0.5;
-      dropDecal.position.set(targetPos.x, 0.04, targetPos.z);
+      dropDecal.position.set(targetPos.x, targetPos.y + 0.04, targetPos.z);
       group.add(dropDecal);
 
       const crateMat = trackMat(
         new THREE.MeshStandardMaterial({
-          color: sector.id === 'smelter' ? 0xd96228 : 0x5c728a,
+          map: tex.barricadeArmor.map,
+          normalMap: tex.barricadeArmor.normalMap,
+          color: sector.id === 'smelter' ? 0xff9a5c : 0xb4c8dc,
           emissive: sector.id === 'smelter' ? 0xff4510 : 0x0a1420,
-          emissiveIntensity: sector.id === 'smelter' ? 0.85 : 0.2,
+          emissiveIntensity: sector.id === 'smelter' ? 0.22 : 0.2,
           roughness: 0.48,
           metalness: 0.74,
         })
       );
       const crate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.8, 2.9, 2.8)), crateMat);
-      const hoverY = Math.min(11.5, sector.ceilingHeight - 3.5);
+      const hoverY = Math.min(targetPos.y + 11.5, sector.ceilingHeight - 3.5);
       crate.position.set(targetPos.x, hoverY, targetPos.z);
       crate.castShadow = true;
       group.add(crate);
@@ -416,6 +421,7 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
         cargoDropState.hitFloor = false;
         cargoDropState.centerX = targetPos.x;
         cargoDropState.centerZ = targetPos.z;
+        cargoDropState.floorY = targetPos.y;
         cargoDropState.bottomY = crateY - 1.45;
         cargoDropState.effectRadius = def.effectRadius;
       };
@@ -434,8 +440,8 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
           if (!settled) {
             crateVy -= 56 * dt;
             crateY += crateVy * dt;
-            if (crateY <= 1.45) {
-              crateY = 1.45;
+            if (crateY <= targetPos.y + 1.45) {
+              crateY = targetPos.y + 1.45;
               settled = true;
               cargoDropState.falling = false;
               cargoDropState.hitFloor = true;
@@ -470,7 +476,7 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
         mistMat
       );
       mistDisc.rotation.x = -Math.PI * 0.5;
-      mistDisc.position.set(targetPos.x, 0.25, targetPos.z);
+      mistDisc.position.set(targetPos.x, targetPos.y + 0.25, targetPos.z);
       group.add(mistDisc);
 
       onUpdate = (_dt, elapsed, _ar, isActive) => {
@@ -490,7 +496,7 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
         })
       );
       const mugPivot = new THREE.Group();
-      mugPivot.position.set(targetPos.x, 3.8, targetPos.z);
+      mugPivot.position.set(targetPos.x, targetPos.y + 3.8, targetPos.z);
       const mugBody = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.1, 0.95, 2.2, 16)), holoMat);
       const mugHandle = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.65, 0.18, 8, 16)), holoMat);
       mugHandle.position.set(1.25, 0, 0);
@@ -501,7 +507,7 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
         beacon.position.y = 2.08 + Math.sin(elapsed * 3.2 + idx) * 0.08;
         holoMat.opacity = isActive ? 0.65 + 0.25 * Math.sin(elapsed * 8.0) : 0;
         mugPivot.rotation.y = elapsed * 2.2;
-        mugPivot.position.y = 3.6 + Math.sin(elapsed * 2.8) * 0.45;
+        mugPivot.position.y = targetPos.y + 3.6 + Math.sin(elapsed * 2.8) * 0.45;
       };
     } else if (def.kind === 'repair_terminal') {
       const domeMat = trackMat(
@@ -543,7 +549,7 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
       );
       const warnRing = new THREE.Mesh(trackGeo(new THREE.RingGeometry(2.6, 3.8, 28)), warnMat);
       warnRing.rotation.x = -Math.PI * 0.5;
-      warnRing.position.set(targetPos.x, 0.06, targetPos.z);
+      warnRing.position.set(targetPos.x, targetPos.y + 0.06, targetPos.z);
       group.add(warnRing);
 
       onUpdate = (_dt, elapsed, _ar, isActive) => {
@@ -621,7 +627,7 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
       cooldownDuration: best.def.cooldown,
       activeRemaining: best.activeRemaining,
       wing: best.def.wing,
-      worldPos: [best.consolePos.x, 1.8, best.consolePos.z],
+      worldPos: [best.consolePos.x, best.consolePos.y + 1.8, best.consolePos.z],
     };
   }
 

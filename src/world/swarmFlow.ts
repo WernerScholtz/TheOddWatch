@@ -17,6 +17,8 @@ export interface SwarmFlowProblem {
   rows: number;
   /** 1 where aliens of this field's size can stand and still reach the core */
   open: (idx: number) => boolean;
+  /** False where a ledge separates two neighbouring cells (0 west, 1 east, 2 north, 3 south) */
+  linked: (idx: number, side: number) => boolean;
   /** Relative pull of flow through a row (lane preference); 1 = neutral */
   rowWeight: (row: number) => number;
   sinks: number[];
@@ -94,7 +96,7 @@ export class SwarmFlowField {
   }
 
   private build(problem: SwarmFlowProblem): void {
-    const { cols, rows, open, rowWeight, sinks, sources } = problem;
+    const { cols, rows, open, linked, rowWeight, sinks, sources } = problem;
     const n = cols * rows;
     if (cols !== this.cols || rows !== this.rows) {
       this.cols = cols;
@@ -150,7 +152,7 @@ export class SwarmFlowField {
       const adj = [c > 0 ? idx - 1 : -1, c < cols - 1 ? idx + 1 : -1, r > 0 ? idx - cols : -1, r < rows - 1 ? idx + cols : -1];
       for (let k = 0; k < 4; k++) {
         const nb = adj[k];
-        const usable = nb >= 0 && (isSink[nb] === 1 || slot[nb] >= 0);
+        const usable = nb >= 0 && (isSink[nb] === 1 || slot[nb] >= 0) && linked(idx, k);
         this.neighbors[o + k] = usable ? nb : -1;
         this.weights[o + k] = usable ? (own + rowWeight(Math.floor(nb / cols))) * 0.5 : 0;
       }
@@ -195,8 +197,9 @@ export class SwarmFlowField {
   /**
    * Downhill direction at fractional cell coordinates (cell centres sit on integers),
    * blended bilinearly so paths curve smoothly. Null if the floor there is unsolved.
+   * `usable` leaves out cells on another deck level.
    */
-  public sample(fc: number, fr: number): { dx: number; dz: number } | null {
+  public sample(fc: number, fr: number, usable: (idx: number) => boolean): { dx: number; dz: number } | null {
     if (!this.ready) return null;
     const c0 = Math.floor(fc);
     const r0 = Math.floor(fr);
@@ -211,7 +214,7 @@ export class SwarmFlowField {
         const c = c0 + dc;
         if (c < 0 || c >= this.cols) continue;
         const idx = r * this.cols + c;
-        if (!this.valid[idx]) continue;
+        if (!this.valid[idx] || !usable(idx)) continue;
         const w = (dc ? tx : 1 - tx) * (dr ? tz : 1 - tz);
         x -= this.gradX[idx] * w;
         z -= this.gradZ[idx] * w;

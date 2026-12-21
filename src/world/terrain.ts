@@ -1,0 +1,675 @@
+import type { SectorDef } from '../game/sectors';
+import type { TerrainLayer, TerrainRoof } from './terrainShapes';
+
+/** Partition cells per tile edge (0.8 m cells) */
+const SUB = 4;
+/** Height difference nobody can walk over */
+export const MAX_STEP_UP = 0.6;
+/** Face heights below this are stair treads, not obstacles */
+const CLIFF_MIN = 0.7;
+
+type Vec2 = [number, number];
+
+/** Convex piece of deck / bulkhead top / pit floor, in world X,Z */
+export interface TerrainPoly {
+  points: Vec2[];
+  /** -1 = outer hull */
+  layer: number;
+  roof: number;
+  /** Stair tread index, or -1 */
+  tread: number;
+}
+
+/** Vertical face between two different heights; its normal points at the lower side */
+export interface TerrainFace {
+  kind: 'hull' | 'bulkhead' | 'cliff' | 'pit' | 'riser' | 'lintel';
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  nx: number;
+  nz: number;
+  /** Bottom and top height at each end */
+  b0: number;
+  b1: number;
+  t0: number;
+  t1: number;
+}
+
+export interface TerrainHit {
+  x: number;
+  y: number;
+  z: number;
+  nx: number;
+  ny: number;
+  nz: number;
+  dist: number;
+  kind: 'floor' | 'wall' | 'roof';
+}
+
+export type GroundKind = 'floor' | 'slope' | 'pit' | 'solid';
+
+const HULL_INDEX = -1;
+const MIXED = -2;
+
+/**
+ * Walkable elevation for one sector: exact curved outlines, terraces, stairs, pits and
+ * tunnel roofs, with one deck height per X,Z point. Rendering, navigation, collisions,
+ * aiming and the minimap all read from here, so they can never disagree.
+ */
+export class SectorTerrain {
+  public readonly halfW: number;
+  public readonly halfD: number;
+  public readonly polys: TerrainPoly[] = [];
+  public readonly faces: TerrainFace[] = [];
+  public readonly layers: TerrainLayer[];
+  public readonly roofs: TerrainRoof[];
+  public readonly ceilingY: number;
+  public readonly minY: number;
+
+  private readonly T: number;
+  private readonly cols: number;
+  private readonly rows: number;
+  private readonly cell: number;
+  private readonly cc: number;
+  private readonly cr: number;
+  /** Layer index per cell, or MIXED */
+  private readonly cellLayer: Int16Array;
+  private readonly cellMixed = new Map<number, number[]>();
+  private readonly cellRoofs = new Map<number, number[]>();
+
+  // Distance fields sampled on cell corners
+  private readonly nc: number;
+  private readonly nr: number;
+  /** To the nearest wall; negative inside bulkheads */
+  private readonly wallD: Float32Array;
+  /** To the nearest wall, ledge or pit rim; negative where nobody can stand */
+  private readonly edgeD: Float32Array;
+  /** To any vertical face at all (ray marching) */
+  private readonly faceD: Float32Array;
+
+  constructor(sector: SectorDef) {
+    this.T = sector.tileSize;
+    this.cols = sector.cols;
+    this.rows = sector.rows;
+    this.halfW = (this.cols * this.T) / 2;
+    this.halfD = (this.rows * this.T) / 2;
+    this.cell = this.T / SUB;
+    this.cc = this.cols * SUB;
+    this.cr = this.rows * SUB;
+    this.ceilingY = sector.ceilingHeight;
+    this.layers = sector.layout.layers;
+    this.roofs = sector.layout.roofs;
+    this.minY = Math.min(0, ...this.layers.map((l) => Math.min(l.y0, l.y1)));
+    this.cellLayer = new Int16Array(this.cc * this.cr);
+    this.nc = this.cc + 1;
+    this.nr = this.cr + 1;
+
+    this.partition();
+    this.buildFaces();
+    this.wallD = this.distanceField((f) => f.kind === 'hull' || f.kind === 'bulkhead', (k) => k === 'solid');
+    this.edgeD = this.distanceField(
+      (f) => f.kind !== 'riser' && f.kind !== 'lintel',
+      (k) => k === 'solid' || k === 'pit'
+    );
+    this.faceD = this.distanceField(() => true, () => false);
+  }
+
+  // ---------------------------------------------------------------- queries
+
+  public layerIndexAt(x: number, z: number): number {
+    const c = Math.floor((x + this.halfW) / this.cell);
+    const r = Math.floor((z + this.halfD) / this.cell);
+    if (c < 0 || r < 0 || c >= this.cc || r >= this.cr) return HULL_INDEX;
+    const cellIdx = r * this.cc + c;
+    const li = this.cellLayer[cellIdx];
+    if (li !== MIXED) return li;
+    const tc = this.toCol(x);
+    const tr = this.toRow(z);
+    for (const i of this.cellMixed.get(cellIdx)!) {
+      if (this.layers[i].shape.sdf(tc, tr) <= 0) return i;
+    }
+    return HULL_INDEX;
+  }
+
+  public kindAt(x: number, z: number): GroundKind {
+    const li = this.layerIndexAt(x, z);
+    return li < 0 ? 'solid' : this.layers[li].kind;
+  }
+
+  /** Deck height (smooth on stairs); the top of a bulkhead, or the bottom of a pit */
+  public heightAt(x: number, z: number): number {
+    return this.layerHeight(this.layerIndexAt(x, z), x, z);
+  }
+
+  /** Underside of a tunnel roof overhead, or the sector ceiling */
+  public ceilingAt(x: number, z: number): number {
+    const i = this.roofIndexAt(x, z);
+    return i < 0 ? this.ceilingY : this.roofs[i].y;
+  }
+
+  public isWalkable(x: number, z: number): boolean {
+    const k = this.kindAt(x, z);
+    return k === 'floor' || k === 'slope';
+  }
+
+  /** Deck normal: straight up, or tilted on stairs and ramps */
+  public normalAt(x: number, z: number): [number, number, number] {
+    const [sx, sz] = this.slopeNormal(this.layerIndexAt(x, z), x, z);
+    const l = Math.hypot(sx, 1, sz);
+    return [sx / l, 1 / l, sz / l];
+  }
+
+  public wallDistance(x: number, z: number): number {
+    return this.sampleField(this.wallD, x, z);
+  }
+
+  /** Room to stand: distance to the nearest wall, ledge or pit rim */
+  public edgeDistance(x: number, z: number): number {
+    return this.sampleField(this.edgeD, x, z);
+  }
+
+  /** Unit vector pointing away from the nearest wall */
+  public awayFromWall(x: number, z: number): Vec2 {
+    return this.gradient(this.wallD, x, z);
+  }
+
+  /** Unit vector pointing away from the nearest wall, ledge or pit rim */
+  public awayFromEdge(x: number, z: number): Vec2 {
+    return this.gradient(this.edgeD, x, z);
+  }
+
+  /** Slides a circle out of walls (and ledges & pits when `ledgeRadius` is given) */
+  public pushOut(x: number, z: number, radius: number, ledgeRadius = 0): Vec2 {
+    let px = x;
+    let pz = z;
+    for (let i = 0; i < 4; i++) {
+      let moved = false;
+      const d = this.wallDistance(px, pz);
+      if (d < radius) {
+        const [gx, gz] = this.gradient(this.wallD, px, pz);
+        px += gx * (radius - d);
+        pz += gz * (radius - d);
+        moved = true;
+      }
+      if (ledgeRadius > 0) {
+        const e = this.edgeDistance(px, pz);
+        if (e < ledgeRadius) {
+          const [gx, gz] = this.gradient(this.edgeD, px, pz);
+          px += gx * (ledgeRadius - e);
+          pz += gz * (ledgeRadius - e);
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    return [px, pz];
+  }
+
+  /** True when a walker cannot step straight from one point to the other */
+  public blocksWalk(x0: number, z0: number, x1: number, z1: number, step = 0.2): boolean {
+    const d = Math.hypot(x1 - x0, z1 - z0);
+    const n = Math.max(1, Math.ceil(d / step));
+    let prev = this.heightAt(x0, z0);
+    for (let i = 1; i <= n; i++) {
+      const x = x0 + ((x1 - x0) * i) / n;
+      const z = z0 + ((z1 - z0) * i) / n;
+      if (!this.isWalkable(x, z)) return true;
+      const h = this.heightAt(x, z);
+      if (Math.abs(h - prev) > MAX_STEP_UP * 0.8) return true;
+      prev = h;
+    }
+    return false;
+  }
+
+  /** Same as `blocksWalk` for flyers: only bulkheads are in the way */
+  public blocksFlight(x0: number, z0: number, x1: number, z1: number): boolean {
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.3));
+    for (let i = 1; i <= n; i++) {
+      if (this.kindAt(x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n) === 'solid') return true;
+    }
+    return false;
+  }
+
+  /** Level enough, across the whole footprint, for a tower to stand on */
+  public isLevel(points: Array<[number, number]>, tolerance = 0.12): boolean {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const [x, z] of points) {
+      const li = this.layerIndexAt(x, z);
+      if (li < 0 || this.layers[li].kind !== 'floor') return false;
+      const h = this.layers[li].y0;
+      lo = Math.min(lo, h);
+      hi = Math.max(hi, h);
+    }
+    return hi - lo <= tolerance;
+  }
+
+  /** First deck, wall or tunnel roof along a ray */
+  public raycast(
+    ox: number,
+    oy: number,
+    oz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    maxDist: number
+  ): TerrainHit | null {
+    const flat = Math.hypot(dx, dz);
+    const inside = (t: number): 'floor' | 'roof' | null => {
+      const x = ox + dx * t;
+      const y = oy + dy * t;
+      const z = oz + dz * t;
+      if (y <= this.heightAt(x, z)) return 'floor';
+      const ri = this.roofIndexAt(x, z);
+      if (ri >= 0 && y >= this.roofs[ri].y && y <= this.roofs[ri].top) return 'roof';
+      return null;
+    };
+
+    let t = 0;
+    let prev = 0;
+    let hit = inside(0);
+    // Starting inside geometry (camera clipping a wall): walk out first
+    while (hit && t < Math.min(3, maxDist)) {
+      t += 0.1;
+      prev = t;
+      hit = inside(t);
+    }
+    if (hit) return null;
+
+    for (let guard = 0; guard < 900 && t < maxDist; guard++) {
+      const x = ox + dx * t;
+      const y = oy + dy * t;
+      const z = oz + dz * t;
+      let step = flat > 1e-4 ? (this.sampleField(this.faceD, x, z) * 0.92 - 0.02) / flat : Infinity;
+      const li = this.layerIndexAt(x, z);
+      const gap = y - this.layerHeight(li, x, z);
+      const slope = li >= 0 && this.layers[li].kind === 'slope' ? 0.7 * flat : 0;
+      const sink = slope - dy;
+      if (sink > 1e-5) step = Math.min(step, gap / sink + 0.004);
+      const ri = this.roofIndexAt(x, z);
+      if (ri >= 0 && dy > 1e-5 && y < this.roofs[ri].y) step = Math.min(step, (this.roofs[ri].y - y) / dy + 0.004);
+      if (ri >= 0 && dy < -1e-5 && y > this.roofs[ri].top) step = Math.min(step, (y - this.roofs[ri].top) / -dy + 0.004);
+      prev = t;
+      t = Math.min(maxDist, t + Math.max(0.05, Math.min(6, step)));
+      hit = inside(t);
+      if (hit) break;
+    }
+    if (!hit) return null;
+
+    let a = prev;
+    let b = t;
+    for (let i = 0; i < 10; i++) {
+      const m = (a + b) / 2;
+      const h = inside(m);
+      if (h) {
+        b = m;
+        hit = h;
+      } else a = m;
+    }
+    const x = ox + dx * a;
+    const y = oy + dy * a;
+    const z = oz + dz * a;
+    const base = { x, y, z, dist: a };
+
+    if (hit === 'roof') {
+      const ri = this.roofIndexAt(x, z);
+      if (ri >= 0) return { ...base, nx: 0, ny: y < this.roofs[ri].y + 0.1 ? -1 : 1, nz: 0, kind: 'roof' };
+    } else {
+      const li = this.layerIndexAt(x, z);
+      if (Math.abs(y - this.layerHeight(li, x, z)) < 0.12) {
+        const [sx, sz] = this.slopeNormal(li, x, z);
+        const l = Math.hypot(sx, 1, sz);
+        return { ...base, nx: sx / l, ny: 1 / l, nz: sz / l, kind: 'floor' };
+      }
+    }
+    const [nx, nz] = this.gradient(this.faceD, x, z);
+    // The gradient flips once past the face, so make sure it opposes the ray
+    const s = nx * dx + nz * dz > 0 ? -1 : 1;
+    return { ...base, nx: nx * s, ny: 0, nz: nz * s, kind: 'wall' };
+  }
+
+  public hasLineOfSight(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dz = z1 - z0;
+    const d = Math.hypot(dx, dy, dz);
+    if (d < 0.5) return true;
+    return this.raycast(x0, y0, z0, dx / d, dy / d, dz / d, d - 0.25) === null;
+  }
+
+  // ---------------------------------------------------------------- build
+
+  private toCol(x: number): number {
+    return (x + this.halfW) / this.T - 0.5;
+  }
+
+  private toRow(z: number): number {
+    return (z + this.halfD) / this.T - 0.5;
+  }
+
+  private layerHeight(li: number, x: number, z: number): number {
+    if (li < 0) return this.ceilingY;
+    const l = this.layers[li];
+    if (l.kind !== 'slope') return Math.min(l.y0, this.ceilingY);
+    return l.y0 + (l.y1 - l.y0) * l.along!(this.toCol(x), this.toRow(z));
+  }
+
+  /** Height as drawn: stairs snap to their tread */
+  private drawnHeight(li: number, x: number, z: number, tread: number): number {
+    if (tread < 0) return this.layerHeight(li, x, z);
+    const l = this.layers[li];
+    return l.y0 + ((l.y1 - l.y0) * (tread + 0.5)) / l.steps;
+  }
+
+  public polyHeight(p: TerrainPoly, x: number, z: number): number {
+    return this.drawnHeight(p.layer, x, z, p.tread);
+  }
+
+  private treadAt(li: number, x: number, z: number): number {
+    if (li < 0) return -1;
+    const l = this.layers[li];
+    if (l.steps <= 0) return -1;
+    return Math.min(l.steps - 1, Math.floor(l.along!(this.toCol(x), this.toRow(z)) * l.steps));
+  }
+
+  private slopeNormal(li: number, x: number, z: number): Vec2 {
+    if (li < 0 || this.layers[li].kind !== 'slope') return [0, 0];
+    const e = 0.1;
+    return [
+      (this.layerHeight(li, x - e, z) - this.layerHeight(li, x + e, z)) / (2 * e),
+      (this.layerHeight(li, x, z - e) - this.layerHeight(li, x, z + e)) / (2 * e),
+    ];
+  }
+
+  private roofIndexAt(x: number, z: number): number {
+    if (this.roofs.length === 0) return -1;
+    const c = Math.floor((x + this.halfW) / this.cell);
+    const r = Math.floor((z + this.halfD) / this.cell);
+    const list = this.cellRoofs.get(r * this.cc + c);
+    if (!list) return -1;
+    const tc = this.toCol(x);
+    const tr = this.toRow(z);
+    for (const i of list) if (this.roofs[i].shape.sdf(tc, tr) <= 0) return i;
+    return -1;
+  }
+
+  /** Cuts every cell along the shape outlines, so curved walls stay curved */
+  private partition(): void {
+    const reach = 0.3; // tiles; safely more than half a cell diagonal
+    const half = 0.5 / SUB;
+
+    for (let r = 0; r < this.cr; r++) {
+      for (let c = 0; c < this.cc; c++) {
+        const cellIdx = r * this.cc + c;
+        const tc = (c + 0.5) / SUB - 0.5;
+        const tr = (r + 0.5) / SUB - 0.5;
+        const near: number[] = [];
+        let base = HULL_INDEX;
+        for (let i = this.layers.length - 1; i >= 0; i--) {
+          const b = this.layers[i].shape.box;
+          if (tc < b[0] - reach || tr < b[1] - reach || tc > b[2] + reach || tr > b[3] + reach) continue;
+          const d = this.layers[i].shape.sdf(tc, tr);
+          if (d > reach) continue;
+          if (d < -reach) {
+            base = i;
+            break;
+          }
+          near.push(i);
+        }
+        if (near.length === 0) this.cellLayer[cellIdx] = base;
+        else {
+          this.cellLayer[cellIdx] = MIXED;
+          this.cellMixed.set(cellIdx, base >= 0 ? [...near, base] : near);
+        }
+
+        const roofs: number[] = [];
+        for (let i = 0; i < this.roofs.length; i++) {
+          const b = this.roofs[i].shape.box;
+          if (tc < b[0] - reach || tr < b[1] - reach || tc > b[2] + reach || tr > b[3] + reach) continue;
+          if (this.roofs[i].shape.sdf(tc, tr) < reach) roofs.push(i);
+        }
+        if (roofs.length > 0) this.cellRoofs.set(cellIdx, roofs);
+
+        if (near.length === 0 && base === HULL_INDEX) continue;
+
+        let open: Vec2[][] = [
+          [
+            [tc - half, tr - half],
+            [tc + half, tr - half],
+            [tc + half, tr + half],
+            [tc - half, tr + half],
+          ],
+        ];
+        for (const i of near) {
+          const rest: Vec2[][] = [];
+          for (const p of open) {
+            const [inPart, outPart] = splitPoly(p, this.layers[i].shape.sdf);
+            if (inPart) this.emitPoly(inPart, i, roofs);
+            if (outPart) rest.push(outPart);
+          }
+          open = rest;
+        }
+        for (const p of open) this.emitPoly(p, base, roofs);
+      }
+    }
+  }
+
+  private emitPoly(points: Vec2[], layer: number, roofs: number[]): void {
+    let open = [points];
+    for (const ri of roofs) {
+      const rest: Vec2[][] = [];
+      for (const p of open) {
+        const [inPart, outPart] = splitPoly(p, this.roofs[ri].shape.sdf);
+        if (inPart) this.emitTreads(inPart, layer, ri);
+        if (outPart) rest.push(outPart);
+      }
+      open = rest;
+    }
+    for (const p of open) this.emitTreads(p, layer, -1);
+  }
+
+  private emitTreads(points: Vec2[], layer: number, roof: number): void {
+    const l = layer >= 0 ? this.layers[layer] : null;
+    if (!l || l.steps <= 0) {
+      this.pushPoly(points, layer, roof, -1);
+      return;
+    }
+    const along = l.along!;
+    const values = points.map(([c, r]) => along(c, r) * l.steps);
+    const first = Math.max(0, Math.floor(Math.min(...values)));
+    const last = Math.min(l.steps - 1, Math.ceil(Math.max(...values)) - 1);
+    let rest: Vec2[] | null = points;
+    for (let k = first; k < last && rest; k++) {
+      const [lower, upper]: [Vec2[] | null, Vec2[] | null] = splitPoly(rest, (c, r) => along(c, r) * l.steps - (k + 1));
+      if (lower) this.pushPoly(lower, layer, roof, k);
+      rest = upper;
+    }
+    if (rest) this.pushPoly(rest, layer, roof, Math.max(first, last));
+  }
+
+  private pushPoly(points: Vec2[], layer: number, roof: number, tread: number): void {
+    this.polys.push({
+      points: points.map(([c, r]) => [(c + 0.5) * this.T - this.halfW, (r + 0.5) * this.T - this.halfD]),
+      layer,
+      roof,
+      tread,
+    });
+  }
+
+  /** Whichever side of a polygon edge stands higher owns the vertical face there */
+  private buildFaces(): void {
+    const eps = 0.05;
+    for (const p of this.polys) {
+      const n = p.points.length;
+      for (let i = 0; i < n; i++) {
+        const [x0, z0] = p.points[i];
+        const [x1, z1] = p.points[(i + 1) % n];
+        const len = Math.hypot(x1 - x0, z1 - z0);
+        if (len < 0.004) continue;
+        // Points run clockwise seen from above (x right, z down), so this is the outward normal
+        const nx = (z1 - z0) / len;
+        const nz = -(x1 - x0) / len;
+        const mx = (x0 + x1) / 2 + nx * eps;
+        const mz = (z0 + z1) / 2 + nz * eps;
+        const other = this.layerIndexAt(mx, mz);
+        const otherTread = this.treadAt(other, mx, mz);
+        const otherRoof = this.roofIndexAt(mx, mz);
+
+        // Tunnel mouths: the roof slab shows its edge
+        if (p.roof >= 0 && otherRoof < 0 && this.isOpen(p.layer) && this.isOpen(other)) {
+          const roof = this.roofs[p.roof];
+          this.faces.push({
+            kind: 'lintel', x0, z0, x1, z1, nx, nz, b0: roof.y, b1: roof.y, t0: roof.top, t1: roof.top,
+          });
+        }
+        if (other === p.layer && otherTread === p.tread) continue;
+
+        const t0 = this.drawnHeight(p.layer, x0, z0, p.tread);
+        const t1 = this.drawnHeight(p.layer, x1, z1, p.tread);
+        const b0 = this.drawnHeight(other, x0, z0, otherTread);
+        const b1 = this.drawnHeight(other, x1, z1, otherTread);
+        const drop = (t0 + t1 - b0 - b1) / 2;
+        if (drop <= 0.015) continue;
+        const kind: TerrainFace['kind'] =
+          p.layer === HULL_INDEX
+            ? 'hull'
+            : this.layers[p.layer].kind === 'solid'
+            ? 'bulkhead'
+            : other >= 0 && this.layers[other].kind === 'pit'
+            ? 'pit'
+            : drop < CLIFF_MIN
+            ? 'riser'
+            : 'cliff';
+        this.faces.push({ kind, x0, z0, x1, z1, nx, nz, b0: Math.min(b0, t0), b1: Math.min(b1, t1), t0, t1 });
+      }
+    }
+  }
+
+  private isOpen(li: number): boolean {
+    return li >= 0 && this.layers[li].kind !== 'solid';
+  }
+
+  private distanceField(pick: (f: TerrainFace) => boolean, blocked: (k: GroundKind) => boolean): Float32Array {
+    const { nc, nr, cell } = this;
+    const segs = this.faces.filter(pick);
+    const dist = new Float32Array(nc * nr).fill(1e6);
+    const owner = new Int32Array(nc * nr).fill(-1);
+    const distTo = (s: TerrainFace, x: number, z: number) => {
+      const ex = s.x1 - s.x0;
+      const ez = s.z1 - s.z0;
+      const t = Math.max(0, Math.min(1, ((x - s.x0) * ex + (z - s.z0) * ez) / (ex * ex + ez * ez)));
+      return Math.hypot(x - s.x0 - ex * t, z - s.z0 - ez * t);
+    };
+    const offer = (idx: number, x: number, z: number, si: number) => {
+      const d = distTo(segs[si], x, z);
+      if (d < dist[idx]) {
+        dist[idx] = d;
+        owner[idx] = si;
+      }
+    };
+    segs.forEach((s, si) => {
+      const c0 = Math.max(0, Math.floor((Math.min(s.x0, s.x1) + this.halfW) / cell) - 1);
+      const c1 = Math.min(nc - 1, Math.ceil((Math.max(s.x0, s.x1) + this.halfW) / cell) + 1);
+      const r0 = Math.max(0, Math.floor((Math.min(s.z0, s.z1) + this.halfD) / cell) - 1);
+      const r1 = Math.min(nr - 1, Math.ceil((Math.max(s.z0, s.z1) + this.halfD) / cell) + 1);
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) offer(r * nc + c, c * cell - this.halfW, r * cell - this.halfD, si);
+      }
+    });
+    // Sweep the nearest-segment owner outwards in both directions
+    for (let pass = 0; pass < 4; pass++) {
+      const fwd = pass % 2 === 0;
+      for (let i = 0; i < nc * nr; i++) {
+        const idx = fwd ? i : nc * nr - 1 - i;
+        const c = idx % nc;
+        const r = (idx - c) / nc;
+        const x = c * cell - this.halfW;
+        const z = r * cell - this.halfD;
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (c + dc < 0 || c + dc >= nc || r + dr < 0 || r + dr >= nr) continue;
+            const o = owner[idx + dr * nc + dc];
+            if (o >= 0 && o !== owner[idx]) offer(idx, x, z, o);
+          }
+        }
+      }
+    }
+    for (let r = 0; r < nr; r++) {
+      for (let c = 0; c < nc; c++) {
+        if (blocked(this.kindAt(c * cell - this.halfW, r * cell - this.halfD))) dist[r * nc + c] *= -1;
+      }
+    }
+    return dist;
+  }
+
+  private sampleField(field: Float32Array, x: number, z: number): number {
+    const fc = Math.max(0, Math.min(this.nc - 1.001, (x + this.halfW) / this.cell));
+    const fr = Math.max(0, Math.min(this.nr - 1.001, (z + this.halfD) / this.cell));
+    const c = Math.floor(fc);
+    const r = Math.floor(fr);
+    const u = fc - c;
+    const v = fr - r;
+    const i = r * this.nc + c;
+    return (
+      (field[i] * (1 - u) + field[i + 1] * u) * (1 - v) +
+      (field[i + this.nc] * (1 - u) + field[i + this.nc + 1] * u) * v
+    );
+  }
+
+  private gradient(field: Float32Array, x: number, z: number): Vec2 {
+    const e = 0.4;
+    const gx = this.sampleField(field, x + e, z) - this.sampleField(field, x - e, z);
+    const gz = this.sampleField(field, x, z + e) - this.sampleField(field, x, z - e);
+    const l = Math.hypot(gx, gz);
+    return l > 1e-6 ? [gx / l, gz / l] : [0, 0];
+  }
+}
+
+/** Splits a convex polygon by the zero line of `f` into its negative and positive parts */
+function splitPoly(points: Vec2[], f: (c: number, r: number) => number): [Vec2[] | null, Vec2[] | null] {
+  const v = points.map(([c, r]) => {
+    const d = f(c, r);
+    return Math.abs(d) < 1e-7 ? 0 : d;
+  });
+  if (v.every((d) => d <= 0)) return [points, null];
+  if (v.every((d) => d >= 0)) return [null, points];
+  const neg: Vec2[] = [];
+  const pos: Vec2[] = [];
+  for (let i = 0; i < points.length; i++) {
+    const j = (i + 1) % points.length;
+    if (v[i] <= 0) neg.push(points[i]);
+    if (v[i] >= 0) pos.push(points[i]);
+    if ((v[i] < 0 && v[j] > 0) || (v[i] > 0 && v[j] < 0)) {
+      // Cut from the same end every time so neighbouring cells agree on the point
+      const swap = points[i][0] > points[j][0] || (points[i][0] === points[j][0] && points[i][1] > points[j][1]);
+      const a = swap ? points[j] : points[i];
+      const b = swap ? points[i] : points[j];
+      let lo = 0;
+      let hi = 1;
+      const signA = Math.sign(swap ? v[j] : v[i]);
+      for (let k = 0; k < 16; k++) {
+        const m = (lo + hi) / 2;
+        if (Math.sign(f(a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m)) === signA) lo = m;
+        else hi = m;
+      }
+      const t = (lo + hi) / 2;
+      const cut: Vec2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      neg.push(cut);
+      pos.push(cut);
+    }
+  }
+  return [neg.length >= 3 ? neg : null, pos.length >= 3 ? pos : null];
+}
+
+const cache = new WeakMap<SectorDef, SectorTerrain>();
+
+/** Built on first use and kept: layouts never change at runtime */
+export function getSectorTerrain(sector: SectorDef): SectorTerrain {
+  let t = cache.get(sector);
+  if (!t) {
+    t = new SectorTerrain(sector);
+    cache.set(sector, t);
+  }
+  return t;
+}

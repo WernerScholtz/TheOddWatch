@@ -20,6 +20,7 @@ export interface TextureLibrary {
   eggSacMembrane: PBRTextureSet;
   biomassFloor: PBRTextureSet;
   wallStone: PBRTextureSet;
+  hullPanel: PBRTextureSet;
   sciFiCeilingPanel: PBRTextureSet;
   sciFiRibMetal: PBRTextureSet;
   frostCrystal: PBRTextureSet;
@@ -368,6 +369,82 @@ function makeDungeonStone(): PBRTextureSet {
     map: configureTexture(cMap, 9, 6, true),
     normalMap: configureTexture(buildNormalFromHeight(h, size, 2.8), 9, 6, false),
     roughnessMap: configureTexture(cRough, 9, 6, false),
+  };
+}
+
+/** Riveted ship-hull plating: tall panels split at uneven heights, some recessed, some louvred */
+function makeHullPanel(): PBRTextureSet {
+  const size = 512;
+  const [cMap, ctxMap] = createCanvas(size);
+  const [cRough, ctxRough] = createCanvas(size);
+  const mapImg = ctxMap.createImageData(size, size);
+  const roughImg = ctxRough.createImageData(size, size);
+  const h = new Float32Array(size * size);
+  const seams = [
+    [0, 0.36, 0.62, 1],
+    [0, 0.24, 0.74, 1],
+  ];
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const column = Math.floor(u * 2);
+      const cu = ((u * 2) % 1) * 0.5;
+      const rows = seams[column];
+      const row = v < rows[1] ? 0 : v < rows[2] ? 1 : 2;
+      const id = hash2(column, row, 419);
+
+      // Distances to the plate's edges, in tile units so bevels are equally wide both ways
+      const dv = Math.min(v - rows[row], rows[row + 1] - v);
+      const du = Math.min(cu, 0.5 - cu);
+      const edge = Math.min(du, dv);
+      const plate = smoothstep(Math.min(1, Math.max(0, (edge - 0.004) / 0.009)));
+
+      let height = 0.62 * plate;
+      let shade = 0;
+      const inner = edge - 0.05;
+      const recessed = id > 0.42;
+      if (recessed && inner > 0) {
+        height -= 0.26 * smoothstep(Math.min(1, inner / 0.012));
+        shade -= 9;
+        if (id > 0.72 && inner > 0.028) {
+          const slat = (v * 26) % 1;
+          const open = slat < 0.42;
+          height += open ? -0.2 : 0.06;
+          shade += open ? -26 : 6;
+        }
+      }
+      const rivet = Math.hypot(du - 0.024, dv - 0.024);
+      if (rivet < 0.0062) {
+        height += 0.2 * (1 - rivet / 0.0062);
+        shade += 14;
+      }
+
+      const grain = fbmTileable(u, v, 10, 4, 61);
+      const streak = fbmTileable(u * 3, v * 0.4, 6, 3, 97);
+      h[y * size + x] = height + grain * 0.05;
+
+      const base = (96 + (id - 0.5) * 26 + (grain - 0.5) * 26 - streak * 22 + shade) * (0.32 + 0.68 * plate);
+      const p = (y * size + x) * 4;
+      mapImg.data[p] = clampByte(base * 0.95);
+      mapImg.data[p + 1] = clampByte(base);
+      mapImg.data[p + 2] = clampByte(base * 1.07);
+      mapImg.data[p + 3] = 255;
+
+      const rv = clampByte((0.5 + streak * 0.3 + (1 - plate) * 0.2) * 255);
+      roughImg.data[p] = rv;
+      roughImg.data[p + 1] = rv;
+      roughImg.data[p + 2] = rv;
+      roughImg.data[p + 3] = 255;
+    }
+  }
+  ctxMap.putImageData(mapImg, 0, 0);
+  ctxRough.putImageData(roughImg, 0, 0);
+  return {
+    map: configureTexture(cMap, 0.7, 0.7, true),
+    normalMap: configureTexture(buildNormalFromHeight(h, size, 3.4), 0.7, 0.7, false),
+    roughnessMap: configureTexture(cRough, 0.7, 0.7, false),
   };
 }
 
@@ -1123,6 +1200,7 @@ export function createTextureLibrary(): TextureLibrary {
   return {
     dungeonStone: makeDungeonStone(),
     wallStone: makeWallStone(),
+    hullPanel: makeHullPanel(),
     sciFiCeilingPanel: makeSciFiCeilingPanel(),
     sciFiRibMetal: makeSciFiRibMetal(),
     gratedSteel: makeGratedSteel(),

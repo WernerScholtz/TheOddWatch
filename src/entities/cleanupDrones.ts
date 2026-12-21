@@ -21,6 +21,11 @@ export interface CorpseTarget {
 export interface CleanupSwarmCallbacks {
   onCorpseLifted: (corpse: CorpseTarget) => void;
   onCorpseDeposited: (corpse: CorpseTarget) => void;
+  /** Deck height and overhead clearance along a flight path */
+  deckAt: (x: number, z: number) => number;
+  ceilingAt: (x: number, z: number) => number;
+  /** Nearest point clear of walls */
+  slideAlongWalls: (x: number, z: number) => { x: number; z: number };
   onEvent?: (kind: 'hatch_open' | 'grab' | 'deposit', pos: THREE.Vector3) => void;
 }
 
@@ -46,7 +51,10 @@ interface CleanupDrone {
   bodyPitch: number;
   bodyRoll: number;
   rotorAngle: number;
+  /** Preferred height above the deck below */
   cruiseY: number;
+  /** Seconds spent pressed against a wall; past a limit the drone cuts straight through */
+  wallTimer: number;
   deployDelay: number;
   grabTimer: number;
   clawOpen: number;
@@ -524,6 +532,7 @@ export class CleanupDroneSwarm {
       bodyRoll: 0,
       rotorAngle: idx * 0.65,
       cruiseY: 4.8 + (idx % 5) * 0.48,
+      wallTimer: 0,
       deployDelay: 0,
       grabTimer: 0,
       clawOpen: 0.45,
@@ -628,7 +637,7 @@ export class CleanupDroneSwarm {
       if (c.rig.deathTime < Math.min(0.65, c.rig.deathDuration * 0.72)) continue;
       const dist = Math.hypot(c.pos.x - drone.pos.x, c.pos.z - drone.pos.z);
       // Slight preference for picking corpses off the top of piles so stacks collapse cleanly
-      const heightBonus = c.corpseY * 4.5;
+      const heightBonus = (c.corpseY - this.callbacks.deckAt(c.pos.x, c.pos.z)) * 4.5;
       const score = dist - heightBonus;
       if (score < bestScore) {
         bestScore = score;
@@ -636,6 +645,23 @@ export class CleanupDroneSwarm {
       }
     }
     return best;
+  }
+
+  /** Slides a cruising drone around walls and over ledges, and under tunnel roofs */
+  private keepClearOfHull(d: CleanupDrone, dt: number): void {
+    const clear = this.callbacks.slideAlongWalls(d.pos.x, d.pos.z);
+    const push = Math.hypot(clear.x - d.pos.x, clear.z - d.pos.z);
+    d.wallTimer = push > 0.01 ? d.wallTimer + dt : Math.max(0, d.wallTimer - dt * 0.6);
+    if (d.wallTimer < 1.6) {
+      d.pos.x = clear.x;
+      d.pos.z = clear.z;
+    } else if (push < 0.01) {
+      d.wallTimer = 0;
+    }
+    const low = this.callbacks.deckAt(d.pos.x, d.pos.z) + 1.4;
+    const high = Math.max(low, this.callbacks.ceilingAt(d.pos.x, d.pos.z) - 0.8);
+    const y = THREE.MathUtils.clamp(d.pos.y, low, high);
+    d.pos.y = THREE.MathUtils.lerp(d.pos.y, y, Math.min(1, dt * 7));
   }
 
   private findNearestHatch(pos: THREE.Vector3): DroneHatchHandle {
@@ -780,8 +806,9 @@ export class CleanupDroneSwarm {
       let targetClawOpen = 0.36;
       let targetBeamOpacity = 0.0;
       let beamColor = 0x48e8ff;
+      const deckY = this.callbacks.deckAt(d.pos.x, d.pos.z);
       const beamFloorY =
-        target && d.state !== 'returning' && d.state !== 'entering' ? Math.max(0, target.corpseY) : 0;
+        target && d.state !== 'returning' && d.state !== 'entering' ? Math.max(deckY, target.corpseY) : deckY;
 
       if (d.state === 'launching') {
         hatchNeedsOpen[d.homeHatch.id] = true;
@@ -814,7 +841,10 @@ export class CleanupDroneSwarm {
         if (target && d.state === 'seeking') {
           targetClawOpen = 0.58;
           targetBeamOpacity = 0.14;
-          const hoverY = Math.max(d.cruiseY, target.corpseY + 3.2);
+          const hoverY = Math.min(
+            Math.max(deckY + d.cruiseY, target.corpseY + 3.2),
+            this.callbacks.ceilingAt(target.pos.x, target.pos.z) - 0.9
+          );
           this.tmpDesired.set(target.pos.x - d.pos.x, hoverY - d.pos.y, target.pos.z - d.pos.z);
           const hDist = Math.hypot(this.tmpDesired.x, this.tmpDesired.z);
           const speed = THREE.MathUtils.clamp(hDist * 2.2, 4.0, 11.8);
@@ -873,7 +903,10 @@ export class CleanupDroneSwarm {
           targetBeamOpacity = 0.26;
           beamColor = 0xff9020;
           const carryLift = Math.min(0.68, getCarryAttachOffset(target.species) * 0.3);
-          const liftY = Math.max(d.cruiseY, d.targetHatch.position.y + carryLift);
+          const liftY = Math.min(
+            Math.max(deckY + d.cruiseY, d.targetHatch.position.y + carryLift),
+            this.callbacks.ceilingAt(d.pos.x, d.pos.z) - 0.9
+          );
           this.tmpDesired.set(0, liftY - d.pos.y, 0);
           const liftSpeed = 5.4 * weightMul;
           d.vel.lerp(
@@ -955,6 +988,8 @@ export class CleanupDroneSwarm {
         }
       }
 
+      if (d.state === 'seeking' || d.state === 'returning' || d.state === 'lifting') this.keepClearOfHull(d, dt);
+
       // Apply carried corpse attachment with soft pendulum sway under the drone claws
       if (target && target.corpseCarriedBy === d.id) {
         const carryGap = getCarryAttachOffset(target.species);
@@ -970,7 +1005,7 @@ export class CleanupDroneSwarm {
         );
         target.pos.x = d.pos.x + d.swayX;
         target.pos.z = d.pos.z + d.swayZ;
-        const desiredCorpseY = Math.max(0, d.pos.y - carryGap);
+        const desiredCorpseY = Math.max(deckY, d.pos.y - carryGap);
         target.corpseY = THREE.MathUtils.lerp(target.corpseY, desiredCorpseY, Math.min(1, dt * 10));
         target.rig.root.position.set(target.pos.x, target.corpseY, target.pos.z);
         // Slight dangling spin under heavy load

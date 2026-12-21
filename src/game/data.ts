@@ -699,7 +699,7 @@ export const TOWERS: TowerSpec[] = [
     accentColor: '#ff3878',
     unlockShortTag: 'WAVE 4',
     unlockEventLabel: 'Clear Wave 3 / Wave 4 — Abyssal Convergence',
-    description: 'Place & rotate freely anywhere on the ceiling. Sweeps armor-melting beams onto bridges.',
+    description: 'Mounts to ceilings, weapon gantries & tunnel roofs. Sweeps armor-melting beams onto bridges.',
     tierNames: ['Gantry Laser', 'Twin Sweeper Pod', 'Orbital Lance Rig'],
   },
   {
@@ -719,7 +719,7 @@ export const TOWERS: TowerSpec[] = [
     accentColor: '#ffd166',
     unlockShortTag: 'WAVE 5',
     unlockEventLabel: 'Clear Wave 4 / Wave 5 — Brood Matriarch Prep',
-    description: 'Place & rotate freely anywhere on the ceiling. Slams hydraulic crush-plates onto the floor below.',
+    description: 'Mounts to weapon gantries & tunnel roofs. Slams hydraulic crush-plates onto the floor below.',
     tierNames: ['Drop Hammer', 'Seismic Piston Press', 'Abyssal Annihilator'],
   },
 ];

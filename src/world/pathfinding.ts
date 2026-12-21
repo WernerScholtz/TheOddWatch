@@ -1,5 +1,7 @@
 import type { TileZone, TowerType, WingId } from '../types';
-import type { SectorDef } from '../game/sectors';
+import { sectorGridToWorld, type SectorDef } from '../game/sectors';
+import { decorColliders } from './decorFootprints';
+import { MAX_STEP_UP, getSectorTerrain, type SectorTerrain } from './terrain';
 import {
   ARENA_DEPTH,
   ARENA_WIDTH,
@@ -323,9 +325,13 @@ export const NAV_ROWS = GRID_ROWS * SUB; // 72
 const NAV_COUNT = NAV_COLS * NAV_ROWS; // 10,368
 
 const INF = 1e9;
+/** Nav cells further apart in height than this belong to different decks */
+const DECK_SPLIT = 1.2;
 /** Per-frame time slice for re-solving swarm flow after the floor layout changes */
 const FLOW_BUDGET_MS = 2.5;
 const FLOW_PREFS: RoutePreference[] = ['shortest', 'north', 'south'];
+/** SwarmFlowProblem sides (west, east, north, south) as DIRS indices */
+const FLOW_SIDE_TO_DIR = [1, 0, 3, 2];
 const DIRS: Array<[number, number, number]> = [
   [1, 0, 1],
   [-1, 0, 1],
@@ -377,6 +383,17 @@ export class DungeonPathfinder {
 
   private staticBlocked = new Uint8Array(NAV_COUNT);
   private staticClearance = new Float32Array(NAV_COUNT);
+  // Flyers cross ledges and pits; in the legacy flat map these alias the ground arrays
+  private airBlocked = this.staticBlocked;
+  private airClearance = this.staticClearance;
+  /** Bit k set: a ledge, pit or thin wall cuts the step towards DIRS[k] */
+  private cutLinks = new Uint8Array(NAV_COUNT);
+  private airCutLinks = new Uint8Array(NAV_COUNT);
+  /** Deck height at each cell centre */
+  private cellY = new Float32Array(NAV_COUNT);
+  private terrain: SectorTerrain | null = null;
+  /** Themed set pieces standing on the deck */
+  private staticProps: Array<{ x: number; z: number; radius: number }> = [];
 
   private clearance = new Float32Array(NAV_COUNT);
   private safeX = new Float32Array(NAV_COUNT);
@@ -454,6 +471,9 @@ export class DungeonPathfinder {
     if (this.staticBlocked.length === n) return;
     this.staticBlocked = new Uint8Array(n);
     this.staticClearance = new Float32Array(n);
+    this.cutLinks = new Uint8Array(n);
+    this.airCutLinks = new Uint8Array(n);
+    this.cellY = new Float32Array(n);
     this.clearance = new Float32Array(n);
     this.safeX = new Float32Array(n);
     this.safeZ = new Float32Array(n);
@@ -496,6 +516,10 @@ export class DungeonPathfinder {
 
   public configureForSector(sector: SectorDef): void {
     this.sectorMode = true;
+    this.terrain = getSectorTerrain(sector);
+    this.staticProps = sector.decor.flatMap((d) =>
+      decorColliders(d, ...sectorGridToWorld(sector, d.col, d.row))
+    );
     this.cols = sector.cols;
     this.rows = sector.rows;
     this.tileSize = sector.tileSize;
@@ -560,6 +584,8 @@ export class DungeonPathfinder {
 
   public reset(): void {
     this.sectorMode = false;
+    this.terrain = null;
+    this.staticProps = [];
     this.cols = GRID_COLS;
     this.rows = GRID_ROWS;
     this.tileSize = TILE_SIZE;
@@ -659,7 +685,72 @@ export class DungeonPathfinder {
     }
   }
 
+  /** Distance to the nearest set piece; the big ones block aliens as well as PATCH */
+  private propDistance(x: number, z: number): number {
+    let d = Infinity;
+    for (const p of this.staticProps) d = Math.min(d, Math.hypot(x - p.x, z - p.z) - p.radius);
+    return d;
+  }
+
+  private rebuildTerrainNav(terrain: SectorTerrain): void {
+    const n = this.navCount;
+    this.airBlocked = new Uint8Array(n);
+    this.airClearance = new Float32Array(n);
+    this.cutLinks.fill(0);
+    this.airCutLinks.fill(0);
+    for (let idx = 0; idx < n; idx++) {
+      const nc = idx % this.navCols;
+      const nr = (idx - nc) / this.navCols;
+      const x = this.navToWorldX(nc);
+      const z = this.navToWorldZ(nr);
+      const kind = terrain.kindAt(x, z);
+      const props = this.propDistance(x, z);
+      const ground = kind === 'floor' || kind === 'slope' ? Math.min(3.2, terrain.edgeDistance(x, z), props) : 0;
+      const air = kind === 'solid' ? 0 : Math.min(3.2, terrain.wallDistance(x, z), props);
+      this.staticClearance[idx] = Math.max(0, ground);
+      this.staticBlocked[idx] = ground <= 0 ? 1 : 0;
+      this.airClearance[idx] = Math.max(0, air);
+      this.airBlocked[idx] = air <= 0 ? 1 : 0;
+      this.cellY[idx] = terrain.heightAt(x, z);
+    }
+    for (let nr = 0; nr < this.navRows; nr++) {
+      for (let nc = 0; nc < this.navCols; nc++) {
+        const idx = nr * this.navCols + nc;
+        const x = this.navToWorldX(nc);
+        const z = this.navToWorldZ(nr);
+        for (let k = 0; k < 8; k++) {
+          const c2 = nc + DIRS[k][0];
+          const r2 = nr + DIRS[k][1];
+          if (c2 < 0 || c2 >= this.navCols || r2 < 0 || r2 >= this.navRows) continue;
+          const idx2 = r2 * this.navCols + c2;
+          if (idx2 < idx) continue; // links are symmetric: DIRS pairs up as 0/1, 2/3, 4/7, 5/6
+          const back = k < 4 ? k ^ 1 : 11 - k;
+          const x2 = this.navToWorldX(c2);
+          const z2 = this.navToWorldZ(r2);
+          if (!this.staticBlocked[idx] && !this.staticBlocked[idx2] && terrain.blocksWalk(x, z, x2, z2)) {
+            this.cutLinks[idx] |= 1 << k;
+            this.cutLinks[idx2] |= 1 << back;
+          }
+          if (!this.airBlocked[idx] && !this.airBlocked[idx2] && terrain.blocksFlight(x, z, x2, z2)) {
+            this.airCutLinks[idx] |= 1 << k;
+            this.airCutLinks[idx2] |= 1 << back;
+          }
+        }
+      }
+    }
+    this.recomputeAir();
+  }
+
   private rebuildStaticNav(): void {
+    if (this.terrain) {
+      this.rebuildTerrainNav(this.terrain);
+      return;
+    }
+    this.airBlocked = this.staticBlocked;
+    this.airClearance = this.staticClearance;
+    this.cutLinks.fill(0);
+    this.airCutLinks.fill(0);
+    this.cellY.fill(0);
     // Precompute exact static signed distance to void chasms, structural pillars, conduits, locked wings & active shutters
     const halfTile = this.tileSize * 0.5;
     const halfPillar = this.tileSize * 0.36; // matches shaft BoxGeometry(tileSize * 0.72)
@@ -710,9 +801,9 @@ export class DungeonPathfinder {
   }
 
   private recomputeAir(): void {
-    this.runDijkstra(this.airOpenField, this.staticClearance, 'medium', false, 'shortest');
-    this.runDijkstra(this.airNorthField, this.staticClearance, 'medium', false, 'north');
-    this.runDijkstra(this.airSouthField, this.staticClearance, 'medium', false, 'south');
+    this.runDijkstra(this.airOpenField, this.airClearance, 'medium', false, 'shortest', true);
+    this.runDijkstra(this.airNorthField, this.airClearance, 'medium', false, 'north', true);
+    this.runDijkstra(this.airSouthField, this.airClearance, 'medium', false, 'south', true);
   }
 
   /**
@@ -830,10 +921,19 @@ export class DungeonPathfinder {
     return -this.arenaDepth * 0.5 + (nr + 0.5) * this.navCell;
   }
 
+  private navIndex(x: number, z: number): number {
+    const [nc, nr] = this.worldToNav(x, z);
+    return nr * this.navCols + nc;
+  }
+
   private worldToNav(x: number, z: number): [number, number] {
     const nc = Math.max(0, Math.min(this.navCols - 1, Math.floor((x + this.arenaWidth * 0.5) / this.navCell)));
     const nr = Math.max(0, Math.min(this.navRows - 1, Math.floor((z + this.arenaDepth * 0.5) / this.navCell)));
     return [nc, nr];
+  }
+
+  private deckY(x: number, z: number): number {
+    return this.terrain ? this.terrain.heightAt(x, z) : 0;
   }
 
   private stampObstacle(
@@ -853,13 +953,14 @@ export class DungeonPathfinder {
     const hpFactor = 0.65 + 0.35 * Math.max(0.1, obs.hpRatio);
     const breakCost = (obs.isBarricade ? 16 : 30) * hpFactor;
     const nCols = this.navCols;
+    const baseY = this.deckY(obs.x, obs.z);
 
     for (let nr = minR; nr <= maxR; nr++) {
       const wz = this.navToWorldZ(nr);
       const rowOff = nr * nCols;
       for (let nc = minC; nc <= maxC; nc++) {
         const idx = rowOff + nc;
-        if (this.staticBlocked[idx]) continue;
+        if (this.staticBlocked[idx] || Math.abs(this.cellY[idx] - baseY) > DECK_SPLIT) continue;
         const wx = this.navToWorldX(nc);
         const d = signedDistToFootprint(wx, wz, obs.x, obs.z, obs.yaw, fp);
         if (d <= 0) {
@@ -926,7 +1027,9 @@ export class DungeonPathfinder {
     const [kind, pref] = key.split(':') as [AlienSizeTier | 'air', RoutePreference];
     const air = kind === 'air';
     const tier: AlienSizeTier = kind === 'air' ? 'medium' : kind;
-    const clearance = air ? this.staticClearance : this.clearance;
+    const clearance = air ? this.airClearance : this.clearance;
+    const blocked = air ? this.airBlocked : this.staticBlocked;
+    const cuts = air ? this.airCutLinks : this.cutLinks;
     const reach = air ? this.airOpenField : this.openFields[tier];
     const req = TIER_CLEARANCE[tier];
     const north = this.northBiasRow;
@@ -934,7 +1037,8 @@ export class DungeonPathfinder {
     return {
       cols: this.navCols,
       rows: this.navRows,
-      open: (idx) => !this.staticBlocked[idx] && clearance[idx] >= req && reach[idx] < INF * 0.5,
+      open: (idx) => !blocked[idx] && clearance[idx] >= req && reach[idx] < INF * 0.5,
+      linked: (idx, side) => (cuts[idx] & (1 << FLOW_SIDE_TO_DIR[side])) === 0,
       rowWeight:
         pref === 'north'
           ? (r) => (r < north ? 1.8 : r > south ? 0.55 : 1)
@@ -983,19 +1087,35 @@ export class DungeonPathfinder {
       const base = this.getFlowField(`${kind === 'air' ? 'air' : 'small'}:shortest`);
       if (base.ready && (!base.dirty || !field.ready)) field = base;
     }
+    const air = kind === 'air';
+    const y = this.deckY(x, z);
     const dir = field.sample(
       (x + this.arenaWidth * 0.5) / this.navCell - 0.5,
-      (z + this.arenaDepth * 0.5) / this.navCell - 0.5
+      (z + this.arenaDepth * 0.5) / this.navCell - 0.5,
+      (i) => air || Math.abs(this.cellY[i] - y) < DECK_SPLIT
     );
     if (!dir) return null;
     const [nc, nr] = this.worldToNav(x + dir.dx * this.navCell, z + dir.dz * this.navCell);
     const idx = nr * this.navCols + nc;
-    const clearance = kind === 'air' ? this.staticClearance : this.clearance;
+    const clearance = air ? this.airClearance : this.clearance;
+    const blocked = air ? this.airBlocked : this.staticBlocked;
     const req = TIER_CLEARANCE[kind === 'air' ? 'medium' : kind];
-    return !this.staticBlocked[idx] && clearance[idx] >= req ? dir : null;
+    if (blocked[idx] || clearance[idx] < req) return null;
+    return air || Math.abs(this.cellY[idx] - y) < DECK_SPLIT ? dir : null;
   }
 
   private exactClearanceAt(wx: number, wz: number): number {
+    if (this.terrain) {
+      if (!this.terrain.isWalkable(wx, wz)) return 0;
+      const y = this.deckY(wx, wz);
+      let d = Math.min(3.2, this.terrain.edgeDistance(wx, wz), this.propDistance(wx, wz));
+      for (const obs of this.obstacles) {
+        if (Math.abs(obs.x - wx) > 6 || Math.abs(obs.z - wz) > 6) continue;
+        if (Math.abs(this.deckY(obs.x, obs.z) - y) > DECK_SPLIT) continue;
+        d = Math.min(d, signedDistToFootprint(wx, wz, obs.x, obs.z, obs.yaw, getTowerFootprintSpec(obs.type)));
+      }
+      return Math.max(0, d);
+    }
     const tc = Math.floor((wx + this.arenaWidth * 0.5) / this.tileSize);
     const tr = Math.floor((wz + this.arenaDepth * 0.5) / this.tileSize);
     if (
@@ -1070,7 +1190,7 @@ export class DungeonPathfinder {
             const cx = wx + offsets[k][0];
             const cz = wz + offsets[k][1];
             const d = this.exactClearanceAt(cx, cz);
-            if (d > bestD) {
+            if (d > bestD && Math.abs(this.deckY(cx, cz) - this.cellY[idx]) < 0.5) {
               bestD = d;
               bx = cx;
               bz = cz;
@@ -1089,7 +1209,8 @@ export class DungeonPathfinder {
     clearanceArr: Float32Array,
     tier: AlienSizeTier,
     allowBreak: boolean,
-    bias: RoutePreference
+    bias: RoutePreference,
+    air = false
   ): void {
     field.fill(INF);
     const req = TIER_CLEARANCE[tier];
@@ -1143,7 +1264,8 @@ export class DungeonPathfinder {
       push(seed, 0);
     }
 
-    const staticBlocked = this.staticBlocked;
+    const staticBlocked = air ? this.airBlocked : this.staticBlocked;
+    const cuts = air ? this.airCutLinks : this.cutLinks;
     const ownerArr = this.towerOwner;
     const breakArr = this.cellBreakCost;
     const nCols = this.navCols;
@@ -1168,7 +1290,7 @@ export class DungeonPathfinder {
         const nr = cr + dr;
         if (nc < 0 || nc >= nCols || nr < 0 || nr >= nRows) continue;
         const nIdx = nr * nCols + nc;
-        if (staticBlocked[nIdx]) continue;
+        if (staticBlocked[nIdx] || cuts[cur] & (1 << k)) continue;
 
         const clr = clearanceArr[nIdx];
         if (!allowBreak) {
@@ -1246,7 +1368,7 @@ export class DungeonPathfinder {
         if (bestD > 0.01 && bestD < 2.2) {
           for (const [ox, oz] of [[-h, 0], [h, 0], [0, -h], [0, h], [-h, -h], [h, -h], [-h, h], [h, h]]) {
             const d = this.exactClearanceAt(wx + ox, wz + oz);
-            if (d > bestD) bestD = d;
+            if (d > bestD && Math.abs(this.deckY(wx + ox, wz + oz) - this.cellY[idx]) < 0.5) bestD = d;
           }
           this.scratchClearance[idx] = bestD;
         }
@@ -1288,7 +1410,9 @@ export class DungeonPathfinder {
     if (!useBreach && this.clearance[curIdx] < req) {
       let bestIdx = -1;
       let bestVal = INF;
-      for (const [dc, dr] of DIRS) {
+      for (let k = 0; k < 8; k++) {
+        const [dc, dr] = DIRS[k];
+        if (this.cutLinks[curIdx] & (1 << k)) continue;
         const c2 = nc + dc;
         const r2 = nr + dr;
         if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
@@ -1331,7 +1455,7 @@ export class DungeonPathfinder {
       const r2 = nr + dr;
       if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
       const idx2 = r2 * nCols + c2;
-      if (this.staticBlocked[idx2]) continue;
+      if (this.staticBlocked[idx2] || this.cutLinks[curIdx] & (1 << k)) continue;
 
       if (!useBreach) {
         if (this.clearance[idx2] < req) continue;
@@ -1376,7 +1500,7 @@ export class DungeonPathfinder {
       const r2 = bestRow + DIRS[k][1];
       if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
       const idx2 = r2 * nCols + c2;
-      if (this.staticBlocked[idx2] || this.towerOwner[idx2] >= 0) continue;
+      if (this.staticBlocked[idx2] || this.towerOwner[idx2] >= 0 || this.cutLinks[bestIdx] & (1 << k)) continue;
       if (!useBreach && this.clearance[idx2] < req) continue;
       const v = field[idx2];
       if (v < secondBest) {
@@ -1429,7 +1553,7 @@ export class DungeonPathfinder {
 
     // If spawned or pushed slightly into a low-clearance border next to a wall/pillar/conduit,
     // step smoothly out toward the nearest reachable open-air cell.
-    if (this.airOpenField[curIdx] >= INF * 0.5 || this.staticClearance[curIdx] < req) {
+    if (this.airOpenField[curIdx] >= INF * 0.5 || this.airClearance[curIdx] < req) {
       let bestIdx = -1;
       let bestVal = INF;
       for (const [dc, dr] of DIRS) {
@@ -1437,7 +1561,7 @@ export class DungeonPathfinder {
         const r2 = nr + dr;
         if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
         const idx2 = r2 * nCols + c2;
-        if (this.staticBlocked[idx2]) continue;
+        if (this.airBlocked[idx2]) continue;
         if (this.airOpenField[idx2] < bestVal) {
           bestVal = this.airOpenField[idx2];
           bestIdx = idx2;
@@ -1465,11 +1589,11 @@ export class DungeonPathfinder {
       const r2 = nr + dr;
       if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
       const idx2 = r2 * nCols + c2;
-      if (this.staticBlocked[idx2] || this.staticClearance[idx2] < req) continue;
+      if (this.airBlocked[idx2] || this.airClearance[idx2] < req || this.airCutLinks[curIdx] & (1 << k)) continue;
       if (dc !== 0 && dr !== 0) {
         if (
-          this.staticClearance[nr * nCols + c2] < req ||
-          this.staticClearance[r2 * nCols + nc] < req
+          this.airClearance[nr * nCols + c2] < req ||
+          this.airClearance[r2 * nCols + nc] < req
         ) {
           continue;
         }
@@ -1497,7 +1621,7 @@ export class DungeonPathfinder {
       const r2 = bestRow + DIRS[k][1];
       if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
       const idx2 = r2 * nCols + c2;
-      if (this.staticBlocked[idx2] || this.staticClearance[idx2] < req) continue;
+      if (this.airBlocked[idx2] || this.airClearance[idx2] < req) continue;
       const v = field[idx2];
       if (v < secondBest) {
         secondBest = v;
@@ -1515,7 +1639,7 @@ export class DungeonPathfinder {
     const ndz = dirZ / dLen;
 
     const bestIdx = bestRow * nCols + bestCol;
-    const roomToSpare = Math.max(0, this.staticClearance[bestIdx] - req);
+    const roomToSpare = Math.max(0, this.airClearance[bestIdx] - req);
     const spread = Math.min(roomToSpare * 0.55, Math.abs(lateralBias)) * Math.sign(lateralBias);
     const sx = tx - ndz * spread - x;
     const sz = tz + ndx * spread - z;
@@ -1530,6 +1654,10 @@ export class DungeonPathfinder {
    * aliens soar cleanly over them.
    */
   public resolveAirCollisions(x: number, z: number, circleR: number): { x: number; z: number } {
+    if (this.terrain) {
+      const [ax, az] = this.terrain.pushOut(x, z, circleR + 0.2);
+      return { x: ax, z: az };
+    }
     let rx = x;
     let rz = z;
     const halfTile = this.tileSize * 0.5;
@@ -1601,7 +1729,9 @@ export class DungeonPathfinder {
     let hitTowerId: number | null = null;
 
     // Blocking towers & rotated barricades
+    const y = this.deckY(x, z);
     for (const obs of this.obstacles) {
+      if (this.terrain && Math.abs(this.deckY(obs.x, obs.z) - y) > DECK_SPLIT) continue;
       const fp = getTowerFootprintSpec(obs.type);
       const res = resolveCircleVsFootprint(rx, rz, circleR, obs.x, obs.z, obs.yaw, fp);
       if (res.hit) {
@@ -1609,6 +1739,21 @@ export class DungeonPathfinder {
         rz = res.z;
         hitTowerId = obs.id;
       }
+    }
+
+    if (this.terrain) {
+      for (const p of this.staticProps) {
+        const d = Math.hypot(rx - p.x, rz - p.z);
+        const min = p.radius + circleR;
+        if (d < min && d > 1e-4) {
+          rx = p.x + ((rx - p.x) / d) * min;
+          rz = p.z + ((rz - p.z) / d) * min;
+        }
+      }
+      const [px, pz] = this.terrain.pushOut(rx, rz, circleR, Math.min(0.7, circleR));
+      // Never shoved up onto a higher deck or into a pit
+      const cut = !this.terrain.isWalkable(px, pz) || this.terrain.heightAt(px, pz) > y + MAX_STEP_UP;
+      return cut ? { x, z, hitTowerId } : { x: px, z: pz, hitTowerId };
     }
 
     // Nearby structural pillars & raised conduit decks
@@ -1647,7 +1792,21 @@ export class DungeonPathfinder {
    * Returns the walkable support elevation under the player's boots at `(x, z)`.
    * Center conduit bastions (`CONDUIT_HEIGHT`) are walkable once the player clears their deck top.
    */
-  public getPlayerSupportHeight(x: number, z: number, footRadius = 0.44): number {
+  public getPlayerSupportHeight(x: number, z: number, footRadius = 0.44, playerY = 0): number {
+    if (this.terrain) {
+      // Highest deck, crate or ledge under either boot that PATCH could step onto
+      let best = this.terrain.heightAt(x, z);
+      if (best > playerY + MAX_STEP_UP) best = -Infinity;
+      const r = footRadius * 0.7;
+      for (let k = 0; k < 8; k++) {
+        const n = k < 4 ? 1 : Math.SQRT1_2;
+        const px = x + DIRS[k][0] * r * n;
+        const pz = z + DIRS[k][1] * r * n;
+        const h = this.terrain.heightAt(px, pz);
+        if (h > best && h <= playerY + MAX_STEP_UP) best = h;
+      }
+      return best === -Infinity ? playerY : best;
+    }
     const halfTile = this.tileSize * 0.5;
     const halfW = halfTile + 0.05; // matches conduitFp width (capped ends)
     const halfD = halfTile;        // matches conduitFp depth (top hard-deck rails)
@@ -1684,6 +1843,7 @@ export class DungeonPathfinder {
     allowConduitClear = false,
     conduitFootR = 0.44
   ): { x: number; z: number } {
+    if (this.terrain) return this.resolvePlayerOnTerrain(this.terrain, x, z, circleR, props, playerY);
     let rx = x;
     let rz = z;
     const halfTile = this.tileSize * 0.5;
@@ -1774,6 +1934,49 @@ export class DungeonPathfinder {
       }
     }
 
+    return { x: rx, z: rz };
+  }
+
+  /** Too high to step onto from `playerY`, or a pit */
+  public blocksPlayer(x: number, z: number, playerY: number): boolean {
+    if (!this.terrain) return false;
+    return this.terrain.kindAt(x, z) === 'pit' || this.terrain.heightAt(x, z) > playerY + MAX_STEP_UP;
+  }
+
+  private resolvePlayerOnTerrain(
+    terrain: SectorTerrain,
+    x: number,
+    z: number,
+    circleR: number,
+    props: Array<{ shape: 'circle' | 'obb'; x: number; z: number; halfW: number; halfD: number; radius: number }>,
+    playerY: number
+  ): { x: number; z: number } {
+    let rx = x;
+    let rz = z;
+    const pushFrom = (dist: number, away: [number, number], radius: number) => {
+      if (dist >= radius) return;
+      // Look just past the edge: low crates and drops do not stop PATCH, walls and pits do
+      const probe = dist < 0 ? 0 : dist + 0.2;
+      if (!this.blocksPlayer(rx - away[0] * probe, rz - away[1] * probe, playerY)) return;
+      rx += away[0] * (radius - dist);
+      rz += away[1] * (radius - dist);
+    };
+    for (let iter = 0; iter < 3; iter++) {
+      for (const p of props) {
+        const res = resolveCircleVsFootprint(rx, rz, circleR, p.x, p.z, 0, p);
+        rx = res.x;
+        rz = res.z;
+      }
+      for (const obs of this.obstacles) {
+        const deck = this.deckY(obs.x, obs.z);
+        if (deck > playerY + 2.2 || deck < playerY - 2.6) continue;
+        const res = resolveCircleVsFootprint(rx, rz, circleR, obs.x, obs.z, obs.yaw, getTowerFootprintSpec(obs.type));
+        rx = res.x;
+        rz = res.z;
+      }
+      pushFrom(terrain.wallDistance(rx, rz), terrain.awayFromWall(rx, rz), circleR + 0.3);
+      pushFrom(terrain.edgeDistance(rx, rz), terrain.awayFromEdge(rx, rz), circleR + 0.1);
+    }
     return { x: rx, z: rz };
   }
 
@@ -1935,12 +2138,16 @@ export class DungeonPathfinder {
     return 'shortest';
   }
 
-  public sampleGroundSafe(x: number, z: number, radius: number): boolean {
+  /** Solid architecture at a point; flyers may pass over ledges and pits */
+  private isArchitecture(x: number, z: number, flying: boolean): boolean {
+    if (this.terrain) return flying ? this.terrain.kindAt(x, z) === 'solid' : !this.terrain.isWalkable(x, z);
     const [tc, tr] = this.worldToGridCR(x, z);
-    if (!this.inBounds(tc, tr)) return false;
-    if (this.voidMask[tr][tc] || this.conduitMask[tr][tc] || this.lockedTileMask[tr][tc] || this.pillarMask[tr][tc]) {
-      return false;
-    }
+    if (!this.inBounds(tc, tr)) return true;
+    return this.voidMask[tr][tc] || this.conduitMask[tr][tc] || this.lockedTileMask[tr][tc] || this.pillarMask[tr][tc];
+  }
+
+  public sampleGroundSafe(x: number, z: number, radius: number): boolean {
+    if (this.isArchitecture(x, z, false)) return false;
     const [nc, nr] = this.worldToNav(x, z);
     const idx = nr * this.navCols + nc;
     if (this.staticBlocked[idx] || this.towerOwner[idx] >= 0) return false;
@@ -1949,14 +2156,10 @@ export class DungeonPathfinder {
   }
 
   public sampleAirSafe(x: number, z: number): boolean {
-    const [tc, tr] = this.worldToGridCR(x, z);
-    if (!this.inBounds(tc, tr)) return false;
-    if (this.voidMask[tr][tc] || this.conduitMask[tr][tc] || this.lockedTileMask[tr][tc] || this.pillarMask[tr][tc]) {
-      return false;
-    }
+    if (this.isArchitecture(x, z, true)) return false;
     const [nc, nr] = this.worldToNav(x, z);
     const idx = nr * this.navCols + nc;
-    return !this.staticBlocked[idx] && this.staticClearance[idx] >= TIER_CLEARANCE.medium * 0.92;
+    return !this.airBlocked[idx] && this.airClearance[idx] >= TIER_CLEARANCE.medium * 0.92;
   }
 
   public hasGroundLOS(x0: number, z0: number, x1: number, z1: number, includeObstacles = true): boolean {
@@ -1964,6 +2167,11 @@ export class DungeonPathfinder {
     const dz = z1 - z0;
     const dist = Math.hypot(dx, dz);
     if (dist < 0.8) return true;
+    if (this.terrain) {
+      const eye = 1.5;
+      if (!this.terrain.hasLineOfSight(x0, this.deckY(x0, z0) + eye, z0, x1, this.deckY(x1, z1) + eye, z1)) return false;
+      if (!includeObstacles) return true;
+    }
     const steps = Math.ceil(dist / (this.navCell * 0.72));
     const stepX = dx / steps;
     const stepZ = dz / steps;
@@ -1973,7 +2181,7 @@ export class DungeonPathfinder {
       const pz = z0 + stepZ * i;
       const [nc, nr] = this.worldToNav(px, pz);
       const idx = nr * nCols + nc;
-      if (this.staticBlocked[idx]) return false;
+      if (this.staticBlocked[idx] && !this.terrain) return false;
       if (includeObstacles && this.towerOwner[idx] >= 0) return false;
     }
     return true;
@@ -2015,11 +2223,11 @@ export class DungeonPathfinder {
       const r2 = nr + dr;
       if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
       const idx2 = r2 * nCols + c2;
-      if (this.staticBlocked[idx2]) continue;
       if (flying) {
-        if (this.staticClearance[idx2] < req * 0.9) continue;
+        if (this.airBlocked[idx2] || this.airClearance[idx2] < req * 0.9) continue;
       } else {
-        if (this.clearance[idx2] < req || this.towerOwner[idx2] >= 0) continue;
+        if (this.staticBlocked[idx2] || this.clearance[idx2] < req || this.towerOwner[idx2] >= 0) continue;
+        if (Math.abs(this.cellY[idx2] - this.cellY[nr * nCols + nc]) > DECK_SPLIT) continue;
       }
       const t = this.threatField[idx2] + this.deathHeat[idx2];
       const delta = curThreat - t;
@@ -2076,10 +2284,8 @@ export class DungeonPathfinder {
         const distFromAlien = Math.hypot(wx - ax, wz - az);
         if (distFromAlien < 1.8 || distFromAlien > maxRange) continue;
 
-        const [tc, tr] = this.worldToGridCR(wx, wz);
-        if (!this.inBounds(tc, tr) || this.voidMask[tr][tc] || this.conduitMask[tr][tc] || this.lockedTileMask[tr][tc]) {
-          continue;
-        }
+        if (this.isArchitecture(wx, wz, false)) continue;
+        if (Math.abs(this.cellY[idx] - this.cellY[anr * nCols + anc]) > DECK_SPLIT) continue;
 
         // Prevent fleeing far back toward spawn
         const candCoreDist = this.openFields[tier][idx];
@@ -2188,6 +2394,10 @@ export class DungeonPathfinder {
         const lx = ax + dx * dist;
         const lz = az + dz * dist;
         if (!this.sampleGroundSafe(lx, lz, radius)) continue;
+        // Stay on (roughly) the same deck, and never strand anyone on a sniper perch
+        const landY = this.deckY(lx, lz);
+        if (Math.abs(landY - this.deckY(ax, az)) > DECK_SPLIT) continue;
+        if (this.terrain && this.breachFields.small[this.navIndex(lx, lz)] >= INF * 0.5) continue;
 
         // Verify no solid static geometry (wall/pillar/conduit/void) intersects the flight line
         // and no fortified (Tier 2/3) barricade blocks the vault.
@@ -2198,8 +2408,11 @@ export class DungeonPathfinder {
           const t = i / samples;
           const sx = ax + dx * dist * t;
           const sz = az + dz * dist * t;
-          const [tc, tr] = this.worldToGridCR(sx, sz);
-          if (!this.inBounds(tc, tr) || this.voidMask[tr][tc] || this.conduitMask[tr][tc] || this.lockedTileMask[tr][tc] || this.pillarMask[tr][tc]) {
+          // Pits may be cleared in one bound; walls and raised decks may not
+          const cut = this.terrain
+            ? this.terrain.heightAt(sx, sz) > landY + 1.8
+            : this.isArchitecture(sx, sz, false);
+          if (cut) {
             arcClear = false;
             break;
           }

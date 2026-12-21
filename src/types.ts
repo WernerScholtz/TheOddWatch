@@ -1,5 +1,7 @@
 import type { GameSettings } from './game/settings';
 import type { SavedGameSummary } from './game/save';
+import type { SectorDef } from './game/sectors';
+import type { SectorTerrain } from './world/terrain';
 
 export type GameMode = 'title' | 'play' | 'staging' | 'lab' | 'upgrades';
 
@@ -273,13 +275,8 @@ export interface ComputedModifiers {
 }
 
 export interface MinimapSnapshot {
-  cols: number;
-  rows: number;
-  tileSize: number;
-  grid: TileZone[][];
-  /** World X,Z of the defended portal and the hostile rift portals */
-  core: [number, number];
-  spawns: Array<[number, number]>;
+  sector: SectorDef;
+  terrain: SectorTerrain;
   player: { x: number; z: number; yaw: number };
   enemies: Array<{ x: number; z: number; boss: boolean }>;
   /** True for a short while after a hostile reaches the defended portal */

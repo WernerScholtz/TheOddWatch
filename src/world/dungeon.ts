@@ -46,7 +46,8 @@ export interface DungeonVisuals {
   propColliders: StaticPropCollider[];
   ceilingSurfaces: THREE.Object3D[];
   droneHatches: DroneHatchHandle[];
-  ceilingY: number;
+  /** False in soaring halls, where ceiling traps only hang from weapon gantries and tunnel roofs */
+  ceilingMountable: boolean;
   atriumCeilingY: number;
   skylights: Array<{ x: number; z: number; radius: number }>;
   portals: Array<{ x: number; y: number; z: number; radius: number }>;
@@ -2261,7 +2262,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     propColliders,
     ceilingSurfaces,
     droneHatches,
-    ceilingY: CEILING_Y,
+    ceilingMountable: true,
     atriumCeilingY: ATRIUM_Y,
     skylights: skylights.map((s) => ({ x: s.x, z: s.z, radius: s.radius })),
     portals,

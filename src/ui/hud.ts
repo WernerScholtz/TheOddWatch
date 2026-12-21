@@ -1,4 +1,6 @@
 import { Minimap } from './minimap';
+import { drawSectorBlueprint } from './sectorPlanArt';
+import { getSectorTerrain } from '../world/terrain';
 import type {
   AlienAnimState,
   HudSnapshot,
@@ -348,6 +350,7 @@ interface PlayHudRefs {
 const FPS_STORAGE_KEY = 'xenocrypt.showFps';
 
 export class HudRenderer {
+  private readonly sectorPlanCache = new Map<SectorId, HTMLCanvasElement>();
   private root: HTMLElement;
   private contentEl: HTMLDivElement;
   private fpsWrap: HTMLDivElement;
@@ -1977,6 +1980,7 @@ export class HudRenderer {
 
         this.bindActions();
         this.bindStagingControls();
+        this.mountSectorPlan();
         if (this.stagingTab === 'settings') {
           this.bindSettingsControls();
         }
@@ -1997,9 +2001,24 @@ export class HudRenderer {
 
     this.bindActions();
     this.bindStagingControls();
+    this.mountSectorPlan();
     if (this.stagingTab === 'settings') {
       this.bindSettingsControls();
     }
+  }
+
+  /** Blueprints are drawn once per sector; the staging markup is rebuilt around them */
+  private mountSectorPlan(): void {
+    const slot = this.contentEl.querySelector<HTMLElement>('[data-plan]');
+    const sector = slot && SECTORS.find((s) => s.id === slot.dataset.plan);
+    if (!slot || !sector) return;
+    let art = this.sectorPlanCache.get(sector.id);
+    if (!art) {
+      art = document.createElement('canvas');
+      drawSectorBlueprint(art, sector, getSectorTerrain(sector), 10);
+      this.sectorPlanCache.set(sector.id, art);
+    }
+    slot.append(art);
   }
 
   private renderStagingBriefingTab(
@@ -2363,6 +2382,15 @@ export class HudRenderer {
           <div class="dossier-section">
             <div class="dossier-sec-label">INTERACTIVE ROOM DEVICES</div>
             <div class="dossier-chip-row">${propChips}</div>
+          </div>
+
+          <div class="dossier-section dossier-plan">
+            <div class="dossier-sec-label">
+              FLOOR PLAN
+              <span class="plan-key gate">BREACH GATES</span>
+              <span class="plan-key core">AEGIS CORE</span>
+            </div>
+            <div class="dossier-plan-art" data-plan="${selected.id}"></div>
           </div>
 
           <div class="dossier-cta-wrap">

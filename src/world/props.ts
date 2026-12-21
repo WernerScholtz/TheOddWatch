@@ -34,6 +34,8 @@ export interface CargoDropState {
   centerX: number;
   centerZ: number;
   bottomY: number;
+  /** Deck height under the drop zone */
+  floorY: number;
   halfW: number;
   halfD: number;
   effectRadius: number;
@@ -752,6 +754,7 @@ export function createShipProps(tex?: TextureLibrary): ShipPropsSystem {
     centerX: 0,
     centerZ: 0,
     bottomY: 6.0,
+    floorY: 0,
     halfW: 1.76,
     halfD: 1.31,
     effectRadius: 7.4,

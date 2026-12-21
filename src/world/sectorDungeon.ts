@@ -1,12 +1,7 @@
 import * as THREE from 'three';
 import { createSoftBeamMaterial, createSoftLightPoolTexture } from '../graphics/softLight';
 import type { TextureLibrary } from '../graphics/textures';
-import { CONDUIT_HEIGHT } from '../game/data';
-import {
-  type SectorDef,
-  type WindowWallSpan,
-  sectorGridToWorld,
-} from '../game/sectors';
+import { type SectorDef, sectorGridToWorld } from '../game/sectors';
 import type {
   DroneHatchHandle,
   DungeonVisuals,
@@ -16,6 +11,10 @@ import {
   type SpaceExteriorSystem,
   createSpaceExterior,
 } from './spaceExterior';
+import { buildSectorArchitecture, type WallAnchor } from './sectorArchitecture';
+import { buildSectorDecor } from './sectorDecor';
+import { GANTRY_CLEARANCE, findGantrySpans } from './gantries';
+import { getSectorTerrain } from './terrain';
 
 export interface SectorBoostPadRuntime {
   id: string;
@@ -123,10 +122,11 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   const ARENA_W = COLS * T;
   const ARENA_D = ROWS * T;
   const CEIL_Y = sector.ceilingHeight; // e.g. 50.0m in Grand Starlight Atrium!
+  const terrain = getSectorTerrain(sector);
+  /** Deck height, or 0 over pits and bulkheads */
+  const deckY = (x: number, z: number) => (terrain.isWalkable(x, z) ? terrain.heightAt(x, z) : 0);
   const IS_ATRIUM = sector.id === 'atrium';
   const IS_TALL = CEIL_Y >= 24;
-  // Practical weapon-gantry height for ceiling traps inside soaring cathedral rooms
-  const GANTRY_CEIL_Y = IS_ATRIUM ? 14.5 : IS_TALL ? 12.6 : Math.min(11.2, CEIL_Y - 0.8);
 
   const wallSurfaces: THREE.Object3D[] = [];
   const conduitSurfaces: THREE.Object3D[] = [];
@@ -176,12 +176,12 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   );
   const wallMat = trackMat(
     new THREE.MeshStandardMaterial({
-      map: tex.wallStone.map,
-      normalMap: tex.wallStone.normalMap,
-      roughnessMap: tex.wallStone.roughnessMap,
-      color: pal.wallTint,
-      roughness: 0.72,
-      metalness: 0.24,
+      map: tex.hullPanel.map,
+      normalMap: tex.hullPanel.normalMap,
+      roughnessMap: tex.hullPanel.roughnessMap,
+      color: new THREE.Color(pal.wallTint).multiplyScalar(1.7),
+      roughness: 0.86,
+      metalness: 0.3,
     })
   );
   const ceilingPanelMat = trackMat(
@@ -271,9 +271,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     ),
   };
 
-  const conduitGlowMat = trackMat(
-    new THREE.MeshBasicMaterial({ color: pal.conduitAccent })
-  );
+  const laneGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: pal.lightSecondary }));
   const windowGlassMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: IS_ATRIUM ? 0x9cd8ff : 0x8cc8ee,
@@ -288,345 +286,48 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       fog: false,
     })
   );
-  const trimPlaneMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.075,
-      depthWrite: false,
-    })
-  );
   const accentStripMat = trackMat(
     new THREE.MeshBasicMaterial({ color: accentColor })
   );
 
-  // ================== WINDOW SPAN LOOKUP ==================
-  const windowWallMap = new Map<string, WindowWallSpan>();
-  const isWindowEdge = (c: number, r: number, dc: number, dr: number): WindowWallSpan | null => {
-    const side =
-      dc === 0 && dr === -1
-        ? 'north'
-        : dc === 0 && dr === 1
-        ? 'south'
-        : dc === -1 && dr === 0
-        ? 'west'
-        : 'east';
-    const key = `${side}:${c}:${r}`;
-    return windowWallMap.get(key) ?? null;
-  };
-  if (sector.hasSpaceWindows) {
-    for (const span of sector.windowWalls) {
-      for (let i = span.start; i <= span.end; i++) {
-        const c = span.side === 'west' || span.side === 'east' ? span.edgeIndex : i;
-        const r = span.side === 'north' || span.side === 'south' ? span.edgeIndex : i;
-        windowWallMap.set(`${span.side}:${c}:${r}`, span);
-      }
-    }
-  }
-
-  // ================== COLLECT INSTANCED MATRICES ==================
-  const floorBuckets: Record<string, THREE.Matrix4[]> = {
-    hive: [],
-    cryo: [],
-    smelter: [],
-    plaza: [],
-    sanctum: [],
-    bridge: [],
-  };
-  const trimMats: THREE.Matrix4[] = [];
-  const trimCols: THREE.Color[] = [];
-  const trimColHive = new THREE.Color(0x4b9464);
-  const trimColCryo = new THREE.Color(0x4eb8ec);
-  const trimColSmelt = new THREE.Color(0xd96e2c);
-  const trimColSanctum = new THREE.Color(IS_ATRIUM ? 0xe6c878 : 0x5ab2c8);
-  const trimColDefault = new THREE.Color(0x4c7c94);
-
-  const conduitPlinthMats: THREE.Matrix4[] = [];
-  const conduitCoreMats: THREE.Matrix4[] = [];
-  const conduitTopMats: THREE.Matrix4[] = [];
-  const conduitPipeMats: THREE.Matrix4[] = [];
-  const conduitStudMats: THREE.Matrix4[] = [];
-  const conduitColMats: THREE.Matrix4[] = [];
-
-  // Axis-aligned wall buckets so Raycaster face.normal is ALWAYS exact in world space!
-  const wallNSMats: THREE.Matrix4[] = []; // spans along X, normal +/-Z
-  const wallEWMats: THREE.Matrix4[] = []; // spans along Z, normal +/-X
-  const curbNSMats: THREE.Matrix4[] = [];
-  const curbEWMats: THREE.Matrix4[] = [];
-  const solidWallRecords: Array<{ c: number; r: number; wx: number; wz: number; side: 'north' | 'south' | 'east' | 'west' }> = [];
-
-  const isSolid = (c: number, r: number) =>
-    c >= 0 && c < COLS && r >= 0 && r < ROWS && sector.grid[r][c] !== 'void';
-
-  const wallNeighbors: Array<[number, number, number, number, 'north' | 'south' | 'east' | 'west']> = [
-    [0, -1, 0, -T * 0.54, 'north'],
-    [0, 1, 0, T * 0.54, 'south'],
-    [-1, 0, -T * 0.54, 0, 'west'],
-    [1, 0, T * 0.54, 0, 'east'],
-  ];
-
-  // Solid deep foundation slab (slightly inset so chasm trenches plunge down to space/girders)
-  const subDeck = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(ARENA_W + 16, 0.9, ARENA_D + 16)),
-    darkIronMat
+  // ================== DECKS, CURVED WALLS, STAIRS, TUNNELS & PITS ==================
+  const track = { geo: trackGeo, mat: trackMat, tex: (t: THREE.Texture) => disposablesTex.push(t) };
+  const architecture = buildSectorArchitecture(
+    tex,
+    sector,
+    terrain,
+    {
+      zones: zoneMats,
+      wall: wallMat,
+      steel: steelFrameMat,
+      darkIron: darkIronMat,
+      trim: IS_ATRIUM ? brassMat : hazardMat,
+      roofPanel: ceilingPanelMat,
+      accentGlow: accentStripMat,
+      laneGlow: laneGlowMat,
+      glass: windowGlassMat,
+    },
+    track
   );
-  subDeck.position.y = -3.8;
-  subDeck.receiveShadow = true;
-  group.add(subDeck);
+  group.add(architecture.group);
+  raftersGroup.add(architecture.overhead);
+  wallSurfaces.push(...architecture.wallSurfaces);
+  ceilingSurfaces.push(...architecture.roofSurfaces);
 
-  // Subtle glowing trench floor accent below void pockets
-  const trenchGlowMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: sector.id === 'smelter' ? 0xff4f18 : sector.id === 'cryo' ? 0x1a7ec2 : sector.id === 'xenocrypt' ? 0x481a7a : 0x0b2038,
-      transparent: true,
-      opacity: sector.id === 'smelter' ? 0.55 : 0.34,
-    })
+  const decor = buildSectorDecor(
+    tex,
+    sector,
+    terrain,
+    { steel: steelFrameMat, darkIron: darkIronMat, brass: brassMat, accentGlow: accentStripMat },
+    track
   );
-  const trenchPlane = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(ARENA_W, ARENA_D)),
-    trenchGlowMat
-  );
-  trenchPlane.rotation.x = -Math.PI * 0.5;
-  trenchPlane.position.y = -3.28;
-  group.add(trenchPlane);
+  group.add(decor.group);
+  for (const c of decor.colliders) propColliders.push({ shape: 'circle', x: c.x, z: c.z, halfW: c.radius, halfD: c.radius, radius: c.radius });
 
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      const z = sector.grid[r][c];
-      if (z === 'void') continue;
-      const [wx, wz] = sectorGridToWorld(sector, c, r);
-
-      if (z === 'conduit') {
-        floorBuckets.plaza.push(composeMat(wx, -0.375, wz));
-        conduitPlinthMats.push(composeMat(wx, 0.17, wz));
-        conduitCoreMats.push(composeMat(wx, 0.34 + (CONDUIT_HEIGHT - 0.56) * 0.5, wz));
-        conduitTopMats.push(composeMat(wx, CONDUIT_HEIGHT - 0.14, wz));
-        conduitPipeMats.push(composeMat(wx, 1.02, wz + T * 0.42));
-        conduitPipeMats.push(composeMat(wx, 1.02, wz - T * 0.42));
-        conduitStudMats.push(composeMat(wx - 0.78, CONDUIT_HEIGHT - 0.01, wz - 0.78));
-        conduitStudMats.push(composeMat(wx + 0.78, CONDUIT_HEIGHT - 0.01, wz - 0.78));
-        conduitStudMats.push(composeMat(wx - 0.78, CONDUIT_HEIGHT - 0.01, wz + 0.78));
-        conduitStudMats.push(composeMat(wx + 0.78, CONDUIT_HEIGHT - 0.01, wz + 0.78));
-        conduitColMats.push(composeMat(wx, CONDUIT_HEIGHT * 0.5, wz));
-      } else if (z === 'pillar') {
-        floorBuckets.plaza.push(composeMat(wx, -0.375, wz));
-      } else if (z === 'bridge') {
-        floorBuckets.bridge.push(composeMat(wx, -0.24, wz));
-      } else {
-        (floorBuckets[z] ?? floorBuckets.plaza).push(composeMat(wx, -0.375, wz));
-        if ((c + r) % 2 === 0) {
-          trimMats.push(composeMat(wx, 0.012, wz, 1, 1, 1, 0, -Math.PI * 0.5));
-          trimCols.push(
-            z === 'hive'
-              ? trimColHive
-              : z === 'cryo'
-              ? trimColCryo
-              : z === 'smelter'
-              ? trimColSmelt
-              : z === 'sanctum'
-              ? trimColSanctum
-              : trimColDefault
-          );
-        }
-      }
-
-      // Perimeter bulkhead walls (skip any segment spanned by panoramic space windows!)
-      for (const [dc, dr, ox, oz, side] of wallNeighbors) {
-        if (!isSolid(c + dc, r + dr)) {
-          if (isWindowEdge(c, r, dc, dr)) continue;
-          const isEW = side === 'west' || side === 'east';
-          const wm = composeMat(wx + ox, CEIL_Y * 0.5 - 0.15, wz + oz);
-          const cm = composeMat(wx + ox, 0.18, wz + oz);
-          if (isEW) {
-            wallEWMats.push(wm);
-            curbEWMats.push(cm);
-          } else {
-            wallNSMats.push(wm);
-            curbNSMats.push(cm);
-          }
-          // Record candidate interior wall segments for recessed drone bay hatches
-          if (r >= 6 && r <= ROWS - 7 && c >= 6 && c <= COLS - 7) {
-            solidWallRecords.push({ c, r, wx: wx + ox, wz: wz + oz, side });
-          }
-        }
-      }
-    }
-  }
-
-  // Emit ultra-fast InstancedMeshes for all floors, trims, conduits & walls (~20 draw calls!)
-  const tileGeo = trackGeo(new THREE.BoxGeometry(T, 0.75, T));
-  const bridgeGeo = trackGeo(new THREE.BoxGeometry(T, 0.48, T));
-  for (const [zone, mats] of Object.entries(floorBuckets)) {
-    if (mats.length === 0) continue;
-    const mesh = makeInstanced(
-      zone === 'bridge' ? bridgeGeo : tileGeo,
-      zoneMats[zone],
-      mats,
-      undefined,
-      false,
-      true
-    );
-    group.add(mesh);
-  }
-  if (trimMats.length > 0) {
-    const trimGeo = trackGeo(new THREE.PlaneGeometry(T * 0.94, T * 0.94));
-    group.add(makeInstanced(trimGeo, trimPlaneMat, trimMats, trimCols, false, false));
-  }
-  if (conduitPlinthMats.length > 0) {
-    group.add(makeInstanced(trackGeo(new THREE.BoxGeometry(T, 0.34, T * 0.98)), hazardMat, conduitPlinthMats));
-    group.add(makeInstanced(trackGeo(new THREE.BoxGeometry(T, CONDUIT_HEIGHT - 0.56, T * 0.76)), steelFrameMat, conduitCoreMats));
-    group.add(makeInstanced(trackGeo(new THREE.BoxGeometry(T, 0.28, T * 0.98)), steelFrameMat, conduitTopMats));
-    const pipeGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.14, T, 8));
-    pipeGeo.rotateZ(Math.PI * 0.5);
-    group.add(makeInstanced(pipeGeo, conduitGlowMat, conduitPipeMats));
-    group.add(makeInstanced(trackGeo(new THREE.BoxGeometry(0.24, 0.1, 0.24)), conduitGlowMat, conduitStudMats));
-
-    const colMat = trackMat(new THREE.MeshBasicMaterial({ visible: false }));
-    const colInst = makeInstanced(trackGeo(new THREE.BoxGeometry(T, CONDUIT_HEIGHT, T)), colMat, conduitColMats);
-    group.add(colInst);
-    conduitSurfaces.push(colInst);
-  }
-  if (wallNSMats.length > 0) {
-    const wNS = makeInstanced(
-      trackGeo(new THREE.BoxGeometry(T, CEIL_Y + 0.3, 0.85)),
-      wallMat,
-      wallNSMats,
-      undefined,
-      false,
-      true
-    );
-    group.add(wNS);
-    wallSurfaces.push(wNS);
-    group.add(makeInstanced(trackGeo(new THREE.BoxGeometry(T, 0.36, 0.96)), IS_ATRIUM ? brassMat : hazardMat, curbNSMats));
-  }
-  if (wallEWMats.length > 0) {
-    const wEW = makeInstanced(
-      trackGeo(new THREE.BoxGeometry(0.85, CEIL_Y + 0.3, T)),
-      wallMat,
-      wallEWMats,
-      undefined,
-      false,
-      true
-    );
-    group.add(wEW);
-    wallSurfaces.push(wEW);
-    group.add(makeInstanced(trackGeo(new THREE.BoxGeometry(0.96, 0.36, T)), IS_ATRIUM ? brassMat : hazardMat, curbEWMats));
-  }
-
-  // ================== MASSIVE PANORAMIC SPACE WINDOWS (NO SOLID BACKING!) ==================
-  if (sector.hasSpaceWindows && sector.windowWalls.length > 0) {
-    const winMullionMats: THREE.Matrix4[] = [];
-    const winGlassMats: THREE.Matrix4[] = [];
-    const winSillMats: THREE.Matrix4[] = [];
-    const winHeaderMats: THREE.Matrix4[] = [];
-    const winGlowMats: THREE.Matrix4[] = [];
-    const winBraceMats: THREE.Matrix4[] = [];
-
-    for (const span of sector.windowWalls) {
-      const len = (span.end - span.start + 1) * T;
-      const mid = (span.start + span.end) * 0.5;
-      const isEW = span.side === 'west' || span.side === 'east';
-      const ry = isEW ? Math.PI * 0.5 : 0;
-      const openH = Math.max(2, span.windowTopY - span.windowBottomY);
-      const openMidY = (span.windowTopY + span.windowBottomY) * 0.5;
-
-      let cx = 0;
-      let cz = 0;
-      if (span.side === 'north') [cx, cz] = sectorGridToWorld(sector, mid, span.edgeIndex), (cz -= T * 0.54);
-      else if (span.side === 'south') [cx, cz] = sectorGridToWorld(sector, mid, span.edgeIndex), (cz += T * 0.54);
-      else if (span.side === 'west') [cx, cz] = sectorGridToWorld(sector, span.edgeIndex, mid), (cx -= T * 0.54);
-      else [cx, cz] = sectorGridToWorld(sector, span.edgeIndex, mid), (cx += T * 0.54);
-
-      // Low protective bulkhead sill curb below glass
-      if (span.windowBottomY > 0.1) {
-        winSillMats.push(composeMat(cx, span.windowBottomY * 0.5 - 0.1, cz, len, span.windowBottomY + 0.2, 0.95, ry));
-      }
-      // Upper armored spandrel beam above glass up to ceiling
-      const headerH = Math.max(0.8, CEIL_Y - span.windowTopY + 0.4);
-      winHeaderMats.push(composeMat(cx, span.windowTopY + headerH * 0.5, cz, len, headerH, 0.98, ry));
-
-      // Giant single-sheet ultra-clear armored glass pane (zero fog blocking the cosmos!)
-      winGlassMats.push(composeMat(cx, openMidY, cz, len, openH, 1, ry));
-
-      // Glowing horizon sill & top cornice strips framing the stars
-      winGlowMats.push(composeMat(cx, span.windowBottomY + 0.12, cz, len, 0.2, 0.28, ry));
-      winGlowMats.push(composeMat(cx, span.windowTopY - 0.12, cz, len, 0.2, 0.28, ry));
-
-      // Towering vertical steel mullions every 2 tiles + horizontal transoms
-      const mulStep = IS_ATRIUM ? 3 : 2;
-      const count = Math.ceil((span.end - span.start + 1) / mulStep) + 1;
-      for (let i = 0; i < count; i++) {
-        const frac = i / Math.max(1, count - 1);
-        const off = (frac - 0.5) * len;
-        const mx = isEW ? cx : cx + off;
-        const mz = isEW ? cz + off : cz;
-        winMullionMats.push(composeMat(mx, openMidY, mz, IS_ATRIUM ? 0.92 : 0.58, openH + 0.6, IS_ATRIUM ? 1.45 : 0.92, ry));
-      }
-      const transomTiers = openH >= 24 ? [0.28, 0.58, 0.82] : openH >= 12 ? [0.45, 0.78] : [0.55];
-      for (const tf of transomTiers) {
-        winMullionMats.push(composeMat(cx, span.windowBottomY + openH * tf, cz, len, 0.42, 0.72, ry));
-      }
-
-      // Diagonal cathedral cross-bracing on panoramic hero bays!
-      if (span.isPanoramicHero) {
-        const bays = Math.max(2, Math.round(len / 26));
-        const bayW = len / bays;
-        const diagLen = Math.hypot(bayW, openH * 0.55);
-        const diagAng = Math.atan2(openH * 0.55, bayW);
-        for (let b = 0; b < bays; b++) {
-          const off = -len * 0.5 + (b + 0.5) * bayW;
-          const bx = isEW ? cx : cx + off;
-          const bz = isEW ? cz + off : cz;
-          winBraceMats.push(composeMat(bx, openMidY, bz, diagLen, 0.28, 0.42, ry, 0, diagAng));
-          winBraceMats.push(composeMat(bx, openMidY, bz, diagLen, 0.28, 0.42, ry, 0, -diagAng));
-        }
-      }
-    }
-
-    const unitBox = trackGeo(new THREE.BoxGeometry(1, 1, 1));
-    const unitPlane = trackGeo(new THREE.PlaneGeometry(1, 1));
-    if (winSillMats.length > 0) group.add(makeInstanced(unitBox, steelFrameMat, winSillMats));
-    if (winHeaderMats.length > 0) group.add(makeInstanced(unitBox, wallMat, winHeaderMats));
-    if (winMullionMats.length > 0) group.add(makeInstanced(unitBox, darkIronMat, winMullionMats));
-    if (winBraceMats.length > 0) group.add(makeInstanced(unitBox, IS_ATRIUM ? brassMat : steelFrameMat, winBraceMats));
-    if (winGlowMats.length > 0) group.add(makeInstanced(unitBox, accentStripMat, winGlowMats));
-    if (winGlassMats.length > 0) {
-      const glassInst = makeInstanced(unitPlane, windowGlassMat, winGlassMats, undefined, false, false);
-      glassInst.renderOrder = 1;
-      group.add(glassInst);
-    }
-  }
-
-  // ================== STRUCTURAL PILLARS (UP TO 50m FLUTED COLONNADE!) ==================
-  if (sector.pillars.length > 0) {
-    const pPlinthMats: THREE.Matrix4[] = [];
-    const pShaftMats: THREE.Matrix4[] = [];
-    const pCapMats: THREE.Matrix4[] = [];
-    const pStripMats: THREE.Matrix4[] = [];
-
-    for (const [pc, pr] of sector.pillars) {
-      const [px, pz] = sectorGridToWorld(sector, pc, pr);
-      pPlinthMats.push(composeMat(px, 0.45, pz));
-      pShaftMats.push(composeMat(px, CEIL_Y * 0.5, pz));
-      pCapMats.push(composeMat(px, CEIL_Y - 0.85, pz));
-      pStripMats.push(composeMat(px, CEIL_Y * 0.42, pz - T * 0.37));
-      pStripMats.push(composeMat(px, CEIL_Y * 0.42, pz + T * 0.37));
-    }
-
-    group.add(makeInstanced(trackGeo(new THREE.BoxGeometry(T * 0.94, 0.9, T * 0.94)), IS_ATRIUM ? brassMat : hazardMat, pPlinthMats));
-    const pillarShafts = makeInstanced(
-      trackGeo(new THREE.BoxGeometry(T * 0.72, CEIL_Y, T * 0.72)),
-      wallMat,
-      pShaftMats,
-      undefined,
-      false,
-      true
-    );
-    group.add(pillarShafts);
-    wallSurfaces.push(pillarShafts);
-    group.add(makeInstanced(trackGeo(new THREE.BoxGeometry(T * 1.05, 1.35, T * 1.05)), IS_ATRIUM ? brassMat : darkIronMat, pCapMats));
-    group.add(makeInstanced(trackGeo(new THREE.BoxGeometry(0.24, CEIL_Y * 0.72, 0.14)), accentStripMat, pStripMats));
-  }
+  // Keel plate under the whole sector, seen from outside through the windows
+  const keel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ARENA_W, 0.9, ARENA_D)), darkIronMat);
+  keel.position.y = terrain.minY - 1.6;
+  group.add(keel);
 
   // ================== CEILING, VAULTED ARCHES & SUSPENDED WEAPON GANTRIES ==================
   const skylights = sector.skylights.map((s) => {
@@ -649,6 +350,14 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     for (let c = 0; c < COLS; c += ceilTileSpan) {
       const [wx, wz] = sectorGridToWorld(sector, c + ceilTileSpan * 0.5 - 0.5, r + ceilTileSpan * 0.5 - 0.5);
       if (isInsideSkylight(wx, wz, -2.0)) continue;
+      let overDeck = false;
+      for (let dr = 0; dr < ceilTileSpan && !overDeck; dr++) {
+        for (let dc = 0; dc < ceilTileSpan && !overDeck; dc++) {
+          const [tx, tz] = sectorGridToWorld(sector, c + dc, r + dr);
+          overDeck = terrain.layerIndexAt(tx, tz) >= 0;
+        }
+      }
+      if (!overDeck) continue;
       ceilMats.push(composeMat(wx, CEIL_Y + 0.35, wz));
     }
   }
@@ -673,24 +382,29 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     raftersGroup.add(makeInstanced(trackGeo(new THREE.BoxGeometry(1, 1, 1)), ribMat, ribMats));
   }
 
-  // Suspended Steel Weapon Gantries inside tall rooms (so ceiling traps mount cleanly above lanes!)
-  if (IS_TALL) {
-    const gMats: THREE.Matrix4[] = [];
-    const gCableMats: THREE.Matrix4[] = [];
-    const gStep = IS_ATRIUM ? 14 : 16;
-    for (let r = 10; r < ROWS - 8; r += gStep) {
-      const [, wz] = sectorGridToWorld(sector, 0, r);
-      gMats.push(composeMat(0, GANTRY_CEIL_Y + 0.45, wz, ARENA_W * 0.86, 0.9, 4.2));
-      for (const fx of [-0.36, 0, 0.36]) {
-        const ch = CEIL_Y - GANTRY_CEIL_Y;
-        gCableMats.push(composeMat(ARENA_W * fx, GANTRY_CEIL_Y + ch * 0.5, wz, 0.32, ch, 0.32));
+  const gantryMat = trackMat(steelFrameMat.clone());
+  gantryMat.emissive.setHex(0x1f6c8a);
+  gantryMat.emissiveIntensity = 0;
+  // Weapon gantries span the narrows of every hall, so ceiling traps can hang close above the lanes
+  {
+    const beams: THREE.Matrix4[] = [];
+    const legs: THREE.Matrix4[] = [];
+    for (const g of findGantrySpans(sector, terrain, IS_ATRIUM ? 14 : 10)) {
+      const y = g.deckY + GANTRY_CLEARANCE;
+      const len = Math.hypot(g.x1 - g.x0, g.z1 - g.z0);
+      const m = composeMat((g.x0 + g.x1) / 2, y + 0.45, (g.z0 + g.z1) / 2, len + 1.6, 0.9, 3.6, Math.atan2(g.z0 - g.z1, g.x1 - g.x0));
+      beams.push(m);
+      for (const [x, z] of [[g.x0, g.z0], [g.x1, g.z1]]) {
+        const top = Math.min(terrain.heightAt(x, z), CEIL_Y);
+        // Stands on the bulkhead when that ends below the beam; otherwise the beam runs into the wall
+        if (top < y) legs.push(composeMat(x, (top + y) / 2, z, 1.1, y - top + 0.2, 1.1));
       }
     }
-    if (gMats.length > 0) {
-      const gInst = makeInstanced(trackGeo(new THREE.BoxGeometry(1, 1, 1)), steelFrameMat, gMats);
-      raftersGroup.add(gInst);
-      ceilingSurfaces.push(gInst);
-      raftersGroup.add(makeInstanced(trackGeo(new THREE.BoxGeometry(1, 1, 1)), darkIronMat, gCableMats));
+    if (beams.length > 0) {
+      const beamMesh = makeInstanced(trackGeo(new THREE.BoxGeometry(1, 1, 1)), gantryMat, beams);
+      raftersGroup.add(beamMesh);
+      ceilingSurfaces.push(beamMesh);
+      if (legs.length > 0) raftersGroup.add(makeInstanced(trackGeo(new THREE.BoxGeometry(1, 1, 1)), darkIronMat, legs));
     }
   }
 
@@ -730,21 +444,25 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       })
     );
     shaftMats.push(sMat);
+    const floorY = deckY(sk.x, sk.z);
     const shaft = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(sk.radius * 0.78, sk.radius * 1.48, CEIL_Y, 32, 1, true)),
+      trackGeo(new THREE.CylinderGeometry(sk.radius * 0.78, sk.radius * 1.48, CEIL_Y - floorY, 32, 1, true)),
       sMat
     );
-    shaft.position.set(sk.x, CEIL_Y * 0.5, sk.z);
+    shaft.position.set(sk.x, (CEIL_Y + floorY) * 0.5, sk.z);
     raftersGroup.add(shaft);
 
-    // Pool of light where the shaft lands, skipped where it would float over a chasm
+    // Pool of light where the shaft lands, skipped where it would float over a ledge or pit
     const poolRadius = sk.radius * 1.95;
-    const { col, row } = sector.skylights[i];
-    const reach = Math.round((poolRadius * 0.6) / T);
-    const overChasm = [[0, 0], [reach, 0], [-reach, 0], [0, reach], [0, -reach]].some(
-      ([dc, dr]) => sector.grid[Math.round(row) + dr]?.[Math.round(col) + dc] === 'void'
+    const reach = poolRadius * 0.8;
+    const level = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].every(
+      ([dx, dz]) => {
+        const x = sk.x + dx * reach;
+        const z = sk.z + dz * reach;
+        return terrain.isWalkable(x, z) ? Math.abs(terrain.heightAt(x, z) - floorY) < 0.05 : terrain.kindAt(x, z) === 'solid';
+      }
     );
-    if (overChasm) return;
+    if (!level) return;
     const pool = new THREE.Mesh(
       trackGeo(new THREE.PlaneGeometry(poolRadius * 2, poolRadius * 2)),
       trackMat(
@@ -762,43 +480,45 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       )
     );
     pool.rotation.x = -Math.PI * 0.5;
-    pool.position.set(sk.x, 0.045, sk.z);
+    pool.position.set(sk.x, floorY + 0.045, sk.z);
     raftersGroup.add(pool);
   });
 
   // ================== GRAND STARLIGHT ATRIUM 50m CATHEDRAL EXTRAS ==================
   const chandelierPivots: THREE.Object3D[] = [];
   if (IS_ATRIUM) {
-    // Soaring parabolic cathedral steel arches curving all the way up to y = 49.5m!
-    const archGeo = trackGeo(new THREE.TorusGeometry(ARENA_D * 0.46, 1.15, 10, 48, Math.PI));
-    const archCols = [14, 28, 43.5, 59, 73];
-    for (const ac of archCols) {
-      const [ax] = sectorGridToWorld(sector, ac, 0);
-      const arch = new THREE.Mesh(archGeo, brassMat);
-      arch.rotation.y = Math.PI * 0.5;
-      arch.position.set(ax, 1.0, 0);
-      arch.scale.set(1.0, 48.2 / (ARENA_D * 0.46), 1.0);
-      raftersGroup.add(arch);
+    // Rose vault: ribs springing from the bulkheads and crossing at the great oculus
+    const span = 29 * T;
+    const ribGeo = trackGeo(new THREE.TorusGeometry(span, 1.05, 10, 64, Math.PI));
+    for (let i = 0; i < 6; i++) {
+      const rib = new THREE.Mesh(ribGeo, brassMat);
+      rib.rotation.y = (i * Math.PI) / 6 + Math.PI / 12;
+      rib.position.y = 9.4;
+      rib.scale.y = (CEIL_Y - 10.4) / span;
+      raftersGroup.add(rib);
     }
 
-    // Two stacked tiers of illuminated upper catwalk observation galleries at y = 16m and y = 30m!
-    const galleryDeckGeo = trackGeo(new THREE.BoxGeometry(1, 0.75, 1));
-    const galMats: THREE.Matrix4[] = [];
-    const galGlowMats: THREE.Matrix4[] = [];
-    for (const gy of [16.0, 30.0]) {
-      const gxOff = ARENA_W * 0.46;
-      const gzOff = ARENA_D * 0.46;
-      galMats.push(composeMat(0, gy, -gzOff, ARENA_W * 0.92, 0.75, 5.2));
-      galMats.push(composeMat(0, gy, gzOff, ARENA_W * 0.92, 0.75, 5.2));
-      galMats.push(composeMat(-gxOff, gy, 0, 5.2, 0.75, ARENA_D * 0.92));
-      galMats.push(composeMat(gxOff, gy, 0, 5.2, 0.75, ARENA_D * 0.92));
-      galGlowMats.push(composeMat(0, gy + 0.48, -gzOff + 2.5, ARENA_W * 0.9, 0.2, 0.2));
-      galGlowMats.push(composeMat(0, gy + 0.48, gzOff - 2.5, ARENA_W * 0.9, 0.2, 0.2));
-      galGlowMats.push(composeMat(-gxOff + 2.5, gy + 0.48, 0, 0.2, 0.2, ARENA_D * 0.9));
-      galGlowMats.push(composeMat(gxOff - 2.5, gy + 0.48, 0, 0.2, 0.2, ARENA_D * 0.9));
+    // Two round observation galleries, one above the other
+    for (const [gy, rad] of [[18, 27.6], [31, 23.6]]) {
+      const outer = rad * T;
+      const gallery = new THREE.Mesh(
+        trackGeo(
+          new THREE.LatheGeometry(
+            [[outer - 5, 0], [outer, 0], [outer, 0.8], [outer - 5, 0.8], [outer - 5, 0]].map(([x, y]) => new THREE.Vector2(x, y)),
+            96
+          )
+        ),
+        steelFrameMat
+      );
+      gallery.position.y = gy;
+      raftersGroup.add(gallery);
+      for (const [edge, y] of [[outer - 5, 0.4], [outer - 4.8, 1.8]]) {
+        const rail = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(edge, 0.12, 6, 96)), oculusMat);
+        rail.rotation.x = Math.PI * 0.5;
+        rail.position.y = gy + y;
+        raftersGroup.add(rail);
+      }
     }
-    raftersGroup.add(makeInstanced(galleryDeckGeo, steelFrameMat, galMats));
-    raftersGroup.add(makeInstanced(galleryDeckGeo, oculusMat, galGlowMats));
 
     // Giant suspended golden-amber Reactor Chandeliers hanging from 50m!
     const chandPositions: Array<[number, number, number, number]> = [
@@ -827,79 +547,9 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     });
   }
 
-  // ================== THEMED ARCHITECTURAL SIGNATURES (OTHER 7 SECTORS) ==================
+  // ================== THEMED ARCHITECTURAL SIGNATURES ==================
   const animatedSignatures: Array<(t: number) => void> = [];
-  if (sector.id === 'airlock') {
-    const cargoMats: THREE.Matrix4[] = [];
-    const cargoCols: THREE.Color[] = [];
-    const palette = [new THREE.Color(0xc26e28), new THREE.Color(0x3a6486), new THREE.Color(0x6e7844)];
-    const spots: Array<[number, number]> = [[12, 8], [16, 44], [38, 6], [42, 47], [58, 9], [60, 44]];
-    spots.forEach(([sc, sr], i) => {
-      const [sx, sz] = sectorGridToWorld(sector, sc, sr);
-      cargoMats.push(composeMat(sx, 2.2, sz, 7.2, 4.4, 3.8));
-      cargoCols.push(palette[i % palette.length]);
-    });
-    group.add(makeInstanced(trackGeo(new THREE.BoxGeometry(1, 1, 1)), steelFrameMat, cargoMats, cargoCols));
-  } else if (sector.id === 'cryo') {
-    const podMat = trackMat(
-      new THREE.MeshPhysicalMaterial({
-        map: tex.frostCrystal.map,
-        normalMap: tex.frostCrystal.normalMap,
-        emissive: 0x22b8ff,
-        emissiveIntensity: 0.72,
-        roughness: 0.14,
-        clearcoat: 1.0,
-        transparent: true,
-        opacity: 0.84,
-      })
-    );
-    const podMats: THREE.Matrix4[] = [];
-    for (const [pc, pr] of [[14, 7], [18, 7], [28, 6], [44, 6], [28, 47], [44, 47], [60, 10], [60, 43]]) {
-      const [px, pz] = sectorGridToWorld(sector, pc, pr);
-      podMats.push(composeMat(px, 3.2, pz));
-      propColliders.push({ shape: 'circle', x: px, z: pz, halfW: 1.25, halfD: 1.25, radius: 1.25 });
-    }
-    group.add(makeInstanced(trackGeo(new THREE.CylinderGeometry(1.1, 1.1, 6.4, 14)), podMat, podMats));
-  } else if (sector.id === 'smelter') {
-    const lavaMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xff5a18 }));
-    const slagMats: THREE.Matrix4[] = [];
-    const [lx1, lz1] = sectorGridToWorld(sector, 21, 26.5);
-    const [lx2, lz2] = sectorGridToWorld(sector, 50.5, 26.5);
-    slagMats.push(composeMat(lx1, -2.1, lz1, 16, 0.3, ARENA_D * 0.82));
-    slagMats.push(composeMat(lx2, -2.1, lz2, 16, 0.3, ARENA_D * 0.82));
-    group.add(makeInstanced(trackGeo(new THREE.BoxGeometry(1, 1, 1)), lavaMat, slagMats, undefined, false, false));
-  } else if (sector.id === 'hydroponics') {
-    const canopyMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x36c878,
-        emissive: 0x18e090,
-        emissiveIntensity: 0.65,
-        roughness: 0.42,
-      })
-    );
-    const trunkMats: THREE.Matrix4[] = [];
-    const canopyMats: THREE.Matrix4[] = [];
-    for (const [tc, tr] of [[21, 10], [50, 10], [21, 43], [50, 43], [35, 16], [35, 37]]) {
-      const [tx, tz] = sectorGridToWorld(sector, tc, tr);
-      trunkMats.push(composeMat(tx, 6.5, tz, 1.3, 13.0, 1.3));
-      canopyMats.push(composeMat(tx, 14.5, tz, 7.2, 4.8, 7.2));
-      propColliders.push({ shape: 'circle', x: tx, z: tz, halfW: 0.9, halfD: 0.9, radius: 0.9 });
-    }
-    group.add(makeInstanced(trackGeo(new THREE.CylinderGeometry(0.65, 1.0, 1, 10)), darkIronMat, trunkMats));
-    group.add(makeInstanced(trackGeo(new THREE.DodecahedronGeometry(0.55, 1)), canopyMat, canopyMats));
-  } else if (sector.id === 'commons') {
-    const neonMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xff70d6 }));
-    const viaductMats: THREE.Matrix4[] = [];
-    const railGlowMats: THREE.Matrix4[] = [];
-    for (const mr of [14, 39]) {
-      const [, mz] = sectorGridToWorld(sector, 35, mr);
-      viaductMats.push(composeMat(0, -1.6, mz, ARENA_W * 0.72, 1.0, 4.2));
-      railGlowMats.push(composeMat(0, -1.05, mz - 1.9, ARENA_W * 0.72, 0.22, 0.22));
-      railGlowMats.push(composeMat(0, -1.05, mz + 1.9, ARENA_W * 0.72, 0.22, 0.22));
-    }
-    group.add(makeInstanced(trackGeo(new THREE.BoxGeometry(1, 1, 1)), steelFrameMat, viaductMats));
-    group.add(makeInstanced(trackGeo(new THREE.BoxGeometry(1, 1, 1)), neonMat, railGlowMats));
-  } else if (sector.id === 'bridge') {
+  if (sector.id === 'bridge') {
     const holoMat = trackMat(
       new THREE.MeshBasicMaterial({
         color: 0x56e8ff,
@@ -910,9 +560,9 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
         depthWrite: false,
       })
     );
-    const [hx, hz] = sectorGridToWorld(sector, 50, 26.5);
+    const [hx, hz] = sectorGridToWorld(sector, 61, 26.5);
     const starMap = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(5.2, 20, 14)), holoMat);
-    starMap.position.set(hx, 8.2, hz);
+    starMap.position.set(hx, 13.5, hz);
     group.add(starMap);
     animatedSignatures.push((t) => {
       starMap.rotation.y = t * 0.28;
@@ -930,11 +580,11 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
         metalness: 0.7,
       })
     );
-    const outerRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(11.5, 0.78, 12, 48)), ringMat);
-    outerRing.position.set(wx, 14.5, wz);
+    const outerRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(9.4, 0.62, 12, 64)), ringMat);
+    outerRing.position.set(wx, 19.4, wz);
     group.add(outerRing);
-    const innerRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(8.2, 0.42, 10, 40)), brassMat);
-    innerRing.position.set(wx, 14.5, wz);
+    const innerRing = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(6.8, 0.36, 10, 56)), brassMat);
+    innerRing.position.set(wx, 19.4, wz);
     group.add(innerRing);
     animatedSignatures.push((t) => {
       outerRing.rotation.y = t * 0.35;
@@ -949,7 +599,8 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   const boostUniformsList: Array<{ uTime: { value: number } }> = [];
   for (const bp of sector.boostPads) {
     const [bx, bz] = sectorGridToWorld(sector, bp.col, bp.row);
-    const yaw = Math.atan2(bp.dirX, bp.dirZ);
+    // The chevrons run towards +V, which this plane lays down along -Z
+    const yaw = Math.atan2(-bp.dirX, -bp.dirZ);
     const uniforms = {
       uTime: { value: 0 },
       uColor: { value: new THREE.Color(bp.color) },
@@ -989,7 +640,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     const padPlane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(T * 1.15, T * 2.4)), padMat);
     padPlane.rotation.x = -Math.PI * 0.5;
     padPlane.rotation.z = yaw;
-    padPlane.position.set(bx, 0.045, bz);
+    padPlane.position.set(bx, deckY(bx, bz) + 0.045, bz);
     group.add(padPlane);
 
     boostPads.push({
@@ -1008,11 +659,17 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   const portalShaderMats: THREE.ShaderMaterial[] = [];
   const spawnClusters = clusterSpawnTiles(sector.spawnTiles, 4.5);
   spawnClusters.forEach((cl, idx) => {
-    const [px, pz] = sectorGridToWorld(sector, cl.col, cl.row);
+    const [sx, sz] = sectorGridToWorld(sector, cl.col, cl.row);
+    // Stands against the wall behind its spawn tiles, facing into the room
+    const [ax, az] = terrain.awayFromWall(sx, sz);
+    const back = Math.max(0, Math.min(3.2, terrain.wallDistance(sx, sz) - 1.4));
+    const px = sx - ax * back;
+    const pz = sz - az * back;
+    const portalY = deckY(sx, sz) + 4.1;
     const nearNorth = cl.row < ROWS * 0.18;
     const nearSouth = cl.row > ROWS * 0.82;
     const nearEast = cl.col > COLS * 0.82;
-    const ry = nearNorth ? 0 : nearSouth ? Math.PI : nearEast ? -Math.PI * 0.5 : Math.PI * 0.5;
+    const ry = Math.atan2(ax, az);
 
     // Color-code Atrium's 4 sweeping flank portals!
     const colA = IS_ATRIUM
@@ -1059,20 +716,20 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     portalShaderMats.push(pMat);
 
     const frame = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(4.4, 0.6, 10, 28)), darkIronMat);
-    frame.position.set(px, 4.1, pz);
+    frame.position.set(px, portalY, pz);
     frame.rotation.y = ry;
     group.add(frame);
 
     const pMesh = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(4.1, 32)), pMat);
-    pMesh.position.set(px, 4.1, pz);
+    pMesh.position.set(px, portalY, pz);
     pMesh.rotation.y = ry;
     group.add(pMesh);
     portalMeshes.push(pMesh);
-    portals.push({ x: px, y: 4.1, z: pz, radius: 4.2 });
+    portals.push({ x: px, y: portalY, z: pz, radius: 4.2 });
 
     if (idx < 4) {
       const pLight = new THREE.PointLight(colA, 48, 38, 1.3);
-      pLight.position.set(px, 6.2, pz);
+      pLight.position.set(px + ax * 2, portalY + 2.1, pz + az * 2);
       group.add(pLight);
       sconceLights.push(pLight);
     }
@@ -1090,7 +747,8 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   const coreZ = sumCz / Math.max(1, sector.coreTiles.length);
 
   const coreGroup = new THREE.Group();
-  coreGroup.position.set(coreX, 0, coreZ);
+  const coreY = deckY(coreX, coreZ);
+  coreGroup.position.set(coreX, coreY, coreZ);
   group.add(coreGroup);
 
   const daisRad = IS_ATRIUM ? 6.4 : 4.6;
@@ -1141,10 +799,10 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   );
   shaftMats.push(coreBeamMat);
   const coreBeam = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.85, 1.75, CEIL_Y * 0.9, 24, 1, true)),
+    trackGeo(new THREE.CylinderGeometry(0.85, 1.75, (CEIL_Y - coreY) * 0.9, 24, 1, true)),
     coreBeamMat
   );
-  coreBeam.position.y = CEIL_Y * 0.45;
+  coreBeam.position.y = (CEIL_Y - coreY) * 0.45;
   coreGroup.add(coreBeam);
 
   const coreShieldMesh = new THREE.Mesh(
@@ -1163,7 +821,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   coreGroup.add(coreShieldMesh);
 
   const coreLight = new THREE.PointLight(IS_ATRIUM ? 0xffd27a : 0x45d8ff, 88, 72, 1.2);
-  coreLight.position.set(coreX, 8.5, coreZ);
+  coreLight.position.set(coreX, coreY + 8.5, coreZ);
   group.add(coreLight);
 
   // Subtle hero room fill lights (kept small for fast 60+ FPS shader lighting!)
@@ -1184,33 +842,27 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   const droneHatches: InternalDroneHatch[] = [];
   const hatchW = 5.4;
   const hatchH = 3.6;
-  const pickHatchSpots: typeof solidWallRecords = [];
-  const stepH = Math.max(1, Math.floor(solidWallRecords.length / 5));
-  for (let i = 0; i < solidWallRecords.length && pickHatchSpots.length < 4; i += stepH) {
-    const rec = solidWallRecords[i];
-    if (pickHatchSpots.every((p) => Math.hypot(p.wx - rec.wx, p.wz - rec.wz) > 28)) {
-      pickHatchSpots.push(rec);
+  const hatchSpots: WallAnchor[] = [];
+  const tallWalls = architecture.wallAnchors.filter((a) => a.topY - a.baseY > 9 && Math.hypot(a.x - coreX, a.z - coreZ) > 24);
+  for (const minGap of [60, 40, 24]) {
+    for (const a of tallWalls) {
+      if (hatchSpots.length < 4 && hatchSpots.every((p) => Math.hypot(p.x - a.x, p.z - a.z) > minGap)) hatchSpots.push(a);
     }
   }
   const leafGeo = trackGeo(new THREE.BoxGeometry(hatchW * 0.5 + 0.04, hatchH, 0.16));
   const leafMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x5c6978,
+      map: tex.sciFiCeilingPanel.map,
+      normalMap: tex.sciFiCeilingPanel.normalMap,
+      color: 0x9fb0c2,
       roughness: 0.58,
       metalness: 0.55,
     })
   );
-  pickHatchSpots.forEach((rec, idx) => {
+  hatchSpots.forEach((spot, idx) => {
     const hGroup = new THREE.Group();
-    const nVec =
-      rec.side === 'north'
-        ? new THREE.Vector3(0, 0, 1)
-        : rec.side === 'south'
-        ? new THREE.Vector3(0, 0, -1)
-        : rec.side === 'west'
-        ? new THREE.Vector3(1, 0, 0)
-        : new THREE.Vector3(-1, 0, 0);
-    hGroup.position.set(rec.wx + nVec.x * 0.5, 6.2, rec.wz + nVec.z * 0.5);
+    const nVec = new THREE.Vector3(spot.nx, 0, spot.nz);
+    hGroup.position.set(spot.x + nVec.x * 0.5, spot.baseY + 6.2, spot.z + nVec.z * 0.5);
     hGroup.rotation.y = Math.atan2(nVec.x, nVec.z);
     group.add(hGroup);
 
@@ -1302,9 +954,10 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     const bp = sector.boostPads[i];
     const [px, pz] = sectorGridToWorld(sector, bp.col, bp.row);
     const plume = new THREE.Mesh(plumeGeo, steamMat);
-    plume.position.set(px, 1.2, pz);
+    const plumeY = deckY(px, pz);
+    plume.position.set(px, plumeY + 1.2, pz);
     group.add(plume);
-    steamPlumes.push({ mesh: plume, phase: i * 0.25, baseX: px, baseY: 0.5, baseZ: pz });
+    steamPlumes.push({ mesh: plume, phase: i * 0.25, baseX: px, baseY: plumeY + 0.5, baseZ: pz });
   }
 
   // ================== BUILD HOVER GHOST PREVIEW ==================
@@ -1360,6 +1013,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       ceilingPanelMat.emissiveIntensity = IS_ATRIUM ? 0.55 : 0.42;
       ribMat.emissive.setHex(0x0c1420);
       ribMat.emissiveIntensity = 0.3;
+      gantryMat.emissiveIntensity = 0;
     }
   }
 
@@ -1374,6 +1028,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     for (const sm of shaftMats) sm.uniforms.uTime.value = t;
     for (const bu of boostUniformsList) bu.uTime.value = t;
     for (const fn of animatedSignatures) fn(t);
+    architecture.update(t);
 
     chandelierPivots.forEach((ch, i) => {
       ch.rotation.y = t * (0.06 + i * 0.015) * (i % 2 === 0 ? 1 : -1);
@@ -1424,10 +1079,13 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       wallMat.emissiveIntensity = 0.16 + 0.08 * Math.sin(t * 4.5);
     } else if (activeSurfaceMode === 'ceiling') {
       const pulse = 0.56 + 0.18 * Math.sin(t * 4.5);
-      ceilingPanelMat.emissive.setHex(0x1f6c8a);
-      ceilingPanelMat.emissiveIntensity = pulse;
-      ribMat.emissive.setHex(0x1a5a75);
-      ribMat.emissiveIntensity = pulse * 0.85;
+      gantryMat.emissiveIntensity = pulse * 1.6;
+      if (!IS_TALL) {
+        ceilingPanelMat.emissive.setHex(0x1f6c8a);
+        ceilingPanelMat.emissiveIntensity = pulse;
+        ribMat.emissive.setHex(0x1a5a75);
+        ribMat.emissiveIntensity = pulse * 0.85;
+      }
     }
   }
 
@@ -1442,6 +1100,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     sector,
     spaceExterior,
     boostPads,
+    ceilingMountable: !IS_TALL,
     group,
     raftersGroup,
     wallSurfaces,
@@ -1449,7 +1108,6 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     propColliders,
     ceilingSurfaces,
     droneHatches,
-    ceilingY: GANTRY_CEIL_Y,
     atriumCeilingY: CEIL_Y,
     skylights,
     portals,

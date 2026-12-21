@@ -22,7 +22,6 @@ import type {
 } from '../types';
 import {
   ALIEN_SPECIES,
-  CONDUIT_HEIGHT,
   CRYO_SPAWN_TILES,
   SPAWN_TILES,
   TILE_SIZE,
@@ -92,6 +91,7 @@ import {
   type RoutePreference,
   type ThreatSource,
 } from '../world/pathfinding';
+import { MAX_STEP_UP, getSectorTerrain, type SectorTerrain } from '../world/terrain';
 import {
   applyAlienRallyBuff,
   createAlienAIState,
@@ -298,6 +298,7 @@ interface BilePoolEntity {
   mesh: THREE.Mesh;
   material: THREE.ShaderMaterial;
   x: number;
+  y: number;
   z: number;
   radius: number;
   life: number;
@@ -424,6 +425,9 @@ interface SpawnQueueItem {
   spawnAt: number;
 }
 
+/** From higher up, aliens walk out from under the slab before it lands */
+const CRUSHER_MAX_DROP = 13;
+
 export class XenocryptEngine {
   private canvas: HTMLCanvasElement;
   private overlayCanvas: HTMLCanvasElement;
@@ -445,6 +449,8 @@ export class XenocryptEngine {
   private lab: SpecimenLab;
   private playerRig: PlayerVisualRig;
   private cleanupSwarm!: CleanupDroneSwarm;
+  /** Camera pinned by the debug API until cleared */
+  private debugCam: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
   private corpseTargetsScratch: CorpseTarget[] = [];
   private lightPool: DynamicPointLightPool;
   private radio = new RadioQueueController();
@@ -453,9 +459,8 @@ export class XenocryptEngine {
 
   // 8-Sector colossal campaign state & persistent per-sector fortresses
   private activeSector: SectorDef = SECTOR_MAP.atrium;
+  private terrain: SectorTerrain = getSectorTerrain(SECTOR_MAP.atrium);
   private activeSectorWave = 1;
-  private activeArenaWidth = SECTOR_MAP.atrium.cols * SECTOR_MAP.atrium.tileSize;
-  private activeArenaDepth = SECTOR_MAP.atrium.rows * SECTOR_MAP.atrium.tileSize;
   private unlockedSectors = new Set<SectorId>(['airlock']);
   private clearedSectors = new Set<SectorId>();
   private sectorBestGrade = new Map<SectorId, 'S' | 'A' | 'B' | 'C'>();
@@ -605,8 +610,10 @@ export class XenocryptEngine {
   private static readonly DOUBLE_JUMP_VEL = 9.6;
   private static readonly PLAYER_GRAVITY = 24;
   private static readonly PLAYER_RADIUS = 0.72;
-  private static readonly CONDUIT_FOOT_RADIUS = 0.44;
   private static readonly COYOTE_TIME = 0.11;
+  private static readonly PLAYER_FOOT_RADIUS = 0.44;
+  /** Room PATCH needs under a tunnel roof */
+  private static readonly PLAYER_HEADROOM = 2.5;
 
   // Player state — spawns in East Sanctum overlooking the Gatehouse Bridge!
   private playerPos = new THREE.Vector3(...(() => {
@@ -615,10 +622,11 @@ export class XenocryptEngine {
   })());
   private playerVelY = 0;
   private playerGrounded = true;
+  /** Last solid footing, in case something throws PATCH into a pit */
+  private readonly lastSafePos = new THREE.Vector3();
   private doubleJumpUnlocked = false;
   private airJumpAvailable = false;
   private coyoteTimer = 0;
-  private conduitClearActive = false;
   private camYaw = Math.PI / 2; // look WEST down the bridges & themed rooms!
   private camPitch = THREE.MathUtils.degToRad(this.settings.gameplay.cameraDefaultPitch);
   private playerYaw = -Math.PI / 2; // matches camera forward direction (-sin, -cos)
@@ -663,7 +671,6 @@ export class XenocryptEngine {
   private keys = new Set<string>();
   private raycaster = new THREE.Raycaster();
   private floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  private conduitPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -CONDUIT_HEIGHT);
 
   // Economy & Wave state
   private static readonly INITIAL_WAVE_PREP_SECONDS = 15;
@@ -714,7 +721,6 @@ export class XenocryptEngine {
   private buildPreviewRangeRing: THREE.Mesh;
   private buildPreviewLaneMesh: THREE.Mesh;
   private buildPreviewConeMesh: THREE.Mesh;
-  private ceilingPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 10.65);
 
   // Feedback
   private bannerText: string | null = null;
@@ -789,8 +795,7 @@ export class XenocryptEngine {
 
     this.sound.setSceneMix(this.mode);
     this.activeSector = SECTOR_MAP.atrium;
-    this.activeArenaWidth = this.activeSector.cols * this.activeSector.tileSize;
-    this.activeArenaDepth = this.activeSector.rows * this.activeSector.tileSize;
+    this.terrain = getSectorTerrain(this.activeSector);
     this.dungeonFog = new THREE.FogExp2(this.activeSector.palette.fogColor, this.activeSector.palette.fogDensity);
     this.scene.fog = this.dungeonFog;
     this.sectorDungeon = buildSectorDungeon(this.tex, this.activeSector);
@@ -832,6 +837,9 @@ export class XenocryptEngine {
         else if (kind === 'grab') this.sound.playDronePickup(pos);
         else if (kind === 'deposit') this.sound.playDroneDeposit(pos);
       },
+      deckAt: (x, z) => this.groundY(x, z),
+      ceilingAt: (x, z) => this.terrain.ceilingAt(x, z),
+      slideAlongWalls: (x, z) => this.pathfinder.resolveAirCollisions(x, z, 0.9),
     });
     this.gameplayGroup.add(this.cleanupSwarm.group);
 
@@ -884,7 +892,6 @@ export class XenocryptEngine {
     this.buildPreviewRoot.visible = false;
     this.scene.add(this.buildPreviewRoot);
 
-    this.ceilingPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), this.dungeon.ceilingY);
 
     const dropGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, -10, 0)]);
     this.buildPreviewDropLine = new THREE.Line(
@@ -1061,8 +1068,10 @@ export class XenocryptEngine {
       enqueueRadio: (beatId: string) => this.radio.enqueue(beatId, { replace: true }),
       dismissRadio: () => this.dismissRadio(),
       setCameraDebug: (cx: number, cy: number, cz: number, lx: number, ly: number, lz: number) => {
-        this.camera.position.set(cx, cy, cz);
-        this.camera.lookAt(lx, ly, lz);
+        this.debugCam = { pos: new THREE.Vector3(cx, cy, cz), look: new THREE.Vector3(lx, ly, lz) };
+      },
+      clearCameraDebug: () => {
+        this.debugCam = null;
       },
       getState: () => this.buildHudSnapshot(),
       arePathsSealed: () => this.pathfinder.areAllPathsSealed(),
@@ -1087,7 +1096,7 @@ export class XenocryptEngine {
             intent: a.ai.intent,
             routePref: a.routePref,
             x: +a.pos.x.toFixed(2),
-            y: +(a.hoverY + a.ai.airOffsetY).toFixed(2),
+            y: +(a.pos.y + a.hoverY + a.ai.airOffsetY).toFixed(2),
             z: +a.pos.z.toFixed(2),
             crouch: +a.ai.crouch.toFixed(2),
             lean: +a.ai.lean.toFixed(2),
@@ -1117,14 +1126,17 @@ export class XenocryptEngine {
           })),
       teleportPlayer: (col: number, row: number) => {
         const [x, z] = this.sGridToWorld(col, row);
-        this.playerPos.set(x, 0, z);
+        this.playerPos.set(x, this.groundY(x, z), z);
+        this.playerVelY = 0;
+        this.playerGrounded = true;
       },
       lookYaw: () => this.camYaw,
       simulateMouseTurn: (dx: number, dy: number) => {
         this.camYaw -= dx * 0.0042;
-        this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.0032, -0.22, 0.92);
+        this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.0032, -0.65, 1.0);
       },
       getPlayerYaw: () => this.playerYaw,
+      getPlayerPos: () => this.playerPos.toArray().map((v) => +v.toFixed(2)),
       getPerfStats: () => {
         let visibleMeshes = 0;
         let visiblePointLights = 0;
@@ -1427,7 +1439,8 @@ export class XenocryptEngine {
       ? data.spawnQueue.map((item) => ({ species: item.species, spawnAt: item.spawnAt }))
       : [];
 
-    this.playerPos.set(data.playerPos[0], Math.max(0, data.playerPos[1]), data.playerPos[2]);
+    this.playerPos.set(data.playerPos[0], data.playerPos[1], data.playerPos[2]);
+    this.playerPos.y = Math.max(this.playerPos.y, this.groundY(this.playerPos.x, this.playerPos.z));
     this.playerRig.root.position.copy(this.playerPos);
     this.playerYaw = data.playerYaw;
     this.camYaw = data.camYaw;
@@ -1562,8 +1575,7 @@ export class XenocryptEngine {
     }
 
     this.activeSector = nextSector;
-    this.activeArenaWidth = nextSector.cols * nextSector.tileSize;
-    this.activeArenaDepth = nextSector.rows * nextSector.tileSize;
+    this.terrain = getSectorTerrain(nextSector);
     this.dungeonFog = new THREE.FogExp2(nextSector.palette.fogColor, nextSector.palette.fogDensity);
     this.scene.fog = this.mode === 'lab' || !this.settings.graphics.fog ? null : this.dungeonFog;
 
@@ -1579,17 +1591,16 @@ export class XenocryptEngine {
       excludeRoot: this.lab.group,
     });
     this.cleanupSwarm.setHatches(this.dungeon.droneHatches);
-    this.ceilingPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), this.dungeon.ceilingY);
     this.pathfinder.configureForSector(nextSector);
 
     // Position Patch cleanly at this sector's spawn terrace
     const [px, pz] = sectorGridToWorld(nextSector, nextSector.playerSpawnTile[0], nextSector.playerSpawnTile[1]);
-    this.playerPos.set(px, 0, pz);
+    this.playerPos.set(px, this.groundY(px, pz), pz);
+    this.lastSafePos.copy(this.playerPos);
     this.playerVelY = 0;
     this.playerGrounded = true;
     this.airJumpAvailable = false;
     this.coyoteTimer = 0;
-    this.conduitClearActive = false;
     this.playerBoostTimer = 0;
     this.playerBoostCooldown = 0;
     this.camYaw = nextSector.playerStartYaw;
@@ -1814,8 +1825,7 @@ export class XenocryptEngine {
       pos.set(worldPos[0], worldPos[1], worldPos[2]);
     } else {
       const [wx, wz] = this.sGridToWorld(col, row);
-      const floorY = mountKind === 'floor' && this.activeSector.grid[row]?.[col] === 'conduit' ? CONDUIT_HEIGHT : 0;
-      pos.set(wx, floorY, wz);
+      pos.set(wx, this.groundY(wx, wz), wz);
     }
     rig.root.position.copy(pos);
 
@@ -2060,12 +2070,8 @@ export class XenocryptEngine {
       { sp: 'juggernaut', dc: -11, dr: 2 },
     ];
     for (const d of demoLineup) {
-      const col = cx + d.dc;
-      const row = cz + d.dr;
-      if (this.activeSector.grid[row]?.[col] && this.activeSector.grid[row][col] !== 'void' && this.activeSector.grid[row][col] !== 'pillar') {
-        const [x, z] = this.sGridToWorld(col, row);
-        this.spawnAlien(d.sp, x, z);
-      }
+      const [x, z] = this.sGridToWorld(cx + d.dc, cz + d.dr);
+      if (this.pathfinder.sampleGroundSafe(x, z, ALIEN_SPECIES[d.sp].radius)) this.spawnAlien(d.sp, x, z);
     }
   }
 
@@ -2078,7 +2084,8 @@ export class XenocryptEngine {
     const x = customX ?? (sx + (Math.random() - 0.5) * 2.2);
     const z = customZ ?? (sz + (Math.random() - 0.5) * 2.2);
 
-    rig.root.position.set(x, 0, z);
+    const y = this.groundY(x, z);
+    rig.root.position.set(x, y, z);
     this.gameplayGroup.add(rig.root);
 
     const maxHp = Math.round(spec.hp * this.activeWaveHpScale);
@@ -2089,7 +2096,7 @@ export class XenocryptEngine {
       rig,
       hp: maxHp,
       maxHp,
-      pos: new THREE.Vector3(x, 0, z),
+      pos: new THREE.Vector3(x, y, z),
       vel: new THREE.Vector3(),
       yaw: Math.PI / 2,
       radius: spec.radius,
@@ -2198,8 +2205,10 @@ export class XenocryptEngine {
   }
 
   private spawnBilePool(x: number, z: number, spec: AcidSpec): void {
-    const [col, row] = this.sWorldToGrid(x, z);
-    if (!this.pathfinder.inBounds(col, row) || this.pathfinder.isVoid(col, row)) return;
+    if (!this.terrain.isWalkable(x, z)) return;
+    // Puddles shrink near ledges so they never hang over a drop
+    const radius = Math.min(spec.poolRadius, Math.max(0.9, this.terrain.edgeDistance(x, z) + 0.4));
+    const y = this.terrain.heightAt(x, z);
 
     if (this.bilePools.length >= 28) {
       const oldest = this.bilePools.shift()!;
@@ -2208,19 +2217,21 @@ export class XenocryptEngine {
 
     const seqOff = (this.bilePoolSeq++ % 20) * 0.0022;
     const seed = Math.random() * 1000 + this.bilePoolSeq * 17.3;
-    const geo = createGooSplatterGeometry(seed, spec.poolRadius);
+    const geo = createGooSplatterGeometry(seed, radius);
     const mat = createGooFlowMaterial(spec.effect, seed);
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, 0.018 + seqOff, z);
-    mesh.rotation.y = Math.random() * Math.PI * 2;
+    mesh.position.set(x, y + 0.018 + seqOff, z);
+    mesh.quaternion.setFromUnitVectors(this.yAxis, new THREE.Vector3(...this.terrain.normalAt(x, z)));
+    mesh.rotateY(Math.random() * Math.PI * 2);
     this.gameplayGroup.add(mesh);
 
     this.bilePools.push({
       mesh,
       material: mat,
       x,
+      y,
       z,
-      radius: spec.poolRadius,
+      radius,
       life: 0,
       maxLife: spec.poolDuration,
       spec,
@@ -2252,10 +2263,11 @@ export class XenocryptEngine {
     radius: number,
     excludeId: number
   ): { restY: number; tiltX: number; tiltZ: number } {
-    let bestY = 0;
+    const deckY = this.corpseFloorY(x, z);
+    let bestY = deckY;
     let tiltX = 0;
     let tiltZ = 0;
-    const maxPileY = 4.6;
+    const maxPileY = deckY + 4.6;
 
     for (const o of this.aliens) {
       if (!o.dead || o.corpseDeposited || o.corpseCarriedBy !== null || o.id === excludeId) continue;
@@ -2263,7 +2275,7 @@ export class XenocryptEngine {
       const dz = z - o.pos.z;
       const dist = Math.hypot(dx, dz);
       const combined = radius + o.corpseRadius;
-      if (dist >= combined * 0.92) continue;
+      if (dist >= combined * 0.92 || Math.abs(this.corpseFloorY(o.pos.x, o.pos.z) - deckY) > 1.2) continue;
       // Full stack height when squarely centered; tapered slope when grazing an edge
       const t = THREE.MathUtils.clamp((combined * 0.92 - dist) / (combined * 0.62), 0.18, 1.0);
       const topY = Math.min(maxPileY, o.corpseRestY + o.corpseHeight * t);
@@ -2288,9 +2300,10 @@ export class XenocryptEngine {
       .filter((a) => a.dead && !a.corpseDeposited && a.corpseCarriedBy === null && a.id !== removedId)
       .sort((a, b) => a.corpseRestY - b.corpseRestY || a.id - b.id);
 
-    const resolvedTops: Array<{ x: number; z: number; r: number; topY: number }> = [];
+    const resolvedTops: Array<{ x: number; z: number; r: number; topY: number; deckY: number }> = [];
     for (const c of grounded) {
-      let restY = 0;
+      const deckY = this.corpseFloorY(c.pos.x, c.pos.z);
+      let restY = deckY;
       let tiltX = 0;
       let tiltZ = 0;
       for (const sup of resolvedTops) {
@@ -2298,9 +2311,9 @@ export class XenocryptEngine {
         const dz = c.pos.z - sup.z;
         const dist = Math.hypot(dx, dz);
         const combined = c.corpseRadius + sup.r;
-        if (dist >= combined * 0.92) continue;
+        if (dist >= combined * 0.92 || Math.abs(sup.deckY - deckY) > 1.2) continue;
         const t = THREE.MathUtils.clamp((combined * 0.92 - dist) / (combined * 0.62), 0.18, 1.0);
-        const candidate = Math.min(4.6, sup.topY * (t >= 0.99 ? 1 : 0.85 + 0.15 * t));
+        const candidate = deckY + Math.min(4.6, (sup.topY - deckY) * (t >= 0.99 ? 1 : 0.85 + 0.15 * t));
         if (candidate > restY) {
           restY = candidate;
           if (dist > 0.08) {
@@ -2313,7 +2326,7 @@ export class XenocryptEngine {
       c.corpseRestY = restY;
       c.pileTiltX = tiltX;
       c.pileTiltZ = tiltZ;
-      resolvedTops.push({ x: c.pos.x, z: c.pos.z, r: c.corpseRadius, topY: restY + c.corpseHeight });
+      resolvedTops.push({ x: c.pos.x, z: c.pos.z, r: c.corpseRadius, topY: restY + c.corpseHeight, deckY });
     }
   }
 
@@ -2431,7 +2444,6 @@ export class XenocryptEngine {
     this.airJumpAvailable = false;
     this.playerGrounded = true;
     this.coyoteTimer = 0;
-    this.conduitClearActive = false;
     this.applyCryoWingState(false, true, true);
     this.loadSectorWorld('atrium', { savePrevious: false, restoreTowers: false, unlockGear: false });
     this.spawnDemoSkirmish();
@@ -2866,15 +2878,16 @@ export class XenocryptEngine {
     if (!res.ok) return false;
     const { prop, targetWorldPos } = res;
     const tx = targetWorldPos.x;
+    const ty = targetWorldPos.y;
     const tz = targetWorldPos.z;
 
     if (prop.kind === 'airlock_vent') {
       this.airlockVentTimer = prop.activeDuration;
-      this.airlockVentCenter.set(tx, 0, tz);
+      this.airlockVentCenter.set(tx, ty, tz);
       this.airlockVentRadius = prop.effectRadius;
       this.sound.playAirlockVent();
       this.sound.playPatchChirp('curious');
-      this.spawnShockwave(tx, 0.35, tz, 8.5, '#ff6b4a', 0.55);
+      this.spawnShockwave(tx, ty + 0.35, tz, 8.5, '#ff6b4a', 0.55);
       this.showBanner('AIRLOCK DECOMPRESSION — SUCTION ACTIVE!', '#ff6b4a');
       this.radio.enqueue('prop_airlock_vent', { replace: true });
     } else if (prop.kind === 'cargo_drop') {
@@ -2889,7 +2902,7 @@ export class XenocryptEngine {
       this.radio.enqueue('prop_cargo_drop', { replace: true });
     } else if (prop.kind === 'cryo_valve') {
       this.cryoValveTimer = prop.activeDuration;
-      this.cryoValveCenter.set(tx, 0, tz);
+      this.cryoValveCenter.set(tx, ty, tz);
       this.cryoValveRadius = prop.effectRadius;
       const unlockedCryo = this.unlockWeapon('cryo', { silent: true });
       this.sound.playCryoBurst();
@@ -2906,11 +2919,11 @@ export class XenocryptEngine {
       }
     } else if (prop.kind === 'holo_decoy') {
       this.holoDecoyTimer = prop.activeDuration;
-      this.holoDecoyCenter.set(tx, 0, tz);
+      this.holoDecoyCenter.set(tx, ty, tz);
       this.holoDecoyRadius = prop.effectRadius;
       this.sound.playHoloDecoy();
       this.sound.playPatchChirp('happy');
-      this.spawnShockwave(tx, 0.35, tz, 6.2, '#56e8ff', 0.5);
+      this.spawnShockwave(tx, ty + 0.35, tz, 6.2, '#56e8ff', 0.5);
       this.showBanner('DECOY ACTIVE: FREE COFFEE IN SECTOR B!', '#56e8ff');
       this.radio.enqueue('prop_holo_decoy', { replace: true });
     } else if (prop.kind === 'blast_shutter') {
@@ -2924,7 +2937,7 @@ export class XenocryptEngine {
       this.radio.enqueue('prop_blast_shutter', { replace: true });
     } else if (prop.kind === 'repair_terminal') {
       this.turretOverchargeTimer = prop.activeDuration;
-      this.turretOverchargeCenter.set(tx, 0, tz);
+      this.turretOverchargeCenter.set(tx, ty, tz);
       this.turretOverchargeRadius = prop.effectRadius;
       this.playerHp = Math.min(this.playerMaxHp, this.playerHp + 60);
       for (const tw of this.towers) {
@@ -2936,8 +2949,8 @@ export class XenocryptEngine {
       this.sound.playPatchChirp('happy');
       this.playerRig.triggerHappyBounce?.();
       this.patchHappyTimer = 1.6;
-      this.spawnShockwave(tx, 0.35, tz, 11.5, '#ffd166', 0.65);
-      this.spawnBurst(tx, 1.3, tz, 18, '#ffd166', 8);
+      this.spawnShockwave(tx, ty + 0.35, tz, 11.5, '#ffd166', 0.65);
+      this.spawnBurst(tx, ty + 1.3, tz, 18, '#ffd166', 8);
       this.showBanner('AEGIS OVERCHARGE — REPAIRED & +35% ROF!', '#ffd166');
       this.radio.enqueue('prop_repair_terminal', { replace: true });
     }
@@ -2949,7 +2962,7 @@ export class XenocryptEngine {
   private computeCrushAmountFromBottomY(a: AlienEntity, pressBottomY: number): number {
     const specH = ALIEN_SPECIES[a.species].height;
     const minSy = getCrushMinScaleY(a.species);
-    const baseY = a.hoverY + a.ai.airOffsetY;
+    const baseY = a.pos.y + a.hoverY + a.ai.airOffsetY;
     const topY = baseY + specH;
     const denom = Math.max(0.25, baseY + specH * (1 - minSy));
     return THREE.MathUtils.clamp((topY - pressBottomY) / denom, 0, 1);
@@ -3008,9 +3021,9 @@ export class XenocryptEngine {
       ) {
         continue;
       }
-      const baseY = a.hoverY + a.ai.airOffsetY;
+      const baseY = a.pos.y + a.hoverY + a.ai.airOffsetY;
       const alienTopY = baseY + ALIEN_SPECIES[a.species].height;
-      if (currBottomY <= alienTopY && prevBottomY >= Math.max(0, baseY - 0.5)) {
+      if (currBottomY <= alienTopY && prevBottomY >= Math.max(cargo.floorY, baseY - 0.5)) {
         this.cargoDropHitIds.add(a.id);
         a.crushPressBottomY = currBottomY;
         a.crushSourceId = CARGO_SOURCE_ID;
@@ -3024,7 +3037,7 @@ export class XenocryptEngine {
         } else {
           a.crushAmount = Math.max(a.crushAmount, desired);
         }
-        this.spawnBurst(a.pos.x, Math.max(0.4, currBottomY), a.pos.z, 10, '#ffaa3b', 8);
+        this.spawnBurst(a.pos.x, Math.max(a.pos.y + 0.4, currBottomY), a.pos.z, 10, '#ffaa3b', 8);
       }
     }
 
@@ -3032,12 +3045,12 @@ export class XenocryptEngine {
       this.cargoDropImpactDone = true;
       this.cargoDropActive = false;
       this.releaseCrushersForSource(CARGO_SOURCE_ID, true);
-      this.sound.playCargoImpact(new THREE.Vector3(cargo.centerX, 0.2, cargo.centerZ));
-      this.spawnShockwave(cargo.centerX, 0.25, cargo.centerZ, cargo.effectRadius, '#ffaa3b', 0.55);
-      this.spawnSurfaceImpact('crush', new THREE.Vector3(cargo.centerX, 0, cargo.centerZ), this.yAxis, '#ffaa3b', {
+      this.sound.playCargoImpact(new THREE.Vector3(cargo.centerX, cargo.floorY + 0.2, cargo.centerZ));
+      this.spawnShockwave(cargo.centerX, cargo.floorY + 0.25, cargo.centerZ, cargo.effectRadius, '#ffaa3b', 0.55);
+      this.spawnSurfaceImpact('crush', new THREE.Vector3(cargo.centerX, cargo.floorY, cargo.centerZ), this.yAxis, '#ffaa3b', {
         scale: 2.8,
       });
-      this.spawnBurst(cargo.centerX, 0.8, cargo.centerZ, 22, '#ffaa3b', 11);
+      this.spawnBurst(cargo.centerX, cargo.floorY + 0.8, cargo.centerZ, 22, '#ffaa3b', 11);
       this.recoilShake = Math.max(this.recoilShake, 0.55);
       this.showBanner('CARGO DROP IMPACT!', '#ffaa3b');
 
@@ -3401,7 +3414,7 @@ export class XenocryptEngine {
     tw.hp = tw.maxHp;
     this.rebuildTowerRigInPlace(tw);
     this.syncPathfinder();
-    this.spawnShockwave(tw.pos.x, tw.mountKind !== 'floor' ? Math.max(0.25, tw.pos.y - 1) : 0.25, tw.pos.z, 3.2, spec.accentColor, 0.4);
+    this.spawnShockwave(tw.pos.x, tw.mountKind !== 'floor' ? tw.pos.y - 1 : tw.pos.y + 0.25, tw.pos.z, 3.2, spec.accentColor, 0.4);
     this.sound.playUpgrade();
     this.sound.playPatchChirp('happy');
     this.playerRig.triggerHappyBounce?.();
@@ -3438,7 +3451,7 @@ export class XenocryptEngine {
     if (this.hoveredRemoveTowerId === tw.id) this.hoveredRemoveTowerId = null;
     this.updateBuildSurfaceVisuals();
     const fxY = tw.mountKind === 'floor' ? tw.pos.y + 0.9 : tw.pos.y;
-    this.spawnShockwave(tw.pos.x, tw.mountKind === 'floor' ? tw.pos.y + 0.2 : Math.max(0.25, tw.pos.y - 1.0), tw.pos.z, 3.0, '#ff6b7a', 0.35);
+    this.spawnShockwave(tw.pos.x, tw.mountKind === 'floor' ? tw.pos.y + 0.2 : tw.pos.y - 1.0, tw.pos.z, 3.0, '#ff6b7a', 0.35);
     this.spawnBurst(tw.pos.x, fxY, tw.pos.z, 14, '#ffaa66', 7.5);
     this.floatingTexts.push({
       worldPos: new THREE.Vector3(tw.pos.x, fxY + 1.1, tw.pos.z),
@@ -3575,7 +3588,7 @@ export class XenocryptEngine {
     let best: TowerEntity | null = null;
     let bestScore = Infinity;
     for (const tw of this.towers) {
-      const centerY = tw.mountKind === 'floor' ? (TOWER_MAP[tw.type].isFloorTrap ? 0.35 : 1.2) : tw.pos.y;
+      const centerY = tw.pos.y + (tw.mountKind === 'floor' ? (TOWER_MAP[tw.type].isFloorTrap ? 0.35 : 1.2) : 0);
       const p = this.tmpV1.set(tw.pos.x, centerY, tw.pos.z);
       const proj = p.clone().sub(ro).dot(rd);
       if (proj < 0.5) continue;
@@ -4020,7 +4033,7 @@ export class XenocryptEngine {
     let best: TowerEntity | null = null;
     let bestScore = Infinity;
     for (const tw of this.towers) {
-      const centerY = tw.mountKind === 'floor' ? (TOWER_MAP[tw.type].isFloorTrap ? 0.35 : 1.2) : tw.pos.y;
+      const centerY = tw.pos.y + (tw.mountKind === 'floor' ? (TOWER_MAP[tw.type].isFloorTrap ? 0.35 : 1.2) : 0);
       const p = this.tmpV1.set(tw.pos.x, centerY, tw.pos.z);
       const proj = p.clone().sub(ro).dot(rd);
       if (proj < 0.5) continue;
@@ -4053,17 +4066,22 @@ export class XenocryptEngine {
   private getFloorHitPoint(): THREE.Vector3 | null {
     const ndc = !this.tacticalCam ? new THREE.Vector2(0, 0) : this.mouseNdc;
     this.raycaster.setFromCamera(ndc, this.camera);
-    if (this.raycaster.ray.direction.y < -0.001 && this.raycaster.ray.origin.y >= CONDUIT_HEIGHT) {
-      const cHit = new THREE.Vector3();
-      if (this.raycaster.ray.intersectPlane(this.conduitPlane, cHit)) {
-        const [cc, cr] = this.sWorldToGrid(cHit.x, cHit.z);
-        if (this.pathfinder.inBounds(cc, cr) && this.pathfinder.conduitMask[cr][cc]) {
-          return cHit;
-        }
-      }
+    const { origin: o, direction: d } = this.raycaster.ray;
+    const hit = this.terrain.raycast(o.x, o.y, o.z, d.x, d.y, d.z, 420);
+    if (!hit) return null;
+    if (hit.kind === 'floor') return new THREE.Vector3(hit.x, this.terrain.heightAt(hit.x, hit.z), hit.z);
+    if (hit.kind === 'wall') {
+      // Aiming low on a wall means the deck at its foot
+      const x = hit.x + hit.nx * 1.7;
+      const z = hit.z + hit.nz * 1.7;
+      return this.terrain.isWalkable(x, z) ? new THREE.Vector3(x, this.terrain.heightAt(x, z), z) : null;
     }
-    const out = new THREE.Vector3();
-    return this.raycaster.ray.intersectPlane(this.floorPlane, out);
+    // Tactical view: look through tunnel roofs to the deck below
+    if (d.y >= -0.05) return null;
+    const t = (this.terrain.heightAt(hit.x, hit.z) - o.y) / d.y;
+    const x = o.x + d.x * t;
+    const z = o.z + d.z * t;
+    return new THREE.Vector3(x, this.groundY(x, z), z);
   }
 
   private computeWallPlacement(
@@ -4073,15 +4091,18 @@ export class XenocryptEngine {
   ): BuildPlacementPreview | null {
     this.raycaster.set(ro, rd);
     const hits = this.raycaster.intersectObjects(this.dungeon.wallSurfaces, false);
+    const maxDist = this.tacticalCam ? 420 : 140;
     let chosen: { point: THREE.Vector3; normal: THREE.Vector3 } | null = null;
     for (const h of hits) {
-      if (!h.face || h.distance < 0.8 || h.distance > 140) continue;
+      if (!h.face || h.distance < 0.8 || h.distance > maxDist) continue;
       const n = h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize();
       if (Math.abs(n.y) > 0.25) continue;
       chosen = { point: h.point.clone(), normal: new THREE.Vector3(n.x, 0, n.z).normalize() };
       break;
     }
     if (!chosen) return null;
+    const blocker = this.terrain.raycast(ro.x, ro.y, ro.z, rd.x, rd.y, rd.z, chosen.point.distanceTo(ro));
+    if (blocker && blocker.dist < chosen.point.distanceTo(ro) - 1) return null;
 
     const wallAngle = this.buildWallAngle;
     const ca = Math.cos(wallAngle);
@@ -4091,8 +4112,14 @@ export class XenocryptEngine {
     const fz = -chosen.normal.x * sa + chosen.normal.z * ca;
     const forwardOut = 0.03 + Math.sin(Math.abs(wallAngle)) * 0.92;
 
-    const maxWallY = Math.min(12.0, Math.max(7.6, this.activeSector.ceilingHeight - 2.4));
-    const clampedY = THREE.MathUtils.clamp(chosen.point.y, 1.25, maxWallY);
+    // Usable band of this wall: above the deck at its foot, below its top or the tunnel roof
+    const footX = chosen.point.x + chosen.normal.x * 0.8;
+    const footZ = chosen.point.z + chosen.normal.z * 0.8;
+    const footY = this.groundY(footX, footZ, chosen.point.y - 2);
+    const wallTop = this.terrain.heightAt(chosen.point.x - chosen.normal.x * 0.4, chosen.point.z - chosen.normal.z * 0.4);
+    const minWallY = footY + 1.25;
+    const maxWallY = Math.min(footY + 12, wallTop - 1.1, this.terrain.ceilingAt(footX, footZ) - 1.1);
+    const clampedY = THREE.MathUtils.clamp(chosen.point.y, minWallY, Math.max(minWallY, maxWallY));
     const px = chosen.point.x + chosen.normal.x * forwardOut;
     const pz = chosen.point.z + chosen.normal.z * forwardOut;
     const [col, row] = this.sWorldToGrid(px, pz);
@@ -4102,10 +4129,14 @@ export class XenocryptEngine {
     const deg = Math.round((wallAngle * 180) / Math.PI);
     let valid = true;
     let message: string | null = `FREE WALL PLACEMENT • ${deg}° • [R/WHEEL] ROTATE`;
+    if (maxWallY < minWallY) {
+      valid = false;
+      message = 'WALL TOO LOW FOR A MOUNT';
+    }
 
     for (const portal of this.dungeon.portals) {
       const dist = Math.hypot(px - portal.x, clampedY - portal.y, pz - portal.z);
-      if (chosen.normal.x > 0.5 && dist < portal.radius) {
+      if (dist < portal.radius) {
         valid = false;
         message = 'RIFT PORTAL OBSTRUCTION';
         break;
@@ -4153,14 +4184,17 @@ export class XenocryptEngine {
     let hitPos: THREE.Vector3 | null = null;
 
     if (this.tacticalCam) {
-      const out = new THREE.Vector3();
-      if (this.raycaster.ray.intersectPlane(this.ceilingPlane, out)) {
-        hitPos = out;
+      // The map view aims at the deck; the trap mounts to whatever roof or gantry hangs above that spot
+      const deck = this.getFloorHitPoint();
+      if (deck) {
+        this.raycaster.set(new THREE.Vector3(deck.x, deck.y + 0.5, deck.z), new THREE.Vector3(0, 1, 0));
+        const above = this.raycaster.intersectObjects(this.dungeon.ceilingSurfaces, false)[0];
+        if (above) hitPos = new THREE.Vector3(deck.x, above.point.y - 0.01, deck.z);
       }
     } else {
       let nearestWallDist = Infinity;
-      const wallHits = this.raycaster.intersectObjects(this.dungeon.wallSurfaces, false);
-      if (wallHits.length > 0) nearestWallDist = wallHits[0].distance;
+      const blocker = this.terrain.raycast(ro.x, ro.y, ro.z, rd.x, rd.y, rd.z, 140);
+      if (blocker && blocker.kind !== 'roof') nearestWallDist = blocker.dist;
 
       const ceilHits = this.raycaster.intersectObjects(this.dungeon.ceilingSurfaces, false);
       for (const h of ceilHits) {
@@ -4169,12 +4203,16 @@ export class XenocryptEngine {
         const n = h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize();
         if (n.y < -0.8) {
           hitPos = new THREE.Vector3(h.point.x, h.point.y - 0.01, h.point.z);
-          break;
         }
+        // The side of a gantry blocks the ceiling behind it
+        break;
       }
     }
 
     if (!hitPos) return null;
+    const roofY = this.terrain.ceilingAt(hitPos.x, hitPos.z);
+    const inTunnel = roofY < this.terrain.ceilingY;
+    if (inTunnel) hitPos.y = Math.min(hitPos.y, roofY - 0.01);
 
     const [col, row] = this.sWorldToGrid(hitPos.x, hitPos.z);
     const spec = TOWER_MAP[type];
@@ -4183,12 +4221,15 @@ export class XenocryptEngine {
     let valid = true;
     let message: string | null = `FREE CEILING PLACEMENT • ${deg}° • [R/WHEEL] ROTATE`;
 
-    if (this.dungeon.isInsideSkylight(hitPos.x, hitPos.z, 0.72)) {
+    if (!inTunnel && this.dungeon.isInsideSkylight(hitPos.x, hitPos.z, 0.72)) {
       valid = false;
       message = 'SKYLIGHT OPENING — AIM AT CEILING PANEL';
-    } else if (!this.pathfinder.inBounds(col, row) || this.pathfinder.isVoid(col, row) || this.pathfinder.pillarMask[row][col]) {
+    } else if (!this.terrain.isWalkable(hitPos.x, hitPos.z)) {
       valid = false;
-      message = 'OUTSIDE CEILING CORRIDOR';
+      message = 'NO DECK BELOW';
+    } else if (type === 'ceil_crusher' && hitPos.y - this.groundY(hitPos.x, hitPos.z) > CRUSHER_MAX_DROP) {
+      valid = false;
+      message = 'TOO HIGH TO CRUSH — USE A GANTRY OR TUNNEL ROOF';
     } else if (this.towers.some((tw) => tw.mountKind === 'ceiling' && Math.hypot(tw.pos.x - hitPos!.x, tw.pos.z - hitPos!.z) < 2.45)) {
       valid = false;
       message = 'OVERLAPS EXISTING CEILING TRAP';
@@ -4215,8 +4256,7 @@ export class XenocryptEngine {
     const cost = Math.round(spec.cost * (1 - this.mods.buildDiscount));
     const fp = getTowerFootprintSpec(type);
     const [col, row] = this.sWorldToGrid(hit.x, hit.z);
-    const isConduitCenter = this.pathfinder.inBounds(col, row) && this.pathfinder.conduitMask[row][col];
-    const floorY = isConduitCenter ? CONDUIT_HEIGHT : 0;
+    const floorY = this.groundY(hit.x, hit.z);
     const deg = Math.round((yaw * 180) / Math.PI);
 
     let valid = true;
@@ -4227,36 +4267,26 @@ export class XenocryptEngine {
     if (!this.pathfinder.inBounds(col, row)) {
       valid = false;
       message = 'OUT OF BOUNDS';
-    } else if (this.pathfinder.isVoid(col, row)) {
+    } else if (!this.terrain.isWalkable(hit.x, hit.z)) {
       valid = false;
-      message = 'OUTSIDE FACILITY';
-    } else if (this.pathfinder.pillarMask[row][col]) {
+      message = 'NO DECK HERE';
+    } else if (this.terrain.kindAt(hit.x, hit.z) === 'slope') {
       valid = false;
-      message = 'STRUCTURAL PILLAR';
-    } else if (isConduitCenter && (type === 'barricade' || spec.isFloorTrap)) {
-      valid = false;
-      message = 'TURRET HARD-DECK ONLY';
+      message = 'STAIRS — NEEDS A LEVEL DECK';
     } else if (this.pathfinder.isPointReserved(hit.x, hit.z, fp.shape === 'circle' ? fp.radius * 0.4 : 0.6)) {
       valid = false;
       message = 'BREACH / CORE ZONE';
-    } else {
-      const pts = sampleFootprintPoints(hit.x, hit.z, yaw, fp);
-      const ptsOk = pts.every(([px, pz]) => {
-        const [tc, tr] = this.sWorldToGrid(px, pz);
-        if (!this.pathfinder.inBounds(tc, tr)) return false;
-        if (this.pathfinder.isVoid(tc, tr) || this.pathfinder.pillarMask[tr][tc]) return false;
-        if (isConduitCenter) return this.pathfinder.conduitMask[tr][tc];
-        return !this.pathfinder.conduitMask[tr][tc];
-      });
-      if (!ptsOk) {
-        valid = false;
-        message = 'TOO CLOSE TO WALL, EDGE OR PILLAR';
-      }
+    } else if (!this.terrain.isLevel(sampleFootprintPoints(hit.x, hit.z, yaw, fp))) {
+      valid = false;
+      message = 'TOO CLOSE TO WALL, LEDGE OR STAIRS';
+    } else if (this.dungeon.propColliders.some((c) => Math.hypot(c.x - hit.x, c.z - hit.z) < c.radius + fp.radius * 0.9)) {
+      valid = false;
+      message = 'BLOCKED BY EQUIPMENT';
     }
 
     if (valid) {
       const overlaps = this.towers.some((tw) => {
-        if (tw.mountKind !== 'floor') return false;
+        if (tw.mountKind !== 'floor' || Math.abs(tw.pos.y - floorY) > 1) return false;
         const otherFp = getTowerFootprintSpec(tw.type);
         const pad = spec.isFloorTrap && TOWER_MAP[tw.type].isFloorTrap ? 0.04 : 0.06;
         return footprintsOverlap(hit.x, hit.z, yaw, fp, tw.pos.x, tw.pos.z, tw.yaw, otherFp, pad);
@@ -4272,7 +4302,7 @@ export class XenocryptEngine {
       message = `NEED ${cost} SCRAP`;
     }
 
-    if (valid && spec.blocksGround && !isConduitCenter) {
+    if (valid && spec.blocksGround) {
       const cacheKey = `${type}:${Math.round(hit.x * 3)}:${Math.round(hit.z * 3)}:${Math.round(yaw * 12)}:${this.towers.length}`;
       if (cacheKey !== this.sealCacheKey) {
         this.sealCacheKey = cacheKey;
@@ -4321,7 +4351,7 @@ export class XenocryptEngine {
         (spec.mount === 'wall'
           ? 'AIM AT ANY WALL OR PILLAR'
           : spec.mount === 'ceiling'
-          ? 'AIM AT ANY CEILING PANEL OR BEAM'
+          ? 'AIM AT A CEILING, GANTRY OR TUNNEL ROOF'
           : 'AIM AT FLOOR SURFACE');
       this.buildValid = false;
       this.sound.playError();
@@ -4348,7 +4378,7 @@ export class XenocryptEngine {
     }
     this.spawnShockwave(
       tw.pos.x,
-      preview.mount === 'floor' ? tw.pos.y + 0.2 : Math.max(0.25, tw.pos.y - 1.2),
+      preview.mount === 'floor' ? tw.pos.y + 0.2 : tw.pos.y - 1.2,
       tw.pos.z,
       2.8,
       spec.accentColor,
@@ -4544,6 +4574,14 @@ export class XenocryptEngine {
   };
 
   private renderFrame(): void {
+    if (this.debugCam) {
+      this.camera.position.copy(this.debugCam.pos);
+      this.camera.lookAt(this.debugCam.look);
+      this.dungeon.raftersGroup.visible = this.debugCam.pos.y < this.activeSector.ceilingHeight;
+    }
+    // From overhead the whole map sits in the shade of its own walls, so open the lens up
+    const overhead = this.tacticalCam && this.mode === 'play';
+    this.renderer.toneMappingExposure = this.settings.graphics.exposure * (overhead ? 2.1 : 1);
     this.renderer.info.reset();
     if (this.composer && this.settings.graphics.bloom) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
@@ -4585,35 +4623,17 @@ export class XenocryptEngine {
   }
 
   private isCameraPointBlocked(x: number, y: number, z: number, pad = 0.45): boolean {
-    const maxCamY = Math.max(9.35, this.activeSector.ceilingHeight - 1.8);
-    if (y > maxCamY || y < 0.7) return true;
-    const voidHalf = TILE_SIZE - (TILE_SIZE * 0.54 - 0.425) + pad;
-    const pillarHalf = TILE_SIZE * 0.36 + pad;
-    const conduitHalf = TILE_SIZE * 0.5 + pad;
-    const checkConduits = y < CONDUIT_HEIGHT + pad;
-    const [tc, tr] = this.sWorldToGrid(x, z);
-
-    for (let dr = -1; dr <= 1; dr++) {
-      for (let dc = -1; dc <= 1; dc++) {
-        const c = tc + dc;
-        const r = tr + dr;
-        const [wx, wz] = this.sGridToWorld(c, r);
-        const dx = Math.abs(x - wx);
-        const dz = Math.abs(z - wz);
-        if (!this.pathfinder.inBounds(c, r) || this.pathfinder.voidMask[r][c]) {
-          if (dx < voidHalf && dz < voidHalf) return true;
-        } else if (this.pathfinder.pillarMask[r][c]) {
-          if (dx < pillarHalf && dz < pillarHalf) return true;
-        } else if (checkConduits && this.pathfinder.conduitMask[r][c]) {
-          if (dx < conduitHalf && dz < conduitHalf) return true;
-        }
-      }
-    }
-    return false;
+    if (y > this.terrain.ceilingAt(x, z) - (this.terrain.ceilingAt(x, z) < this.terrain.ceilingY ? 0.35 : 1.6)) return true;
+    if (y < this.terrain.heightAt(x, z) + 0.3) return true;
+    const d = this.terrain.wallDistance(x, z);
+    if (d >= pad) return false;
+    // Close to a bulkhead: only in the way if it is taller than the camera
+    const [ax, az] = this.terrain.awayFromWall(x, z);
+    return this.terrain.heightAt(x - ax * (d + 0.2), z - az * (d + 0.2)) > y - 0.2;
   }
 
   /**
-   * Clips a camera boom segment (`from` -> `to`) against wall, pillar, conduit, and ceiling
+   * Clips a camera boom segment (`from` -> `to`) against decks, walls, tunnel roofs and ceiling
    * meshes AND runs a watertight static grid sweep so the camera can never escape outside the map.
    */
   private clampCameraSegment(from: THREE.Vector3, to: THREE.Vector3, out: THREE.Vector3, pad = 0.45): number {
@@ -4627,18 +4647,12 @@ export class XenocryptEngine {
 
     let safeDist = fullDist;
 
-    // 1. Mesh raycast against walls, pillars, conduits, and ceilings/gantries
+    // 1. Decks, walls & tunnel roofs, then the ceiling gantries
+    const solid = this.terrain.raycast(from.x, from.y, from.z, this.camDir.x, this.camDir.y, this.camDir.z, fullDist + pad);
+    if (solid) safeDist = Math.min(safeDist, Math.max(0, solid.dist - (solid.kind === 'floor' ? 0.1 : pad)));
     this.raycaster.set(from, this.camDir);
     this.raycaster.near = 0.05;
     this.raycaster.far = fullDist + pad;
-    const wallHits = this.raycaster.intersectObjects(this.dungeon.wallSurfaces, false);
-    if (wallHits.length > 0) {
-      safeDist = Math.min(safeDist, Math.max(0, wallHits[0].distance - pad));
-    }
-    const conduitHits = this.raycaster.intersectObjects(this.dungeon.conduitSurfaces, false);
-    if (conduitHits.length > 0) {
-      safeDist = Math.min(safeDist, Math.max(0, conduitHits[0].distance - pad));
-    }
     const ceilHits = this.raycaster.intersectObjects(this.dungeon.ceilingSurfaces, false);
     if (ceilHits.length > 0) {
       safeDist = Math.min(safeDist, Math.max(0, ceilHits[0].distance - pad));
@@ -4711,8 +4725,13 @@ export class XenocryptEngine {
     const pivotHeight = gp.cameraHeight;
     const baseLift = gp.cameraLift;
     const shoulder = gp.cameraShoulder;
-    const minCamY = 0.85;
-    const ceilingClearY = Math.max(9.25, this.activeSector.ceilingHeight - 2.0);
+    /** Highest & lowest the camera may sit at a spot: under tunnel roofs, above the local deck */
+    const clampCamY = (x: number, y: number, z: number): number => {
+      const roof = this.terrain.ceilingAt(x, z);
+      const hi = roof - (roof < this.terrain.ceilingY ? 0.6 : 2.0);
+      const lo = this.groundY(x, z, this.playerPos.y - 4) + 0.85;
+      return Math.max(Math.min(lo, hi), Math.min(y, hi));
+    };
 
     const cosP = Math.cos(this.camPitch);
     const sinP = Math.sin(this.camPitch);
@@ -4725,11 +4744,11 @@ export class XenocryptEngine {
     // 1. Safe player pivot inside room bounds
     const pivot = this.camTmpA.set(
       this.playerPos.x,
-      THREE.MathUtils.clamp(this.playerPos.y + pivotHeight, minCamY, ceilingClearY),
+      clampCamY(this.playerPos.x, this.playerPos.y + pivotHeight, this.playerPos.z),
       this.playerPos.z
     );
 
-    // 2. Clamp right-shoulder offset against adjacent walls/pillars/conduits
+    // 2. Clamp right-shoulder offset against adjacent walls
     const rawShoulder = this.camTmpB.set(pivot.x + rightX, pivot.y, pivot.z + rightZ);
     const shoulderPivot = this.tmpV2;
     this.clampCameraSegment(pivot, rawShoulder, shoulderPivot, 0.45);
@@ -4738,11 +4757,9 @@ export class XenocryptEngine {
     const rawBackX = sinY * cosP * maxDist;
     const rawBackZ = cosY * cosP * maxDist;
     const rawBackY = sinP * maxDist + baseLift;
-    const desiredBack = this.camTmpB.set(
-      shoulderPivot.x + rawBackX,
-      THREE.MathUtils.clamp(pivot.y + rawBackY, minCamY, ceilingClearY),
-      shoulderPivot.z + rawBackZ
-    );
+    const backX = shoulderPivot.x + rawBackX;
+    const backZ = shoulderPivot.z + rawBackZ;
+    const desiredBack = this.camTmpB.set(backX, clampCamY(backX, pivot.y + rawBackY, backZ), backZ);
     const clampedBack = this.tmpV1;
     const fullBoomVecLen = shoulderPivot.distanceTo(desiredBack);
     const safeBoomLen = this.clampCameraSegment(shoulderPivot, desiredBack, clampedBack, 0.45);
@@ -4768,10 +4785,10 @@ export class XenocryptEngine {
       const cx = THREE.MathUtils.lerp(targetX, pivot.x, pullTowardPivot);
       const cz = THREE.MathUtils.lerp(targetZ, pivot.z, pullTowardPivot);
       targetY = Math.max(targetY, pivot.y + 0.55 + tightT * 0.4);
-      targetY = THREE.MathUtils.clamp(targetY, minCamY, ceilingClearY);
+      targetY = clampCamY(cx, targetY, cz);
       this.camTmpB.set(cx + sx, targetY + sy, cz);
     } else {
-      targetY = THREE.MathUtils.clamp(targetY, minCamY, ceilingClearY);
+      targetY = clampCamY(targetX, targetY, targetZ);
       this.camTmpB.set(targetX + sx, targetY + sy, targetZ);
     }
 
@@ -4786,8 +4803,9 @@ export class XenocryptEngine {
       const snap = 2.0;
       const tx = Math.round(this.playerPos.x / snap) * snap;
       const tz = Math.round(this.playerPos.z / snap) * snap;
-      this.keyDirLight.target.position.set(tx, 0, tz);
-      this.keyDirLight.position.set(tx + 22, 46, tz + 30);
+      const ty = Math.round(this.playerPos.y / snap) * snap;
+      this.keyDirLight.target.position.set(tx, ty, tz);
+      this.keyDirLight.position.set(tx + 22, ty + 46, tz + 30);
     }
 
     const lookDist = 36;
@@ -4819,15 +4837,16 @@ export class XenocryptEngine {
       this.playerCorrodeTimer = Math.max(0, this.playerCorrodeTimer - dt);
     }
 
-    // Evaluate active bile floor pools (jumping above y=0.75 clears puddles)
+    // Evaluate active bile floor pools (jumping 0.75 m clears puddles)
     let poolDmg = false;
     let poolSlow = false;
     let highestPoolDps = 0;
     let highestPoolSlow = 0;
     let highestPoolSlowDur = 0;
     let poolColorHex = '#c8ff24';
-    if (this.mode === 'play' && this.playerPos.y < 0.75) {
+    if (this.mode === 'play') {
       for (const pool of this.bilePools) {
+        if (Math.abs(this.playerPos.y - pool.y) >= 0.75) continue;
         if (Math.hypot(this.playerPos.x - pool.x, this.playerPos.z - pool.z) <= pool.radius) {
           if (pool.spec.poolDps > 0) {
             poolDmg = true;
@@ -4865,7 +4884,7 @@ export class XenocryptEngine {
         this.playerPoolTickTimer = 0.65;
         this.damageFlash = Math.max(this.damageFlash, 0.2);
         this.sound.playAcidSplash('damage', this.playerPos);
-        this.spawnBurst(this.playerPos.x, 0.25, this.playerPos.z, 5, poolColorHex, 3.6);
+        this.spawnBurst(this.playerPos.x, this.playerPos.y + 0.25, this.playerPos.z, 5, poolColorHex, 3.6);
       }
     } else {
       this.playerPoolTickTimer = Math.min(this.playerPoolTickTimer, 0.15);
@@ -4905,12 +4924,16 @@ export class XenocryptEngine {
     if (this.playerBoostCooldown <= 0 && this.sectorDungeon) {
       for (let i = 0; i < this.sectorDungeon.boostPads.length; i++) {
         const pad = this.sectorDungeon.boostPads[i];
-        if (Math.hypot(this.playerPos.x - pad.x, this.playerPos.z - pad.z) <= pad.radius) {
+        const padY = this.groundY(pad.x, pad.z);
+        if (
+          Math.abs(this.playerPos.y - padY) < 1.5 &&
+          Math.hypot(this.playerPos.x - pad.x, this.playerPos.z - pad.z) <= pad.radius
+        ) {
           this.playerBoostTimer = 0.78;
           this.playerBoostCooldown = 0.9;
           this.playerBoostVel.set(pad.dirX * pad.speed, 0, pad.dirZ * pad.speed);
           this.sound.playBoostPad();
-          this.spawnBurst(pad.x, 0.35, pad.z, 12, pad.color, 9);
+          this.spawnBurst(pad.x, padY + 0.35, pad.z, 12, pad.color, 9);
           break;
         }
       }
@@ -4934,89 +4957,8 @@ export class XenocryptEngine {
       nextZ += move.z * speed * dt;
     }
 
-    // Clamp first, then push out smoothly against ALL solid geometry.
-    const prevY = this.playerPos.y;
-    const wasGrounded = this.playerGrounded;
-    const conduitLipY = CONDUIT_HEIGHT - 0.02;
-    if (prevY >= conduitLipY) {
-      this.conduitClearActive = true;
-    }
-    nextX = THREE.MathUtils.clamp(nextX, -this.activeArenaWidth / 2 + 1.2, this.activeArenaWidth / 2 - 1.2);
-    nextZ = THREE.MathUtils.clamp(nextZ, -this.activeArenaDepth / 2 + 1.2, this.activeArenaDepth / 2 - 1.2);
-    const resolved = this.pathfinder.resolvePlayerCollisions(
-      nextX,
-      nextZ,
-      XenocryptEngine.PLAYER_RADIUS,
-      this.dungeon.propColliders,
-      prevY,
-      this.conduitClearActive,
-      XenocryptEngine.CONDUIT_FOOT_RADIUS
-    );
-    this.playerPos.x = THREE.MathUtils.clamp(resolved.x, -this.activeArenaWidth / 2 + 1.2, this.activeArenaWidth / 2 - 1.2);
-    this.playerPos.z = THREE.MathUtils.clamp(resolved.z, -this.activeArenaDepth / 2 + 1.2, this.activeArenaDepth / 2 - 1.2);
-
-    const supportY =
-      this.conduitClearActive && prevY >= conduitLipY
-        ? this.pathfinder.getPlayerSupportHeight(
-            this.playerPos.x,
-            this.playerPos.z,
-            XenocryptEngine.CONDUIT_FOOT_RADIUS
-          )
-        : 0;
-
-    if (this.playerPos.y > supportY || this.playerVelY > 0) {
-      if (wasGrounded && this.playerVelY <= 0) {
-        this.coyoteTimer = XenocryptEngine.COYOTE_TIME;
-      } else if (this.coyoteTimer > 0) {
-        this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
-      }
-
-      this.playerVelY -= XenocryptEngine.PLAYER_GRAVITY * dt;
-      this.playerPos.y += this.playerVelY * dt;
-
-      if (this.playerPos.y >= conduitLipY) {
-        this.conduitClearActive = true;
-      }
-
-      // Catch landing cleanly onto elevated conduit decks (re-query so frame drops never tunnel)
-      let landedY: number | null = null;
-      if (this.playerVelY <= 0 && prevY >= conduitLipY && this.playerPos.y <= CONDUIT_HEIGHT) {
-        const deckY = this.pathfinder.getPlayerSupportHeight(
-          this.playerPos.x,
-          this.playerPos.z,
-          XenocryptEngine.CONDUIT_FOOT_RADIUS
-        );
-        if (deckY > 0 && this.playerPos.y <= deckY) {
-          landedY = deckY;
-        }
-      }
-      if (landedY === null && this.playerPos.y <= 0) {
-        landedY = 0;
-      }
-
-      if (landedY !== null) {
-        this.playerPos.y = landedY;
-        this.playerVelY = 0;
-        this.playerGrounded = true;
-        this.airJumpAvailable = true;
-        this.coyoteTimer = 0;
-        if (landedY === 0) this.conduitClearActive = false;
-        if (!wasGrounded) this.emitHud();
-      } else {
-        this.playerGrounded = false;
-        if (this.conduitClearActive && this.playerPos.y < CONDUIT_HEIGHT - 0.62) {
-          this.conduitClearActive = false;
-        }
-      }
-    } else {
-      this.playerPos.y = supportY;
-      this.playerVelY = 0;
-      this.playerGrounded = true;
-      this.airJumpAvailable = true;
-      this.coyoteTimer = 0;
-      if (supportY === 0) this.conduitClearActive = false;
-      if (!wasGrounded) this.emitHud();
-    }
+    this.movePlayerOnTerrain(nextX, nextZ);
+    this.settlePlayerHeight(dt);
 
     this.playerRig.root.position.copy(this.playerPos);
 
@@ -5115,6 +5057,81 @@ export class XenocryptEngine {
     }
   }
 
+  /** Walks in short strides so a dash or boost can never skip through a wall, ledge or rail */
+  private movePlayerOnTerrain(targetX: number, targetZ: number): void {
+    const totalX = targetX - this.playerPos.x;
+    const totalZ = targetZ - this.playerPos.z;
+    const strides = Math.max(1, Math.ceil(Math.hypot(totalX, totalZ) / 0.35));
+    const y = this.playerPos.y;
+    const resolve = (x: number, z: number) =>
+      this.pathfinder.resolvePlayerCollisions(x, z, XenocryptEngine.PLAYER_RADIUS, this.dungeon.propColliders, y);
+
+    for (let i = 0; i < strides; i++) {
+      const { x, z } = this.playerPos;
+      const sx = totalX / strides;
+      const sz = totalZ / strides;
+      // Slide along one axis when the full stride is blocked
+      for (const [tx, tz] of [[x + sx, z + sz], [x + sx, z], [x, z + sz], [x, z]]) {
+        const to = resolve(tx, tz);
+        if (this.pathfinder.blocksPlayer(to.x, to.z, y)) continue;
+        this.playerPos.x = to.x;
+        this.playerPos.z = to.z;
+        break;
+      }
+    }
+  }
+
+  /** Follows stairs, falls off ledges, lands on whatever deck or crate is below */
+  private settlePlayerHeight(dt: number): void {
+    const pos = this.playerPos;
+    if (this.terrain.kindAt(pos.x, pos.z) === 'pit') {
+      pos.copy(this.lastSafePos);
+      this.playerVelY = 0;
+    }
+    const wasGrounded = this.playerGrounded;
+    const supportY = this.pathfinder.getPlayerSupportHeight(pos.x, pos.z, XenocryptEngine.PLAYER_FOOT_RADIUS, pos.y);
+    const walking = wasGrounded && this.playerVelY <= 0 && pos.y - supportY <= MAX_STEP_UP;
+
+    if (walking || (this.playerVelY <= 0 && pos.y <= supportY)) {
+      // Ease over kerbs and amphitheatre tiers instead of popping
+      const gap = supportY - pos.y;
+      pos.y = Math.abs(gap) < 0.02 || !wasGrounded ? supportY : pos.y + gap * Math.min(1, dt * 20);
+      this.landPlayer(wasGrounded);
+    } else {
+      if (wasGrounded && this.playerVelY <= 0) this.coyoteTimer = XenocryptEngine.COYOTE_TIME;
+      else if (this.coyoteTimer > 0) this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+
+      this.playerVelY -= XenocryptEngine.PLAYER_GRAVITY * dt;
+      pos.y += this.playerVelY * dt;
+
+      const headroom = this.terrain.ceilingAt(pos.x, pos.z) - XenocryptEngine.PLAYER_HEADROOM;
+      if (pos.y > headroom && this.playerVelY > 0) {
+        pos.y = Math.max(supportY, headroom);
+        this.playerVelY = 0;
+      }
+      if (this.playerVelY <= 0 && pos.y <= supportY) {
+        pos.y = supportY;
+        this.landPlayer(wasGrounded);
+      } else {
+        this.playerGrounded = false;
+      }
+    }
+    if (this.playerGrounded && this.terrain.isWalkable(pos.x, pos.z)) this.lastSafePos.copy(pos);
+  }
+
+  private landPlayer(wasGrounded: boolean): void {
+    this.playerVelY = 0;
+    this.playerGrounded = true;
+    this.airJumpAvailable = true;
+    this.coyoteTimer = 0;
+    if (!wasGrounded) this.emitHud();
+  }
+
+  /** Deck height for things that stand or land here; `fallback` over pits and bulkheads */
+  private groundY(x: number, z: number, fallback = 0): number {
+    return this.terrain.isWalkable(x, z) ? this.terrain.heightAt(x, z) : fallback;
+  }
+
   private raycastWorldSurface(origin: THREE.Vector3, dir: THREE.Vector3, maxDist: number): SurfaceHit | null {
     const prevNear = this.raycaster.near;
     const prevFar = this.raycaster.far;
@@ -5124,7 +5141,7 @@ export class XenocryptEngine {
 
     let best: SurfaceHit | null = null;
 
-    const considerHit = (h: THREE.Intersection, kind: 'wall' | 'ceiling' | 'floor') => {
+    const considerCeiling = (h: THREE.Intersection) => {
       if (!h.face || h.distance > maxDist) return;
       if (best && h.distance >= best.distance) return;
       const n = h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize();
@@ -5133,49 +5150,27 @@ export class XenocryptEngine {
         point: h.point.clone(),
         normal: n,
         distance: h.distance,
-        kind,
+        kind: 'ceiling',
       };
     };
 
-    const wallHits = this.raycaster.intersectObjects(this.dungeon.wallSurfaces, false);
-    if (wallHits.length > 0) considerHit(wallHits[0], 'wall');
-
-    const conduitHits = this.raycaster.intersectObjects(this.dungeon.conduitSurfaces, false);
-    if (conduitHits.length > 0) {
-      const ch = conduitHits[0];
-      const n = ch.face
-        ? ch.face.normal.clone().transformDirection(ch.object.matrixWorld).normalize()
-        : this.yAxis;
-      considerHit(ch, Math.abs(n.y) > 0.7 ? 'floor' : 'wall');
+    const solid = this.terrain.raycast(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, maxDist);
+    if (solid) {
+      best = {
+        point: new THREE.Vector3(solid.x, solid.y, solid.z),
+        normal: new THREE.Vector3(solid.nx, solid.ny, solid.nz),
+        distance: solid.dist,
+        kind: solid.kind === 'roof' ? 'ceiling' : solid.kind,
+      };
     }
 
     if (this.dungeon.raftersGroup.visible && dir.y > 0.001) {
       const ceilHits = this.raycaster.intersectObjects(this.dungeon.ceilingSurfaces, false);
-      if (ceilHits.length > 0) considerHit(ceilHits[0], 'ceiling');
+      if (ceilHits.length > 0) considerCeiling(ceilHits[0]);
     }
 
     this.raycaster.near = prevNear;
     this.raycaster.far = prevFar;
-
-    // Analytic floor plane (y = 0)
-    if (dir.y < -0.001) {
-      if (origin.y >= 0) {
-        const ft = -origin.y / dir.y;
-        if (ft >= 0 && ft <= maxDist && (!best || ft < (best as SurfaceHit).distance)) {
-          const fx = origin.x + dir.x * ft;
-          const fz = origin.z + dir.z * ft;
-          const [col, row] = this.sWorldToGrid(fx, fz);
-          if (this.pathfinder.inBounds(col, row) && !this.pathfinder.isVoid(col, row)) {
-            best = {
-              point: new THREE.Vector3(fx, 0, fz),
-              normal: new THREE.Vector3(0, 1, 0),
-              distance: ft,
-              kind: 'floor',
-            };
-          }
-        }
-      }
-    }
 
     return best;
   }
@@ -5204,7 +5199,7 @@ export class XenocryptEngine {
       for (const a of this.aliens) {
         if (a.dead) continue;
         const spec = ALIEN_SPECIES[a.species];
-        const cy = (a.flying ? 2.4 : spec.height * 0.52) + a.hoverY;
+        const cy = a.pos.y + (a.flying ? 2.4 : spec.height * 0.52) + a.hoverY;
         const ocX = a.pos.x - ro.x;
         const ocY = cy - ro.y;
         const ocZ = a.pos.z - ro.z;
@@ -5216,8 +5211,9 @@ export class XenocryptEngine {
       }
     }
 
-    const surfHit = this.raycastWorldSurface(ro, rd, 110);
-    if (bestT < 110 && (!surfHit || bestT <= surfHit.distance)) {
+    const reach = this.tacticalCam ? 420 : 110;
+    const surfHit = this.raycastWorldSurface(ro, rd, reach);
+    if (bestT < reach && (!surfHit || bestT <= surfHit.distance)) {
       return ro.clone().addScaledVector(rd, bestT);
     }
     if (surfHit) {
@@ -5298,7 +5294,7 @@ export class XenocryptEngine {
         }
         continue;
       }
-      const ay = (a.flying ? 2.45 : ALIEN_SPECIES[a.species].height * 0.5) + a.hoverY;
+      const ay = this.alienAimY(a, 0.5);
       const ap = this.tmpV1.set(a.pos.x, ay, a.pos.z);
       const t = THREE.MathUtils.clamp(ap.clone().sub(muzzle).dot(dir), 0, maxLen);
       const closest = this.tmpV2.copy(muzzle).addScaledVector(dir, t);
@@ -5403,8 +5399,10 @@ export class XenocryptEngine {
         this.buildValid = false;
         this.buildWarning =
           spec.mount === 'wall'
-            ? 'AIM AT ANY WALL OR PILLAR — FREE PLACEMENT'
-            : 'AIM AT ANY CEILING PANEL OR BEAM — FREE PLACEMENT';
+            ? 'AIM AT ANY WALL OR COLUMN — FREE PLACEMENT'
+            : this.dungeon.ceilingMountable && this.selectedBuild !== 'ceil_crusher'
+              ? 'AIM AT ANY CEILING, GANTRY OR TUNNEL ROOF — FREE PLACEMENT'
+              : 'AIM AT A LIT WEAPON GANTRY OR TUNNEL ROOF';
         return;
       }
 
@@ -5430,13 +5428,14 @@ export class XenocryptEngine {
       if (spec.mount === 'ceiling') {
         const dropAttr = this.buildPreviewDropLine.geometry.getAttribute('position') as THREE.BufferAttribute;
         dropAttr.setXYZ(0, preview.worldPos[0], preview.worldPos[1] - 0.6, preview.worldPos[2]);
-        dropAttr.setXYZ(1, preview.worldPos[0], 0.12, preview.worldPos[2]);
+        const dropY = this.groundY(preview.worldPos[0], preview.worldPos[2]) + 0.12;
+        dropAttr.setXYZ(1, preview.worldPos[0], dropY, preview.worldPos[2]);
         dropAttr.needsUpdate = true;
         (this.buildPreviewDropLine.material as THREE.LineBasicMaterial).color.setHex(ghostColor);
         this.buildPreviewDropLine.visible = true;
 
         const groundRadius = this.selectedBuild === 'ceil_crusher' ? 1.34 + 0.55 : range;
-        this.buildPreviewRangeRing.position.set(preview.worldPos[0], 0.12, preview.worldPos[2]);
+        this.buildPreviewRangeRing.position.set(preview.worldPos[0], dropY, preview.worldPos[2]);
         this.buildPreviewRangeRing.scale.set(groundRadius, groundRadius, 1);
         (this.buildPreviewRangeRing.material as THREE.MeshBasicMaterial).color.setHex(ghostColor);
         this.buildPreviewRangeRing.visible = true;
@@ -5692,9 +5691,10 @@ export class XenocryptEngine {
 
       if (tw.type === 'ceil_crusher' && tw.rig.crusherSlab) {
         const retractedY = -1.1;
-        const floorStopY = -tw.pos.y + 0.52;
         const slabBottomOffset = -0.48; // underside crush plate + stud teeth
         const slabHalf = 1.24 + tw.tier * 0.1;
+        const crushDeckY = this.highestDeckUnder(tw.pos.x, tw.pos.z, slabHalf);
+        const floorStopY = crushDeckY - tw.pos.y + 0.52;
 
         if (tw.crusherState === 'falling') {
           const prevBottomY = tw.pos.y + tw.rig.crusherSlab.position.y + slabBottomOffset;
@@ -5723,9 +5723,9 @@ export class XenocryptEngine {
             if (signedDistToOBB(a.pos.x, a.pos.z, tw.pos.x, tw.pos.z, slabHalf, slabHalf, tw.yaw) > physR * 0.45) {
               continue;
             }
-            const baseY = a.hoverY + a.ai.airOffsetY;
+            const baseY = a.pos.y + a.hoverY + a.ai.airOffsetY;
             const alienTopY = baseY + ALIEN_SPECIES[a.species].height;
-            if (currBottomY <= alienTopY && prevBottomY >= Math.max(0, baseY - 0.5)) {
+            if (currBottomY <= alienTopY && prevBottomY >= Math.max(a.pos.y, baseY - 0.5)) {
               tw.crusherHitIds.add(a.id);
               a.crushPressBottomY = currBottomY;
               a.crushSourceId = tw.id;
@@ -5740,7 +5740,7 @@ export class XenocryptEngine {
                 a.crushAmount = Math.max(a.crushAmount, desired);
               }
               this.pathfinder.recordHazardHitAt(a.pos.x, a.pos.z, 0.9);
-              this.spawnBurst(a.pos.x, Math.max(0.4, currBottomY), a.pos.z, 8, '#ffd166', 7);
+              this.spawnBurst(a.pos.x, Math.max(a.pos.y + 0.4, currBottomY), a.pos.z, 8, '#ffd166', 7);
             }
           }
 
@@ -5749,8 +5749,8 @@ export class XenocryptEngine {
             tw.crusherHoldTimer = 0.36;
             tw.crusherVelY = 0;
             this.sound.playCrusher(tw.pos, tw.tier);
-            this.spawnShockwave(tw.pos.x, 0.25, tw.pos.z, slabHalf * 2.1, '#ffd166', 0.42);
-            this.spawnSurfaceImpact('crush', new THREE.Vector3(tw.pos.x, 0, tw.pos.z), this.yAxis, '#ffd166', {
+            this.spawnShockwave(tw.pos.x, crushDeckY + 0.25, tw.pos.z, slabHalf * 2.1, '#ffd166', 0.42);
+            this.spawnSurfaceImpact('crush', new THREE.Vector3(tw.pos.x, crushDeckY, tw.pos.z), this.yAxis, '#ffd166', {
               scale: 2.3,
             });
             const pDist = Math.hypot(this.playerPos.x - tw.pos.x, this.playerPos.z - tw.pos.z);
@@ -5808,7 +5808,7 @@ export class XenocryptEngine {
 
       // Continuous yaw-then-pitch momentum tracking for Sentry turrets (even on cooldown!)
       if (tw.type === 'sentry') {
-        const sentryTarget = this.findBestTarget(tw.pos, range);
+        const sentryTarget = this.findBestTarget(tw, range);
         const wrapAngle = (a: number): number => {
           let r = (a + Math.PI) % (Math.PI * 2);
           if (r < 0) r += Math.PI * 2;
@@ -5822,7 +5822,7 @@ export class XenocryptEngine {
         let pitchErr = desiredPitch - tw.aimPitch;
 
         if (sentryTarget) {
-          const tAimY = (sentryTarget.flying ? 2.4 : ALIEN_SPECIES[sentryTarget.species].height * 0.55) + sentryTarget.hoverY;
+          const tAimY = this.alienAimY(sentryTarget, 0.55);
           const dx = sentryTarget.pos.x - tw.pos.x;
           const dz = sentryTarget.pos.z - tw.pos.z;
           desiredYaw = wrapAngle(Math.atan2(dx, dz) - tw.yaw);
@@ -5872,7 +5872,7 @@ export class XenocryptEngine {
         const aimTol = horizDist < 4.0 ? 0.14 : 0.085;
         if (Math.abs(yawErr) > aimTol || Math.abs(pitchErr) > aimTol) continue;
 
-        const aimY = (sentryTarget.flying ? 2.4 : ALIEN_SPECIES[sentryTarget.species].height * 0.55) + sentryTarget.hoverY;
+        const aimY = this.alienAimY(sentryTarget, 0.55);
         const aimVec = this.tmpV1.set(sentryTarget.pos.x, aimY, sentryTarget.pos.z);
         tw.rig.root.updateMatrixWorld(true);
         const muzzlePos = this.tmpMuzzlePos;
@@ -5950,6 +5950,7 @@ export class XenocryptEngine {
             !a.dead &&
             !a.flying &&
             !(a.ai.intent === 'leap' && a.ai.airOffsetY > 0.45) &&
+            Math.abs(a.pos.y - tw.pos.y) < 1.2 &&
             signedDistToOBB(a.pos.x, a.pos.z, tw.pos.x, tw.pos.z, fp.halfW + 0.16, fp.halfD + 0.16, tw.yaw) <= a.radius * 0.45
         );
         if (targets.length > 0) {
@@ -5968,7 +5969,7 @@ export class XenocryptEngine {
               target.slowAmount = Math.max(target.slowAmount, 0.35);
               target.slowTimer = Math.max(target.slowTimer, 2.0);
             }
-            this.spawnBurst(target.pos.x, 0.8, target.pos.z, 5, '#b6ff4a', 5);
+            this.spawnBurst(target.pos.x, target.pos.y + 0.8, target.pos.z, 5, '#b6ff4a', 5);
           }
         }
         continue;
@@ -6010,12 +6011,12 @@ export class XenocryptEngine {
           const along = rel.dot(horizDir);
           if (along < 0 || along > range) return false;
           const perp = rel.addScaledVector(horizDir, -along).length();
-          return perp < 3.0;
+          return perp < 3.0 && this.wallTrapReaches(tw, a);
         });
         if (trigger) {
           tw.cooldown = 1 / fireRate;
           this.sound.playSawLaunch(tw.pos, tw.tier);
-          const targetY = (trigger.flying ? 2.4 : ALIEN_SPECIES[trigger.species].height * 0.52) + trigger.hoverY;
+          const targetY = this.alienAimY(trigger);
           const alongDist = Math.max(2.0, Math.hypot(trigger.pos.x - tw.pos.x, trigger.pos.z - tw.pos.z));
           const slopeY = THREE.MathUtils.clamp((targetY - tw.pos.y) / alongDist, -0.58, 0.35);
           const dir = horizDir.clone().setY(slopeY).normalize();
@@ -6049,13 +6050,13 @@ export class XenocryptEngine {
           const along = rel.dot(horizDir);
           if (along < 0 || along > range) return false;
           const perp = rel.addScaledVector(horizDir, -along).length();
-          return perp < 1.8 + along * 0.34;
+          return perp < 1.8 + along * 0.34 && this.wallTrapReaches(tw, a);
         });
         if (victims.length > 0) {
           tw.cooldown = 1 / fireRate;
           this.sound.playFlamethrower(tw.pos, tw.tier);
           const primary = victims[0];
-          const targetY = (primary.flying ? 2.4 : ALIEN_SPECIES[primary.species].height * 0.52) + primary.hoverY;
+          const targetY = this.alienAimY(primary);
           const alongDist = Math.max(2.0, Math.hypot(primary.pos.x - tw.pos.x, primary.pos.z - tw.pos.z));
           const slopeY = THREE.MathUtils.clamp((targetY - tw.pos.y) / alongDist, -0.58, 0.35);
 
@@ -6090,11 +6091,11 @@ export class XenocryptEngine {
       }
 
       if (tw.type === 'cryo') {
-        const targets = this.aliens.filter((a) => !a.dead && a.pos.distanceTo(tw.pos) <= range);
+        const targets = this.aliens.filter((a) => !a.dead && Math.abs(a.pos.y - tw.pos.y) < 3 && a.pos.distanceTo(tw.pos) <= range);
         if (targets.length > 0) {
           tw.cooldown = 1 / fireRate;
           this.sound.playCryoVent(tw.pos, tw.tier);
-          this.spawnShockwave(tw.pos.x, 0.35, tw.pos.z, range, '#72f6ff', 0.58);
+          this.spawnShockwave(tw.pos.x, tw.pos.y + 0.35, tw.pos.z, range, '#72f6ff', 0.58);
           for (const t of targets) {
             t.slowAmount = Math.max(t.slowAmount, 0.46 + this.mods.cryoSlowBonus + (tw.tier - 1) * 0.08);
             t.slowTimer = Math.max(t.slowTimer, 3.2 + this.mods.cryoDurationBonus);
@@ -6108,7 +6109,7 @@ export class XenocryptEngine {
               strength: 0.7,
             });
           }
-          this.spawnBurst(tw.pos.x, 1.8, tw.pos.z, 10, '#9bf5ff', 6);
+          this.spawnBurst(tw.pos.x, tw.pos.y + 1.8, tw.pos.z, 10, '#9bf5ff', 6);
         }
         continue;
       }
@@ -6116,7 +6117,7 @@ export class XenocryptEngine {
       // Continuous yaw-then-pitch momentum tracking for rail & ceil_laser gimbals
       if (tw.type === 'rail' || tw.type === 'ceil_laser') {
         const isRail = tw.type === 'rail';
-        const gimbalTarget = this.findBestTarget(tw.pos, range);
+        const gimbalTarget = this.findBestTarget(tw, range);
         const wrapAngle = (a: number): number => {
           let r = (a + Math.PI) % (Math.PI * 2);
           if (r < 0) r += Math.PI * 2;
@@ -6132,8 +6133,7 @@ export class XenocryptEngine {
         let pitchErr = desiredPitch - tw.aimPitch;
 
         if (gimbalTarget) {
-          const tAimY =
-            (gimbalTarget.flying ? 2.4 : ALIEN_SPECIES[gimbalTarget.species].height * 0.55) + gimbalTarget.hoverY;
+          const tAimY = this.alienAimY(gimbalTarget, 0.55);
           const dx = gimbalTarget.pos.x - tw.pos.x;
           const dz = gimbalTarget.pos.z - tw.pos.z;
           desiredYaw = wrapAngle(Math.atan2(dx, dz) - tw.yaw);
@@ -6178,8 +6178,7 @@ export class XenocryptEngine {
         const aimTol = horizDist < 4.5 ? 0.14 : 0.085;
         if (Math.abs(yawErr) > aimTol || Math.abs(pitchErr) > aimTol) continue;
 
-        const aimY =
-          (gimbalTarget.flying ? 2.4 : ALIEN_SPECIES[gimbalTarget.species].height * 0.55) + gimbalTarget.hoverY;
+        const aimY = this.alienAimY(gimbalTarget, 0.55);
         const aimVec = this.tmpV1.set(gimbalTarget.pos.x, aimY, gimbalTarget.pos.z);
         tw.rig.root.updateMatrixWorld(true);
         const muzzlePos = this.tmpMuzzlePos;
@@ -6249,7 +6248,7 @@ export class XenocryptEngine {
         continue;
       }
 
-      const target = this.findBestTarget(tw.pos, range);
+      const target = this.findBestTarget(tw, range);
       if (!target) continue;
 
       tw.rig.root.updateMatrixWorld(true);
@@ -6267,11 +6266,11 @@ export class XenocryptEngine {
 
         for (let c = 0; c < maxChains; c++) {
           const cur = hitList[c];
-          const curPos = new THREE.Vector3(cur.pos.x, (cur.flying ? 2.4 : 1.3) + cur.hoverY, cur.pos.z);
+          const curPos = new THREE.Vector3(cur.pos.x, cur.pos.y + (cur.flying ? 2.4 : 1.3) + cur.hoverY, cur.pos.z);
           this.spawnLightningBolt(prevPos, curPos, '#5ae2ff');
           this.spawnDirectHitFX('arc', curPos, this.downVec, '#5ae2ff');
           if (!cur.flying && c === 0) {
-            this.spawnSurfaceImpact('arc', new THREE.Vector3(cur.pos.x, 0, cur.pos.z), this.yAxis, '#5ae2ff', {
+            this.spawnSurfaceImpact('arc', cur.pos.clone(), this.yAxis, '#5ae2ff', {
               scale: 0.95,
               lightSparks: true,
             });
@@ -6306,18 +6305,92 @@ export class XenocryptEngine {
     }
   }
 
-  private findBestTarget(origin: THREE.Vector3, range: number): AlienEntity | null {
-    let best: AlienEntity | null = null;
-    let bestProgress = -Infinity;
+  /** World height of the part of an alien that shots and beams aim for */
+  private alienAimY(a: AlienEntity, bodyFrac = 0.52): number {
+    return a.pos.y + a.hoverY + (a.flying ? 2.4 : ALIEN_SPECIES[a.species].height * bodyFrac);
+  }
+
+  /** Highest deck under a square footprint, so slabs land on top of a stair instead of inside it */
+  private highestDeckUnder(x: number, z: number, half: number): number {
+    let y = this.groundY(x, z, -Infinity);
+    for (const [ox, oz] of [[-half, -half], [half, -half], [-half, half], [half, half]]) {
+      y = Math.max(y, this.groundY(x + ox, z + oz, -Infinity));
+    }
+    return Number.isFinite(y) ? y : 0;
+  }
+
+  /** Wall traps only cover the deck in front of them, never one above or below behind a ledge */
+  private wallTrapReaches(tw: TowerEntity, a: AlienEntity): boolean {
+    const sx = tw.pos.x + tw.mountNormal[0] * 0.8;
+    const sz = tw.pos.z + tw.mountNormal[2] * 0.8;
+    if (Math.abs(a.pos.y - this.groundY(sx, sz, a.pos.y)) > 3.6) return false;
+    return this.terrain.hasLineOfSight(sx, tw.pos.y, sz, a.pos.x, this.alienAimY(a), a.pos.z);
+  }
+
+  /** The visible alien in range with the shortest way left to the core */
+  private findBestTarget(tw: TowerEntity, range: number): AlienEntity | null {
+    const candidates: Array<{ alien: AlienEntity; left: number }> = [];
     for (const a of this.aliens) {
       if (a.dead) continue;
-      if (a.pos.distanceTo(origin) > range) continue;
-      if (a.pos.x > bestProgress) {
-        bestProgress = a.pos.x;
-        best = a;
-      }
+      // A ceiling mount covers the ring drawn on the deck below it, however high the hall is
+      const dist = tw.mountKind === 'ceiling' ? Math.hypot(a.pos.x - tw.pos.x, a.pos.z - tw.pos.z) : a.pos.distanceTo(tw.pos);
+      if (dist > range) continue;
+      const left = a.flying
+        ? this.pathfinder.getAirFlowDistance(a.pos.x, a.pos.z)
+        : this.pathfinder.getFlowDistance(a.pos.x, a.pos.z, a.radius);
+      candidates.push({ alien: a, left: Number.isFinite(left) ? left : 1e6 });
     }
-    return best;
+    candidates.sort((p, q) => p.left - q.left);
+    const eyeY = tw.mountKind === 'ceiling' ? tw.pos.y - 1.3 : tw.pos.y + 1.9;
+    for (const { alien } of candidates) {
+      if (this.terrain.hasLineOfSight(tw.pos.x, eyeY, tw.pos.z, alien.pos.x, this.alienAimY(alien), alien.pos.z)) return alien;
+    }
+    return null;
+  }
+
+  /** Moves a ground alien if the deck carries on there, sliding along ledges and walls otherwise */
+  private stepAlienTo(a: AlienEntity, x: number, z: number): void {
+    if (this.canStep(a.pos.x, a.pos.z, x, z)) {
+      a.pos.x = x;
+      a.pos.z = z;
+    } else if (this.canStep(a.pos.x, a.pos.z, x, a.pos.z)) {
+      a.pos.x = x;
+    } else if (this.canStep(a.pos.x, a.pos.z, a.pos.x, z)) {
+      a.pos.z = z;
+    }
+  }
+
+  private canStep(fromX: number, fromZ: number, x: number, z: number): boolean {
+    if (!this.terrain.isWalkable(x, z)) return false;
+    if (!this.terrain.isWalkable(fromX, fromZ)) return true;
+    return Math.abs(this.terrain.heightAt(x, z) - this.terrain.heightAt(fromX, fromZ)) <= MAX_STEP_UP + 0.15;
+  }
+
+  /** Eases an alien's feet onto the deck; over a pit it keeps the height it left the rim at */
+  private settleAlienHeight(a: AlienEntity, dt: number): void {
+    let target = this.groundY(a.pos.x, a.pos.z, a.pos.y);
+    if (a.flying) {
+      // Rise early for the ledge ahead so the bell clears it
+      const ahead = this.groundY(a.pos.x + Math.sin(a.yaw) * 2.6, a.pos.z + Math.cos(a.yaw) * 2.6, target);
+      target = Math.max(target, ahead);
+    }
+    a.pos.y = THREE.MathUtils.lerp(a.pos.y, target, Math.min(1, dt * (a.flying ? 3.2 : 15)));
+  }
+
+  /** Uphill pitch of the deck under an alien, sampled along its heading */
+  private deckPitchUnder(a: AlienEntity, reach: number): number {
+    const fx = Math.sin(a.yaw) * reach;
+    const fz = Math.cos(a.yaw) * reach;
+    const here = this.groundY(a.pos.x, a.pos.z, a.pos.y);
+    const ahead = this.groundY(a.pos.x + fx, a.pos.z + fz, here);
+    const behind = this.groundY(a.pos.x - fx, a.pos.z - fz, here);
+    if (Math.abs(ahead - here) > 1.2 || Math.abs(behind - here) > 1.2) return 0;
+    return -Math.atan2(ahead - behind, reach * 2);
+  }
+
+  /** Where a body comes to rest: the deck, or the bottom of a pit */
+  private corpseFloorY(x: number, z: number): number {
+    return this.terrain.kindAt(x, z) === 'solid' ? 0 : this.terrain.heightAt(x, z);
   }
 
   private scoreCorpseBypassSide(
@@ -6372,7 +6445,8 @@ export class XenocryptEngine {
     x: number,
     z: number,
     physR: number,
-    groundedCorpses: AlienEntity[]
+    groundedCorpses: AlienEntity[],
+    deckY: number
   ): number {
     let bestY = 0;
     const maxWalkY = 1.85;
@@ -6386,7 +6460,8 @@ export class XenocryptEngine {
       const d = Math.sqrt(d2);
       const u = 1 - d / reach;
       const profile = u * u * (3 - 2 * u);
-      const bodyTop = o.corpseY + Math.min(o.corpseHeight, 0.95) * 0.78;
+      const bodyTop = o.corpseY - deckY + Math.min(o.corpseHeight, 0.95) * 0.78;
+      if (bodyTop <= 0 || bodyTop > maxWalkY + 1.6) continue;
       const h = Math.min(maxWalkY, bodyTop) * profile;
       if (h > bestY) bestY = h;
     }
@@ -6400,7 +6475,7 @@ export class XenocryptEngine {
         case 'leap_windup':
           this.spawnBurst(
             a.pos.x,
-            0.4,
+            a.pos.y + 0.4,
             a.pos.z,
             5,
             a.species === 'stalker' ? '#36f2b3' : '#ff7aa0',
@@ -6409,13 +6484,13 @@ export class XenocryptEngine {
           break;
         case 'leap_launch':
           this.sound.playAlienLeap(a.pos, true);
-          this.spawnBurst(a.pos.x, 0.25, a.pos.z, 7, '#a8b8c0', 4.6);
+          this.spawnBurst(a.pos.x, a.pos.y + 0.25, a.pos.z, 7, '#a8b8c0', 4.6);
           break;
         case 'leap_land':
           this.sound.playAlienLeap(a.pos, false);
           this.spawnShockwave(
             a.pos.x,
-            0.18,
+            a.pos.y + 0.18,
             a.pos.z,
             a.species === 'stalker' ? 2.4 : 1.6,
             a.species === 'stalker' ? '#36f2b3' : '#96a8b2',
@@ -6424,17 +6499,17 @@ export class XenocryptEngine {
           break;
         case 'charge_windup':
           this.sound.playAlienCharge(a.pos, true);
-          this.spawnShockwave(a.pos.x, 0.25, a.pos.z, 3.8, '#ff7b24', 0.45);
+          this.spawnShockwave(a.pos.x, a.pos.y + 0.25, a.pos.z, 3.8, '#ff7b24', 0.45);
           break;
         case 'charge_start':
           this.sound.playAlienCharge(a.pos, false);
-          this.spawnShockwave(a.pos.x, 0.3, a.pos.z, 4.8, '#ff4d1a', 0.38);
-          this.spawnBurst(a.pos.x, 0.9, a.pos.z, 12, '#ff9c38', 7.5);
+          this.spawnShockwave(a.pos.x, a.pos.y + 0.3, a.pos.z, 4.8, '#ff4d1a', 0.38);
+          this.spawnBurst(a.pos.x, a.pos.y + 0.9, a.pos.z, 12, '#ff9c38', 7.5);
           break;
         case 'rally_pulse':
           this.sound.playAlienRally(a.pos);
-          this.spawnShockwave(a.pos.x, 0.35, a.pos.z, 15.0, '#d866ff', 0.72);
-          this.spawnBurst(a.pos.x, 2.8, a.pos.z, 16, '#e288ff', 8.5);
+          this.spawnShockwave(a.pos.x, a.pos.y + 0.35, a.pos.z, 15.0, '#d866ff', 0.72);
+          this.spawnBurst(a.pos.x, a.pos.y + 2.8, a.pos.z, 16, '#e288ff', 8.5);
           for (let j = 0; j < this.aliens.length; j++) {
             const ally = this.aliens[j];
             if (ally.dead || ally.id === a.id) continue;
@@ -6445,14 +6520,14 @@ export class XenocryptEngine {
           }
           break;
         case 'cover_dive':
-          this.spawnBurst(a.pos.x, 0.35, a.pos.z, 4, '#607882', 2.8);
+          this.spawnBurst(a.pos.x, a.pos.y + 0.35, a.pos.z, 4, '#607882', 2.8);
           break;
         case 'drift_burst':
           this.sound.playAlienDrift(a.pos);
-          this.spawnShockwave(a.pos.x, 1.9 + a.hoverY, a.pos.z, 3.2, '#56f0ff', 0.34);
+          this.spawnShockwave(a.pos.x, a.pos.y + 1.9 + a.hoverY, a.pos.z, 3.2, '#56f0ff', 0.34);
           break;
         case 'brace_on':
-          this.spawnShockwave(a.pos.x, 1.2, a.pos.z, 3.4, '#ffaa33', 0.36);
+          this.spawnShockwave(a.pos.x, a.pos.y + 1.2, a.pos.z, 3.4, '#ffaa33', 0.36);
           break;
       }
     }
@@ -6476,7 +6551,7 @@ export class XenocryptEngine {
     for (let k = 0; k < this.aliens.length; k++) {
       const o = this.aliens[k];
       if (o.dead) {
-        if (!o.corpseDeposited && o.corpseCarriedBy === null && o.corpseY <= 2.4) {
+        if (!o.corpseDeposited && o.corpseCarriedBy === null && o.corpseY <= this.corpseFloorY(o.pos.x, o.pos.z) + 2.4) {
           groundedCorpses.push(o);
         }
       } else {
@@ -6496,27 +6571,20 @@ export class XenocryptEngine {
             const nx = a.pos.x + a.vel.x * dt;
             const nz = a.pos.z + a.vel.z * dt;
             const resolved = this.pathfinder.resolveAllCollisions(nx, nz, slideR);
-            const clampedZ = THREE.MathUtils.clamp(resolved.z, -this.activeArenaDepth / 2 + 1.0, this.activeArenaDepth / 2 - 1.0);
-            const [nc, nr] = this.sWorldToGrid(resolved.x, clampedZ);
+            // Bodies may tumble down off a ledge but never climb one
+            const topY = a.corpseY + 0.7;
+            const open = (x: number, z: number) =>
+              this.terrain.kindAt(x, z) !== 'solid' && this.terrain.heightAt(x, z) <= topY;
             let movedX = a.pos.x;
             let movedZ = a.pos.z;
-            if (!this.pathfinder.isVoid(nc, nr) && !this.pathfinder.conduitMask[nr][nc]) {
+            if (open(resolved.x, resolved.z)) {
               movedX = resolved.x;
-              movedZ = clampedZ;
+              movedZ = resolved.z;
             } else {
-              // Allow sliding parallel to chasm/conduit edges instead of sticking dead
-              const [xc, xr] = this.sWorldToGrid(resolved.x, a.pos.z);
-              const [zc, zr] = this.sWorldToGrid(a.pos.x, clampedZ);
-              if (!this.pathfinder.isVoid(xc, xr) && !this.pathfinder.conduitMask[xr][xc]) {
-                movedX = resolved.x;
-              } else {
-                a.vel.x *= -0.25;
-              }
-              if (!this.pathfinder.isVoid(zc, zr) && !this.pathfinder.conduitMask[zr][zc]) {
-                movedZ = clampedZ;
-              } else {
-                a.vel.z *= -0.25;
-              }
+              if (open(resolved.x, a.pos.z)) movedX = resolved.x;
+              else a.vel.x *= -0.25;
+              if (open(movedX, resolved.z)) movedZ = resolved.z;
+              else a.vel.z *= -0.25;
             }
             if (Math.hypot(movedX - a.pos.x, movedZ - a.pos.z) > 0.0005) {
               a.pos.x = movedX;
@@ -6552,6 +6620,15 @@ export class XenocryptEngine {
               );
               a.corpseVelY = 0;
             }
+          }
+          if (this.terrain.kindAt(a.pos.x, a.pos.z) === 'pit' && a.corpseY <= a.corpseRestY + 0.05) {
+            // Swallowed by the pit: nothing left for the salvage drones
+            this.spawnBurst(a.pos.x, a.corpseY + 0.4, a.pos.z, 12, ALIEN_SPECIES[a.species].acidColor, 6);
+            this.gameplayGroup.remove(a.rig.root);
+            disposeAlienRig(a.rig);
+            this.aliens.splice(i, 1);
+            anyCorpseMoved = true;
+            continue;
           }
           a.rig.root.position.set(a.pos.x, a.corpseY, a.pos.z);
           a.rig.root.rotation.x = THREE.MathUtils.lerp(a.rig.root.rotation.x, a.pileTiltX, Math.min(1, dt * 6));
@@ -6871,7 +6948,7 @@ export class XenocryptEngine {
           const prefSign = a.id % 2 === 0 ? 1 : -1;
           for (let k = 0; k < groundedCorpses.length; k++) {
             const o = groundedCorpses[k];
-            if (o.corpseY > 1.35) continue;
+            if (Math.abs(o.corpseY - a.pos.y) > 1.35) continue;
             const toX = o.pos.x - a.pos.x;
             const toZ = o.pos.z - a.pos.z;
             const avoidR = physR + o.corpseRadius + 0.75;
@@ -6957,11 +7034,7 @@ export class XenocryptEngine {
           a.pos.z = resolved.z;
         } else {
           const resolved = this.pathfinder.resolveAllCollisions(nx, nz, physR);
-          const [nc, nr] = this.sWorldToGrid(resolved.x, resolved.z);
-          if (!this.pathfinder.isVoid(nc, nr) && !this.pathfinder.conduitMask[nr][nc]) {
-            a.pos.x = resolved.x;
-            a.pos.z = resolved.z;
-          }
+          this.stepAlienTo(a, resolved.x, resolved.z);
           // If physically blocked against a barricade/tower while no open route exists for this alien's size, breach it!
           if (isBreachingRoute && resolved.hitTowerId !== null && a.stunTimer <= 0 && a.meleeCooldown <= 0) {
             const hitTw = this.towers.find((t) => t.id === resolved.hitTowerId && TOWER_MAP[t.type].blocksGround);
@@ -6995,15 +7068,10 @@ export class XenocryptEngine {
           a.pos.z = resolved.z;
         } else {
           const resolved = this.pathfinder.resolveAllCollisions(kx, kz, physR);
-          const [nc, nr] = this.sWorldToGrid(resolved.x, resolved.z);
-          if (!this.pathfinder.isVoid(nc, nr) && !this.pathfinder.conduitMask[nr][nc]) {
-            a.pos.x = resolved.x;
-            a.pos.z = resolved.z;
-          }
+          this.stepAlienTo(a, resolved.x, resolved.z);
         }
       }
       a.vel.multiplyScalar(Math.pow(0.05, dt));
-      a.pos.z = THREE.MathUtils.clamp(a.pos.z, -this.activeArenaDepth / 2 + 1.0, this.activeArenaDepth / 2 - 1.0);
 
       const yawDirX = aiRes.forceYawDir ? aiRes.lookX : dx;
       const yawDirZ = aiRes.forceYawDir ? aiRes.lookZ : dz;
@@ -7029,13 +7097,13 @@ export class XenocryptEngine {
         // Smoothly step/clamber over fallen enemy corpses instead of getting blocked
         const targetClimbY =
           groundedCorpses.length > 0
-            ? this.computeCorpseWalkOverHeight(a.pos.x, a.pos.z, physR, groundedCorpses)
+            ? this.computeCorpseWalkOverHeight(a.pos.x, a.pos.z, physR, groundedCorpses, a.pos.y)
             : 0;
         const climbLerp = targetClimbY > a.hoverY ? 12 : 9;
         a.hoverY = THREE.MathUtils.lerp(a.hoverY, targetClimbY, Math.min(1, dt * climbLerp));
         if (a.hoverY < 0.002 && targetClimbY === 0) a.hoverY = 0;
 
-        let targetPitch = 0;
+        let targetPitch = THREE.MathUtils.clamp(this.deckPitchUnder(a, Math.max(0.7, physR)), -0.6, 0.6);
         if (groundedCorpses.length > 0 && (a.hoverY > 0.02 || targetClimbY > 0.02)) {
           const probeAhead = Math.max(0.55, physR * 0.75);
           const fwdX = Math.sin(a.yaw);
@@ -7044,7 +7112,8 @@ export class XenocryptEngine {
             a.pos.x + fwdX * probeAhead,
             a.pos.z + fwdZ * probeAhead,
             physR,
-            groundedCorpses
+            groundedCorpses,
+            a.pos.y
           );
           targetPitch = THREE.MathUtils.clamp(-(aheadY - a.hoverY) * 0.48, -0.32, 0.32);
         }
@@ -7053,7 +7122,8 @@ export class XenocryptEngine {
         a.rig.root.rotation.z = THREE.MathUtils.lerp(a.rig.root.rotation.z, 0, Math.min(1, dt * 10));
       }
 
-      const visualY = (a.hoverY + a.ai.airOffsetY) * (1 - a.crushAmount);
+      this.settleAlienHeight(a, dt);
+      const visualY = a.pos.y + (a.hoverY + a.ai.airOffsetY) * (1 - a.crushAmount);
       a.rig.root.position.set(a.pos.x, visualY, a.pos.z);
       a.rig.root.rotation.y = a.yaw;
 
@@ -7069,7 +7139,7 @@ export class XenocryptEngine {
           this.fireEnemyMortar(a, this.playerPos.x, this.playerPos.z, undefined);
         }
       } else if (a.ranged && a.stunTimer <= 0 && a.attackCooldown <= 0 && this.mode === 'play') {
-        if (a.pos.distanceTo(this.playerPos) < 22) {
+        if (a.pos.distanceTo(this.playerPos) < 22 && this.alienSeesPlayer(a)) {
           a.attackCooldown = a.species === 'matriarch' ? 2.6 : 3.4;
           a.animState = 'attack';
           if (a.species === 'spitter') {
@@ -7090,11 +7160,11 @@ export class XenocryptEngine {
           const southT = this.pathfinder.getLaneThreat('south', a.pos.x);
           const flankOffset = northT < southT ? -2.2 : southT < northT ? 2.2 : (Math.random() - 0.5) * 2.0;
           const sx = a.pos.x - 1.0;
-          const sz = THREE.MathUtils.clamp(a.pos.z + flankOffset, -this.activeArenaDepth / 2 + 2.5, this.activeArenaDepth / 2 - 2.5);
+          const sz = a.pos.z + flankOffset;
           const safeSpawn = this.pathfinder.sampleGroundSafe(sx, sz, 0.82);
           const child = this.spawnAlien('drone', safeSpawn ? sx : a.pos.x - 1.0, safeSpawn ? sz : a.pos.z);
           applyAlienRallyBuff(child.ai, 3.8);
-          this.spawnShockwave(a.pos.x, 0.3, a.pos.z, 4.5, '#c850ff', 0.45);
+          this.spawnShockwave(a.pos.x, a.pos.y + 0.3, a.pos.z, 4.5, '#c850ff', 0.45);
         }
       }
 
@@ -7133,14 +7203,19 @@ export class XenocryptEngine {
     }
   }
 
+  private alienSeesPlayer(a: AlienEntity): boolean {
+    const p = this.playerPos;
+    return this.terrain.hasLineOfSight(a.pos.x, a.pos.y + a.hoverY + 2, a.pos.z, p.x, p.y + 1.1, p.z);
+  }
+
   private fireEnemyMortar(a: AlienEntity, targetX: number, targetZ: number, targetTowerId?: number): void {
-    const start = new THREE.Vector3(a.pos.x, 2.0 + a.hoverY, a.pos.z);
+    const start = new THREE.Vector3(a.pos.x, a.pos.y + 2.0 + a.hoverY, a.pos.z);
     const dx = targetX - start.x;
     const dz = targetZ - start.z;
     const dist = Math.hypot(dx, dz);
     const flightTime = THREE.MathUtils.clamp(dist / 13.5, 0.55, 1.35);
     const gravity = 19.5;
-    const endY = targetTowerId !== undefined ? 1.2 : this.playerPos.y + 0.9;
+    const endY = targetTowerId !== undefined ? this.groundY(targetX, targetZ) + 1.2 : this.playerPos.y + 0.9;
     const vx = dx / flightTime;
     const vz = dz / flightTime;
     const vy = (endY - start.y + 0.5 * gravity * flightTime * flightTime) / flightTime;
@@ -7170,7 +7245,7 @@ export class XenocryptEngine {
   }
 
   private fireEnemyProjectile(a: AlienEntity): void {
-    const start = new THREE.Vector3(a.pos.x, (a.flying ? 2.2 : 1.8) + a.hoverY, a.pos.z);
+    const start = new THREE.Vector3(a.pos.x, a.pos.y + (a.flying ? 2.2 : 1.8) + a.hoverY, a.pos.z);
     const target = this.playerPos.clone().add(new THREE.Vector3(0, 1.1, 0));
     const dir = target.sub(start).normalize();
     const acidSpec = this.getAcidSpecForSpecies(a.species);
@@ -7198,7 +7273,7 @@ export class XenocryptEngine {
   private damageTower(tw: TowerEntity, amount: number, attacker?: AlienEntity): void {
     tw.hp -= amount;
     tw.hitFlash = 1.0;
-    this.spawnBurst(tw.pos.x + (Math.random() - 0.5) * 1.1, 1.25, tw.pos.z + (Math.random() - 0.5) * 1.1, 6, '#ffb84d', 6.5);
+    this.spawnBurst(tw.pos.x + (Math.random() - 0.5) * 1.1, tw.pos.y + 1.25, tw.pos.z + (Math.random() - 0.5) * 1.1, 6, '#ffb84d', 6.5);
     this.sound.playTowerHit(tw.pos);
     if (tw.hp <= 0) {
       if (this.removeHighlightTowerRef === tw) this.clearRemoveHighlight();
@@ -7208,8 +7283,8 @@ export class XenocryptEngine {
       if (this.hoveredRemoveTowerId === tw.id) this.hoveredRemoveTowerId = null;
       this.gameplayGroup.remove(tw.rig.root);
       disposeTowerRig(tw.rig);
-      this.spawnShockwave(tw.pos.x, 0.35, tw.pos.z, 4.4, '#ff7b38', 0.45);
-      this.spawnBurst(tw.pos.x, 1.3, tw.pos.z, 22, '#ff9d42', 11);
+      this.spawnShockwave(tw.pos.x, tw.pos.y + 0.35, tw.pos.z, 4.4, '#ff7b38', 0.45);
+      this.spawnBurst(tw.pos.x, tw.pos.y + 1.3, tw.pos.z, 22, '#ff9d42', 11);
       this.sound.playTowerDestroy(tw.pos);
       this.recoilShake = Math.max(this.recoilShake, 0.65);
       this.showBanner(`${TOWER_MAP[tw.type].name.toUpperCase()} BREACHED!`, '#ff5c72');
@@ -7632,7 +7707,7 @@ export class XenocryptEngine {
       if (frontDot > 0.25) {
         dmg *= 0.62;
         if (Math.random() < 0.45) {
-          this.spawnBurst(a.pos.x + Math.sin(a.yaw) * 1.1, 1.5, a.pos.z + Math.cos(a.yaw) * 1.1, 3, '#ffbb55', 4.5);
+          this.spawnBurst(a.pos.x + Math.sin(a.yaw) * 1.1, a.pos.y + 1.5, a.pos.z + Math.cos(a.yaw) * 1.1, 3, '#ffbb55', 4.5);
         }
       }
     }
@@ -7661,7 +7736,7 @@ export class XenocryptEngine {
       this.hitMarkerCrit = crit;
       this.sound.playAlienHit(crit);
       this.floatingTexts.push({
-        worldPos: new THREE.Vector3(a.pos.x + (Math.random() - 0.5) * 0.6, (a.flying ? 3.2 : ALIEN_SPECIES[a.species].height * 0.9) + a.hoverY, a.pos.z),
+        worldPos: new THREE.Vector3(a.pos.x + (Math.random() - 0.5) * 0.6, a.pos.y + (a.flying ? 3.2 : ALIEN_SPECIES[a.species].height * 0.9) + a.hoverY, a.pos.z),
         text: `${Math.round(dmg)}${crit ? '!' : ''}`,
         color: crit ? '#ffd166' : ccActive ? '#7ef2ff' : '#ffffff',
         life: 0,
@@ -7675,7 +7750,7 @@ export class XenocryptEngine {
       a.deathTimer = 0;
       a.corpseCarriedBy = null;
       a.corpseDeposited = false;
-      a.corpseY = a.hoverY;
+      a.corpseY = a.pos.y + a.hoverY;
       a.corpseVelY = 0;
       a.rig.deathGroundY = 0;
       a.rig.root.rotation.order = 'XYZ';
@@ -7733,10 +7808,10 @@ export class XenocryptEngine {
         a.pos.z,
         a.species === 'matriarch' ? 2.4 : a.species === 'juggernaut' ? 1.8 : a.species === 'drone' ? 0.65 : 1.1
       );
-      this.spawnBurst(a.pos.x, (a.flying ? 2.2 : 1.1) + a.hoverY, a.pos.z, a.species === 'matriarch' ? 28 : 14, spec.acidColor, 9);
+      this.spawnBurst(a.pos.x, a.pos.y + (a.flying ? 2.2 : 1.1) + a.hoverY, a.pos.z, a.species === 'matriarch' ? 28 : 14, spec.acidColor, 9);
       this.spawnDecal(a.pos.x, a.pos.z, spec.acidColor, a.species === 'matriarch' ? 2.4 : 1.15);
       if (a.species === 'matriarch' || a.species === 'juggernaut') {
-        this.spawnShockwave(a.pos.x, 0.3, a.pos.z, 6.2, spec.bioColor, 0.55);
+        this.spawnShockwave(a.pos.x, a.pos.y + 0.3, a.pos.z, 6.2, spec.bioColor, 0.55);
         this.recoilShake = 1.0;
       }
     }
@@ -7835,9 +7910,9 @@ export class XenocryptEngine {
           this.spawnDirectHitFX('acid', p.pos, stepDir, hex);
           this.spawnBilePool(this.playerPos.x, this.playerPos.z, acidSpec);
           remove = true;
-        } else if (p.targetTowerId !== undefined && p.pos.y <= 2.3) {
+        } else if (p.targetTowerId !== undefined) {
           const tw = this.towers.find((t) => t.id === p.targetTowerId);
-          if (tw && Math.hypot(p.pos.x - tw.pos.x, p.pos.z - tw.pos.z) < 2.2) {
+          if (tw && p.pos.y <= tw.pos.y + 2.3 && Math.hypot(p.pos.x - tw.pos.x, p.pos.z - tw.pos.z) < 2.2) {
             this.damageTower(tw, p.damage);
             this.sound.playAcidSplash(acidSpec.effect, p.pos);
             this.spawnDirectHitFX('acid', p.pos, stepDir, hex);
@@ -7877,7 +7952,7 @@ export class XenocryptEngine {
             // Never let corpses block, consume, or waste pierce on shots meant for living enemies
             continue;
           }
-          const ay = (a.flying ? 2.4 : ALIEN_SPECIES[a.species].height * 0.52) + a.hoverY;
+          const ay = this.alienAimY(a);
           const hitRad = p.isFlame ? 1.35 : p.isSawBlade ? 0.95 : p.weaponId === 'singularity' ? 0.9 : 0.5;
           let hitY = p.pos.y;
           let dist: number;
@@ -7934,9 +8009,10 @@ export class XenocryptEngine {
             }
             if (p.aoeRadius) {
               if (p.weaponId === 'cryo') this.sound.playCryoDetonate(p.pos);
-              this.spawnShockwave(p.pos.x, Math.max(0.25, p.pos.y * 0.4), p.pos.z, p.aoeRadius, hex, 0.45);
+              const blastDeckY = this.groundY(p.pos.x, p.pos.z, p.pos.y - 1);
+              this.spawnShockwave(p.pos.x, blastDeckY + Math.max(0.25, (p.pos.y - blastDeckY) * 0.4), p.pos.z, p.aoeRadius, hex, 0.45);
               this.spawnDirectHitFX(impactKind, p.pos, stepDir, hex);
-              if (p.pos.y < 3.6) {
+              if (p.pos.y - blastDeckY < 3.6) {
                 const floorCheck = this.raycastWorldSurface(p.pos, this.downVec, 4.0);
                 if (floorCheck) {
                   this.spawnSurfaceImpact(impactKind, floorCheck.point, floorCheck.normal, hex, {
@@ -7988,7 +8064,7 @@ export class XenocryptEngine {
             }
 
             const spec = ALIEN_SPECIES[a.species];
-            const crit = Math.abs(hitY - (spec.weakSpotOffset[1] + a.hoverY)) < spec.weakSpotRadius + 0.35;
+            const crit = Math.abs(hitY - (spec.weakSpotOffset[1] + a.pos.y + a.hoverY)) < spec.weakSpotRadius + 0.35;
             const projKind: HitReactionKind =
               p.weaponId === 'shotgun' ? 'shotgun' : p.weaponId === 'plasma' ? 'plasma' : 'bullet';
             this.damageAlien(a, p.damage * (crit ? 1.35 : 1), p.weaponId === 'plasma', crit, 'player', undefined, {
@@ -8012,7 +8088,7 @@ export class XenocryptEngine {
         }
       }
 
-      // Check world surface impacts (walls, pillars, ceilings, floors, conduit decks) for ALL projectiles!
+      // Check world surface impacts (walls, ledges, decks, stairs, roofs) for ALL projectiles!
       if (!remove && surfaceHit) {
         hitSurface = true;
         remove = true;
@@ -8065,7 +8141,7 @@ export class XenocryptEngine {
               }
             }
             this.sound.playAcidSplash(acidSpec.effect, surfaceHit.point);
-            if (surfaceHit.normal.y > 0.65 && surfaceHit.point.y < 0.7) {
+            if (this.isDeckPoint(surfaceHit.point, surfaceHit.normal)) {
               this.spawnBilePool(surfaceHit.point.x, surfaceHit.point.z, acidSpec);
             }
           }
@@ -8101,7 +8177,7 @@ export class XenocryptEngine {
 
   private spawnVortex(pos: THREE.Vector3, radius: number, pullStrength: number, detonateDamage: number): void {
     const mesh = new THREE.Mesh(this.geoVortexCore, this.matVortexCore);
-    mesh.position.set(pos.x, Math.max(1.2, pos.y), pos.z);
+    mesh.position.set(pos.x, Math.max(this.groundY(pos.x, pos.z, pos.y - 1.2) + 1.2, pos.y), pos.z);
     const ring = new THREE.Mesh(this.geoVortexRing, this.matVortexRing);
     ring.scale.setScalar(radius * 0.42);
     ring.rotation.x = Math.PI / 2;
@@ -8132,7 +8208,17 @@ export class XenocryptEngine {
             continue;
           }
           const pull = (1 - d / v.radius) * v.pullStrength * dt * (a.species === 'matriarch' ? 0.25 : 1);
-          a.pos.addScaledVector(dir, pull);
+          const px = a.pos.x + dir.x * pull;
+          const pz = a.pos.z + dir.z * pull;
+          const physR = getAlienPhysicalRadius(a.radius);
+          if (a.flying) {
+            const to = this.pathfinder.resolveAirCollisions(px, pz, physR);
+            a.pos.x = to.x;
+            a.pos.z = to.z;
+          } else {
+            const to = this.pathfinder.resolveAllCollisions(px, pz, physR);
+            this.stepAlienTo(a, to.x, to.z);
+          }
           // Lean creatures inward toward the vortex pull for convincing gravity momentum
           const cy = Math.cos(a.yaw);
           const sy = Math.sin(a.yaw);
@@ -8146,7 +8232,7 @@ export class XenocryptEngine {
 
       if (v.life >= v.maxLife) {
         this.sound.playVortexCollapse(v.pos);
-        this.spawnShockwave(v.pos.x, 0.45, v.pos.z, v.radius * 1.15, '#c975ff', 0.55);
+        this.spawnShockwave(v.pos.x, this.groundY(v.pos.x, v.pos.z, v.pos.y - 1) + 0.45, v.pos.z, v.radius * 1.15, '#c975ff', 0.55);
         this.spawnBurst(v.pos.x, v.pos.y, v.pos.z, 26, '#c975ff', 13);
         const floorMark = this.raycastWorldSurface(v.pos, this.downVec, 6.0);
         if (floorMark) {
@@ -8493,6 +8579,11 @@ export class XenocryptEngine {
     }
   }
 
+  /** True on the walkable deck itself, where goo pools form (not on walls, roofs or props) */
+  private isDeckPoint(point: THREE.Vector3, normal: THREE.Vector3): boolean {
+    return normal.y > 0.65 && Math.abs(point.y - this.groundY(point.x, point.z, Infinity)) < 0.5;
+  }
+
   private spawnSurfaceImpact(
     kind: ImpactKind,
     point: THREE.Vector3,
@@ -8678,7 +8769,7 @@ export class XenocryptEngine {
         this.spawnDirectionalBurst(point, normal, Math.ceil(13 * sparkMult), colorHex, 6.8, 1.0, 19, 0.44);
         this.spawnPuff(point, normal, 2, colorHex, 0.22, 0.72, 0.9, 0.36, 0.32, 1.1, false);
         // Only leave a flat wall/ceiling decal when not covered by a live 3D floor goo pool
-        if (normal.y <= 0.65 || point.y >= 0.7) {
+        if (!this.isDeckPoint(point, normal)) {
           this.spawnSurfaceMark(point, normal, this.tex.acidSplash, colorHex, 1.35 * s, 14, {
             opacity: 0.78,
           });
@@ -8750,9 +8841,10 @@ export class XenocryptEngine {
   }
 
   private spawnDecal(x: number, z: number, hex: string, scale: number): void {
+    if (!this.terrain.isWalkable(x, z)) return;
     this.spawnSurfaceMark(
-      new THREE.Vector3(x, 0, z),
-      this.yAxis,
+      new THREE.Vector3(x, this.terrain.heightAt(x, z), z),
+      new THREE.Vector3(...this.terrain.normalAt(x, z)),
       this.tex.splatDecal,
       hex,
       scale * 2.1,
@@ -8790,7 +8882,7 @@ export class XenocryptEngine {
         const bz = pool.z + Math.sin(ang) * dist;
         const pal = getGooPalette(pool.spec.effect);
         this.spawnPuff(
-          this.tmpV1.set(bx, 0.06, bz),
+          this.tmpV1.set(bx, pool.y + 0.06, bz),
           this.yAxis,
           1,
           pal.bright,
@@ -8973,7 +9065,7 @@ export class XenocryptEngine {
       if (a.dead) continue;
       if (a.hp >= a.maxHp && a.slowTimer <= 0 && a.stunTimer <= 0 && a.crushPhase === 'none' && a.species !== 'matriarch') continue;
       const spec = ALIEN_SPECIES[a.species];
-      proj.set(a.pos.x, (a.flying ? 4.3 : spec.height + 0.55) + a.hoverY, a.pos.z).project(this.camera);
+      proj.set(a.pos.x, a.pos.y + (a.flying ? 4.3 : spec.height + 0.55) + a.hoverY, a.pos.z).project(this.camera);
       if (proj.z > 1) continue;
       const sx = (proj.x * 0.5 + 0.5) * w;
       const sy = (-proj.y * 0.5 + 0.5) * h;
@@ -8987,7 +9079,7 @@ export class XenocryptEngine {
 
     for (const tw of this.towers) {
       if (tw.hp >= tw.maxHp || tw.mountKind !== 'floor' || TOWER_MAP[tw.type].isFloorTrap) continue;
-      proj.set(tw.pos.x, 2.55, tw.pos.z).project(this.camera);
+      proj.set(tw.pos.x, tw.pos.y + 2.55, tw.pos.z).project(this.camera);
       if (proj.z > 1) continue;
       const sx = (proj.x * 0.5 + 0.5) * w;
       const sy = (-proj.y * 0.5 + 0.5) * h;
@@ -9197,18 +9289,13 @@ export class XenocryptEngine {
   }
 
   private buildMinimapSnapshot(): MinimapSnapshot {
-    const sector = this.activeSector;
     const enemies: MinimapSnapshot['enemies'] = [];
     for (const a of this.aliens) {
       if (!a.dead) enemies.push({ x: a.pos.x, z: a.pos.z, boss: a.species === 'matriarch' });
     }
     return {
-      cols: sector.cols,
-      rows: sector.rows,
-      tileSize: sector.tileSize,
-      grid: sector.grid,
-      core: this.getActiveCoreWorldCenter(),
-      spawns: sector.spawnTiles.map(([c, r]) => sectorGridToWorld(sector, c, r)),
+      sector: this.activeSector,
+      terrain: this.terrain,
       player: { x: this.playerPos.x, z: this.playerPos.z, yaw: this.playerYaw },
       enemies,
       breached: this.coreBreachTimer > 0,

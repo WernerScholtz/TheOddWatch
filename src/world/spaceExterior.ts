@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createSoftBeamMaterial } from '../graphics/softLight';
+import { getSectorTerrain } from './terrain';
 import type { AlienSpeciesId } from '../types';
 import type { TextureLibrary } from '../graphics/textures';
 import {
@@ -909,43 +910,47 @@ export function createSpaceExterior(
   const impactGeo = trackGeo(new THREE.PlaneGeometry(4.2, 4.2));
   const sparkGeo = trackGeo(new THREE.SphereGeometry(0.95, 10, 8));
 
-  const getWindowGeometry = (span: WindowWallSpan) => {
-    const mid = (span.start + span.end) * 0.5;
-    const len = (span.end - span.start + 1) * sector.tileSize;
-    if (span.side === 'north') {
-      const [wx, wz] = sectorGridToWorld(sector, mid, span.edgeIndex);
-      return {
-        center: new THREE.Vector3(wx, 0, wz - sector.tileSize * 0.55),
-        tangent: new THREE.Vector3(1, 0, 0),
-        normal: new THREE.Vector3(0, 0, -1), // points OUTWARD into space
-        halfLen: len * 0.44,
-      };
-    }
-    if (span.side === 'south') {
-      const [wx, wz] = sectorGridToWorld(sector, mid, span.edgeIndex);
-      return {
-        center: new THREE.Vector3(wx, 0, wz + sector.tileSize * 0.55),
-        tangent: new THREE.Vector3(1, 0, 0),
-        normal: new THREE.Vector3(0, 0, 1),
-        halfLen: len * 0.44,
-      };
-    }
-    if (span.side === 'west') {
-      const [wx, wz] = sectorGridToWorld(sector, span.edgeIndex, mid);
-      return {
-        center: new THREE.Vector3(wx - sector.tileSize * 0.55, 0, wz),
-        tangent: new THREE.Vector3(0, 0, 1),
-        normal: new THREE.Vector3(-1, 0, 0),
-        halfLen: len * 0.44,
-      };
-    }
-    const [wx, wz] = sectorGridToWorld(sector, span.edgeIndex, mid);
-    return {
-      center: new THREE.Vector3(wx + sector.tileSize * 0.55, 0, wz),
-      tangent: new THREE.Vector3(0, 0, 1),
-      normal: new THREE.Vector3(1, 0, 0),
-      halfLen: len * 0.44,
+  const terrain = getSectorTerrain(sector);
+
+  /** World point where the curved hull ends at `along` tiles down a window span, searched from space inward */
+  const hullPoint = (span: WindowWallSpan, along: number): THREE.Vector3 => {
+    const vertical = span.side === 'north' || span.side === 'south';
+    const outward = span.side === 'north' || span.side === 'west' ? -1 : 1;
+    const at = (d: number) => {
+      const across = span.edgeIndex + outward * d;
+      return vertical ? sectorGridToWorld(sector, along, across) : sectorGridToWorld(sector, across, along);
     };
+    for (let d = span.depth; d >= -span.depth; d -= 0.1) {
+      const [x, z] = at(d);
+      if (terrain.kindAt(x, z) !== 'solid') return new THREE.Vector3(x, 0, z);
+    }
+    const [x, z] = at(0);
+    return new THREE.Vector3(x, 0, z);
+  };
+
+  /** Flat patrol strip just outside the glass at `frac` along a span, clear of the hull's bulge */
+  const getWindowGeometry = (span: WindowWallSpan, frac: number, reach: number) => {
+    const along = THREE.MathUtils.lerp(span.start, span.end, frac);
+    const swing = reach / sector.tileSize;
+    const center = hullPoint(span, along);
+    const a = hullPoint(span, along - swing);
+    const b = hullPoint(span, along + swing);
+    const out =
+      span.side === 'north'
+        ? new THREE.Vector3(0, 0, -1)
+        : span.side === 'south'
+        ? new THREE.Vector3(0, 0, 1)
+        : new THREE.Vector3(span.side === 'west' ? -1 : 1, 0, 0);
+    const tangent = b.clone().sub(a);
+    if (tangent.lengthSq() < 1) tangent.set(-out.z, 0, out.x);
+    tangent.normalize();
+    const normal = new THREE.Vector3(tangent.z, 0, -tangent.x);
+    if (normal.dot(out) < 0) normal.negate();
+    let bulge = 0;
+    for (let i = -4; i <= 4; i++) {
+      bulge = Math.max(bulge, hullPoint(span, along + (swing * i) / 4).sub(center).dot(normal));
+    }
+    return { center: center.addScaledVector(normal, bulge + 0.3), tangent, normal, halfLen: reach };
   };
 
   if (sector.hasSpaceWindows && sector.hasHullAliens && sector.windowWalls.length > 0) {
@@ -960,7 +965,8 @@ export function createSpaceExterior(
     let spanIdx = 0;
     while (created < maxActors && spanIdx < orderedSpans.length * 3) {
       const span = orderedSpans[spanIdx % orderedSpans.length];
-      const wg = getWindowGeometry(span);
+      const spanLen = (span.end - span.start + 1) * sector.tileSize;
+      const wg = getWindowGeometry(span, 0.2 + ((created * 0.37) % 0.6), Math.min(7, spanLen * 0.3));
       const isSquid = created % 3 === 1;
       const species: AlienSpeciesId = isSquid ? 'squid' : crawlerCycle[created % crawlerCycle.length];
 
@@ -1036,7 +1042,7 @@ export function createSpaceExterior(
     // Colossal backlit shadow silhouette of a Brood Matriarch in Atrium or Xenocrypt!
     if ((sector.id === 'atrium' || sector.id === 'xenocrypt') && orderedSpans.length > 0) {
       const heroSpan = orderedSpans[0];
-      const wg = getWindowGeometry(heroSpan);
+      const wg = getWindowGeometry(heroSpan, 0.5, 14);
       const rig = createAlienRig('matriarch', tex);
       rig.root.scale.setScalar(sector.id === 'atrium' ? 3.2 : 2.35);
       // Darken albedo slightly for menacing backlit nebula silhouette readability
@@ -1078,7 +1084,7 @@ export function createSpaceExterior(
         wallCenter: wg.center,
         wallTangent: wg.tangent,
         wallNormal: wg.normal,
-        spanHalfLen: Math.max(12, wg.halfLen * 0.8),
+        spanHalfLen: wg.halfLen,
         baseY: heroSpan.windowBottomY + (heroSpan.windowTopY - heroSpan.windowBottomY) * 0.44,
         minY: heroSpan.windowBottomY + 4,
         maxY: heroSpan.windowTopY - 6,
