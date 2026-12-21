@@ -126,6 +126,40 @@ export class DynamicPointLightPool {
     this.muzzleHardwareLight.intensity = 0;
   }
 
+  /**
+   * Releases all virtual lights captured from `root` (or any descendant of `root`)
+   * so switching colossal sectors never leaks stale virtual lights.
+   */
+  public releaseRoot(root: THREE.Object3D): number {
+    let removed = 0;
+    const isDescendant = (obj: THREE.Object3D): boolean => {
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (cur === root) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+    const keep: VirtualPointLight[] = [];
+    for (let i = 0; i < this.virtualLights.length; i++) {
+      const vl = this.virtualLights[i];
+      if (isDescendant(vl.anchor)) {
+        const slotIdx = this.slotOwner.indexOf(vl);
+        if (slotIdx >= 0) {
+          this.slotOwner[slotIdx] = null;
+          this.slotBlend[slotIdx] = 0;
+          this.pool[slotIdx].intensity = 0;
+        }
+        removed++;
+      } else {
+        keep.push(vl);
+      }
+    }
+    this.virtualLights.length = 0;
+    for (let i = 0; i < keep.length; i++) this.virtualLights.push(keep[i]);
+    return removed;
+  }
+
   private isAnchorVisible(anchor: THREE.Object3D): boolean {
     let cur: THREE.Object3D | null = anchor;
     while (cur) {

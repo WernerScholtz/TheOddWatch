@@ -581,6 +581,18 @@ export class CleanupDroneSwarm {
     }
   }
 
+  public setHatches(nextHatches: DroneHatchHandle[]): void {
+    if (nextHatches.length === 0) return;
+    this.hatches = nextHatches;
+    this.hatchWasOpen = nextHatches.map(() => false);
+    for (let i = 0; i < this.drones.length; i++) {
+      const h = this.hatches[i % this.hatches.length];
+      this.drones[i].homeHatch = h;
+      this.drones[i].targetHatch = h;
+    }
+    this.reset();
+  }
+
   public isAnyActive(): boolean {
     if (this.swarmActive) return true;
     return this.drones.some((d) => d.state !== 'docked');

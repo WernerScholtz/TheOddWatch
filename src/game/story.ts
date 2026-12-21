@@ -350,6 +350,158 @@ export const STORY_BEATS: Record<string, RadioMessage[]> = {
       duration: 4.2,
     },
   ],
+
+  // ===================== 8-SECTOR COLOSSAL ARK CAMPAIGN BEATS =====================
+  sector_airlock_intro: [
+    {
+      id: 'sec_al_1',
+      speaker: 'solaris',
+      text: 'Sector 1 of 8: Cargo Airlock & Docking Bay — over 230 meters long! Use the glowing Mag-Lev boost pads to sprint between lanes.',
+      duration: 5.0,
+    },
+    {
+      id: 'sec_al_2',
+      speaker: 'patch',
+      mood: 'combat',
+      text: 'Five waves to lock down the bay. Oh, and if you look out the north windows... I think something outside is waving at us with claws.',
+      duration: 4.8,
+    },
+  ],
+  sector_cryo_intro: [
+    {
+      id: 'sec_cr_1',
+      speaker: 'solaris',
+      text: 'Sector 2: Cryo Foundry & Med-Bay. Breach Shotgun, Cryo Slow Vent, and Wall Sawblades online — protect the 40,000 sleepers!',
+      duration: 5.2,
+    },
+    {
+      id: 'sec_cr_2',
+      speaker: 'patch',
+      mood: 'build',
+      text: 'Copy that! Setting decoy coffee beacons to "extra decaf" so nobody wakes up grumpy.',
+      duration: 4.4,
+    },
+  ],
+  sector_smelter_intro: [
+    {
+      id: 'sec_sm_1',
+      speaker: 'solaris',
+      text: 'Sector 3: Magma Smelter & Furnace Vault. Bile Spitters love acid baths here — deploying ARC-9 Plasma Rifle, Arc Pylons, and Wall Incinerators.',
+      duration: 5.2,
+    },
+    {
+      id: 'sec_sm_2',
+      speaker: 'patch',
+      mood: 'combat',
+      text: 'Smells like burnt chitin and over-toasted steel. Dropping molten slag ingots in 3... 2...',
+      duration: 4.2,
+    },
+  ],
+  sector_hydroponics_intro: [
+    {
+      id: 'sec_hy_1',
+      speaker: 'solaris',
+      text: 'Sector 4: Bio-Hydroponics Conservatory — 28-meter glass dome! Mind-Squids are drifting past the nebula glass. Tri-Beam Laser & Ceiling Gimbals online!',
+      duration: 5.4,
+    },
+    {
+      id: 'sec_hy_2',
+      speaker: 'patch',
+      mood: 'happy',
+      text: 'I watered those palms TWICE this week! Nobody tracks alien slime across my botanical floor.',
+      duration: 4.4,
+    },
+  ],
+  sector_commons_intro: [
+    {
+      id: 'sec_cm_1',
+      speaker: 'solaris',
+      text: 'Sector 5: Crew Commons & Transit Plaza. Heavy Juggernaut columns inbound — Frost Cannon & Ceiling Hydraulic Crushers cleared for deployment.',
+      duration: 5.2,
+    },
+    {
+      id: 'sec_cm_2',
+      speaker: 'patch',
+      mood: 'combat',
+      text: 'The monorail sign still says "On Time." I intend to keep it that way.',
+      duration: 4.2,
+    },
+  ],
+  sector_bridge_intro: [
+    {
+      id: 'sec_br_1',
+      speaker: 'solaris',
+      text: 'Sector 6: Starlight Command Bridge. Enjoy the panoramic star-bow view — then seal it with Rail Obelisks before the glass gives way!',
+      duration: 5.2,
+    },
+    {
+      id: 'sec_br_2',
+      speaker: 'patch',
+      mood: 'hit',
+      text: 'Are those Cephalid squids literally suction-cupped to the captain window? Rude!',
+      duration: 4.2,
+    },
+  ],
+  sector_xenocrypt_intro: [
+    {
+      id: 'sec_xc_1',
+      speaker: 'solaris',
+      text: 'Sector 7: Sub-Deck Xenocrypt. This is it — the corporate vault housing the Star-Egg. Breaking glass on the NOVA Singularity Launcher!',
+      duration: 5.4,
+    },
+    {
+      id: 'sec_xc_2',
+      speaker: 'patch',
+      mood: 'combat',
+      text: 'All these years, the Core lullaby was calling them home. Hold the Warp Ring — then finish it in the Grand Starlight Atrium!',
+      duration: 4.8,
+    },
+  ],
+  sector_atrium_intro: [
+    {
+      id: 'sec_at_1',
+      speaker: 'solaris',
+      text: 'GRAND FINALE — The Grand Starlight Atrium. Fifty meters of vaulted glass, open galaxies outside, and all four wing flanks breaching at once!',
+      duration: 5.8,
+    },
+    {
+      id: 'sec_at_2',
+      speaker: 'patch',
+      mood: 'combat',
+      text: 'Seven waves. Forty thousand dreaming neighbors. Every weapon online. Look up at those stars, Solaris — let us bring this ship home.',
+      duration: 5.4,
+    },
+  ],
+  sector_atrium_finale_wave7: [
+    {
+      id: 'sec_at_w7_1',
+      speaker: 'solaris',
+      text: 'FINAL WAVE — THREE Apex Matriarchs converging under the Starlight Dome! Dump every turret, trap, overdrive, and singularity orb you have!',
+      duration: 5.6,
+    },
+    {
+      id: 'sec_at_w7_2',
+      speaker: 'patch',
+      mood: 'combat',
+      text: 'Maximum mop overdrive! For the sleepers!',
+      duration: 3.8,
+    },
+  ],
+  sector_cleared_staging: [
+    {
+      id: 'sec_clr_1',
+      speaker: 'patch',
+      mood: 'happy',
+      text: 'Sector clear! Checking the holographic deckplan — upgrades first, coffee second, next breach third.',
+      duration: 4.6,
+    },
+    {
+      id: 'sec_clr_2',
+      speaker: 'solaris',
+      text: 'Take a breather in the Staging Console, Patch. Spend your Scrap, tune your controls, and pick our next wing whenever you are ready.',
+      duration: 4.8,
+    },
+  ],
 };
 
 export const PATCH_FIELD_NOTES: Record<AlienSpeciesId, string> = {

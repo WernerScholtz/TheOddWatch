@@ -1,6 +1,15 @@
 import type { ComputedModifiers, UpgradeNodeDef } from '../types';
 import { UPGRADE_TREE } from './data';
 
+/**
+ * Progressive multi-rank cost scaling for the 46-wave, 8-sector campaign.
+ * Rank 1 costs `node.cost`; higher ranks scale cleanly by 1.42^rank rounded to nearest 5.
+ */
+export function getUpgradeNodeCost(node: UpgradeNodeDef, currentRank = 0): number {
+  const r = Math.max(0, currentRank);
+  return Math.round((node.cost * Math.pow(1.42, r)) / 5) * 5;
+}
+
 export class UpgradeState {
   public ranks: Record<string, number> = {};
 
@@ -14,10 +23,15 @@ export class UpgradeState {
     return this.ranks[id] ?? 0;
   }
 
+  public getNodeCost(node: UpgradeNodeDef, currentRank?: number): number {
+    const r = currentRank !== undefined ? currentRank : this.getRank(node.id);
+    return getUpgradeNodeCost(node, r);
+  }
+
   public canPurchase(node: UpgradeNodeDef, scrap: number): boolean {
     const r = this.getRank(node.id);
     if (r >= node.maxRank) return false;
-    if (scrap < node.cost) return false;
+    if (scrap < this.getNodeCost(node, r)) return false;
     return node.requires.every((req) => this.getRank(req) > 0);
   }
 
@@ -28,8 +42,10 @@ export class UpgradeState {
   public purchase(id: string, scrap: number): { ok: boolean; cost: number } {
     const node = UPGRADE_TREE.find((n) => n.id === id);
     if (!node || !this.canPurchase(node, scrap)) return { ok: false, cost: 0 };
-    this.ranks[id] = this.getRank(id) + 1;
-    return { ok: true, cost: node.cost };
+    const rank = this.getRank(id);
+    const cost = this.getNodeCost(node, rank);
+    this.ranks[id] = rank + 1;
+    return { ok: true, cost };
   }
 
   public unlockAll(): void {
@@ -57,7 +73,14 @@ export class UpgradeState {
   }
 
   public getTotalSpent(): number {
-    return UPGRADE_TREE.reduce((sum, n) => sum + this.getRank(n.id) * n.cost, 0);
+    let total = 0;
+    for (const node of UPGRADE_TREE) {
+      const rank = this.getRank(node.id);
+      for (let i = 0; i < rank; i++) {
+        total += this.getNodeCost(node, i);
+      }
+    }
+    return total;
   }
 
   public computeModifiers(): ComputedModifiers {
@@ -86,12 +109,12 @@ export class UpgradeState {
 
     const maxTowerTier: 1 | 2 | 3 = fortApex > 0 ? 3 : fortBase > 0 ? 2 : 1;
     const sentryBarrelCount: 1 | 3 | 6 = fortRotary >= 2 ? 6 : fortRotary === 1 ? 3 : 1;
-    const sentryFireRateMult = fortRotary >= 2 ? 2.0 : fortRotary === 1 ? 1.45 : 1;
+    const sentryFireRateMult = fortRotary >= 3 ? 2.55 : fortRotary === 2 ? 2.0 : fortRotary === 1 ? 1.45 : 1;
 
     return {
-      weaponDamageMult: 1 + arsBase * 0.15 + arsThermal * 0.1 + arsApex * 0.45,
+      weaponDamageMult: 1 + arsBase * 0.15 + arsThermal * 0.12 + arsApex * 0.45,
       weaponFireRateMult: 1 + arsBase * 0.1 + arsApex * 0.25,
-      critChance: 0.08 + arsCrit * 0.1,
+      critChance: Math.min(0.65, 0.08 + arsCrit * 0.1),
       critMult: 1.65 + arsCrit * 0.35,
       pierceBonus: arsPierce,
       aoeMult: 1 + arsBlast * 0.25,
@@ -110,7 +133,7 @@ export class UpgradeState {
       cryoDurationBonus: fortCryo * 1.6,
       spikeCooldownMult: Math.pow(0.75, fortSpikes),
       barricadeThorns: fortSpikes * 24,
-      barricadeHpMult: 1 + fortBase * 0.2 + fortSpikes * 0.2,
+      barricadeHpMult: 1 + fortBase * 0.22 + fortSpikes * 0.2,
 
       scrapMult: 1 + cmdBase * 0.2 + cmdApex * 0.4,
       coreRegenPerSec: cmdAegis * 6,
@@ -120,7 +143,7 @@ export class UpgradeState {
       thermalShockMult: 1 + cmdCombo * 0.4 + cmdApex * 0.5,
       weakpointStunBonus: 1 + cmdCombo * 0.25 + cmdApex * 0.3,
       passiveScrapPerSec: cmdBase * 4,
-      buildDiscount: Math.min(0.25, cmdDiscount * 0.1),
+      buildDiscount: Math.min(0.3, cmdDiscount * 0.1),
       unlockedWeaponMaxTier: this.isAllMaxed() ? 6 : 1, // Story unlocks are tracked in engine.ts; Unlock All overrides
     };
   }

@@ -65,7 +65,7 @@ export class SoundEngine {
   private musicVolume = 0.6;
   private gameplayVolume = 0.85;
   private paused = false;
-  private currentSceneMode: 'title' | 'play' | 'upgrades' | 'lab' = 'title';
+  private currentSceneMode: 'title' | 'play' | 'staging' | 'upgrades' | 'lab' = 'title';
 
   private whiteBuffer: AudioBuffer | null = null;
   private pinkBuffer: AudioBuffer | null = null;
@@ -267,13 +267,16 @@ export class SoundEngine {
     this.rightZ = rightZ / len;
   }
 
-  public setSceneMix(mode: 'title' | 'play' | 'upgrades' | 'lab'): void {
+  public setSceneMix(mode: 'title' | 'play' | 'staging' | 'upgrades' | 'lab'): void {
     this.currentSceneMode = mode;
     let targetMix = 1.0;
     let targetAmb = 0.011;
     if (mode === 'title') {
       targetMix = 0.42;
       targetAmb = 0.008;
+    } else if (mode === 'staging') {
+      targetMix = 0.36;
+      targetAmb = 0.007;
     } else if (mode === 'upgrades') {
       targetMix = 0.3;
       targetAmb = 0.005;
@@ -1712,5 +1715,25 @@ export class SoundEngine {
       this.oscAt(out.in, 0.0, 290, 108, 0.14, 'triangle', 0.16, 0.006, 900);
       this.noiseAt(out.in, 'white', 0.0, 0.34, 4200, 1750, 2.2, 'bandpass', 0.24, 0.008);
     }
+  }
+
+  public playBoostPad(): void {
+    if (!this.canPlay('boost_pad', 220, true)) return;
+    const out = this.createVoiceOutput(this.getSpatial(undefined, 0.25), 0.72, { ui: true });
+    if (!out) return;
+    this.oscAt(out.in, 0.0, 180, 620, 0.32, 'triangle', 0.14, 0.015, 2200);
+    this.oscAt(out.in, 0.04, 320, 980, 0.28, 'sine', 0.1, 0.02);
+    this.noiseAt(out.in, 'pink', 0.0, 0.42, 400, 2600, 2.0, 'bandpass', 0.16, 0.02);
+  }
+
+  public playSectorDeploy(): void {
+    if (!this.canPlay('sector_deploy', 350, true)) return;
+    const out = this.createVoiceOutput(this.getSpatial(undefined, 0.2), 1.4, { ui: true });
+    if (!out) return;
+    const notes = [196.0, 261.63, 329.63, 392.0];
+    for (let i = 0; i < notes.length; i++) {
+      this.oscAt(out.in, i * 0.075, notes[i], notes[i] * 1.006, 0.75, 'triangle', 0.075, 0.03, 1800);
+    }
+    this.noiseAt(out.in, 'brown', 0.0, 0.6, 520, 120, 1.1, 'lowpass', 0.18, 0.04);
   }
 }

@@ -1,11 +1,30 @@
-import type { AlienAnimState, HudSnapshot, PatchMood, TowerType, UpgradeBranch, WeaponId, WingId } from '../types';
+import type {
+  AlienAnimState,
+  HudSnapshot,
+  PatchMood,
+  SectorId,
+  SectorSummaryHud,
+  TowerType,
+  UpgradeBranch,
+  WeaponId,
+  WingId,
+} from '../types';
 import {
   ALIEN_SPECIES,
   ALIEN_SPECIES_ORDER,
   TOWERS,
+  TOWER_MAP,
   UPGRADE_TREE,
   WEAPONS,
+  WEAPON_MAP,
 } from '../game/data';
+import {
+  SECTORS,
+  TOTAL_CAMPAIGN_WAVES,
+  TOTAL_PLAYABLE_BBOX_SQM,
+  TOTAL_PLAYABLE_WALKABLE_SQM,
+  WALKABLE_AREA_MULTIPLIER,
+} from '../game/sectors';
 import { SHIP_WINGS, SHIP_WING_ORDER } from '../game/shipLayout';
 import { PATCH_FIELD_NOTES, STORY_ACTS } from '../game/story';
 import {
@@ -17,6 +36,22 @@ import {
   type ShadowQuality,
 } from '../game/settings';
 import type { XenocryptEngine } from '../game/engine';
+
+function formatDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+function formatAreaK(sqm: number): string {
+  if (sqm >= 1000) return `${Math.round(sqm / 1000)}K m²`;
+  return `${Math.round(sqm)} m²`;
+}
+
+function formatExactSqm(sqm: number): string {
+  return `${Math.round(sqm).toLocaleString()} m²`;
+}
 
 function escapeHtml(text: string): string {
   return text
@@ -151,7 +186,10 @@ function renderSolarisPortrait(): string {
   `;
 }
 
-interface OptionalEngineHooks {
+interface CampaignEngineHooks {
+  deployToSector?: (sectorId: SectorId) => void;
+  openStagingMenu?: () => void;
+  setShowcaseUnlockAllSectors?: (unlocked: boolean) => void;
   toggleCryoWing?: () => void;
   dismissRadio?: () => void;
 }
@@ -200,6 +238,7 @@ interface PlayHudRefs {
   corrodeFlash: HTMLDivElement;
   crosshair: HTMLDivElement;
   hitMarker: HTMLDivElement;
+  zoneLabel: HTMLDivElement;
   zoneVal: HTMLDivElement;
   waveVal: HTMLDivElement;
   coreLabel: HTMLDivElement;
@@ -215,6 +254,7 @@ interface PlayHudRefs {
   slowText: HTMLSpanElement;
   djumpPill: HTMLSpanElement;
   djumpText: HTMLSpanElement;
+  boostPill: HTMLSpanElement;
   scrapVal: HTMLDivElement;
   hostilesVal: HTMLDivElement;
   comboCard: HTMLDivElement;
@@ -224,6 +264,7 @@ interface PlayHudRefs {
   wingPills: Record<WingId, { el: HTMLSpanElement; label: Text }>;
   shutterPill: HTMLSpanElement;
   sendWaveBtn: HTMLButtonElement;
+  deckplanBtn: HTMLButtonElement;
   cryoBtn: HTMLButtonElement;
   camBtn: HTMLButtonElement;
   aimBtn: HTMLButtonElement;
@@ -262,10 +303,12 @@ interface PlayHudRefs {
     corrodeKey: string;
     slowKey: string;
     djumpKey: string;
+    boostActive: boolean;
     tacticalCam: boolean;
     crosshairClass: string;
     crosshairColor: string;
     hitMarkerState: number;
+    zoneLabelText: string;
     zone: string;
     waveText: string;
     coreText: string;
@@ -281,6 +324,7 @@ interface PlayHudRefs {
     shutterClosed: boolean;
     sendWaveVisible: boolean;
     sendWaveLabel: string;
+    inCampaign: boolean;
     cryoOpen: boolean;
     pointerLocked: boolean;
     muted: boolean;
@@ -311,14 +355,22 @@ export class HudRenderer {
   private lastFpsTier = '';
   private engine: XenocryptEngine;
   private lastKey = '';
-  private activeView: 'none' | 'title' | 'play' | 'upgrades' | 'lab' | 'paused' = 'none';
+  private activeView: 'none' | 'title' | 'play' | 'staging' | 'upgrades' | 'lab' | 'paused' = 'none';
   private playRefs: PlayHudRefs | null = null;
   private pauseTab: 'root' | 'settings' | 'gameplay' = 'root';
   private settingsTab: 'sound' | 'controls' | 'graphics' = 'sound';
+  private stagingTab: 'briefing' | 'upgrades' | 'settings' = 'briefing';
+  private stagingSettingsTab: 'sound' | 'controls' | 'graphics' | 'gameplay' = 'sound';
+  private stagingSelectedSector: SectorId | null = null;
+  private prevClearReportSig = '';
   private controlsSubTab: 'mouse' | 'keyboard' = 'mouse';
   private rebindingAction: KeyBindAction | null = null;
   private wasPaused = false;
   private currentSnap: HudSnapshot | null = null;
+
+  private get campaignHooks(): CampaignEngineHooks {
+    return this.engine as unknown as CampaignEngineHooks;
+  }
 
   constructor(root: HTMLElement, engine: XenocryptEngine) {
     this.root = root;
@@ -515,6 +567,64 @@ export class HudRenderer {
       return;
     }
 
+    // Intermediate Sector Staging Console — structural cache key preserves slider/scroll focus!
+    if (snap.mode === 'staging') {
+      const clearSig = snap.lastClearReport
+        ? `${snap.lastClearReport.sectorId}|${snap.lastClearReport.grade}|${snap.lastClearReport.bonusScrap}|${snap.lastClearReport.kills}`
+        : '';
+      if (clearSig && clearSig !== this.prevClearReportSig) {
+        this.prevClearReportSig = clearSig;
+        this.stagingTab = 'briefing';
+        if (snap.lastClearReport?.nextSectorId) {
+          this.stagingSelectedSector = snap.lastClearReport.nextSectorId;
+        }
+      }
+      const summaries = this.getSectorSummaries(snap);
+      const selectedId = this.resolveStagingSector(snap, summaries);
+      const kbSig = Object.values(snap.settings.keyboard).join(',');
+      const stagingKey = JSON.stringify([
+        'staging',
+        this.stagingTab,
+        selectedId,
+        this.stagingSettingsTab,
+        this.controlsSubTab,
+        this.rebindingAction,
+        snap.scrap,
+        snap.totalUpgradeRanks,
+        snap.maxUpgradeRanks,
+        snap.allUpgradesUnlocked,
+        Boolean(snap.showcaseAllSectorsUnlocked),
+        snap.sectorId ?? '',
+        snap.totalWavesCompleted ?? 0,
+        snap.totalCampaignWaves ?? TOTAL_CAMPAIGN_WAVES,
+        snap.clearedSectors?.join(',') ?? '',
+        snap.unlockedSectors?.join(',') ?? '',
+        snap.unlockedWeapons?.join(',') ?? '',
+        snap.unlockedTowers?.join(',') ?? '',
+        clearSig,
+        snap.muted,
+        snap.settings.mouse.invertY,
+        snap.settings.mouse.pointerLockOnClick,
+        snap.settings.mouse.scrollWeaponSwap,
+        snap.settings.graphics.preset,
+        snap.settings.graphics.pixelRatioScale,
+        snap.settings.graphics.shadows,
+        snap.settings.graphics.bloom,
+        snap.settings.graphics.fog,
+        snap.settings.graphics.showFps,
+        snap.settings.gameplay.aimConvergence,
+        kbSig,
+        summaries.map((s) => `${s.id}:${s.unlocked ? 1 : 0}:${s.cleared ? 1 : 0}:${s.bestGrade ?? ''}:${s.savedTowers}`).join(','),
+      ]);
+      if (stagingKey === this.lastKey) return;
+      this.lastKey = stagingKey;
+      const isEntering = this.activeView !== 'staging';
+      this.activeView = 'staging';
+      this.playRefs = null;
+      this.renderStagingMenu(snap, summaries, selectedId, isEntering);
+      return;
+    }
+
     // Upgrade Tree / Specimen Lab modal screens (low-frequency state transitions)
     const key = JSON.stringify([
       snap.mode,
@@ -540,29 +650,94 @@ export class HudRenderer {
     }
   }
 
+  private getSectorSummaries(snap: HudSnapshot): SectorSummaryHud[] {
+    if (snap.sectorSummaries && snap.sectorSummaries.length > 0) {
+      return snap.sectorSummaries;
+    }
+    const unlockedSet = new Set<SectorId>(snap.unlockedSectors ?? ['airlock']);
+    const clearedSet = new Set<SectorId>(snap.clearedSectors ?? []);
+    const unlockAll = Boolean(snap.showcaseAllSectorsUnlocked);
+    const recommended = SECTORS.find((s) => !clearedSet.has(s.id) && (unlockAll || unlockedSet.has(s.id)))?.id ?? 'atrium';
+    return SECTORS.map((s) => ({
+      id: s.id,
+      index: s.index,
+      name: s.name,
+      shortName: s.shortName,
+      subtitle: s.subtitle,
+      accentColor: s.accentColor,
+      ceilingHeight: s.ceilingHeight,
+      waveCount: s.waves.length,
+      bestGrade: null,
+      bestWavesCleared: 0,
+      unlocked: unlockAll || s.defaultUnlocked || unlockedSet.has(s.id),
+      cleared: clearedSet.has(s.id),
+      isCurrent: snap.sectorId === s.id,
+      isRecommendedNext: s.id === recommended,
+      isFinale: s.isFinale,
+      savedTowers: 0,
+      walkableSqm: s.walkableSqm,
+      bboxSqm: s.bboxSqm,
+      deckX: s.deckX,
+      deckY: s.deckY,
+      deckW: s.deckW,
+      deckH: s.deckH,
+      connections: s.connections,
+      enemyPreview: s.enemyPreview,
+      unlocksWeapons: s.unlocksWeaponsOnEnter,
+      unlocksTowers: s.unlocksTowersOnEnter,
+      propLabels: s.props.map((p) => p.label),
+      hasSpaceWindows: s.hasSpaceWindows,
+      hasHullAliens: s.hasHullAliens,
+    }));
+  }
+
+  private resolveStagingSector(snap: HudSnapshot, summaries: SectorSummaryHud[]): SectorId {
+    if (this.stagingSelectedSector && summaries.some((s) => s.id === this.stagingSelectedSector)) {
+      return this.stagingSelectedSector;
+    }
+    if (snap.lastClearReport?.nextSectorId && summaries.some((s) => s.id === snap.lastClearReport!.nextSectorId)) {
+      this.stagingSelectedSector = snap.lastClearReport.nextSectorId;
+      return this.stagingSelectedSector;
+    }
+    if (snap.sectorId && summaries.some((s) => s.id === snap.sectorId)) {
+      this.stagingSelectedSector = snap.sectorId;
+      return this.stagingSelectedSector;
+    }
+    const rec = summaries.find((s) => s.isRecommendedNext && s.unlocked) ?? summaries.find((s) => s.unlocked) ?? summaries[0];
+    this.stagingSelectedSector = rec.id;
+    return rec.id;
+  }
+
   private renderTitle(snap: HudSnapshot): void {
+    const totalAreaK = formatAreaK(snap.totalPlayableAreaSqm ?? TOTAL_PLAYABLE_WALKABLE_SQM);
+    const mult = Math.round(snap.areaMultiplier ?? WALKABLE_AREA_MULTIPLIER);
+    const totalWaves = snap.totalCampaignWaves ?? TOTAL_CAMPAIGN_WAVES;
+    const totalSectors = snap.totalSectors ?? SECTORS.length;
     this.contentEl.innerHTML = `
       <div class="title-screen">
-        <div class="title-kicker">USV AEGIS-IX // XENOCRYPT: THE LAST CUSTODIAN</div>
+        <div class="title-kicker">USV AEGIS-IX // ${totalSectors}-SECTOR COLOSSAL ARK CAMPAIGN</div>
         <h1 class="title-logo">XENOCRYPT</h1>
-        <div class="title-edition">THE LAST CUSTODIAN</div>
+        <div class="title-edition">THE LAST CUSTODIAN &mdash; ${mult}&times; EXPANDED ARK</div>
         <p class="title-sub">
-          Guide <strong>M-08 &ldquo;PATCH&rdquo;</strong> and ship AI <strong>SOLARIS</strong> across an expanding
-          3-wing ark carrying 40,000 cryo-sleeping colonists. Defend the vaulted Grand Aegis Atrium with
-          persistent traps, interactive room devices, and six escalating weapons.
+          Guide <strong>M-08 &ldquo;PATCH&rdquo;</strong> and ship AI <strong>SOLARIS</strong> across
+          <strong>${totalSectors} colossal interconnected sectors</strong> (<strong>${totalAreaK}</strong> playable &bull;
+          <strong>${mult}&times; larger</strong>) spanning <strong>${totalWaves} escalating waves</strong>.
+          Fortify through the Intermediate Staging Deckplan and defend the breathtaking
+          <strong>50m-tall Grand Starlight Atrium</strong> finale beneath panoramic space windows and drifting hull aliens.
         </p>
         <div class="title-actions">
           <button class="btn btn-primary" data-act="start-play">Enter Combat</button>
+          <button class="btn btn-staging-cta" data-act="open-staging">Ship Deckplan (${totalSectors} Sectors)</button>
           <button class="btn" data-act="open-tree">Upgrade Tree (${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks})</button>
           <button class="btn" data-act="open-lab">Specimen Lab (6 Aliens)</button>
         </div>
         <div class="title-badges">
-          <span class="pill-tag">3-WING EXPANDING SHIP</span>
-          <span class="pill-tag">M-08 &ldquo;PATCH&rdquo; &amp; SOLARIS</span>
-          <span class="pill-tag">INTERACTIVE PROPS [F]</span>
-          <span class="pill-tag">6 WEAPONS • 1–6</span>
-          <span class="pill-tag">6 ALIEN SPECIES</span>
-          <span class="pill-tag">18-NODE UPGRADE TREE</span>
+          <span class="pill-tag pill-gold">${totalSectors} SECTORS &bull; ${mult}&times; AREA</span>
+          <span class="pill-tag">${totalWaves} WAVES &bull; STAGING DECKPLAN</span>
+          <span class="pill-tag pill-gold">50m STARLIGHT ATRIUM</span>
+          <span class="pill-tag">SPACE WINDOWS &amp; HULL ALIENS</span>
+          <span class="pill-tag">6 WEAPONS &bull; 10 DEFENSES</span>
+          <span class="pill-tag">6 HYPER-REALISTIC ALIENS</span>
         </div>
       </div>
     `;
@@ -609,7 +784,7 @@ export class HudRenderer {
           <div class="hud-cluster interactive">
             <div class="stat-card">
               <div>
-                <div class="stat-label">USV AEGIS-IX ZONE</div>
+                <div class="stat-label js-zone-label">USV AEGIS-IX ZONE</div>
                 <div class="stat-val js-zone" style="color:var(--accent-cyan);font-size:12px"></div>
               </div>
             </div>
@@ -671,11 +846,15 @@ export class HudRenderer {
             <span class="status-pill status-djump js-djump-pill" data-state="locked">
               <span class="status-dot"></span><span class="js-djump-text">2× JUMP · W2</span>
             </span>
+            <span class="status-pill status-boost js-boost-pill" style="display:none">
+              <span class="status-dot"></span><span>BOOST</span>
+            </span>
           </div>
         </div>
 
         <div class="hud-cluster interactive">
           <button class="btn btn-sm btn-primary js-send-wave" data-act="send-wave" style="display:none"></button>
+          <button class="btn btn-sm btn-deckplan js-deckplan-btn" data-act="open-staging" title="Open Intermediate Staging Deckplan, Upgrades & Settings">Deckplan</button>
           <button class="btn btn-sm js-cryo-btn" data-act="toggle-cryo-wing"></button>
           <button class="btn btn-sm btn-amber" data-act="spawn-all">All Species</button>
           <button class="btn btn-sm" style="border-color:rgba(208,91,255,0.55);color:#e5abff" data-act="spawn-boss">Boss</button>
@@ -785,6 +964,7 @@ export class HudRenderer {
       corrodeFlash: q<HTMLDivElement>('.js-corrode-flash'),
       crosshair: q<HTMLDivElement>('.js-crosshair'),
       hitMarker: q<HTMLDivElement>('.js-hit-marker'),
+      zoneLabel: q<HTMLDivElement>('.js-zone-label'),
       zoneVal: q<HTMLDivElement>('.js-zone'),
       waveVal: q<HTMLDivElement>('.js-wave'),
       coreLabel: q<HTMLDivElement>('.js-core-label'),
@@ -800,6 +980,7 @@ export class HudRenderer {
       slowText: q<HTMLSpanElement>('.js-slow-text'),
       djumpPill: q<HTMLSpanElement>('.js-djump-pill'),
       djumpText: q<HTMLSpanElement>('.js-djump-text'),
+      boostPill: q<HTMLSpanElement>('.js-boost-pill'),
       scrapVal: q<HTMLDivElement>('.js-scrap'),
       hostilesVal: q<HTMLDivElement>('.js-hostiles'),
       comboCard: q<HTMLDivElement>('.js-combo-card'),
@@ -809,6 +990,7 @@ export class HudRenderer {
       wingPills,
       shutterPill: q<HTMLSpanElement>('.js-shutter-pill'),
       sendWaveBtn: q<HTMLButtonElement>('.js-send-wave'),
+      deckplanBtn: q<HTMLButtonElement>('.js-deckplan-btn'),
       cryoBtn: q<HTMLButtonElement>('.js-cryo-btn'),
       camBtn: q<HTMLButtonElement>('.js-cam-btn'),
       aimBtn: q<HTMLButtonElement>('.js-aim-btn'),
@@ -846,10 +1028,12 @@ export class HudRenderer {
         corrodeKey: '',
         slowKey: '',
         djumpKey: '',
+        boostActive: false,
         tacticalCam: false,
         crosshairClass: '',
         crosshairColor: '',
         hitMarkerState: -1,
+        zoneLabelText: '',
         zone: '',
         waveText: '',
         coreText: '',
@@ -865,6 +1049,7 @@ export class HudRenderer {
         shutterClosed: false,
         sendWaveVisible: false,
         sendWaveLabel: '',
+        inCampaign: false,
         cryoOpen: false,
         pointerLocked: false,
         muted: false,
@@ -964,11 +1149,20 @@ export class HudRenderer {
     }
 
     // Top-left stat cards
-    if (snap.playerZone !== p.zone) {
-      p.zone = snap.playerZone;
-      r.zoneVal.textContent = snap.playerZone;
+    const inCampaign = Boolean(snap.sectorId);
+    const zoneLabelText = inCampaign
+      ? `SECTOR ${(snap.sectorIndex ?? 0) + 1}/${snap.totalSectors ?? SECTORS.length}`
+      : 'USV AEGIS-IX ZONE';
+    if (zoneLabelText !== p.zoneLabelText) {
+      p.zoneLabelText = zoneLabelText;
+      r.zoneLabel.textContent = zoneLabelText;
     }
-    const waveText = `${snap.wave}/${snap.maxWaves}`;
+    const zoneText = snap.sectorShortName || snap.playerZone;
+    if (zoneText !== p.zone) {
+      p.zone = zoneText;
+      r.zoneVal.textContent = zoneText;
+    }
+    const waveText = `${snap.sectorWave ?? snap.wave}/${snap.sectorMaxWaves ?? snap.maxWaves}`;
     if (waveText !== p.waveText) {
       p.waveText = waveText;
       r.waveVal.textContent = waveText;
@@ -1065,6 +1259,11 @@ export class HudRenderer {
       r.djumpPill.dataset.state = djumpState;
       r.djumpText.textContent = djumpText;
     }
+    const boostActive = Boolean(snap.playerBoostActive);
+    if (boostActive !== p.boostActive) {
+      p.boostActive = boostActive;
+      r.boostPill.style.display = boostActive ? '' : 'none';
+    }
     const scrapText = `${snap.scrap}◆`;
     if (scrapText !== p.scrapText) {
       p.scrapText = scrapText;
@@ -1137,7 +1336,11 @@ export class HudRenderer {
       p.sendWaveLabel = sendWaveLabel;
       r.sendWaveBtn.textContent = sendWaveLabel;
     }
-    if (cryoOpen !== p.cryoOpen || r.cryoBtn.textContent === '') {
+    if (inCampaign !== p.inCampaign) {
+      p.inCampaign = inCampaign;
+      r.cryoBtn.style.display = inCampaign ? 'none' : '';
+    }
+    if (!inCampaign && (cryoOpen !== p.cryoOpen || r.cryoBtn.textContent === '')) {
       p.cryoOpen = cryoOpen;
       r.cryoBtn.className = `btn btn-sm js-cryo-btn ${cryoOpen ? 'btn-active' : 'btn-amber'}`;
       r.cryoBtn.textContent = cryoOpen ? 'Cryo Open' : 'Unlock Cryo Wing';
@@ -1299,7 +1502,7 @@ export class HudRenderer {
         if (dismissBtn) {
           dismissBtn.onclick = (e) => {
             e.stopPropagation();
-            (this.engine as unknown as OptionalEngineHooks).dismissRadio?.();
+            this.campaignHooks.dismissRadio?.();
           };
         }
       }
@@ -1420,8 +1623,9 @@ export class HudRenderer {
               <p style="margin:12px 0 20px;color:#b8cfe5;font-family:var(--font-mono);font-size:12px">
                 KILLS: ${snap.kills} &nbsp;|&nbsp; SCORE: ${snap.score}
               </p>
-              <div style="display:flex;gap:10px;justify-content:center">
-                <button class="btn btn-primary" data-act="restart">Deploy Again</button>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center">
+                <button class="btn btn-primary" data-act="open-staging">Return to Staging Deckplan</button>
+                <button class="btn" data-act="restart">Play Again</button>
                 <button class="btn" data-act="open-lab">Specimen Lab</button>
               </div>
             </div>
@@ -1432,7 +1636,7 @@ export class HudRenderer {
     }
   }
 
-  private renderUpgradeTree(snap: HudSnapshot): void {
+  private buildUpgradeTreeMarkup(snap: HudSnapshot): { colsHtml: string; weaponStrip: string } {
     const branches: UpgradeBranch[] = ['arsenal', 'fortress', 'command'];
 
     const colsHtml = branches
@@ -1464,6 +1668,7 @@ export class HudRenderer {
             const rank = this.engine.upgrades.getRank(n.id);
             const unlocked = this.engine.upgrades.isUnlocked(n);
             const maxed = rank >= n.maxRank;
+            const nextCost = this.engine.upgrades.getNodeCost(n, rank);
             const canBuy = this.engine.upgrades.canPurchase(n, snap.scrap);
             const p = nodePosPercent(n.tier, n.col, hasTier3);
             const cls = [
@@ -1472,6 +1677,10 @@ export class HudRenderer {
               hasTier3 ? 'compact' : '',
               maxed ? 'maxed' : canBuy ? 'available' : !unlocked ? 'locked' : '',
             ].join(' ');
+            const pips = Array.from(
+              { length: n.maxRank },
+              (_, idx) => `<span class="tn-pip ${idx < rank ? 'filled' : ''}"></span>`
+            ).join('');
             return `
               <button class="${cls}" style="left:${p.x}%;top:${p.y}%;--node-color:${n.accentColor}" data-upgrade="${n.id}">
                 <div class="tn-top">
@@ -1479,11 +1688,12 @@ export class HudRenderer {
                   <span>${rank}/${n.maxRank}</span>
                 </div>
                 <div class="tn-name">${n.name}</div>
+                <div class="tn-pips" aria-hidden="true">${pips}</div>
                 <div class="tn-stat">${n.statLabel}</div>
                 <div class="tn-desc">${n.shortDesc}</div>
                 <div class="tn-foot">
                   <span style="color:${maxed ? meta.color : canBuy ? '#ffd166' : '#8094ac'}">
-                    ${maxed ? 'MAXED' : `${n.cost}◆`}
+                    ${maxed ? 'MAXED' : `${nextCost}◆`}
                   </span>
                   <span style="color:${unlocked ? '#9ef2d2' : '#73859a'}">
                     ${maxed ? 'ONLINE' : canBuy ? 'PURCHASE' : unlocked ? 'NEED SCRAP' : 'LOCKED'}
@@ -1531,11 +1741,16 @@ export class HudRenderer {
       `;
     }).join('');
 
+    return { colsHtml, weaponStrip };
+  }
+
+  private renderUpgradeTree(snap: HudSnapshot): void {
+    const { colsHtml, weaponStrip } = this.buildUpgradeTreeMarkup(snap);
     this.contentEl.innerHTML = `
       <div class="modal-overlay">
         <div class="modal-header">
           <div>
-            <div class="modal-sub">XENOCRYPT // FULL SHOWCASE TECH TREE (${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks} RANKS)</div>
+            <div class="modal-sub">XENOCRYPT // FULL CAMPAIGN TECH TREE (${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks} RANKS)</div>
             <div class="modal-title">BASTION UPGRADE MATRIX</div>
           </div>
           <div class="hud-cluster">
@@ -1545,6 +1760,7 @@ export class HudRenderer {
                 <div class="stat-val" style="color:var(--accent)">${snap.scrap}◆</div>
               </div>
             </div>
+            <button class="btn btn-sm btn-deckplan" data-act="open-staging">← Staging</button>
             <button class="btn btn-sm btn-amber" data-act="unlock-all" title="Unlocks all 18 upgrade nodes, 6 weapons, and 10 defenses for showcase inspection">Unlock All Showcase</button>
             <button class="btn btn-sm" data-act="reset-tree">Reset</button>
             <button class="btn btn-sm" data-act="open-lab">Specimen Lab</button>
@@ -1557,6 +1773,651 @@ export class HudRenderer {
       </div>
     `;
     this.bindActions();
+  }
+
+  private renderStagingMenu(
+    snap: HudSnapshot,
+    summaries: SectorSummaryHud[],
+    selectedId: SectorId,
+    isEntering = false
+  ): void {
+    const selected = summaries.find((s) => s.id === selectedId) ?? summaries[0];
+    const totalSectors = summaries.length;
+    const clearedCount = summaries.filter((s) => s.cleared).length;
+    const totalWavesDone =
+      snap.totalWavesCompleted ?? summaries.reduce((sum, s) => sum + s.bestWavesCleared, 0);
+    const totalCampaignWaves =
+      snap.totalCampaignWaves ?? summaries.reduce((sum, s) => sum + s.waveCount, 0);
+    const totalPlayableSqm =
+      snap.totalPlayableAreaSqm ?? summaries.reduce((sum, s) => sum + s.walkableSqm, 0);
+    const areaMult = Math.round(snap.areaMultiplier ?? WALKABLE_AREA_MULTIPLIER);
+    const showcaseAll = Boolean(snap.showcaseAllSectorsUnlocked);
+    const canResumeCurrent = Boolean(snap.sectorId);
+
+    let tabContentHtml = '';
+    if (this.stagingTab === 'briefing') {
+      tabContentHtml = this.renderStagingBriefingTab(snap, summaries, selected);
+    } else if (this.stagingTab === 'upgrades') {
+      const { colsHtml, weaponStrip } = this.buildUpgradeTreeMarkup(snap);
+      tabContentHtml = `
+        <div class="staging-upgrades-panel">
+          <div class="staging-subbar">
+            <div class="staging-subbar-left">
+              <span class="staging-sub-kicker">PROGRESSIVE MULTI-RANK TECH MATRIX</span>
+              <span class="staging-sub-note">Higher ranks scale dynamically across all ${totalCampaignWaves} campaign waves.</span>
+            </div>
+            <div class="hud-cluster">
+              <div class="stat-card">
+                <div>
+                  <div class="stat-label">SCRAP</div>
+                  <div class="stat-val" style="color:var(--accent)">${snap.scrap}◆</div>
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm btn-amber" data-act="unlock-all">Unlock All Showcase</button>
+              <button type="button" class="btn btn-sm" data-act="reset-tree">Reset</button>
+            </div>
+          </div>
+          <div class="tree-grid staging-tree-grid">${colsHtml}</div>
+          <div class="weapon-strip">${weaponStrip}</div>
+        </div>
+      `;
+    } else {
+      const st = this.stagingSettingsTab;
+      const bodyHtml =
+        st === 'sound'
+          ? this.renderSoundSettings(snap)
+          : st === 'controls'
+          ? this.renderControlsSettings(snap)
+          : st === 'graphics'
+          ? this.renderGraphicsSettings(snap)
+          : this.renderGameplaySettingsSection(snap, true);
+
+      tabContentHtml = `
+        <div class="staging-settings-panel">
+          <div class="staging-settings-shell">
+            <div class="staging-settings-nav" role="tablist">
+              <button type="button" role="tab" aria-selected="${st === 'sound'}" class="stg-snav-btn ${st === 'sound' ? 'active' : ''}" data-sstab="sound">
+                <span class="stg-snav-title">Sound</span>
+                <span class="stg-snav-meta">Volumes &amp; Mute</span>
+              </button>
+              <button type="button" role="tab" aria-selected="${st === 'controls'}" class="stg-snav-btn ${st === 'controls' ? 'active' : ''}" data-sstab="controls">
+                <span class="stg-snav-title">Controls</span>
+                <span class="stg-snav-meta">Mouse &amp; Keybinds</span>
+              </button>
+              <button type="button" role="tab" aria-selected="${st === 'graphics'}" class="stg-snav-btn ${st === 'graphics' ? 'active' : ''}" data-sstab="graphics">
+                <span class="stg-snav-title">Graphics</span>
+                <span class="stg-snav-meta">Presets, Bloom, FOV</span>
+              </button>
+              <button type="button" role="tab" aria-selected="${st === 'gameplay'}" class="stg-snav-btn ${st === 'gameplay' ? 'active' : ''}" data-sstab="gameplay">
+                <span class="stg-snav-title">Gameplay</span>
+                <span class="stg-snav-meta">Camera &amp; Overrides</span>
+              </button>
+              <div class="staging-settings-foot">
+                <span class="pause-foot-inline">Preset: <strong style="color:var(--accent)">${snap.settings.graphics.preset.toUpperCase()}</strong></span>
+                <button type="button" class="btn btn-sm btn-danger" data-act="settings-reset-all">Reset Defaults</button>
+              </div>
+            </div>
+            <div class="staging-settings-body">${bodyHtml}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    const headerHtml = `
+      <div class="staging-brand">
+        <div class="staging-kicker">USV AEGIS-IX // TACTICAL STAGING CONSOLE</div>
+        <h1 class="staging-title">ARK COMMAND DECK</h1>
+      </div>
+
+      <div class="staging-telemetry">
+        <div class="stg-metric">
+          <span class="stg-metric-label">SCRAP</span>
+          <span class="stg-metric-val" style="color:var(--accent)">${snap.scrap}◆</span>
+        </div>
+        <div class="stg-metric">
+          <span class="stg-metric-label">CAMPAIGN</span>
+          <span class="stg-metric-val" style="color:var(--accent-amber)">${clearedCount}/${totalSectors} <small>SEC</small> &bull; ${totalWavesDone}/${totalCampaignWaves} <small>WV</small></span>
+        </div>
+        <div class="stg-metric">
+          <span class="stg-metric-label">SHIP SCALE</span>
+          <span class="stg-metric-val" style="color:var(--accent-cyan)">${formatAreaK(totalPlayableSqm)} &bull; ${areaMult}&times;</span>
+        </div>
+        <div class="stg-metric">
+          <span class="stg-metric-label">UPGRADES</span>
+          <span class="stg-metric-val">${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks}</span>
+        </div>
+      </div>
+
+      <div class="staging-header-actions">
+        ${
+          canResumeCurrent
+            ? `<button type="button" class="btn btn-sm btn-primary" data-act="resume-play">Resume Sector</button>`
+            : ''
+        }
+        <button type="button" class="btn btn-sm" data-act="open-lab">Lab</button>
+        <button type="button" class="btn btn-sm" data-act="pause-exit-title">Main Menu</button>
+      </div>
+    `;
+
+    const tabsHtml = `
+      <button type="button" role="tab" aria-selected="${this.stagingTab === 'briefing'}" class="staging-tab ${this.stagingTab === 'briefing' ? 'active' : ''}" data-staging-tab="briefing">
+        <span class="stab-dot"></span>Deckplan &amp; Briefing
+      </button>
+      <button type="button" role="tab" aria-selected="${this.stagingTab === 'upgrades'}" class="staging-tab ${this.stagingTab === 'upgrades' ? 'active' : ''}" data-staging-tab="upgrades">
+        <span class="stab-dot"></span>Upgrades (${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks})
+      </button>
+      <button type="button" role="tab" aria-selected="${this.stagingTab === 'settings'}" class="staging-tab ${this.stagingTab === 'settings' ? 'active' : ''}" data-staging-tab="settings">
+        <span class="stab-dot"></span>Settings
+      </button>
+    `;
+
+    // Keep the existing overlay root mounted across clicks/updates so the fade animation
+    // and backdrop-filter never disappear & reappear (flicker).
+    const existingOverlay = !isEntering
+      ? this.contentEl.querySelector<HTMLElement>('.staging-overlay')
+      : null;
+
+    if (existingOverlay) {
+      existingOverlay.classList.remove('is-entering');
+      const headerEl = existingOverlay.querySelector<HTMLElement>('.staging-header');
+      const tabsEl = existingOverlay.querySelector<HTMLElement>('.staging-tabs');
+      const mainEl = existingOverlay.querySelector<HTMLElement>('.staging-main');
+      if (headerEl && tabsEl && mainEl) {
+        const scrollSelectors = [
+          '.staging-map-col',
+          '.staging-dossier-col',
+          '.staging-upgrades-panel',
+          '.staging-settings-body',
+        ];
+        const savedScroll = scrollSelectors.map((sel) => mainEl.querySelector<HTMLElement>(sel)?.scrollTop ?? 0);
+
+        headerEl.innerHTML = headerHtml;
+        tabsEl.innerHTML = tabsHtml;
+        mainEl.className = `staging-main ${showcaseAll ? 'showcase-active' : ''}`;
+        mainEl.innerHTML = tabContentHtml;
+
+        scrollSelectors.forEach((sel, idx) => {
+          const el = mainEl.querySelector<HTMLElement>(sel);
+          if (el && savedScroll[idx] > 0) el.scrollTop = savedScroll[idx];
+        });
+
+        this.bindActions();
+        this.bindStagingControls();
+        if (this.stagingTab === 'settings') {
+          this.bindSettingsControls();
+        }
+        return;
+      }
+    }
+
+    this.contentEl.innerHTML = `
+      <div class="staging-overlay interactive ${isEntering ? 'is-entering' : ''}" role="region" aria-label="USV Aegis-IX Staging Console">
+        <div class="staging-scanlines" aria-hidden="true"></div>
+        <header class="staging-header">${headerHtml}</header>
+        <nav class="staging-tabs" role="tablist">${tabsHtml}</nav>
+        <main class="staging-main ${showcaseAll ? 'showcase-active' : ''}">
+          ${tabContentHtml}
+        </main>
+      </div>
+    `;
+
+    this.bindActions();
+    this.bindStagingControls();
+    if (this.stagingTab === 'settings') {
+      this.bindSettingsControls();
+    }
+  }
+
+  private renderStagingBriefingTab(
+    snap: HudSnapshot,
+    summaries: SectorSummaryHud[],
+    selected: SectorSummaryHud
+  ): string {
+    const showcaseAll = Boolean(snap.showcaseAllSectorsUnlocked);
+    const report = snap.lastClearReport;
+
+    // Optional Sector Clear Report Card
+    const clearReportHtml = report
+      ? `
+        <div class="clear-report-card grade-${report.grade.toLowerCase()}">
+          <div class="cr-head">
+            <div class="cr-seal" aria-label="Grade ${report.grade}">
+              <span class="cr-seal-label">GRADE</span>
+              <span class="cr-seal-letter">${report.grade}</span>
+            </div>
+            <div class="cr-title-wrap">
+              <div class="cr-kicker">SECTOR SECURED &bull; ${formatDuration(report.durationSec)}</div>
+              <div class="cr-title">${escapeHtml(report.sectorName)}</div>
+              <div class="cr-stats-row">
+                <span class="cr-stat"><strong>${report.wavesCleared}/${report.totalWaves}</strong> WAVES</span>
+                <span class="cr-stat cr-scrap"><strong>+${report.bonusScrap}◆</strong> BONUS</span>
+                <span class="cr-stat"><strong>${report.kills}</strong> KILLS</span>
+                <span class="cr-stat"><strong>${Math.round(report.coreHpPct)}%</strong> CORE</span>
+              </div>
+            </div>
+          </div>
+          ${
+            report.unlockedWeapons.length > 0 || report.unlockedTowers.length > 0
+              ? `<div class="cr-unlocks">
+                  <span class="cr-unlock-label">ONLINE:</span>
+                  ${report.unlockedWeapons
+                    .map((w) => `<span class="cr-pill weapon">${escapeHtml(WEAPON_MAP[w]?.shortName ?? w)}</span>`)
+                    .join('')}
+                  ${report.unlockedTowers
+                    .map((t) => `<span class="cr-pill tower">${escapeHtml(TOWER_MAP[t]?.shortName ?? t)}</span>`)
+                    .join('')}
+                </div>`
+              : ''
+          }
+          <div class="cr-debrief">
+            <div class="cr-portrait-mini">
+              ${report.debriefSpeaker === 'patch' ? renderPatchPortrait('happy') : renderSolarisPortrait()}
+            </div>
+            <div class="cr-debrief-body">
+              <span class="cr-speaker">${report.debriefSpeaker === 'patch' ? 'M-08 &ldquo;PATCH&rdquo;' : 'SOLARIS'}</span>
+              <p class="cr-line">&ldquo;${escapeHtml(report.debriefText)}&rdquo;</p>
+            </div>
+          </div>
+        </div>
+      `
+      : '';
+
+    // Build deduplicated SVG conduit connections
+    const byId = new Map(summaries.map((s) => [s.id, s]));
+    const drawnEdges = new Set<string>();
+    const edgesSvg = summaries
+      .flatMap((a) => {
+        const ax = a.deckX + a.deckW / 2;
+        const ay = a.deckY + a.deckH / 2;
+        return a.connections.map((targetId) => {
+          const b = byId.get(targetId);
+          if (!b) return '';
+          const edgeKey = [a.id, b.id].sort().join('--');
+          if (drawnEdges.has(edgeKey)) return '';
+          drawnEdges.add(edgeKey);
+          const bx = b.deckX + b.deckW / 2;
+          const by = b.deckY + b.deckH / 2;
+          const bothClear = a.cleared && b.cleared;
+          const live = a.unlocked && b.unlocked;
+          const touchesSelected = a.id === selected.id || b.id === selected.id;
+          const cls = bothClear ? 'edge-cleared' : touchesSelected ? 'edge-selected' : live ? 'edge-open' : 'edge-locked';
+          return `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" class="ark-conduit ${cls}" />`;
+        });
+      })
+      .join('');
+
+    // Build all 8 interactive clickable sector nodes on USV Aegis-IX holographic hull
+    const nodesSvg = summaries
+      .map((s) => {
+        const isSelected = s.id === selected.id;
+        const cx = s.deckX + s.deckW / 2;
+        const cy = s.deckY + s.deckH / 2;
+        const statusCls = s.cleared
+          ? 'is-cleared'
+          : s.isRecommendedNext
+          ? 'is-recommended'
+          : s.unlocked || showcaseAll
+          ? 'is-unlocked'
+          : 'is-locked';
+        const statusLine = s.cleared
+          ? `✓ ${s.bestGrade ?? 'CLR'}`
+          : s.isCurrent
+          ? 'ACTIVE'
+          : s.unlocked || showcaseAll
+          ? s.isFinale
+            ? '★ FINALE'
+            : 'READY'
+          : 'LOCKED';
+        const strokeCol = isSelected
+          ? '#fff3c4'
+          : s.isFinale
+          ? '#ffd166'
+          : s.cleared
+          ? '#4effc6'
+          : s.unlocked || showcaseAll
+          ? s.accentColor
+          : '#4c5f76';
+
+        const crownHalo = s.isFinale
+          ? `
+            <ellipse cx="${cx}" cy="${cy}" rx="${s.deckW * 0.68}" ry="${s.deckH * 0.6}" class="atrium-halo-outer" />
+            <ellipse cx="${cx}" cy="${cy}" rx="${s.deckW * 0.59}" ry="${s.deckH * 0.55}" class="atrium-halo-inner" />
+            <g transform="translate(${cx}, ${s.deckY - 3.6})">
+              <rect x="-8.6" y="-2.5" width="17.2" height="4.4" rx="1.2" fill="#1b1404" stroke="#ffd166" stroke-width="0.45" />
+              <text x="0" y="0.65" text-anchor="middle" class="ark-crown-badge">★ 50m CEILING</text>
+            </g>
+          `
+          : '';
+
+        const recPulse =
+          s.isRecommendedNext && !s.cleared
+            ? `<rect x="${s.deckX - 1.1}" y="${s.deckY - 1.1}" width="${s.deckW + 2.2}" height="${s.deckH + 2.2}" rx="2.6" class="ark-rec-ring" />`
+            : '';
+
+        const selBrackets = isSelected
+          ? `
+            <path d="M${s.deckX - 1.5} ${s.deckY + 3.2} L${s.deckX - 1.5} ${s.deckY - 1.5} L${s.deckX + 3.2} ${s.deckY - 1.5}" class="ark-bracket" />
+            <path d="M${s.deckX + s.deckW - 3.2} ${s.deckY - 1.5} L${s.deckX + s.deckW + 1.5} ${s.deckY - 1.5} L${s.deckX + s.deckW + 1.5} ${s.deckY + 3.2}" class="ark-bracket" />
+            <path d="M${s.deckX - 1.5} ${s.deckY + s.deckH - 3.2} L${s.deckX - 1.5} ${s.deckY + s.deckH + 1.5} L${s.deckX + 3.2} ${s.deckY + s.deckH + 1.5}" class="ark-bracket" />
+            <path d="M${s.deckX + s.deckW - 3.2} ${s.deckY + s.deckH + 1.5} L${s.deckX + s.deckW + 1.5} ${s.deckY + s.deckH + 1.5} L${s.deckX + s.deckW + 1.5} ${s.deckY + s.deckH - 3.2}" class="ark-bracket" />
+          `
+          : '';
+
+        const shortLabel =
+          s.shortName.length > 14 ? s.shortName.replace('Command ', 'Cmd. ').replace('Xenocrypt ', 'Xeno ') : s.shortName;
+
+        return `
+          <g class="ark-node ${statusCls} ${isSelected ? 'is-selected' : ''} ${s.isFinale ? 'is-finale' : ''}" data-select-sector="${s.id}" role="button" tabindex="0" aria-label="${escapeHtml(s.name)}">
+            ${crownHalo}
+            ${recPulse}
+            <rect
+              x="${s.deckX}"
+              y="${s.deckY}"
+              width="${s.deckW}"
+              height="${s.deckH}"
+              rx="1.8"
+              fill="${s.isFinale ? 'url(#atriumFill)' : 'rgba(7, 17, 30, 0.88)'}"
+              stroke="${strokeCol}"
+              stroke-width="${isSelected ? 0.95 : s.isFinale ? 0.8 : 0.52}"
+            />
+            <rect
+              x="${s.deckX}"
+              y="${s.deckY}"
+              width="${s.deckW}"
+              height="1.7"
+              rx="0.9"
+              fill="${s.unlocked || showcaseAll ? s.accentColor : '#4c5f76'}"
+              opacity="${s.unlocked || showcaseAll ? 0.92 : 0.45}"
+            />
+            <text x="${s.deckX + 1.3}" y="${s.deckY + 4.3}" class="ark-node-idx">0${s.index + 1}</text>
+            ${
+              s.savedTowers > 0
+                ? `<text x="${s.deckX + s.deckW - 1.2}" y="${s.deckY + 4.3}" text-anchor="end" class="ark-node-towers">🛡${s.savedTowers}</text>`
+                : ''
+            }
+            <text x="${cx}" y="${cy + 0.1}" text-anchor="middle" class="ark-node-name ${s.isFinale ? 'finale' : ''}">${escapeHtml(shortLabel)}</text>
+            <text x="${cx}" y="${cy + 3.6}" text-anchor="middle" class="ark-node-ceil">${s.ceilingHeight.toFixed(0)}m &bull; ${s.waveCount}WV</text>
+            <text x="${cx}" y="${s.deckY + s.deckH - 2.1}" text-anchor="middle" class="ark-node-status ${statusCls}">${statusLine}</text>
+            ${selBrackets}
+          </g>
+        `;
+      })
+      .join('');
+
+    const isSelectedUnlocked = selected.unlocked || showcaseAll;
+    const isAtrium = selected.isFinale || selected.ceilingHeight >= 45;
+
+    const unlockWeaponsChips = selected.unlocksWeapons.map((id) => {
+      const w = WEAPON_MAP[id];
+      return `<span class="dossier-chip" style="--chip-color:${w?.color ?? '#4effc6'}">⚔ ${escapeHtml(w?.shortName ?? id)}</span>`;
+    });
+    const unlockTowersChips = selected.unlocksTowers.map((id) => {
+      const t = TOWER_MAP[id];
+      return `<span class="dossier-chip" style="--chip-color:${t?.accentColor ?? '#48d8ff'}">⛨ ${escapeHtml(t?.shortName ?? id)}</span>`;
+    });
+    const allGearChips = [...unlockWeaponsChips, ...unlockTowersChips].join('');
+
+    const hostileChips = selected.enemyPreview
+      .map((id) => {
+        const sp = ALIEN_SPECIES[id];
+        return `
+          <span class="hostile-chip" style="--sp-col:${sp.bioColor}">
+            <span class="hostile-dot"></span>
+            <span>${escapeHtml(sp.name)}</span>
+            <small>${sp.threatClass}</small>
+          </span>
+        `;
+      })
+      .join('');
+
+    const propChips = selected.propLabels
+      .map((label) => `<span class="device-chip"><kbd>F</kbd>${escapeHtml(label)}</span>`)
+      .join('');
+
+    return `
+      <div class="staging-briefing-grid">
+        <section class="staging-map-col">
+          ${clearReportHtml}
+          <div class="ark-map-card">
+            <div class="ark-map-head">
+              <div>
+                <div class="ark-map-kicker">USV AEGIS-IX // HOLOGRAPHIC DECKPLAN</div>
+                <div class="ark-map-sub">Click any wing to inspect &bull; Total ship footprint: ${formatExactSqm(snap.totalPlayableAreaSqm ?? TOTAL_PLAYABLE_WALKABLE_SQM)} walkable (${formatAreaK(TOTAL_PLAYABLE_BBOX_SQM)} hull)</div>
+              </div>
+              <div class="ark-legend">
+                <span class="lg-item"><i class="lg-dot cleared"></i>Cleared</span>
+                <span class="lg-item"><i class="lg-dot ready"></i>Ready</span>
+                <span class="lg-item"><i class="lg-dot locked"></i>Locked</span>
+                <span class="lg-item"><i class="lg-dot finale"></i>50m Atrium</span>
+              </div>
+            </div>
+
+            <div class="ark-svg-wrap">
+              <svg class="ark-svg" viewBox="-2 -6 104 108" preserveAspectRatio="xMidYMid meet">
+                <defs>
+                  <linearGradient id="hullFill" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#0b1b30" stop-opacity="0.92" />
+                    <stop offset="50%" stop-color="#0d233a" stop-opacity="0.72" />
+                    <stop offset="100%" stop-color="#081426" stop-opacity="0.92" />
+                  </linearGradient>
+                  <linearGradient id="atriumFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#2b2109" stop-opacity="0.95" />
+                    <stop offset="50%" stop-color="#172033" stop-opacity="0.95" />
+                    <stop offset="100%" stop-color="#281d07" stop-opacity="0.95" />
+                  </linearGradient>
+                  <linearGradient id="enginePlume" x1="1" y1="0" x2="0" y2="0">
+                    <stop offset="0%" stop-color="#48e6ff" stop-opacity="0.75" />
+                    <stop offset="50%" stop-color="#4effc6" stop-opacity="0.28" />
+                    <stop offset="100%" stop-color="#48e6ff" stop-opacity="0" />
+                  </linearGradient>
+                  <pattern id="holoGrid" width="6" height="6" patternUnits="userSpaceOnUse">
+                    <path d="M 6 0 L 0 0 0 6" fill="none" stroke="rgba(72,216,255,0.08)" stroke-width="0.22" />
+                  </pattern>
+                </defs>
+
+                <!-- Blueprint background grid -->
+                <rect x="-2" y="-6" width="104" height="108" fill="url(#holoGrid)" />
+                <line x1="0" y1="50" x2="100" y2="50" stroke="rgba(72,216,255,0.12)" stroke-width="0.3" stroke-dasharray="1.8 1.8" />
+                <line x1="51" y1="0" x2="51" y2="98" stroke="rgba(72,216,255,0.1)" stroke-width="0.3" stroke-dasharray="1.8 1.8" />
+
+                <!-- Twin stern plasma engine plumes -->
+                <polygon points="4,40 -2,36 -2,45 4,45" fill="url(#enginePlume)" class="ark-plume" />
+                <polygon points="4,52 -2,52 -2,61 4,57" fill="url(#enginePlume)" class="ark-plume" />
+
+                <!-- Stylized USV Aegis-IX outer hull silhouette -->
+                <path
+                  d="M4,36 L14,29 L24,10 L42,2 L60,2 L80,14 L94,35 L98,48 L94,61 L80,84 L60,96 L42,96 L24,88 L14,67 L4,60 Z"
+                  fill="url(#hullFill)"
+                  stroke="rgba(78, 224, 255, 0.34)"
+                  stroke-width="0.55"
+                />
+                <path
+                  d="M8,38 L16,32 L26,13 L43,5 L59,5 L78,16 L90,36 L94,48 L90,60 L78,81 L59,93 L43,93 L26,85 L16,64 L8,58 Z"
+                  fill="none"
+                  stroke="rgba(255, 209, 102, 0.14)"
+                  stroke-width="0.3"
+                  stroke-dasharray="2.4 1.6"
+                />
+
+                <!-- Fore bow indicator -->
+                <text x="95" y="49.2" text-anchor="end" class="ark-axis-tag">BOW ▶</text>
+                <text x="4.5" y="33.5" class="ark-axis-tag">◀ STERN</text>
+
+                <!-- Pulsing wing transit conduits -->
+                ${edgesSvg}
+
+                <!-- Interactive Sector Nodes -->
+                ${nodesSvg}
+              </svg>
+            </div>
+
+            <div class="ark-map-toolbar">
+              <button
+                type="button"
+                class="showcase-toggle-btn ${showcaseAll ? 'is-on' : ''}"
+                data-act="toggle-showcase-sectors"
+                aria-pressed="${showcaseAll}"
+              >
+                <span class="st-switch"><span class="st-knob"></span></span>
+                <span class="st-text">
+                  <strong>SHOWCASE: UNLOCK ALL ${summaries.length} SECTORS</strong>
+                  <small>${showcaseAll ? 'ALL WINGS & 50m ATRIUM ACCESSIBLE' : 'Toggle to tour any sector including the Finale'}</small>
+                </span>
+              </button>
+              <button type="button" class="btn btn-sm btn-gold-jump" data-jump-atrium="1">
+                ★ 50m Atrium
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <aside class="staging-dossier-col" style="--sec-accent:${selected.accentColor}">
+          <div class="dossier-accent-bar"></div>
+          <div class="dossier-top">
+            <span class="dossier-idx">SECTOR ${selected.index + 1} / ${summaries.length}</span>
+            <span class="dossier-status ${selected.cleared ? 'cleared' : isSelectedUnlocked ? (selected.isFinale ? 'finale' : 'ready') : 'locked'}">
+              ${selected.cleared ? `CLEARED ✓ ${selected.bestGrade ?? ''}` : isSelectedUnlocked ? (selected.isFinale ? '★ GRAND FINALE' : 'READY TO DEPLOY') : 'LOCKED'}
+            </span>
+          </div>
+
+          <h2 class="dossier-title">${escapeHtml(selected.name)}</h2>
+          <div class="dossier-subtitle">${escapeHtml(selected.subtitle)}</div>
+
+          <div class="dossier-features">
+            ${isAtrium ? `<span class="feat-badge feat-gold">★ 50m CATHEDRAL FINALE</span>` : ''}
+            ${selected.hasSpaceWindows ? `<span class="feat-badge feat-cyan">PANORAMIC SPACE WINDOWS</span>` : ''}
+            ${selected.hasHullAliens ? `<span class="feat-badge feat-violet">EXTERIOR HULL ALIENS</span>` : ''}
+          </div>
+
+          <div class="dossier-metrics">
+            <div class="d-metric ${isAtrium ? 'is-gold' : ''}">
+              <span class="d-m-label">CEILING HEIGHT</span>
+              <span class="d-m-val">${selected.ceilingHeight.toFixed(1)}m</span>
+              <span class="d-m-sub">${isAtrium ? 'VAULTED STARLIGHT DOME' : 'HIGH-BAY INTERIOR'}</span>
+            </div>
+            <div class="d-metric">
+              <span class="d-m-label">WALKABLE AREA</span>
+              <span class="d-m-val">${formatExactSqm(selected.walkableSqm)}</span>
+              <span class="d-m-sub">${formatExactSqm(selected.bboxSqm)} hull footprint</span>
+            </div>
+            <div class="d-metric">
+              <span class="d-m-label">WAVES</span>
+              <span class="d-m-val">${selected.waveCount} WAVES</span>
+              <span class="d-m-sub">${selected.bestWavesCleared > 0 ? `Best: ${selected.bestWavesCleared}/${selected.waveCount}` : 'Full sector assault'}</span>
+            </div>
+            <div class="d-metric">
+              <span class="d-m-label">SAVED DEFENSES</span>
+              <span class="d-m-val">🛡 ${selected.savedTowers}</span>
+              <span class="d-m-sub">${selected.savedTowers > 0 ? 'Persisted traps live' : 'Fresh build grid'}</span>
+            </div>
+          </div>
+
+          ${
+            allGearChips
+              ? `<div class="dossier-section">
+                  <div class="dossier-sec-label">GEAR &amp; DEFENSES ONLINE</div>
+                  <div class="dossier-chip-row">${allGearChips}</div>
+                </div>`
+              : ''
+          }
+
+          <div class="dossier-section">
+            <div class="dossier-sec-label">HOSTILE FORECAST</div>
+            <div class="dossier-chip-row">${hostileChips}</div>
+          </div>
+
+          <div class="dossier-section">
+            <div class="dossier-sec-label">INTERACTIVE ROOM DEVICES</div>
+            <div class="dossier-chip-row">${propChips}</div>
+          </div>
+
+          <div class="dossier-cta-wrap">
+            ${
+              isSelectedUnlocked
+                ? `<button type="button" class="btn-deploy-primary" data-act="deploy-selected">
+                    <span>DEPLOY TO ${escapeHtml(selected.shortName.toUpperCase())}</span>
+                    <span class="deploy-arrow">→</span>
+                  </button>`
+                : `<button type="button" class="btn-deploy-primary is-locked" disabled>
+                    <span>LOCKED — CLEAR PREREQ</span>
+                  </button>
+                  <div class="dossier-lock-hint">Enable <strong>SHOWCASE: UNLOCK ALL</strong> below the deckplan to jump in early.</div>`
+            }
+          </div>
+        </aside>
+      </div>
+    `;
+  }
+
+  private bindStagingControls(): void {
+    this.contentEl.querySelectorAll<HTMLElement>('[data-staging-tab]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        if (this.rebindingAction) this.cancelRebind();
+        this.stagingTab = el.dataset.stagingTab as 'briefing' | 'upgrades' | 'settings';
+        this.forceRerender();
+      };
+    });
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-sstab]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        if (this.rebindingAction) this.cancelRebind();
+        this.stagingSettingsTab = el.dataset.sstab as 'sound' | 'controls' | 'graphics' | 'gameplay';
+        this.forceRerender();
+      };
+    });
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-select-sector]').forEach((el) => {
+      const selectIt = () => {
+        const id = el.dataset.selectSector as SectorId;
+        this.engine.playUiClick();
+        this.stagingSelectedSector = id;
+        this.forceRerender();
+      };
+      el.onclick = (e) => {
+        e.stopPropagation();
+        selectIt();
+      };
+      el.ondblclick = (e) => {
+        e.stopPropagation();
+        const id = el.dataset.selectSector as SectorId;
+        this.stagingSelectedSector = id;
+        const snap = this.currentSnap;
+        if (!snap) return;
+        const summaries = this.getSectorSummaries(snap);
+        const s = summaries.find((item) => item.id === id);
+        if (s && (s.unlocked || snap.showcaseAllSectorsUnlocked)) {
+          this.campaignHooks.deployToSector?.(id);
+        }
+      };
+      el.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectIt();
+        }
+      };
+    });
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-jump-atrium]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        const snap = this.currentSnap;
+        const alreadySelected = this.stagingSelectedSector === 'atrium';
+        this.stagingSelectedSector = 'atrium';
+        if (alreadySelected && snap) {
+          const atrium = this.getSectorSummaries(snap).find((s) => s.id === 'atrium');
+          if (atrium && (atrium.unlocked || snap.showcaseAllSectorsUnlocked)) {
+            this.campaignHooks.deployToSector?.('atrium');
+            return;
+          }
+        }
+        this.forceRerender();
+      };
+    });
   }
 
   private renderSpecimenLab(snap: HudSnapshot): void {
@@ -1679,35 +2540,12 @@ export class HudRenderer {
       const unlockedWeaponCount = snap.unlockedWeapons?.length ?? 0;
       const totalWeapons = WEAPONS.length;
       const allWeaponsUnlocked = unlockedWeaponCount >= totalWeapons;
-
       const unlockedTowerCount = snap.unlockedTowers?.length ?? 0;
       const totalTowers = TOWERS.length;
       const allTowersUnlocked = unlockedTowerCount >= totalTowers;
-
-      const wingCount = snap.unlockedWings?.length ?? 2;
       const cryoOpen = Boolean(snap.cryoWingUnlocked);
       const allUpgrades = snap.allUpgradesUnlocked;
       const everythingUnlocked = cryoOpen && allWeaponsUnlocked && allTowersUnlocked && allUpgrades;
-      const aimMode = snap.settings.gameplay.aimConvergence;
-      const gp = snap.settings.gameplay;
-      const signedM = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2)}m`;
-      const aimModeOptions: Array<{ id: AimConvergenceMode; label: string }> = [
-        { id: 'dynamic', label: 'Dynamic' },
-        { id: 'world', label: 'World-Only' },
-        { id: 'clamped', label: 'Clamped' },
-      ];
-      const aimModeBtns = aimModeOptions
-        .map(
-          (opt) =>
-            `<button type="button" class="seg-btn ${aimMode === opt.id ? 'active' : ''}" data-aim-mode="${opt.id}">${opt.label}</button>`
-        )
-        .join('');
-      const aimModeDesc =
-        aimMode === 'world'
-          ? 'Default: ignores enemies when computing aim depth; converges only on walls, floor, and ceilings so passing enemies never shift trajectory.'
-          : aimMode === 'clamped'
-          ? 'Removes the +0.65m enemy sphere padding and ignores enemies within 3m of the muzzle so close passers-by do not whip the beam.'
-          : 'Legacy: snaps aim depth to enemies under/near the reticle (+0.65m padding) or world surfaces.';
 
       this.contentEl.innerHTML = `
         <div class="pause-overlay interactive" role="dialog" aria-modal="true" aria-label="Gameplay">
@@ -1724,118 +2562,7 @@ export class HudRenderer {
             </div>
 
             <div class="settings-body">
-              <div class="settings-section">
-                <div class="setting-row">
-                  <div class="setting-info">
-                    <div class="setting-label">Weapon Aim Convergence</div>
-                    <div class="setting-desc">${aimModeDesc}</div>
-                  </div>
-                  <div class="setting-control seg-group">${aimModeBtns}</div>
-                </div>
-
-                <div class="setting-row">
-                  <div class="setting-info">
-                    <div class="setting-label">Camera Height (Pivot)</div>
-                    <div class="setting-desc">Vertical look pivot above the floor. PATCH's weapon sits at 0.90m, head at 1.15m.</div>
-                  </div>
-                  <div class="setting-control setting-slider-wrap">
-                    <input type="range" class="setting-range" min="80" max="320" step="5" value="${Math.round(gp.cameraHeight * 100)}" data-range="cameraHeight" />
-                    <span class="setting-val" data-val="cameraHeight">${gp.cameraHeight.toFixed(2)}m</span>
-                  </div>
-                </div>
-
-                <div class="setting-row">
-                  <div class="setting-info">
-                    <div class="setting-label">Camera Lift Offset</div>
-                    <div class="setting-desc">Extra vertical offset on top of the pivot. Lower values sit more inline with the weapon.</div>
-                  </div>
-                  <div class="setting-control setting-slider-wrap">
-                    <input type="range" class="setting-range" min="-80" max="220" step="5" value="${Math.round(gp.cameraLift * 100)}" data-range="cameraLift" />
-                    <span class="setting-val" data-val="cameraLift">${signedM(gp.cameraLift)}</span>
-                  </div>
-                </div>
-
-                <div class="setting-row">
-                  <div class="setting-info">
-                    <div class="setting-label">Camera Distance (Boom)</div>
-                    <div class="setting-desc">Distance of the third-person camera behind PATCH.</div>
-                  </div>
-                  <div class="setting-control setting-slider-wrap">
-                    <input type="range" class="setting-range" min="300" max="1200" step="10" value="${Math.round(gp.cameraDistance * 100)}" data-range="cameraDistance" />
-                    <span class="setting-val" data-val="cameraDistance">${gp.cameraDistance.toFixed(1)}m</span>
-                  </div>
-                </div>
-
-                <div class="setting-row">
-                  <div class="setting-info">
-                    <div class="setting-label">Shoulder Offset</div>
-                    <div class="setting-desc">Horizontal over-the-shoulder shift (negative = left, 0 = centered, positive = right).</div>
-                  </div>
-                  <div class="setting-control setting-slider-wrap">
-                    <input type="range" class="setting-range" min="-200" max="250" step="5" value="${Math.round(gp.cameraShoulder * 100)}" data-range="cameraShoulder" />
-                    <span class="setting-val" data-val="cameraShoulder">${signedM(gp.cameraShoulder)}</span>
-                  </div>
-                </div>
-
-                <div class="setting-row">
-                  <div class="setting-info">
-                    <div class="setting-label">Camera Pitch Angle</div>
-                    <div class="setting-desc">Default vertical tilt on spawn; adjusting previews live behind this menu.</div>
-                  </div>
-                  <div class="setting-control setting-slider-wrap">
-                    <input type="range" class="setting-range" min="-10" max="25" step="1" value="${Math.round(gp.cameraDefaultPitch)}" data-range="cameraDefaultPitch" />
-                    <span class="setting-val" data-val="cameraDefaultPitch">${Math.round(gp.cameraDefaultPitch)}°</span>
-                  </div>
-                </div>
-
-                <div class="setting-row">
-                  <div class="setting-info">
-                    <div class="setting-label">Unlock Rest of Map (Cryo Wing)</div>
-                    <div class="setting-desc">Open or seal Wing 2 (Cryo Foundry &amp; Med-Bay) bulkheads immediately. ${wingCount}/3 wings accessible.</div>
-                  </div>
-                  <div class="setting-control">
-                    <button type="button" class="toggle-pill ${cryoOpen ? 'is-on' : ''}" data-act="toggle-cryo-wing">
-                      <span class="toggle-knob"></span><span>${cryoOpen ? 'UNLOCKED' : 'LOCKED'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div class="setting-row">
-                  <div class="setting-info">
-                    <div class="setting-label">Unlock All Weapons</div>
-                    <div class="setting-desc">Grant access to all ${totalWeapons} weapons immediately for testing. (${unlockedWeaponCount}/${totalWeapons} unlocked)</div>
-                  </div>
-                  <div class="setting-control">
-                    <button type="button" class="btn btn-sm ${allWeaponsUnlocked ? '' : 'btn-primary'}" data-act="gameplay-unlock-weapons" ${allWeaponsUnlocked ? 'disabled' : ''}>
-                      ${allWeaponsUnlocked ? 'All Unlocked' : 'Unlock All'}
-                    </button>
-                  </div>
-                </div>
-
-                <div class="setting-row">
-                  <div class="setting-info">
-                    <div class="setting-label">Unlock All Defenses</div>
-                    <div class="setting-desc">Unlock every floor, wall, and ceiling trap/tower in the build dock. (${unlockedTowerCount}/${totalTowers} unlocked)</div>
-                  </div>
-                  <div class="setting-control">
-                    <button type="button" class="btn btn-sm ${allTowersUnlocked ? '' : 'btn-primary'}" data-act="gameplay-unlock-towers" ${allTowersUnlocked ? 'disabled' : ''}>
-                      ${allTowersUnlocked ? 'All Unlocked' : 'Unlock All'}
-                    </button>
-                  </div>
-                </div>
-
-                <div class="setting-row">
-                  <div class="setting-info">
-                    <div class="setting-label">Unlock All Upgrades &amp; +Scrap</div>
-                    <div class="setting-desc">Max out the full upgrade tree and ensure at least 3,000 scrap. (${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks} ranks)</div>
-                  </div>
-                  <div class="setting-control">
-                    <button type="button" class="btn btn-sm ${allUpgrades ? '' : 'btn-primary'}" data-act="unlock-all" ${allUpgrades ? 'disabled' : ''}>
-                      ${allUpgrades ? 'All Unlocked' : 'Unlock All'}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              ${this.renderGameplaySettingsSection(snap, true)}
             </div>
 
             <div class="settings-footer">
@@ -1895,6 +2622,171 @@ export class HudRenderer {
     `;
     this.bindActions();
     this.bindSettingsControls();
+  }
+
+  private renderGameplaySettingsSection(snap: HudSnapshot, includeOverrides: boolean): string {
+    const unlockedWeaponCount = snap.unlockedWeapons?.length ?? 0;
+    const totalWeapons = WEAPONS.length;
+    const allWeaponsUnlocked = unlockedWeaponCount >= totalWeapons;
+    const unlockedTowerCount = snap.unlockedTowers?.length ?? 0;
+    const totalTowers = TOWERS.length;
+    const allTowersUnlocked = unlockedTowerCount >= totalTowers;
+    const wingCount = snap.unlockedWings?.length ?? 2;
+    const cryoOpen = Boolean(snap.cryoWingUnlocked);
+    const allUpgrades = snap.allUpgradesUnlocked;
+    const aimMode = snap.settings.gameplay.aimConvergence;
+    const gp = snap.settings.gameplay;
+    const signedM = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2)}m`;
+    const aimModeOptions: Array<{ id: AimConvergenceMode; label: string }> = [
+      { id: 'dynamic', label: 'Dynamic' },
+      { id: 'world', label: 'World-Only' },
+      { id: 'clamped', label: 'Clamped' },
+    ];
+    const aimModeBtns = aimModeOptions
+      .map(
+        (opt) =>
+          `<button type="button" class="seg-btn ${aimMode === opt.id ? 'active' : ''}" data-aim-mode="${opt.id}">${opt.label}</button>`
+      )
+      .join('');
+    const aimModeDesc =
+      aimMode === 'world'
+        ? 'Default: ignores enemies when computing aim depth; converges only on walls, floor, and ceilings so passing enemies never shift trajectory.'
+        : aimMode === 'clamped'
+        ? 'Removes the +0.65m enemy sphere padding and ignores enemies within 3m of the muzzle so close passers-by do not whip the beam.'
+        : 'Legacy: snaps aim depth to enemies under/near the reticle (+0.65m padding) or world surfaces.';
+
+    const overridesHtml = includeOverrides
+      ? `
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Unlock All 8 Sectors (Showcase Tour)</div>
+            <div class="setting-desc">Bypass prerequisite locks to deploy straight to any wing including the 50m Grand Starlight Atrium.</div>
+          </div>
+          <div class="setting-control">
+            <button type="button" class="toggle-pill ${snap.showcaseAllSectorsUnlocked ? 'is-on' : ''}" data-act="toggle-showcase-sectors">
+              <span class="toggle-knob"></span><span>${snap.showcaseAllSectorsUnlocked ? 'ALL OPEN' : 'LOCKED'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Unlock Rest of Map (Cryo Wing)</div>
+            <div class="setting-desc">Open or seal Wing 2 (Cryo Foundry &amp; Med-Bay) bulkheads immediately. ${wingCount}/3 wings accessible.</div>
+          </div>
+          <div class="setting-control">
+            <button type="button" class="toggle-pill ${cryoOpen ? 'is-on' : ''}" data-act="toggle-cryo-wing">
+              <span class="toggle-knob"></span><span>${cryoOpen ? 'UNLOCKED' : 'LOCKED'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Unlock All Weapons</div>
+            <div class="setting-desc">Grant access to all ${totalWeapons} weapons immediately for testing. (${unlockedWeaponCount}/${totalWeapons} unlocked)</div>
+          </div>
+          <div class="setting-control">
+            <button type="button" class="btn btn-sm ${allWeaponsUnlocked ? '' : 'btn-primary'}" data-act="gameplay-unlock-weapons" ${allWeaponsUnlocked ? 'disabled' : ''}>
+              ${allWeaponsUnlocked ? 'All Unlocked' : 'Unlock All'}
+            </button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Unlock All Defenses</div>
+            <div class="setting-desc">Unlock every floor, wall, and ceiling trap/tower in the build dock. (${unlockedTowerCount}/${totalTowers} unlocked)</div>
+          </div>
+          <div class="setting-control">
+            <button type="button" class="btn btn-sm ${allTowersUnlocked ? '' : 'btn-primary'}" data-act="gameplay-unlock-towers" ${allTowersUnlocked ? 'disabled' : ''}>
+              ${allTowersUnlocked ? 'All Unlocked' : 'Unlock All'}
+            </button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Unlock All Upgrades &amp; +Scrap</div>
+            <div class="setting-desc">Max out the full upgrade tree and ensure at least 3,000 scrap. (${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks} ranks)</div>
+          </div>
+          <div class="setting-control">
+            <button type="button" class="btn btn-sm ${allUpgrades ? '' : 'btn-primary'}" data-act="unlock-all" ${allUpgrades ? 'disabled' : ''}>
+              ${allUpgrades ? 'All Unlocked' : 'Unlock All'}
+            </button>
+          </div>
+        </div>
+      `
+      : '';
+
+    return `
+      <div class="settings-section">
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Weapon Aim Convergence</div>
+            <div class="setting-desc">${aimModeDesc}</div>
+          </div>
+          <div class="setting-control seg-group">${aimModeBtns}</div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Camera Height (Pivot)</div>
+            <div class="setting-desc">Vertical look pivot above the floor. PATCH's weapon sits at 0.90m, head at 1.15m.</div>
+          </div>
+          <div class="setting-control setting-slider-wrap">
+            <input type="range" class="setting-range" min="80" max="320" step="5" value="${Math.round(gp.cameraHeight * 100)}" data-range="cameraHeight" />
+            <span class="setting-val" data-val="cameraHeight">${gp.cameraHeight.toFixed(2)}m</span>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Camera Lift Offset</div>
+            <div class="setting-desc">Extra vertical offset on top of the pivot. Lower values sit more inline with the weapon.</div>
+          </div>
+          <div class="setting-control setting-slider-wrap">
+            <input type="range" class="setting-range" min="-80" max="220" step="5" value="${Math.round(gp.cameraLift * 100)}" data-range="cameraLift" />
+            <span class="setting-val" data-val="cameraLift">${signedM(gp.cameraLift)}</span>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Camera Distance (Boom)</div>
+            <div class="setting-desc">Distance of the third-person camera behind PATCH.</div>
+          </div>
+          <div class="setting-control setting-slider-wrap">
+            <input type="range" class="setting-range" min="300" max="1200" step="10" value="${Math.round(gp.cameraDistance * 100)}" data-range="cameraDistance" />
+            <span class="setting-val" data-val="cameraDistance">${gp.cameraDistance.toFixed(1)}m</span>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Shoulder Offset</div>
+            <div class="setting-desc">Horizontal over-the-shoulder shift (negative = left, 0 = centered, positive = right).</div>
+          </div>
+          <div class="setting-control setting-slider-wrap">
+            <input type="range" class="setting-range" min="-200" max="250" step="5" value="${Math.round(gp.cameraShoulder * 100)}" data-range="cameraShoulder" />
+            <span class="setting-val" data-val="cameraShoulder">${signedM(gp.cameraShoulder)}</span>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Camera Pitch Angle</div>
+            <div class="setting-desc">Default vertical tilt on spawn; adjusting previews live behind this menu.</div>
+          </div>
+          <div class="setting-control setting-slider-wrap">
+            <input type="range" class="setting-range" min="-10" max="25" step="1" value="${Math.round(gp.cameraDefaultPitch)}" data-range="cameraDefaultPitch" />
+            <span class="setting-val" data-val="cameraDefaultPitch">${Math.round(gp.cameraDefaultPitch)}°</span>
+          </div>
+        </div>
+
+        ${overridesHtml}
+      </div>
+    `;
   }
 
   private renderSoundSettings(snap: HudSnapshot): string {
@@ -2387,7 +3279,24 @@ export class HudRenderer {
           this.applyFpsToggleState();
         } else if (act === 'open-tree') this.engine.setMode('upgrades');
         else if (act === 'open-lab') this.engine.setMode('lab');
-        else if (act === 'send-wave') this.engine.startWave();
+        else if (act === 'open-staging') {
+          this.engine.playUiClick();
+          if (this.campaignHooks.openStagingMenu) this.campaignHooks.openStagingMenu();
+          else this.engine.setMode('staging');
+        } else if (act === 'deploy-selected') {
+          this.engine.playUiClick();
+          const snap = this.currentSnap;
+          if (snap) {
+            const targetId = this.resolveStagingSector(snap, this.getSectorSummaries(snap));
+            if (this.campaignHooks.deployToSector) this.campaignHooks.deployToSector(targetId);
+            else this.engine.startFreshGame();
+          }
+        } else if (act === 'toggle-showcase-sectors') {
+          this.engine.playUiClick();
+          const next = !Boolean(this.currentSnap?.showcaseAllSectorsUnlocked);
+          this.campaignHooks.setShowcaseUnlockAllSectors?.(next);
+          this.forceRerender();
+        } else if (act === 'send-wave') this.engine.startWave();
         else if (act === 'spawn-all') this.engine.spawnAllSpeciesShowcase();
         else if (act === 'spawn-boss') this.engine.spawnBossNow();
         else if (act === 'toggle-cam') this.engine.toggleTacticalCam();
@@ -2398,8 +3307,8 @@ export class HudRenderer {
         else if (act === 'toggle-remove') this.engine.toggleRemoveMode();
         else if (act === 'unlock-all') this.engine.unlockAllUpgrades();
         else if (act === 'reset-tree') this.engine.resetUpgrades();
-        else if (act === 'toggle-cryo-wing') (this.engine as unknown as OptionalEngineHooks).toggleCryoWing?.();
-        else if (act === 'dismiss-radio') (this.engine as unknown as OptionalEngineHooks).dismissRadio?.();
+        else if (act === 'toggle-cryo-wing') this.campaignHooks.toggleCryoWing?.();
+        else if (act === 'dismiss-radio') this.campaignHooks.dismissRadio?.();
       };
     });
 

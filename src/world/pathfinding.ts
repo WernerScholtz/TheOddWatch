@@ -1,4 +1,5 @@
-import type { TowerType, WingId } from '../types';
+import type { TileZone, TowerType, WingId } from '../types';
+import type { SectorDef } from '../game/sectors';
 import {
   ARENA_DEPTH,
   ARENA_WIDTH,
@@ -10,8 +11,6 @@ import {
   PILLAR_TILES,
   SPAWN_TILES,
   TILE_SIZE,
-  gridToWorld,
-  worldToGrid,
 } from '../game/data';
 import {
   CRYO_BULKHEAD_DOORS,
@@ -345,6 +344,24 @@ const DIRS: Array<[number, number, number]> = [
  *   guiding aliens to attack & shatter the physical blocking tower/barricade in front of them.
  */
 export class DungeonPathfinder {
+  public cols = GRID_COLS;
+  public rows = GRID_ROWS;
+  public tileSize = TILE_SIZE;
+  public sub = SUB;
+  public navCell = TILE_SIZE / SUB;
+  public navCols = GRID_COLS * SUB;
+  public navRows = GRID_ROWS * SUB;
+  private navCount = NAV_COUNT;
+  public arenaWidth = ARENA_WIDTH;
+  public arenaDepth = ARENA_DEPTH;
+  private sectorMode = false;
+  private currentMap: TileZone[][] = CITADEL_MAP;
+  private pillarList: Array<[number, number]> = PILLAR_TILES;
+  private spawnList: Array<[number, number]> = SPAWN_TILES;
+  private coreList: Array<[number, number]> = CORE_TILES;
+  private northBiasRow = 32;
+  private southBiasRow = 38;
+
   public pillarMask: boolean[][] = [];
   public voidMask: boolean[][] = [];
   public conduitMask: boolean[][] = [];
@@ -410,32 +427,172 @@ export class DungeonPathfinder {
     this.reset();
   }
 
-  public reset(): void {
-    this.pillarMask = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(false));
-    this.voidMask = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(false));
-    this.conduitMask = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(false));
-    this.lockedTileMask = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(false));
+  private gridToWorldXY(col: number, row: number): [number, number] {
+    return [
+      (col - (this.cols - 1) / 2) * this.tileSize,
+      (row - (this.rows - 1) / 2) * this.tileSize,
+    ];
+  }
+
+  private worldToGridCR(x: number, z: number): [number, number] {
+    return [
+      Math.round(x / this.tileSize + (this.cols - 1) / 2),
+      Math.round(z / this.tileSize + (this.rows - 1) / 2),
+    ];
+  }
+
+  private allocateNavArrays(): void {
+    const n = this.navCount;
+    if (this.staticBlocked.length === n) return;
+    this.staticBlocked = new Uint8Array(n);
+    this.staticClearance = new Float32Array(n);
+    this.clearance = new Float32Array(n);
+    this.safeX = new Float32Array(n);
+    this.safeZ = new Float32Array(n);
+    this.towerOwner = new Int32Array(n);
+    this.cellBreakCost = new Float32Array(n);
+    this.openFields = {
+      small: new Float32Array(n),
+      medium: new Float32Array(n),
+      large: new Float32Array(n),
+      apex: new Float32Array(n),
+    };
+    this.northFields = {
+      small: new Float32Array(n),
+      medium: new Float32Array(n),
+      large: new Float32Array(n),
+      apex: new Float32Array(n),
+    };
+    this.southFields = {
+      small: new Float32Array(n),
+      medium: new Float32Array(n),
+      large: new Float32Array(n),
+      apex: new Float32Array(n),
+    };
+    this.breachFields = {
+      small: new Float32Array(n),
+      medium: new Float32Array(n),
+      large: new Float32Array(n),
+      apex: new Float32Array(n),
+    };
+    this.airOpenField = new Float32Array(n);
+    this.airNorthField = new Float32Array(n);
+    this.airSouthField = new Float32Array(n);
+    this.scratchField = new Float32Array(n);
+    this.scratchClearance = new Float32Array(n);
+    this.heapIdx = new Int32Array(n * 2);
+    this.heapDist = new Float32Array(n * 2);
+    this.threatField = new Float32Array(n);
+    this.deathHeat = new Float32Array(n);
+  }
+
+  public configureForSector(sector: SectorDef): void {
+    this.sectorMode = true;
+    this.cols = sector.cols;
+    this.rows = sector.rows;
+    this.tileSize = sector.tileSize;
+    this.sub = sector.cols >= 56 || sector.rows >= 56 ? 2 : 4;
+    this.navCell = this.tileSize / this.sub;
+    this.navCols = this.cols * this.sub;
+    this.navRows = this.rows * this.sub;
+    this.navCount = this.navCols * this.navRows;
+    this.arenaWidth = this.cols * this.tileSize;
+    this.arenaDepth = this.rows * this.tileSize;
+    this.currentMap = sector.grid;
+    this.pillarList = sector.pillars;
+    this.spawnList = sector.spawnTiles;
+    this.coreList = sector.coreTiles;
+    this.northBiasRow = Math.floor(this.navRows * 0.44);
+    this.southBiasRow = Math.floor(this.navRows * 0.56);
+
+    this.allocateNavArrays();
+
+    this.pillarMask = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
+    this.voidMask = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
+    this.conduitMask = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
+    this.lockedTileMask = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
 
     this.unlockedWings = new Set(SHIP_WING_ORDER);
     this.shutterClosed = false;
-    this.activeSpawnTiles = SPAWN_TILES.map(([c, r]) => [c, r]);
+    this.activeSpawnTiles = this.spawnList.map(([c, r]) => [c, r]);
 
-    for (let r = 0; r < GRID_ROWS; r++) {
-      for (let c = 0; c < GRID_COLS; c++) {
-        if (CITADEL_MAP[r][c] === 'void') this.voidMask[r][c] = true;
-        if (CITADEL_MAP[r][c] === 'conduit') this.conduitMask[r][c] = true;
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        const z = this.currentMap[r][c];
+        if (z === 'void') this.voidMask[r][c] = true;
+        if (z === 'conduit') this.conduitMask[r][c] = true;
+        if (z === 'pillar') this.pillarMask[r][c] = true;
       }
     }
-    for (const [c, r] of PILLAR_TILES) {
+    for (const [c, r] of this.pillarList) {
+      if (this.inBounds(c, r)) this.pillarMask[r][c] = true;
+    }
+
+    this.coreNavIndices = [];
+    for (const [tc, tr] of this.coreList) {
+      if (!this.inBounds(tc, tr)) continue;
+      const [wx, wz] = this.gridToWorldXY(tc, tr);
+      const [nc, nr] = this.worldToNav(wx, wz);
+      this.coreNavIndices.push(nr * this.navCols + nc);
+    }
+    this.rebuildSpawnNavIndices();
+    this.rebuildLockedMask();
+    this.rebuildStaticNav();
+
+    this.obstacles = [];
+    this.threatSources = [];
+    this.threatField.fill(0);
+    this.deathHeat.fill(0);
+    this.deathHeatAccum = 0;
+    this.syncTowers([]);
+  }
+
+  public reset(): void {
+    this.sectorMode = false;
+    this.cols = GRID_COLS;
+    this.rows = GRID_ROWS;
+    this.tileSize = TILE_SIZE;
+    this.sub = SUB;
+    this.navCell = TILE_SIZE / SUB;
+    this.navCols = GRID_COLS * SUB;
+    this.navRows = GRID_ROWS * SUB;
+    this.navCount = NAV_COUNT;
+    this.arenaWidth = ARENA_WIDTH;
+    this.arenaDepth = ARENA_DEPTH;
+    this.currentMap = CITADEL_MAP;
+    this.pillarList = PILLAR_TILES;
+    this.spawnList = SPAWN_TILES;
+    this.coreList = CORE_TILES;
+    this.northBiasRow = 32;
+    this.southBiasRow = 38;
+
+    this.allocateNavArrays();
+
+    this.pillarMask = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
+    this.voidMask = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
+    this.conduitMask = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
+    this.lockedTileMask = Array.from({ length: this.rows }, () => Array(this.cols).fill(false));
+
+    this.unlockedWings = new Set(SHIP_WING_ORDER);
+    this.shutterClosed = false;
+    this.activeSpawnTiles = this.spawnList.map(([c, r]) => [c, r]);
+
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        if (this.currentMap[r][c] === 'void') this.voidMask[r][c] = true;
+        if (this.currentMap[r][c] === 'conduit') this.conduitMask[r][c] = true;
+      }
+    }
+    for (const [c, r] of this.pillarList) {
       this.pillarMask[r][c] = true;
     }
 
     // Core & Spawn nav seed indices
     this.coreNavIndices = [];
-    for (const [tc, tr] of CORE_TILES) {
-      const [wx, wz] = gridToWorld(tc, tr);
+    for (const [tc, tr] of this.coreList) {
+      const [wx, wz] = this.gridToWorldXY(tc, tr);
       const [nc, nr] = this.worldToNav(wx, wz);
-      this.coreNavIndices.push(nr * NAV_COLS + nc);
+      this.coreNavIndices.push(nr * this.navCols + nc);
     }
     this.rebuildSpawnNavIndices();
     this.rebuildLockedMask();
@@ -453,15 +610,21 @@ export class DungeonPathfinder {
     this.spawnNavIndices = [];
     for (const [tc, tr] of this.activeSpawnTiles) {
       if (!this.inBounds(tc, tr)) continue;
-      const [wx, wz] = gridToWorld(tc, tr);
+      const [wx, wz] = this.gridToWorldXY(tc, tr);
       const [nc, nr] = this.worldToNav(wx, wz);
-      this.spawnNavIndices.push(nr * NAV_COLS + nc);
+      this.spawnNavIndices.push(nr * this.navCols + nc);
     }
   }
 
   private rebuildLockedMask(): void {
-    for (let r = 0; r < GRID_ROWS; r++) {
-      for (let c = 0; c < GRID_COLS; c++) {
+    if (this.sectorMode) {
+      for (let r = 0; r < this.rows; r++) {
+        this.lockedTileMask[r].fill(false);
+      }
+      return;
+    }
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
         const wing = getWingForTile(c, r);
         this.lockedTileMask[r][c] = wing !== null && !this.unlockedWings.has(wing);
       }
@@ -484,16 +647,19 @@ export class DungeonPathfinder {
 
   private rebuildStaticNav(): void {
     // Precompute exact static signed distance to void chasms, structural pillars, conduits, locked wings & active shutters
-    const halfTile = TILE_SIZE * 0.5;
-    const halfPillar = TILE_SIZE * 0.36; // matches shaft BoxGeometry(TILE_SIZE * 0.72)
+    const halfTile = this.tileSize * 0.5;
+    const halfPillar = this.tileSize * 0.36; // matches shaft BoxGeometry(tileSize * 0.72)
+    const nCols = this.navCols;
+    const nRows = this.navRows;
+    const sub = this.sub;
 
-    for (let nr = 0; nr < NAV_ROWS; nr++) {
+    for (let nr = 0; nr < nRows; nr++) {
       const wz = this.navToWorldZ(nr);
-      const tr = Math.floor(nr / SUB);
-      for (let nc = 0; nc < NAV_COLS; nc++) {
-        const idx = nr * NAV_COLS + nc;
+      const tr = Math.floor(nr / sub);
+      for (let nc = 0; nc < nCols; nc++) {
+        const idx = nr * nCols + nc;
         const wx = this.navToWorldX(nc);
-        const tc = Math.floor(nc / SUB);
+        const tc = Math.floor(nc / sub);
 
         if (
           this.voidMask[tr][tc] ||
@@ -516,7 +682,7 @@ export class DungeonPathfinder {
             const isConduit = this.inBounds(c, r) && this.conduitMask[r][c];
             const isLocked = this.inBounds(c, r) && this.lockedTileMask[r][c];
             if (!isVoid && !isPillar && !isConduit && !isLocked) continue;
-            const [bx, bz] = gridToWorld(c, r);
+            const [bx, bz] = this.gridToWorldXY(c, r);
             const h = isPillar ? halfPillar : halfTile;
             const d = signedDistToOBB(wx, wz, bx, bz, h, h, 0);
             if (d < minD) minD = d;
@@ -587,7 +753,7 @@ export class DungeonPathfinder {
   }
 
   public inBounds(col: number, row: number): boolean {
-    return col >= 0 && col < GRID_COLS && row >= 0 && row < GRID_ROWS;
+    return col >= 0 && col < this.cols && row >= 0 && row < this.rows;
   }
 
   public isVoid(col: number, row: number): boolean {
@@ -597,10 +763,20 @@ export class DungeonPathfinder {
 
   public isReserved(col: number, row: number): boolean {
     if (this.activeSpawnTiles.some(([c, r]) => c === col && r === row)) return true;
-    if (SPAWN_TILES.some(([c, r]) => c === col && r === row)) return true;
-    if (CORE_TILES.some(([c, r]) => c === col && r === row)) return true;
+    if (this.spawnList.some(([c, r]) => c === col && r === row)) return true;
+    if (this.coreList.some(([c, r]) => c === col && r === row)) return true;
+    if (this.sectorMode) {
+      // Reserve immediate 1-tile lip in front of spawns and 1-tile ring around core dais
+      for (const [sc, sr] of this.spawnList) {
+        if (Math.abs(col - sc) <= 1 && Math.abs(row - sr) <= 1) return true;
+      }
+      for (const [cc, cr] of this.coreList) {
+        if (Math.abs(col - cc) <= 1 && Math.abs(row - cr) <= 1) return true;
+      }
+      return false;
+    }
     if (col === 1 && (row === 5 || row === 6 || row === 11 || row === 12)) return true;
-    if (col === GRID_COLS - 3 && (row === 8 || row === 9)) return true;
+    if (col === this.cols - 3 && (row === 8 || row === 9)) return true;
     return false;
   }
 
@@ -615,31 +791,31 @@ export class DungeonPathfinder {
   }
 
   public isPointReserved(x: number, z: number, pad = 0): boolean {
-    const [col, row] = worldToGrid(x, z);
+    const [col, row] = this.worldToGridCR(x, z);
     if (this.isReserved(col, row)) return true;
     if (pad <= 0) return false;
     for (const [sc, sr] of this.activeSpawnTiles) {
-      const [sx, sz] = gridToWorld(sc, sr);
-      if (Math.hypot(x - sx, z - sz) < TILE_SIZE * 0.65 + pad) return true;
+      const [sx, sz] = this.gridToWorldXY(sc, sr);
+      if (Math.hypot(x - sx, z - sz) < this.tileSize * 0.65 + pad) return true;
     }
-    for (const [cc, cr] of CORE_TILES) {
-      const [cx, cz] = gridToWorld(cc, cr);
-      if (Math.hypot(x - cx, z - cz) < TILE_SIZE * 0.8 + pad) return true;
+    for (const [cc, cr] of this.coreList) {
+      const [cx, cz] = this.gridToWorldXY(cc, cr);
+      if (Math.hypot(x - cx, z - cz) < this.tileSize * 0.8 + pad) return true;
     }
     return false;
   }
 
   private navToWorldX(nc: number): number {
-    return -ARENA_WIDTH * 0.5 + (nc + 0.5) * NAV_CELL;
+    return -this.arenaWidth * 0.5 + (nc + 0.5) * this.navCell;
   }
 
   private navToWorldZ(nr: number): number {
-    return -ARENA_DEPTH * 0.5 + (nr + 0.5) * NAV_CELL;
+    return -this.arenaDepth * 0.5 + (nr + 0.5) * this.navCell;
   }
 
   private worldToNav(x: number, z: number): [number, number] {
-    const nc = Math.max(0, Math.min(NAV_COLS - 1, Math.floor((x + ARENA_WIDTH * 0.5) / NAV_CELL)));
-    const nr = Math.max(0, Math.min(NAV_ROWS - 1, Math.floor((z + ARENA_DEPTH * 0.5) / NAV_CELL)));
+    const nc = Math.max(0, Math.min(this.navCols - 1, Math.floor((x + this.arenaWidth * 0.5) / this.navCell)));
+    const nr = Math.max(0, Math.min(this.navRows - 1, Math.floor((z + this.arenaDepth * 0.5) / this.navCell)));
     return [nc, nr];
   }
 
@@ -652,17 +828,18 @@ export class DungeonPathfinder {
   ): void {
     const fp = getTowerFootprintSpec(obs.type);
     const bound = (fp.shape === 'circle' ? fp.radius : Math.hypot(fp.halfW, fp.halfD)) + 2.6;
-    const minC = Math.max(0, Math.floor((obs.x - bound + ARENA_WIDTH * 0.5) / NAV_CELL));
-    const maxC = Math.min(NAV_COLS - 1, Math.floor((obs.x + bound + ARENA_WIDTH * 0.5) / NAV_CELL));
-    const minR = Math.max(0, Math.floor((obs.z - bound + ARENA_DEPTH * 0.5) / NAV_CELL));
-    const maxR = Math.min(NAV_ROWS - 1, Math.floor((obs.z + bound + ARENA_DEPTH * 0.5) / NAV_CELL));
+    const minC = Math.max(0, Math.floor((obs.x - bound + this.arenaWidth * 0.5) / this.navCell));
+    const maxC = Math.min(this.navCols - 1, Math.floor((obs.x + bound + this.arenaWidth * 0.5) / this.navCell));
+    const minR = Math.max(0, Math.floor((obs.z - bound + this.arenaDepth * 0.5) / this.navCell));
+    const maxR = Math.min(this.navRows - 1, Math.floor((obs.z + bound + this.arenaDepth * 0.5) / this.navCell));
 
     const hpFactor = 0.65 + 0.35 * Math.max(0.1, obs.hpRatio);
     const breakCost = (obs.isBarricade ? 16 : 30) * hpFactor;
+    const nCols = this.navCols;
 
     for (let nr = minR; nr <= maxR; nr++) {
       const wz = this.navToWorldZ(nr);
-      const rowOff = nr * NAV_COLS;
+      const rowOff = nr * nCols;
       for (let nc = minC; nc <= maxC; nc++) {
         const idx = rowOff + nc;
         if (this.staticBlocked[idx]) continue;
@@ -694,8 +871,8 @@ export class DungeonPathfinder {
   }
 
   private exactClearanceAt(wx: number, wz: number): number {
-    const tc = Math.floor((wx + ARENA_WIDTH * 0.5) / TILE_SIZE);
-    const tr = Math.floor((wz + ARENA_DEPTH * 0.5) / TILE_SIZE);
+    const tc = Math.floor((wx + this.arenaWidth * 0.5) / this.tileSize);
+    const tr = Math.floor((wz + this.arenaDepth * 0.5) / this.tileSize);
     if (
       !this.inBounds(tc, tr) ||
       this.voidMask[tr][tc] ||
@@ -705,8 +882,8 @@ export class DungeonPathfinder {
     ) {
       return 0;
     }
-    const halfTile = TILE_SIZE * 0.5;
-    const halfPillar = TILE_SIZE * 0.36;
+    const halfTile = this.tileSize * 0.5;
+    const halfPillar = this.tileSize * 0.36;
     let minD = 3.2;
     for (let dr = -1; dr <= 1; dr++) {
       for (let dc = -1; dc <= 1; dc++) {
@@ -717,7 +894,7 @@ export class DungeonPathfinder {
         const isConduit = this.inBounds(c, r) && this.conduitMask[r][c];
         const isLocked = this.inBounds(c, r) && this.lockedTileMask[r][c];
         if (!isVoid && !isPillar && !isConduit && !isLocked) continue;
-        const [bx, bz] = gridToWorld(c, r);
+        const [bx, bz] = this.gridToWorldXY(c, r);
         const h = isPillar ? halfPillar : halfTile;
         const d = signedDistToOBB(wx, wz, bx, bz, h, h, 0);
         if (d < minD) minD = d;
@@ -733,33 +910,38 @@ export class DungeonPathfinder {
 
   /**
    * Within each free nav cell near walls/barricades, shifts its navigation anchor point
-   * to the highest-clearance spot inside the cell (max +-0.39m). This eliminates half-cell
-   * quantization error so e.g. a 2.0m gap straddling two cell boundaries still computes its
-   * exact 1.0m center clearance AND aliens steer dead-center through the gap.
+   * to the highest-clearance spot inside the cell (max +-0.49*navCell). When `sub === 2`,
+   * samples both inner (0.24) and outer (0.48) rings (16 offsets) for millimeter-accurate gaps.
    */
   private refineGapCenters(): void {
-    const h = NAV_CELL * 0.49;
-    const offsets: Array<[number, number]> = [
-      [-h, 0],
-      [h, 0],
-      [0, -h],
-      [0, h],
-      [-h, -h],
-      [h, -h],
-      [-h, h],
-      [h, h],
-    ];
-    for (let nr = 0; nr < NAV_ROWS; nr++) {
+    const h = this.navCell * 0.48;
+    const h2 = this.navCell * 0.24;
+    const offsets: Array<[number, number]> =
+      this.sub === 2
+        ? [
+            [-h2, 0], [h2, 0], [0, -h2], [0, h2],
+            [-h2, -h2], [h2, -h2], [-h2, h2], [h2, h2],
+            [-h, 0], [h, 0], [0, -h], [0, h],
+            [-h, -h], [h, -h], [-h, h], [h, h],
+          ]
+        : [
+            [-h, 0], [h, 0], [0, -h], [0, h],
+            [-h, -h], [h, -h], [-h, h], [h, h],
+          ];
+    const nRows = this.navRows;
+    const nCols = this.navCols;
+    const oLen = offsets.length;
+    for (let nr = 0; nr < nRows; nr++) {
       const wz = this.navToWorldZ(nr);
-      const rowOff = nr * NAV_COLS;
-      for (let nc = 0; nc < NAV_COLS; nc++) {
+      const rowOff = nr * nCols;
+      for (let nc = 0; nc < nCols; nc++) {
         const idx = rowOff + nc;
         const wx = this.navToWorldX(nc);
         let bx = wx;
         let bz = wz;
         let bestD = this.clearance[idx];
         if (!this.staticBlocked[idx] && this.towerOwner[idx] < 0 && bestD > 0.01 && bestD < 2.2) {
-          for (let k = 0; k < 8; k++) {
+          for (let k = 0; k < oLen; k++) {
             const cx = wx + offsets[k][0];
             const cz = wz + offsets[k][1];
             const d = this.exactClearanceAt(cx, cz);
@@ -839,14 +1021,19 @@ export class DungeonPathfinder {
     const staticBlocked = this.staticBlocked;
     const ownerArr = this.towerOwner;
     const breakArr = this.cellBreakCost;
+    const nCols = this.navCols;
+    const nRows = this.navRows;
+    const nRowBias = this.northBiasRow;
+    const sRowBias = this.southBiasRow;
+    const hDist = this.heapDist;
 
     while (heapSize > 0) {
-      const curD = this.heapDist[0];
+      const curD = hDist[0];
       const cur = pop();
       if (curD > field[cur]) continue;
 
-      const cc = cur % NAV_COLS;
-      const cr = (cur - cc) / NAV_COLS;
+      const cc = cur % nCols;
+      const cr = (cur - cc) / nCols;
 
       for (let k = 0; k < 8; k++) {
         const dc = DIRS[k][0];
@@ -854,19 +1041,19 @@ export class DungeonPathfinder {
         const baseStep = DIRS[k][2];
         const nc = cc + dc;
         const nr = cr + dr;
-        if (nc < 0 || nc >= NAV_COLS || nr < 0 || nr >= NAV_ROWS) continue;
-        const nIdx = nr * NAV_COLS + nc;
+        if (nc < 0 || nc >= nCols || nr < 0 || nr >= nRows) continue;
+        const nIdx = nr * nCols + nc;
         if (staticBlocked[nIdx]) continue;
 
         const clr = clearanceArr[nIdx];
         if (!allowBreak) {
           if (clr < req) continue;
           if (dc !== 0 && dr !== 0) {
-            if (clearanceArr[cr * NAV_COLS + nc] < req || clearanceArr[nr * NAV_COLS + cc] < req) continue;
+            if (clearanceArr[cr * nCols + nc] < req || clearanceArr[nr * nCols + cc] < req) continue;
           }
         } else {
           if (dc !== 0 && dr !== 0) {
-            if (staticBlocked[cr * NAV_COLS + nc] || staticBlocked[nr * NAV_COLS + cc]) continue;
+            if (staticBlocked[cr * nCols + nc] || staticBlocked[nr * nCols + cc]) continue;
           }
         }
 
@@ -879,9 +1066,9 @@ export class DungeonPathfinder {
             stepCost += 52;
           }
         } else if (bias === 'north') {
-          stepCost *= nr < 32 ? 0.78 : nr > 38 ? 1.32 : 1.0;
+          stepCost *= nr < nRowBias ? 0.78 : nr > sRowBias ? 1.32 : 1.0;
         } else if (bias === 'south') {
-          stepCost *= nr > 38 ? 0.78 : nr < 32 ? 1.32 : 1.0;
+          stepCost *= nr > sRowBias ? 0.78 : nr < nRowBias ? 1.32 : 1.0;
         }
 
         const nd = curD + stepCost;
@@ -915,14 +1102,16 @@ export class DungeonPathfinder {
     this.obstacles = [...prevObs, candidate];
     const fp = getTowerFootprintSpec(candidate.type);
     const bound = (fp.shape === 'circle' ? fp.radius : Math.hypot(fp.halfW, fp.halfD)) + 2.4;
-    const minC = Math.max(0, Math.floor((candidate.x - bound + ARENA_WIDTH * 0.5) / NAV_CELL));
-    const maxC = Math.min(NAV_COLS - 1, Math.floor((candidate.x + bound + ARENA_WIDTH * 0.5) / NAV_CELL));
-    const minR = Math.max(0, Math.floor((candidate.z - bound + ARENA_DEPTH * 0.5) / NAV_CELL));
-    const maxR = Math.min(NAV_ROWS - 1, Math.floor((candidate.z + bound + ARENA_DEPTH * 0.5) / NAV_CELL));
-    const h = NAV_CELL * 0.49;
+    const nCols = this.navCols;
+    const nRows = this.navRows;
+    const minC = Math.max(0, Math.floor((candidate.x - bound + this.arenaWidth * 0.5) / this.navCell));
+    const maxC = Math.min(nCols - 1, Math.floor((candidate.x + bound + this.arenaWidth * 0.5) / this.navCell));
+    const minR = Math.max(0, Math.floor((candidate.z - bound + this.arenaDepth * 0.5) / this.navCell));
+    const maxR = Math.min(nRows - 1, Math.floor((candidate.z + bound + this.arenaDepth * 0.5) / this.navCell));
+    const h = this.navCell * 0.48;
     for (let nr = minR; nr <= maxR; nr++) {
       const wz = this.navToWorldZ(nr);
-      const rowOff = nr * NAV_COLS;
+      const rowOff = nr * nCols;
       for (let nc = minC; nc <= maxC; nc++) {
         const idx = rowOff + nc;
         if (this.staticBlocked[idx] || this.towerOwner[idx] >= 0) continue;
@@ -959,8 +1148,10 @@ export class DungeonPathfinder {
     alienRadius: number
   ): { dx: number; dz: number; targetTowerId: number | null; breaching: boolean } {
     const tier = getAlienSizeTier(alienRadius);
+    const nCols = this.navCols;
+    const nRows = this.navRows;
     const [nc, nr] = this.worldToNav(x, z);
-    const curIdx = nr * NAV_COLS + nc;
+    const curIdx = nr * nCols + nc;
 
     const openField = this.openFields[tier];
     const req = TIER_CLEARANCE[tier];
@@ -975,8 +1166,8 @@ export class DungeonPathfinder {
       for (const [dc, dr] of DIRS) {
         const c2 = nc + dc;
         const r2 = nr + dr;
-        if (c2 < 0 || c2 >= NAV_COLS || r2 < 0 || r2 >= NAV_ROWS) continue;
-        const idx2 = r2 * NAV_COLS + c2;
+        if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
+        const idx2 = r2 * nCols + c2;
         if (this.staticBlocked[idx2] || this.towerOwner[idx2] >= 0) continue;
         if (openField[idx2] < bestVal) {
           bestVal = openField[idx2];
@@ -984,8 +1175,8 @@ export class DungeonPathfinder {
         }
       }
       if (bestIdx >= 0) {
-        const tx = this.navToWorldX(bestIdx % NAV_COLS);
-        const tz = this.navToWorldZ(Math.floor(bestIdx / NAV_COLS));
+        const tx = this.navToWorldX(bestIdx % nCols);
+        const tz = this.navToWorldZ(Math.floor(bestIdx / nCols));
         const d = Math.hypot(tx - x, tz - z) || 1;
         return { dx: (tx - x) / d, dz: (tz - z) / d, targetTowerId: null, breaching: false };
       }
@@ -1008,18 +1199,18 @@ export class DungeonPathfinder {
       const dr = DIRS[k][1];
       const c2 = nc + dc;
       const r2 = nr + dr;
-      if (c2 < 0 || c2 >= NAV_COLS || r2 < 0 || r2 >= NAV_ROWS) continue;
-      const idx2 = r2 * NAV_COLS + c2;
+      if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
+      const idx2 = r2 * nCols + c2;
       if (this.staticBlocked[idx2]) continue;
 
       if (!useBreach) {
         if (this.clearance[idx2] < req) continue;
         if (dc !== 0 && dr !== 0) {
-          if (this.clearance[nr * NAV_COLS + c2] < req || this.clearance[r2 * NAV_COLS + nc] < req) continue;
+          if (this.clearance[nr * nCols + c2] < req || this.clearance[r2 * nCols + nc] < req) continue;
         }
       } else {
         if (dc !== 0 && dr !== 0) {
-          if (this.staticBlocked[nr * NAV_COLS + c2] || this.staticBlocked[r2 * NAV_COLS + nc]) continue;
+          if (this.staticBlocked[nr * nCols + c2] || this.staticBlocked[r2 * nCols + nc]) continue;
         }
       }
 
@@ -1032,12 +1223,12 @@ export class DungeonPathfinder {
     }
 
     if (bestCol === nc && bestRow === nr) {
-      const [cx, cz] = gridToWorld(CORE_TILES[0][0], CORE_TILES[0][1]);
+      const [cx, cz] = this.gridToWorldXY(this.coreList[0][0], this.coreList[0][1]);
       const d = Math.hypot(cx - x, cz - z) || 1;
       return { dx: (cx - x) / d, dz: (cz - z) / d, targetTowerId: null, breaching: useBreach };
     }
 
-    const bestIdx = bestRow * NAV_COLS + bestCol;
+    const bestIdx = bestRow * nCols + bestCol;
     const owner = this.towerOwner[bestIdx];
     if (useBreach && owner >= 0) {
       const tx = this.navToWorldX(bestCol);
@@ -1053,8 +1244,8 @@ export class DungeonPathfinder {
     for (let k = 0; k < 8; k++) {
       const c2 = bestCol + DIRS[k][0];
       const r2 = bestRow + DIRS[k][1];
-      if (c2 < 0 || c2 >= NAV_COLS || r2 < 0 || r2 >= NAV_ROWS) continue;
-      const idx2 = r2 * NAV_COLS + c2;
+      if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
+      const idx2 = r2 * nCols + c2;
       if (this.staticBlocked[idx2] || this.towerOwner[idx2] >= 0) continue;
       if (!useBreach && this.clearance[idx2] < req) continue;
       const v = field[idx2];
@@ -1065,7 +1256,7 @@ export class DungeonPathfinder {
       }
     }
 
-    const goalIdx = goalRow * NAV_COLS + goalCol;
+    const goalIdx = goalRow * nCols + goalCol;
     const tx = this.safeX[goalIdx] || this.navToWorldX(goalCol);
     const tz = this.safeZ[goalIdx] || this.navToWorldZ(goalRow);
     const dirX = tx - x;
@@ -1094,8 +1285,10 @@ export class DungeonPathfinder {
     pref: RoutePreference,
     lateralBias: number
   ): { dx: number; dz: number } {
+    const nCols = this.navCols;
+    const nRows = this.navRows;
     const [nc, nr] = this.worldToNav(x, z);
-    const curIdx = nr * NAV_COLS + nc;
+    const curIdx = nr * nCols + nc;
     const req = TIER_CLEARANCE.medium;
     const field =
       pref === 'north'
@@ -1112,8 +1305,8 @@ export class DungeonPathfinder {
       for (const [dc, dr] of DIRS) {
         const c2 = nc + dc;
         const r2 = nr + dr;
-        if (c2 < 0 || c2 >= NAV_COLS || r2 < 0 || r2 >= NAV_ROWS) continue;
-        const idx2 = r2 * NAV_COLS + c2;
+        if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
+        const idx2 = r2 * nCols + c2;
         if (this.staticBlocked[idx2]) continue;
         if (this.airOpenField[idx2] < bestVal) {
           bestVal = this.airOpenField[idx2];
@@ -1121,8 +1314,8 @@ export class DungeonPathfinder {
         }
       }
       if (bestIdx >= 0) {
-        const tx = this.navToWorldX(bestIdx % NAV_COLS);
-        const tz = this.navToWorldZ(Math.floor(bestIdx / NAV_COLS));
+        const tx = this.navToWorldX(bestIdx % nCols);
+        const tz = this.navToWorldZ(Math.floor(bestIdx / nCols));
         const d = Math.hypot(tx - x, tz - z) || 1;
         return { dx: (tx - x) / d, dz: (tz - z) / d };
       }
@@ -1137,13 +1330,13 @@ export class DungeonPathfinder {
       const dr = DIRS[k][1];
       const c2 = nc + dc;
       const r2 = nr + dr;
-      if (c2 < 0 || c2 >= NAV_COLS || r2 < 0 || r2 >= NAV_ROWS) continue;
-      const idx2 = r2 * NAV_COLS + c2;
+      if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
+      const idx2 = r2 * nCols + c2;
       if (this.staticBlocked[idx2] || this.staticClearance[idx2] < req) continue;
       if (dc !== 0 && dr !== 0) {
         if (
-          this.staticClearance[nr * NAV_COLS + c2] < req ||
-          this.staticClearance[r2 * NAV_COLS + nc] < req
+          this.staticClearance[nr * nCols + c2] < req ||
+          this.staticClearance[r2 * nCols + nc] < req
         ) {
           continue;
         }
@@ -1157,7 +1350,7 @@ export class DungeonPathfinder {
     }
 
     if (bestCol === nc && bestRow === nr) {
-      const [cx, cz] = gridToWorld(CORE_TILES[0][0], CORE_TILES[0][1]);
+      const [cx, cz] = this.gridToWorldXY(this.coreList[0][0], this.coreList[0][1]);
       const d = Math.hypot(cx - x, cz - z) || 1;
       return { dx: (cx - x) / d, dz: (cz - z) / d };
     }
@@ -1169,8 +1362,8 @@ export class DungeonPathfinder {
     for (let k = 0; k < 8; k++) {
       const c2 = bestCol + DIRS[k][0];
       const r2 = bestRow + DIRS[k][1];
-      if (c2 < 0 || c2 >= NAV_COLS || r2 < 0 || r2 >= NAV_ROWS) continue;
-      const idx2 = r2 * NAV_COLS + c2;
+      if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
+      const idx2 = r2 * nCols + c2;
       if (this.staticBlocked[idx2] || this.staticClearance[idx2] < req) continue;
       const v = field[idx2];
       if (v < secondBest) {
@@ -1188,7 +1381,7 @@ export class DungeonPathfinder {
     const ndx = dirX / dLen;
     const ndz = dirZ / dLen;
 
-    const bestIdx = bestRow * NAV_COLS + bestCol;
+    const bestIdx = bestRow * nCols + bestCol;
     const roomToSpare = Math.max(0, this.staticClearance[bestIdx] - req);
     const spread = Math.min(roomToSpare * 0.55, Math.abs(lateralBias)) * Math.sign(lateralBias);
     const sx = tx - ndz * spread - x;
@@ -1206,39 +1399,39 @@ export class DungeonPathfinder {
   public resolveAirCollisions(x: number, z: number, circleR: number): { x: number; z: number } {
     let rx = x;
     let rz = z;
-    const halfTile = TILE_SIZE * 0.5;
+    const halfTile = this.tileSize * 0.5;
     const wallFp: FootprintSpec = {
       shape: 'obb',
       halfW: halfTile + 0.3, // matches exact inner face of wallEdgeGeo
       halfD: halfTile + 0.3,
       radius: halfTile + 0.3,
     };
-    const halfPillar = TILE_SIZE * 0.36;
+    const halfPillar = this.tileSize * 0.36;
     const pillarFp: FootprintSpec = { shape: 'obb', halfW: halfPillar, halfD: halfPillar, radius: halfPillar };
     const conduitFp: FootprintSpec = { shape: 'obb', halfW: halfTile, halfD: halfTile, radius: halfTile };
 
     for (let iter = 0; iter < 2; iter++) {
-      const [tc, tr] = worldToGrid(rx, rz);
+      const [tc, tr] = this.worldToGridCR(rx, rz);
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
           const c = tc + dc;
           const r = tr + dr;
           if (!this.inBounds(c, r) || this.voidMask[r][c]) {
-            const [wx, wz] = gridToWorld(c, r);
+            const [wx, wz] = this.gridToWorldXY(c, r);
             const res = resolveCircleVsFootprint(rx, rz, circleR, wx, wz, 0, wallFp);
             if (res.hit) {
               rx = res.x;
               rz = res.z;
             }
           } else if (this.pillarMask[r][c]) {
-            const [px, pz] = gridToWorld(c, r);
+            const [px, pz] = this.gridToWorldXY(c, r);
             const res = resolveCircleVsFootprint(rx, rz, circleR, px, pz, 0, pillarFp);
             if (res.hit) {
               rx = res.x;
               rz = res.z;
             }
           } else if (this.conduitMask[r][c] || this.lockedTileMask[r][c]) {
-            const [cx, cz] = gridToWorld(c, r);
+            const [cx, cz] = this.gridToWorldXY(c, r);
             const res = resolveCircleVsFootprint(rx, rz, circleR, cx, cz, 0, conduitFp);
             if (res.hit) {
               rx = res.x;
@@ -1286,9 +1479,9 @@ export class DungeonPathfinder {
     }
 
     // Nearby structural pillars & raised conduit decks
-    const [tc, tr] = worldToGrid(rx, rz);
-    const halfPillar = TILE_SIZE * 0.36;
-    const halfConduit = TILE_SIZE * 0.5;
+    const [tc, tr] = this.worldToGridCR(rx, rz);
+    const halfPillar = this.tileSize * 0.36;
+    const halfConduit = this.tileSize * 0.5;
     const pillarFp: FootprintSpec = { shape: 'obb', halfW: halfPillar, halfD: halfPillar, radius: halfPillar };
     const conduitFp: FootprintSpec = { shape: 'obb', halfW: halfConduit, halfD: halfConduit, radius: halfConduit };
     for (let dr = -1; dr <= 1; dr++) {
@@ -1297,14 +1490,14 @@ export class DungeonPathfinder {
         const r = tr + dr;
         if (!this.inBounds(c, r)) continue;
         if (this.pillarMask[r][c]) {
-          const [px, pz] = gridToWorld(c, r);
+          const [px, pz] = this.gridToWorldXY(c, r);
           const res = resolveCircleVsFootprint(rx, rz, circleR, px, pz, 0, pillarFp);
           if (res.hit) {
             rx = res.x;
             rz = res.z;
           }
         } else if (this.conduitMask[r][c] || this.lockedTileMask[r][c]) {
-          const [px, pz] = gridToWorld(c, r);
+          const [px, pz] = this.gridToWorldXY(c, r);
           const res = resolveCircleVsFootprint(rx, rz, circleR, px, pz, 0, conduitFp);
           if (res.hit) {
             rx = res.x;
@@ -1322,16 +1515,16 @@ export class DungeonPathfinder {
    * Center conduit bastions (`CONDUIT_HEIGHT`) are walkable once the player clears their deck top.
    */
   public getPlayerSupportHeight(x: number, z: number, footRadius = 0.44): number {
-    const halfTile = TILE_SIZE * 0.5;
+    const halfTile = this.tileSize * 0.5;
     const halfW = halfTile + 0.05; // matches conduitFp width (capped ends)
     const halfD = halfTile;        // matches conduitFp depth (top hard-deck rails)
-    const [tc, tr] = worldToGrid(x, z);
+    const [tc, tr] = this.worldToGridCR(x, z);
     for (let dr = -1; dr <= 1; dr++) {
       for (let dc = -1; dc <= 1; dc++) {
         const c = tc + dc;
         const r = tr + dr;
         if (!this.inBounds(c, r) || !this.conduitMask[r][c]) continue;
-        const [cx, cz] = gridToWorld(c, r);
+        const [cx, cz] = this.gridToWorldXY(c, r);
         const dx = Math.max(0, Math.abs(x - cx) - halfW);
         const dz = Math.max(0, Math.abs(z - cz) - halfD);
         if (dx * dx + dz * dz <= footRadius * footRadius) {
@@ -1360,14 +1553,14 @@ export class DungeonPathfinder {
   ): { x: number; z: number } {
     let rx = x;
     let rz = z;
-    const halfTile = TILE_SIZE * 0.5;
+    const halfTile = this.tileSize * 0.5;
     const wallFp: FootprintSpec = {
       shape: 'obb',
       halfW: halfTile + 0.35, // matches perimeter bulkhead curb inner face (0.352m inside border tile)
       halfD: halfTile + 0.35,
       radius: halfTile + 0.35,
     };
-    const halfPillar = TILE_SIZE * 0.47; // matches pillar base plinth visual footprint
+    const halfPillar = this.tileSize * 0.47; // matches pillar base plinth visual footprint
     const pillarFp: FootprintSpec = { shape: 'obb', halfW: halfPillar, halfD: halfPillar, radius: halfPillar };
     const conduitFp: FootprintSpec = {
       shape: 'obb',
@@ -1376,11 +1569,6 @@ export class DungeonPathfinder {
       radius: halfTile + 0.05,
     };
 
-    // Conduit vertical pass-through & smooth edge-fall radius ramp:
-    // - While above/at deck lip (CONDUIT_HEIGHT - 0.02), conduits are walkable (no pushout).
-    // - When descending past an edge after clearing the deck, smoothly widen from foot radius
-    //   (0.44m, boots) to full shoulder radius (circleR, torso) over 0.60m to prevent snapping.
-    // - When below deck height without clearing (ground / single jump), full circleR blocks solidly.
     const conduitLipY = CONDUIT_HEIGHT - 0.02;
     const conduitRampBottomY = CONDUIT_HEIGHT - 0.62;
     let skipConduits = false;
@@ -1415,34 +1603,34 @@ export class DungeonPathfinder {
       }
 
       // Nearby void perimeter walls/curbs, structural pillars, locked doors, and conduit bastions
-      const [tc, tr] = worldToGrid(rx, rz);
+      const [tc, tr] = this.worldToGridCR(rx, rz);
       for (let dr = -2; dr <= 2; dr++) {
         for (let dc = -2; dc <= 2; dc++) {
           const c = tc + dc;
           const r = tr + dr;
           if (!this.inBounds(c, r) || this.voidMask[r][c]) {
-            const [wx, wz] = gridToWorld(c, r);
+            const [wx, wz] = this.gridToWorldXY(c, r);
             const res = resolveCircleVsFootprint(rx, rz, circleR, wx, wz, 0, wallFp);
             if (res.hit) {
               rx = res.x;
               rz = res.z;
             }
           } else if (this.pillarMask[r][c]) {
-            const [px, pz] = gridToWorld(c, r);
+            const [px, pz] = this.gridToWorldXY(c, r);
             const res = resolveCircleVsFootprint(rx, rz, circleR, px, pz, 0, pillarFp);
             if (res.hit) {
               rx = res.x;
               rz = res.z;
             }
           } else if (this.lockedTileMask[r][c]) {
-            const [cx, cz] = gridToWorld(c, r);
+            const [cx, cz] = this.gridToWorldXY(c, r);
             const res = resolveCircleVsFootprint(rx, rz, circleR, cx, cz, 0, conduitFp);
             if (res.hit) {
               rx = res.x;
               rz = res.z;
             }
           } else if (this.conduitMask[r][c] && !skipConduits) {
-            const [cx, cz] = gridToWorld(c, r);
+            const [cx, cz] = this.gridToWorldXY(c, r);
             const res = resolveCircleVsFootprint(rx, rz, conduitCollideR, cx, cz, 0, conduitFp);
             if (res.hit) {
               rx = res.x;
@@ -1463,19 +1651,21 @@ export class DungeonPathfinder {
   public syncThreatSources(sources: ThreatSource[]): void {
     this.threatSources = sources;
     this.threatField.fill(0);
+    const nCols = this.navCols;
+    const nRows = this.navRows;
     for (const s of sources) {
       if (s.weight <= 0 || s.radius <= 0.1) continue;
       // Directional wall traps project danger primarily forward along their normal
       const isDirWall = s.mountKind === 'wall' && (s.normalX !== 0 || s.normalZ !== 0);
-      const minC = Math.max(0, Math.floor((s.x - s.radius + ARENA_WIDTH * 0.5) / NAV_CELL));
-      const maxC = Math.min(NAV_COLS - 1, Math.floor((s.x + s.radius + ARENA_WIDTH * 0.5) / NAV_CELL));
-      const minR = Math.max(0, Math.floor((s.z - s.radius + ARENA_DEPTH * 0.5) / NAV_CELL));
-      const maxR = Math.min(NAV_ROWS - 1, Math.floor((s.z + s.radius + ARENA_DEPTH * 0.5) / NAV_CELL));
+      const minC = Math.max(0, Math.floor((s.x - s.radius + this.arenaWidth * 0.5) / this.navCell));
+      const maxC = Math.min(nCols - 1, Math.floor((s.x + s.radius + this.arenaWidth * 0.5) / this.navCell));
+      const minR = Math.max(0, Math.floor((s.z - s.radius + this.arenaDepth * 0.5) / this.navCell));
+      const maxR = Math.min(nRows - 1, Math.floor((s.z + s.radius + this.arenaDepth * 0.5) / this.navCell));
       const invR = 1 / s.radius;
       for (let nr = minR; nr <= maxR; nr++) {
         const wz = this.navToWorldZ(nr);
         const dz = wz - s.z;
-        const rowOff = nr * NAV_COLS;
+        const rowOff = nr * nCols;
         for (let nc = minC; nc <= maxC; nc++) {
           const idx = rowOff + nc;
           if (this.staticBlocked[idx]) continue;
@@ -1505,15 +1695,17 @@ export class DungeonPathfinder {
   }
 
   private stampDeathHeat(x: number, z: number, radius: number, peak: number): void {
-    const minC = Math.max(0, Math.floor((x - radius + ARENA_WIDTH * 0.5) / NAV_CELL));
-    const maxC = Math.min(NAV_COLS - 1, Math.floor((x + radius + ARENA_WIDTH * 0.5) / NAV_CELL));
-    const minR = Math.max(0, Math.floor((z - radius + ARENA_DEPTH * 0.5) / NAV_CELL));
-    const maxR = Math.min(NAV_ROWS - 1, Math.floor((z + radius + ARENA_DEPTH * 0.5) / NAV_CELL));
+    const nCols = this.navCols;
+    const nRows = this.navRows;
+    const minC = Math.max(0, Math.floor((x - radius + this.arenaWidth * 0.5) / this.navCell));
+    const maxC = Math.min(nCols - 1, Math.floor((x + radius + this.arenaWidth * 0.5) / this.navCell));
+    const minR = Math.max(0, Math.floor((z - radius + this.arenaDepth * 0.5) / this.navCell));
+    const maxR = Math.min(nRows - 1, Math.floor((z + radius + this.arenaDepth * 0.5) / this.navCell));
     const invR = 1 / radius;
     for (let nr = minR; nr <= maxR; nr++) {
       const wz = this.navToWorldZ(nr);
       const dz = wz - z;
-      const rowOff = nr * NAV_COLS;
+      const rowOff = nr * nCols;
       for (let nc = minC; nc <= maxC; nc++) {
         const idx = rowOff + nc;
         if (this.staticBlocked[idx]) continue;
@@ -1532,7 +1724,8 @@ export class DungeonPathfinder {
     const step = this.deathHeatAccum;
     this.deathHeatAccum = 0;
     const factor = Math.pow(0.5, step / 15.0);
-    for (let i = 0; i < NAV_COUNT; i++) {
+    const nCount = this.navCount;
+    for (let i = 0; i < nCount; i++) {
       const v = this.deathHeat[i] * factor;
       this.deathHeat[i] = v < 0.02 ? 0 : v;
     }
@@ -1540,48 +1733,55 @@ export class DungeonPathfinder {
 
   public getThreatAt(x: number, z: number): number {
     const [nc, nr] = this.worldToNav(x, z);
-    const idx = nr * NAV_COLS + nc;
+    const idx = nr * this.navCols + nc;
     return this.threatField[idx] + this.deathHeat[idx];
   }
 
   public getStaticThreatAt(x: number, z: number): number {
     const [nc, nr] = this.worldToNav(x, z);
-    return this.threatField[nr * NAV_COLS + nc];
+    return this.threatField[nr * this.navCols + nc];
   }
 
   public getDeathHeatAt(x: number, z: number): number {
     const [nc, nr] = this.worldToNav(x, z);
-    return this.deathHeat[nr * NAV_COLS + nc];
+    return this.deathHeat[nr * this.navCols + nc];
   }
 
   public getFlowDistance(x: number, z: number, radius: number): number {
     const [nc, nr] = this.worldToNav(x, z);
     const tier = getAlienSizeTier(radius);
-    return this.openFields[tier][nr * NAV_COLS + nc];
+    return this.openFields[tier][nr * this.navCols + nc];
   }
 
   public getAirFlowDistance(x: number, z: number): number {
     const [nc, nr] = this.worldToNav(x, z);
-    return this.airOpenField[nr * NAV_COLS + nc];
+    return this.airOpenField[nr * this.navCols + nc];
   }
 
   public getLaneThreat(pref: RoutePreference, fromX?: number): number {
-    // Sample East & West crossing corridors (and mid room) ahead of fromX if supplied
-    const rowMin = pref === 'north' ? 2 : pref === 'south' ? 11 : 8;
-    const rowMax = pref === 'north' ? 6 : pref === 'south' ? 15 : 9;
+    // Sample crossing corridors dynamically scaled to current arena dimensions
+    const rowMin = this.sectorMode
+      ? Math.floor(this.rows * (pref === 'north' ? 0.14 : pref === 'south' ? 0.62 : 0.42))
+      : pref === 'north' ? 2 : pref === 'south' ? 11 : 8;
+    const rowMax = this.sectorMode
+      ? Math.floor(this.rows * (pref === 'north' ? 0.36 : pref === 'south' ? 0.86 : 0.58))
+      : pref === 'north' ? 6 : pref === 'south' ? 15 : 9;
     let sum = 0;
     let peak = 0;
     let count = 0;
     let blockedCount = 0;
-    const colStart = fromX !== undefined ? Math.max(8, Math.min(26, worldToGrid(fromX, 0)[0])) : 9;
-    for (let r = rowMin; r <= rowMax; r++) {
-      for (let c = colStart; c <= 26; c++) {
+    const minCol = Math.floor(this.cols * 0.25);
+    const maxCol = Math.floor(this.cols * 0.72);
+    const colStart = fromX !== undefined ? Math.max(minCol, Math.min(maxCol, this.worldToGridCR(fromX, 0)[0])) : minCol;
+    const step = this.sectorMode ? 2 : 1;
+    for (let r = rowMin; r <= rowMax; r += step) {
+      for (let c = colStart; c <= maxCol; c += step) {
         if (!this.inBounds(c, r) || this.voidMask[r][c] || this.conduitMask[r][c] || this.pillarMask[r][c]) continue;
         if (this.lockedTileMask[r][c]) {
           blockedCount++;
           continue;
         }
-        const [wx, wz] = gridToWorld(c, r);
+        const [wx, wz] = this.gridToWorldXY(c, r);
         const val = this.getThreatAt(wx, wz) + this.getDeathHeatAt(wx, wz) * 0.6;
         sum += val;
         if (val > peak) peak = val;
@@ -1602,26 +1802,26 @@ export class DungeonPathfinder {
   }
 
   public sampleGroundSafe(x: number, z: number, radius: number): boolean {
-    const [tc, tr] = worldToGrid(x, z);
+    const [tc, tr] = this.worldToGridCR(x, z);
     if (!this.inBounds(tc, tr)) return false;
     if (this.voidMask[tr][tc] || this.conduitMask[tr][tc] || this.lockedTileMask[tr][tc] || this.pillarMask[tr][tc]) {
       return false;
     }
     const [nc, nr] = this.worldToNav(x, z);
-    const idx = nr * NAV_COLS + nc;
+    const idx = nr * this.navCols + nc;
     if (this.staticBlocked[idx] || this.towerOwner[idx] >= 0) return false;
     const req = TIER_CLEARANCE[getAlienSizeTier(radius)];
     return this.clearance[idx] >= req;
   }
 
   public sampleAirSafe(x: number, z: number): boolean {
-    const [tc, tr] = worldToGrid(x, z);
+    const [tc, tr] = this.worldToGridCR(x, z);
     if (!this.inBounds(tc, tr)) return false;
     if (this.voidMask[tr][tc] || this.conduitMask[tr][tc] || this.lockedTileMask[tr][tc] || this.pillarMask[tr][tc]) {
       return false;
     }
     const [nc, nr] = this.worldToNav(x, z);
-    const idx = nr * NAV_COLS + nc;
+    const idx = nr * this.navCols + nc;
     return !this.staticBlocked[idx] && this.staticClearance[idx] >= TIER_CLEARANCE.medium * 0.92;
   }
 
@@ -1630,14 +1830,15 @@ export class DungeonPathfinder {
     const dz = z1 - z0;
     const dist = Math.hypot(dx, dz);
     if (dist < 0.8) return true;
-    const steps = Math.ceil(dist / (NAV_CELL * 0.72));
+    const steps = Math.ceil(dist / (this.navCell * 0.72));
     const stepX = dx / steps;
     const stepZ = dz / steps;
+    const nCols = this.navCols;
     for (let i = 1; i < steps; i++) {
       const px = x0 + stepX * i;
       const pz = z0 + stepZ * i;
       const [nc, nr] = this.worldToNav(px, pz);
-      const idx = nr * NAV_COLS + nc;
+      const idx = nr * nCols + nc;
       if (this.staticBlocked[idx]) return false;
       if (includeObstacles && this.towerOwner[idx] >= 0) return false;
     }
@@ -1665,9 +1866,11 @@ export class DungeonPathfinder {
   }
 
   public getSafeEscapeVector(x: number, z: number, radius: number, flying = false): { dx: number; dz: number } {
+    const nCols = this.navCols;
+    const nRows = this.navRows;
     const [nc, nr] = this.worldToNav(x, z);
     const req = TIER_CLEARANCE[flying ? 'medium' : getAlienSizeTier(radius)];
-    const curThreat = this.threatField[nr * NAV_COLS + nc] + this.deathHeat[nr * NAV_COLS + nc];
+    const curThreat = this.threatField[nr * nCols + nc] + this.deathHeat[nr * nCols + nc];
     let bestX = 0;
     let bestZ = 0;
     let bestDelta = 0.05;
@@ -1676,8 +1879,8 @@ export class DungeonPathfinder {
       const dr = DIRS[k][1] * 2;
       const c2 = nc + dc;
       const r2 = nr + dr;
-      if (c2 < 0 || c2 >= NAV_COLS || r2 < 0 || r2 >= NAV_ROWS) continue;
-      const idx2 = r2 * NAV_COLS + c2;
+      if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
+      const idx2 = r2 * nCols + c2;
       if (this.staticBlocked[idx2]) continue;
       if (flying) {
         if (this.staticClearance[idx2] < req * 0.9) continue;
@@ -1713,22 +1916,24 @@ export class DungeonPathfinder {
   ): CoverSpot | null {
     const tier = getAlienSizeTier(radius);
     const req = TIER_CLEARANCE[tier];
+    const nCols = this.navCols;
+    const nRows = this.navRows;
     const [anc, anr] = this.worldToNav(ax, az);
-    const curCoreDist = this.openFields[tier][anr * NAV_COLS + anc];
+    const curCoreDist = this.openFields[tier][anr * nCols + anc];
     if (curCoreDist >= INF * 0.5) return null;
 
-    const span = Math.ceil(maxRange / NAV_CELL);
+    const span = Math.ceil(maxRange / this.navCell);
     const minC = Math.max(0, anc - span);
-    const maxC = Math.min(NAV_COLS - 1, anc + span);
+    const maxC = Math.min(nCols - 1, anc + span);
     const minR = Math.max(0, anr - span);
-    const maxR = Math.min(NAV_ROWS - 1, anr + span);
+    const maxR = Math.min(nRows - 1, anr + span);
 
     let best: CoverSpot | null = null;
-    const stride = 2; // 1.6m grid sampling keeps cover lookup < 0.03ms
+    const stride = this.sub === 2 ? 1 : 2; // ~1.6m sampling in both modes
 
     for (let nr = minR; nr <= maxR; nr += stride) {
       const wz = this.navToWorldZ(nr);
-      const rowOff = nr * NAV_COLS;
+      const rowOff = nr * nCols;
       for (let nc = minC; nc <= maxC; nc += stride) {
         const idx = rowOff + nc;
         if (this.staticBlocked[idx] || this.towerOwner[idx] >= 0) continue;
@@ -1737,7 +1942,7 @@ export class DungeonPathfinder {
         const distFromAlien = Math.hypot(wx - ax, wz - az);
         if (distFromAlien < 1.8 || distFromAlien > maxRange) continue;
 
-        const [tc, tr] = worldToGrid(wx, wz);
+        const [tc, tr] = this.worldToGridCR(wx, wz);
         if (!this.inBounds(tc, tr) || this.voidMask[tr][tc] || this.conduitMask[tr][tc] || this.lockedTileMask[tr][tc]) {
           continue;
         }
@@ -1837,6 +2042,7 @@ export class DungeonPathfinder {
 
     const angles = [0, 0.34, -0.34, 0.62, -0.62];
     const dists = [maxDist, (minDist + maxDist) * 0.52, minDist];
+    const nCols = this.navCols;
 
     for (const ang of angles) {
       const ca = Math.cos(ang);
@@ -1858,13 +2064,13 @@ export class DungeonPathfinder {
           const t = i / samples;
           const sx = ax + dx * dist * t;
           const sz = az + dz * dist * t;
-          const [tc, tr] = worldToGrid(sx, sz);
+          const [tc, tr] = this.worldToGridCR(sx, sz);
           if (!this.inBounds(tc, tr) || this.voidMask[tr][tc] || this.conduitMask[tr][tc] || this.lockedTileMask[tr][tc] || this.pillarMask[tr][tc]) {
             arcClear = false;
             break;
           }
           const [nc, nr] = this.worldToNav(sx, sz);
-          const owner = this.towerOwner[nr * NAV_COLS + nc];
+          const owner = this.towerOwner[nr * nCols + nc];
           if (owner >= 0) {
             if (!allowOverLowBarricade) {
               arcClear = false;

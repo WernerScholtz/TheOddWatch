@@ -1,6 +1,69 @@
 import type { GameSettings } from './game/settings';
 
-export type GameMode = 'title' | 'play' | 'lab' | 'upgrades';
+export type GameMode = 'title' | 'play' | 'staging' | 'lab' | 'upgrades';
+
+export type SectorId =
+  | 'airlock'
+  | 'cryo'
+  | 'smelter'
+  | 'hydroponics'
+  | 'commons'
+  | 'bridge'
+  | 'xenocrypt'
+  | 'atrium';
+
+export type SectorTheme = SectorId;
+
+export interface SectorSummaryHud {
+  id: SectorId;
+  index: number;
+  name: string;
+  shortName: string;
+  subtitle: string;
+  accentColor: string;
+  ceilingHeight: number;
+  waveCount: number;
+  bestGrade: 'S' | 'A' | 'B' | 'C' | null;
+  bestWavesCleared: number;
+  unlocked: boolean;
+  cleared: boolean;
+  isCurrent: boolean;
+  isRecommendedNext: boolean;
+  isFinale: boolean;
+  savedTowers: number;
+  walkableSqm: number;
+  bboxSqm: number;
+  deckX: number;
+  deckY: number;
+  deckW: number;
+  deckH: number;
+  connections: SectorId[];
+  enemyPreview: AlienSpeciesId[];
+  unlocksWeapons: WeaponId[];
+  unlocksTowers: TowerType[];
+  propLabels: string[];
+  hasSpaceWindows: boolean;
+  hasHullAliens: boolean;
+}
+
+export interface SectorClearReport {
+  sectorId: SectorId;
+  sectorName: string;
+  nextSectorId: SectorId | null;
+  nextSectorName: string | null;
+  wavesCleared: number;
+  totalWaves: number;
+  bonusScrap: number;
+  totalScrapEarned: number;
+  kills: number;
+  coreHpPct: number;
+  durationSec: number;
+  grade: 'S' | 'A' | 'B' | 'C';
+  unlockedWeapons: WeaponId[];
+  unlockedTowers: TowerType[];
+  debriefSpeaker: RadioSpeaker;
+  debriefText: string;
+}
 
 export type AlienSpeciesId =
   | 'drone'
@@ -300,4 +363,26 @@ export interface HudSnapshot {
   nearbyProp?: PropPromptInfo | null;
   patchMood?: PatchMood;
   shutterClosed?: boolean;
+  // Campaign / 8-sector ship staging telemetry
+  sectorId?: SectorId;
+  sectorIndex?: number;
+  totalSectors?: number;
+  sectorName?: string;
+  sectorShortName?: string;
+  sectorAreaSqm?: number;
+  totalPlayableAreaSqm?: number;
+  areaMultiplier?: number;
+  sectorCeilingHeight?: number;
+  sectorWave?: number;
+  sectorMaxWaves?: number;
+  totalWavesCompleted?: number;
+  totalCampaignWaves?: number;
+  sectorSummaries?: SectorSummaryHud[];
+  unlockedSectors?: SectorId[];
+  clearedSectors?: SectorId[];
+  lastClearReport?: SectorClearReport | null;
+  showcaseAllSectorsUnlocked?: boolean;
+  playerBoostActive?: boolean;
+  sectorInteractiveProps?: Array<{ id: string; label: string; ready: boolean; cooldownRemaining: number }>;
+  coreDamageFlash?: number;
 }
