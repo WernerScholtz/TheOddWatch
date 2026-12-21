@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PatchMood, WeaponId } from '../types';
 import { WEAPON_MAP } from '../game/data';
 import { createPatchTextureSet, createPatchVisorTexture } from '../graphics/patchTextures';
+import { batchStaticMeshes } from '../graphics/staticBatcher';
 
 export interface PlayerVisualRig {
   root: THREE.Group;
@@ -908,8 +909,8 @@ export function createPlayerRig(): PlayerVisualRig {
   });
 
   // Dynamic Braided Power Cable (backpack right socket -> right weapon hardpoint)
+  // Rendered via 2 InstancedMeshes (8 rubber + 4 accent beads) instead of 12 individual draw calls
   const CABLE_SEGMENTS = 12;
-  const cableBeads: THREE.Mesh[] = [];
   const cableBeadGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.056, 8);
   cableBeadGeo.rotateX(Math.PI / 2);
   const cableAccentMat = new THREE.MeshStandardMaterial({
@@ -918,11 +919,39 @@ export function createPlayerRig(): PlayerVisualRig {
     emissiveIntensity: 0.9,
     roughness: 0.3,
   });
-  for (let i = 0; i < CABLE_SEGMENTS; i++) {
-    const mat = i % 3 === 1 ? cableAccentMat : rubberMat;
-    const bead = new THREE.Mesh(cableBeadGeo, mat);
-    body.add(bead);
-    cableBeads.push(bead);
+  const cableRubberInst = new THREE.InstancedMesh(cableBeadGeo, rubberMat, 8);
+  const cableAccentInst = new THREE.InstancedMesh(cableBeadGeo, cableAccentMat, 4);
+  cableRubberInst.frustumCulled = false;
+  cableAccentInst.frustumCulled = false;
+  cableRubberInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  cableAccentInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  body.add(cableRubberInst, cableAccentInst);
+
+  // Batch all static sub-meshes on PATCH's rigid articulated parts (cuts ~120 draw calls -> ~26)
+  batchStaticMeshes(pelvisGroup);
+  batchStaticMeshes(torsoGroup, { exclude: [thrusterFlameL, thrusterFlameR] });
+  batchStaticMeshes(head, { exclude: [antennaPivot] });
+  batchStaticMeshes(leftArm, { exclude: [clawGroup] });
+  batchStaticMeshes(holoWrench);
+  const weaponGroups = (Object.keys(weapons) as WeaponId[]).map((k) => weapons[k].group);
+  batchStaticMeshes(rightArm, { exclude: weaponGroups });
+  for (const id of Object.keys(weapons) as WeaponId[]) {
+    const wg = weapons[id].group;
+    if (id === 'singularity') {
+      const novaOrb = wg.getObjectByName('novaOrb');
+      const novaHalo = wg.getObjectByName('novaHalo');
+      const ex: THREE.Object3D[] = [];
+      if (novaOrb) ex.push(novaOrb);
+      if (novaHalo) ex.push(novaHalo);
+      batchStaticMeshes(wg, { exclude: ex });
+    } else {
+      batchStaticMeshes(wg);
+    }
+  }
+  for (const legRig of [leftLegRig, rightLegRig]) {
+    batchStaticMeshes(legRig.hip, { exclude: [legRig.knee, legRig.pistonGroup] });
+    batchStaticMeshes(legRig.knee, { exclude: [legRig.ankle] });
+    batchStaticMeshes(legRig.ankle);
   }
 
   // Reusable math temporaries for zero-allocation cable flex updates
@@ -935,6 +964,8 @@ export function createPlayerRig(): PlayerVisualRig {
   const segDir = new THREE.Vector3();
   const upAxis = new THREE.Vector3(0, 0, 1);
   const qSeg = new THREE.Quaternion();
+  const oneScale = new THREE.Vector3(1, 1, 1);
+  const beadMat4 = new THREE.Matrix4();
   const localWeaponPlug = new THREE.Vector3(-0.04, 0.0, 0.22);
 
   const muzzleLight = new THREE.PointLight(0x4effc6, 0, 12, 1.6);
@@ -944,7 +975,7 @@ export function createPlayerRig(): PlayerVisualRig {
   // =========================================================================
   // RIG STATE & CONTROLS
   // =========================================================================
-  let currentWeapon: WeaponId = 'plasma';
+  let currentWeapon: WeaponId = 'pistol';
   let recoil = 0;
   let baseMood: PatchMood = 'idle';
   let activeVisorMood: PatchMood = 'idle';
@@ -1059,20 +1090,27 @@ export function createPlayerRig(): PlayerVisualRig {
     p1.set(p0.x + 0.18, p0.y - 0.06, p0.z + 0.04);
     p2.set(p3.x + 0.06, p3.y - 0.15 - moveAmount * 0.03, p3.z - 0.16 + recoilAmount * 0.06);
 
+    let rIdx = 0;
+    let aIdx = 0;
     for (let i = 0; i < CABLE_SEGMENTS; i++) {
       const f0 = i / (CABLE_SEGMENTS - 1);
       const f1 = Math.min(1, f0 + 0.06);
       evalCubicBezier(curPt, f0, p0, p1, p2, p3);
       evalCubicBezier(nextPt, f1, p0, p1, p2, p3);
-      const bead = cableBeads[i];
-      bead.position.copy(curPt);
       segDir.copy(nextPt).sub(curPt);
       if (segDir.lengthSq() > 0.00001) {
         segDir.normalize();
         qSeg.setFromUnitVectors(upAxis, segDir);
-        bead.quaternion.copy(qSeg);
+      }
+      beadMat4.compose(curPt, qSeg, oneScale);
+      if (i % 3 === 1) {
+        cableAccentInst.setMatrixAt(aIdx++, beadMat4);
+      } else {
+        cableRubberInst.setMatrixAt(rIdx++, beadMat4);
       }
     }
+    cableRubberInst.instanceMatrix.needsUpdate = true;
+    cableAccentInst.instanceMatrix.needsUpdate = true;
   };
   updateCable(0, 0);
 

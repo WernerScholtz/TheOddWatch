@@ -28,6 +28,15 @@ export interface StaticPropCollider {
   radius: number;
 }
 
+export interface DroneHatchHandle {
+  id: number;
+  position: THREE.Vector3;
+  normal: THREE.Vector3;
+  exitPoint: THREE.Vector3;
+  openTarget: boolean;
+  openProgress: number;
+}
+
 export interface DungeonVisuals {
   group: THREE.Group;
   raftersGroup: THREE.Group;
@@ -35,6 +44,7 @@ export interface DungeonVisuals {
   conduitSurfaces: THREE.Object3D[];
   propColliders: StaticPropCollider[];
   ceilingSurfaces: THREE.Object3D[];
+  droneHatches: DroneHatchHandle[];
   ceilingY: number;
   atriumCeilingY: number;
   skylights: Array<{ x: number; z: number; radius: number }>;
@@ -242,6 +252,29 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   subDeck.receiveShadow = true;
   group.add(subDeck);
 
+  // Hidden drone bay hatch definitions — declared before wall generation so REAL cutouts are carved in the wall!
+  const hatchW = 6.2;
+  const hatchH = 4.0;
+  const innerWallOffset = TILE_SIZE * 0.54 - 0.425; // exact inner face of wallEdgeGeo
+  const droneHatchDefs: Array<{ cols: [number, number]; row: number; side: 'north' | 'south'; y: number }> = [
+    { cols: [5, 6], row: 2, side: 'north', y: 6.6 },
+    { cols: [5, 6], row: 15, side: 'south', y: 6.6 },
+    { cols: [17, 18], row: 16, side: 'south', y: 8.3 },
+    { cols: [31, 32], row: 3, side: 'north', y: 6.6 },
+    { cols: [31, 32], row: 14, side: 'south', y: 6.6 },
+  ];
+  const findHatchCutout = (col: number, row: number, dc: number, dr: number) => {
+    for (const def of droneHatchDefs) {
+      const targetDr = def.side === 'north' ? -1 : 1;
+      if (def.row === row && dc === 0 && dr === targetDr && (col === def.cols[0] || col === def.cols[1])) {
+        return def;
+      }
+    }
+    return null;
+  };
+  const WALL_BOTTOM_Y = -0.2;
+  const WALL_TOP_Y = 10.4;
+
   // Build every solid floor slab, transit lane, armored conduit turret deck, and fortified perimeter wall!
   const wallNeighbors: Array<[number, number, number, number, boolean]> = [
     [0, -1, 0, -TILE_SIZE * 0.54, false],
@@ -375,16 +408,46 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
         group.add(trim);
       }
 
-      // Fortified perimeter bulkhead walls on EVERY tile bordering exterior void (no open void holes!)
+      // Fortified perimeter bulkhead walls on EVERY tile bordering exterior void (with real cutouts for drone bays!)
       for (const [dc, dr, ox, oz, rotY] of wallNeighbors) {
         if (!isSolidFloor(c + dc, r + dr)) {
-          const wMesh = new THREE.Mesh(wallEdgeGeo, wallMat);
-          wMesh.position.set(wx + ox, 5.1, wz + oz);
-          if (rotY) wMesh.rotation.y = Math.PI / 2;
-          wMesh.receiveShadow = true;
-          wMesh.castShadow = true;
-          group.add(wMesh);
-          wallSurfaces.push(wMesh);
+          const hatchCut = findHatchCutout(c, r, dc, dr);
+          if (hatchCut) {
+            // Carve an actual opening in the perimeter wall for the oversized 6.2m x 4.0m drone hangar bay
+            const bayBot = hatchCut.y - hatchH * 0.5;
+            const bayTop = hatchCut.y + hatchH * 0.5;
+            if (bayBot > WALL_BOTTOM_Y + 0.05) {
+              const lowerH = bayBot - WALL_BOTTOM_Y;
+              const lowerMesh = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE, lowerH, 0.85), wallMat);
+              lowerMesh.position.set(wx + ox, WALL_BOTTOM_Y + lowerH * 0.5, wz + oz);
+              lowerMesh.receiveShadow = true;
+              lowerMesh.castShadow = true;
+              group.add(lowerMesh);
+              wallSurfaces.push(lowerMesh);
+            }
+            if (WALL_TOP_Y > bayTop + 0.05) {
+              const upperH = WALL_TOP_Y - bayTop;
+              const upperMesh = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE, upperH, 0.85), wallMat);
+              upperMesh.position.set(wx + ox, bayTop + upperH * 0.5, wz + oz);
+              upperMesh.receiveShadow = true;
+              upperMesh.castShadow = true;
+              group.add(upperMesh);
+              wallSurfaces.push(upperMesh);
+            }
+            // Thin side jamb strips (0.1m each) framing the 6.2m cutout inside the 6.4m 2-tile span
+            const isLeft = c === hatchCut.cols[0];
+            const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.14, hatchH + 0.08, 0.86), darkIronMat);
+            jamb.position.set(wx + ox + (isLeft ? -TILE_SIZE * 0.5 + 0.05 : TILE_SIZE * 0.5 - 0.05), hatchCut.y, wz + oz);
+            group.add(jamb);
+          } else {
+            const wMesh = new THREE.Mesh(wallEdgeGeo, wallMat);
+            wMesh.position.set(wx + ox, 5.1, wz + oz);
+            if (rotY) wMesh.rotation.y = Math.PI / 2;
+            wMesh.receiveShadow = true;
+            wMesh.castShadow = true;
+            group.add(wMesh);
+            wallSurfaces.push(wMesh);
+          }
 
           const curb = new THREE.Mesh(wallCurbGeo, z === 'sanctum' ? brassMat : hazardMat);
           curb.position.set(wx + ox, 0.17, wz + oz);
@@ -1192,6 +1255,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     coreBulb.position.y = -0.55;
     chGroup.add(coreBulb);
 
+    batchStaticMeshes(chGroup);
     raftersGroup.add(chGroup);
     chandelierRings.push(chGroup);
 
@@ -1202,20 +1266,28 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   }
 
   // Tall glowing skylight lightwell shafts descending gracefully from the 22m Atrium skylights!
+  const shaftMatEast = new THREE.MeshBasicMaterial({
+    color: 0x9ef2ff,
+    transparent: true,
+    opacity: 0.045,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const shaftMatWest = new THREE.MeshBasicMaterial({
+    color: 0x72d8ff,
+    transparent: true,
+    opacity: 0.045,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
   for (const sk of skylights) {
     if (!sk.inAtrium) continue;
     const shaftH = ATRIUM_Y - 1.2;
-    const shaftMat = new THREE.MeshBasicMaterial({
-      color: sk.x > 25 ? 0x9ef2ff : 0x72d8ff,
-      transparent: true,
-      opacity: 0.045,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
     const lightShaft = new THREE.Mesh(
       new THREE.CylinderGeometry(sk.radius * 0.78, sk.radius * 1.42, shaftH, 16, 1, true),
-      shaftMat
+      sk.x > 25 ? shaftMatEast : shaftMatWest
     );
     lightShaft.position.set(sk.x, shaftH * 0.5 + 1.0, sk.z);
     raftersGroup.add(lightShaft);
@@ -1506,7 +1578,8 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     const doorH = 6.2;
     const transomH = CEILING_Y - doorH + 0.1;
     const halfW = bh.width * 0.5;
-    const beaconMats: THREE.MeshBasicMaterial[] = [];
+    const sharedBeaconMat = new THREE.MeshBasicMaterial({ color: 0xff4238 });
+    const beaconMats: THREE.MeshBasicMaterial[] = [sharedBeaconMat];
 
     // Floor hazard threshold strip marking the blast bulkhead seal line
     const thresh = new THREE.Mesh(new THREE.BoxGeometry(bh.width + 0.4, 0.06, 1.35), hazardMat);
@@ -1531,9 +1604,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
       bhGroup.add(jamb);
 
       for (const faceZ of [-0.66, 0.66]) {
-        const bMat = new THREE.MeshBasicMaterial({ color: 0xff4238 });
-        beaconMats.push(bMat);
-        const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.35, 0.14), bMat);
+        const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.35, 0.14), sharedBeaconMat);
         beacon.position.set(s * (halfW + 0.35), 3.4, faceZ);
         bhGroup.add(beacon);
       }
@@ -1541,9 +1612,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
 
     // Center overhead lock status bar (both sides)
     for (const faceZ of [-0.62, 0.62]) {
-      const barMat = new THREE.MeshBasicMaterial({ color: 0xff4238 });
-      beaconMats.push(barMat);
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(Math.min(bh.width * 0.48, 5.2), 0.26, 0.12), barMat);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(Math.min(bh.width * 0.48, 5.2), 0.26, 0.12), sharedBeaconMat);
       bar.position.set(0, doorH + 0.35, faceZ);
       bhGroup.add(bar);
     }
@@ -1569,9 +1638,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
       pivot.add(upperBand);
 
       // Leading edge glowing seal bar
-      const edgeMat = new THREE.MeshBasicMaterial({ color: 0xff7028 });
-      beaconMats.push(edgeMat);
-      const edgeBar = new THREE.Mesh(new THREE.BoxGeometry(0.16, doorH - 0.6, 0.72), edgeMat);
+      const edgeBar = new THREE.Mesh(new THREE.BoxGeometry(0.16, doorH - 0.6, 0.72), sharedBeaconMat);
       edgeBar.position.set(-side * (leafW - 0.08), doorH * 0.5, 0);
       pivot.add(edgeBar);
 
@@ -1583,12 +1650,14 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
         pivot.add(rib);
       }
 
+      batchStaticMeshes(pivot);
       return pivot;
     };
 
     const leftLeaf = makeLeaf(-1);
     const rightLeaf = makeLeaf(1);
     bhGroup.add(leftLeaf, rightLeaf);
+    batchStaticMeshes(bhGroup, { exclude: [leftLeaf, rightLeaf] });
 
     const doorLight = new THREE.PointLight(0xff4238, 22, 18, 1.35);
     doorLight.position.set(0, 3.6, 1.6);
@@ -1597,13 +1666,15 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     cryoBulkheads.push({ leftLeaf, rightLeaf, halfWidth: halfW, beaconMats, light: doorLight });
   }
 
+  const bhLockedColor = new THREE.Color(0xff4238);
+  const bhOpenColor = new THREE.Color(0x46ffd4);
+  const bhTintScratch = new THREE.Color();
+
   function applyCryoBulkheadPose(openAmt: number): void {
     // Ease smoothstep for heavy armored slide sensation
     const s = openAmt * openAmt * (3 - 2 * openAmt);
     const leafScale = Math.max(0.03, 1 - s * 0.94);
-    const lockedColor = new THREE.Color(0xff4238);
-    const openColor = new THREE.Color(0x46ffd4);
-    const tint = lockedColor.clone().lerp(openColor, s);
+    const tint = bhTintScratch.copy(bhLockedColor).lerp(bhOpenColor, s);
 
     for (const bh of cryoBulkheads) {
       bh.leftLeaf.scale.x = leafScale;
@@ -1690,6 +1761,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   );
   shutterLed.position.y = 0.28;
   shutterPlate.add(shutterLed);
+  batchStaticMeshes(shutterPlate);
   shutterGroup.add(shutterPlate);
 
   // Rotating warning strobe beacon atop the emergency shutter housing
@@ -1700,7 +1772,9 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   shutterBeaconPivot.add(strobeDome);
   const strobeArm = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.16, 0.18), strobeMat);
   shutterBeaconPivot.add(strobeArm);
+  batchStaticMeshes(shutterBeaconPivot);
   shutterGroup.add(shutterBeaconPivot);
+  batchStaticMeshes(shutterGroup, { exclude: [shutterPlate, shutterBeaconPivot] });
 
   const shutterLight = new THREE.PointLight(0xff5224, 0, 22, 1.3);
   shutterLight.position.set(0, shutterH + 1.85, 0);
@@ -1738,28 +1812,47 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     }
   }
 
-  // ================== VOLUMETRIC SPORE & EMBER PARTICLES ==================
+  // ================== VOLUMETRIC SPORE & EMBER PARTICLES (GPU-DRIVEN) ==================
   const sporeCount = 420;
   const sporePos = new Float32Array(sporeCount * 3);
+  const sporeSpeed = new Float32Array(sporeCount);
   for (let i = 0; i < sporeCount; i++) {
     sporePos[i * 3] = (Math.random() - 0.5) * ARENA_WIDTH;
     sporePos[i * 3 + 1] = -3 + Math.random() * 14;
     sporePos[i * 3 + 2] = (Math.random() - 0.5) * ARENA_DEPTH;
+    sporeSpeed[i] = 0.35 + (i % 5) * 0.08;
   }
   const sporeGeo = new THREE.BufferGeometry();
   sporeGeo.setAttribute('position', new THREE.BufferAttribute(sporePos, 3));
-  const spores = new THREE.Points(
-    sporeGeo,
-    new THREE.PointsMaterial({
-      color: 0xa8f5de,
-      map: tex.particleSoft,
-      size: 0.42,
-      transparent: true,
-      opacity: 0.36,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
+  sporeGeo.setAttribute('aSpeed', new THREE.BufferAttribute(sporeSpeed, 1));
+  const sporeUniforms = { uTime: { value: 0 } };
+  const sporeMat = new THREE.PointsMaterial({
+    color: 0xa8f5de,
+    map: tex.particleSoft,
+    size: 0.42,
+    transparent: true,
+    opacity: 0.36,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  sporeMat.customProgramCacheKey = () => 'xenocrypt-gpu-spores-v1';
+  sporeMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = sporeUniforms.uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute float aSpeed;
+        uniform float uTime;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        transformed.y = mod(transformed.y + uTime * aSpeed + 3.0, 14.5) - 3.0;`
+      );
+  };
+  const spores = new THREE.Points(sporeGeo, sporeMat);
+  spores.frustumCulled = false;
   group.add(spores);
 
   // Rising pressurized coolant & smelter steam plumes from conduit decks & furnaces
@@ -1826,6 +1919,172 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   const healthyColorScratch = new THREE.Color(0x45d8ff);
   const dangerColorScratch = new THREE.Color(0xff3b5c);
 
+  // ================== OVERSIZED DEEP HANGAR DRONE BAYS (5 Bays x 3 Drones = 15 Cleanup Drones) ==================
+  interface InternalDroneHatch extends DroneHatchHandle {
+    group: THREE.Group;
+    leftLeaf: THREE.Mesh;
+    rightLeaf: THREE.Mesh;
+    bayGlowMat: THREE.MeshBasicMaterial;
+    beaconMat: THREE.MeshBasicMaterial;
+    stripMat: THREE.MeshBasicMaterial;
+    innerHalfSlide: number;
+  }
+  const droneHatches: InternalDroneHatch[] = [];
+  const droneHatchGroups: THREE.Group[] = [];
+  const bayDepth = 5.8;
+
+  const bayWallMat = new THREE.MeshStandardMaterial({
+    color: 0x0b1118,
+    roughness: 0.78,
+    metalness: 0.52,
+  });
+  const bayFloorMat = new THREE.MeshStandardMaterial({
+    map: tex.gratedSteel.map,
+    normalMap: tex.gratedSteel.normalMap,
+    color: 0x26313d,
+    roughness: 0.62,
+    metalness: 0.74,
+  });
+
+  droneHatchDefs.forEach((def, idx) => {
+    const centerCol = (def.cols[0] + def.cols[1]) * 0.5;
+    const [wx, wz] = gridToWorld(centerCol, def.row);
+    const isNorth = def.side === 'north';
+    const nz = isNorth ? 1 : -1;
+    // Anchor hGroup flush at the EXACT inner face of the perimeter wall (z = 0 is inner wall face, z < 0 goes INSIDE the wall & deep bay!)
+    const hz = wz + (isNorth ? -innerWallOffset : innerWallOffset);
+
+    const hGroup = new THREE.Group();
+    hGroup.position.set(wx, def.y, hz);
+    if (!isNorth) hGroup.rotation.y = Math.PI;
+    group.add(hGroup);
+    droneHatchGroups.push(hGroup);
+
+    // Armored recessed bulkhead frame around the 6.2m x 4.0m opening
+    const frameThick = 0.22;
+    const frameDepth = 0.92;
+    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(hatchW + frameThick * 2, frameThick, frameDepth), darkIronMat);
+    frameTop.position.set(0, hatchH * 0.5 + frameThick * 0.5, -frameDepth * 0.5 + 0.08);
+    hGroup.add(frameTop);
+    const frameBot = new THREE.Mesh(new THREE.BoxGeometry(hatchW + frameThick * 2, frameThick, frameDepth + 0.08), hazardMat);
+    frameBot.position.set(0, -hatchH * 0.5 - frameThick * 0.5, -frameDepth * 0.5 + 0.12);
+    hGroup.add(frameBot);
+    for (const sx of [-1, 1]) {
+      const sideBar = new THREE.Mesh(new THREE.BoxGeometry(frameThick, hatchH, frameDepth), darkIronMat);
+      sideBar.position.set(sx * (hatchW * 0.5 + frameThick * 0.5), 0, -frameDepth * 0.5 + 0.08);
+      hGroup.add(sideBar);
+    }
+
+    // TRUE DEEP 3D RECESSED HANGAR BAY extending behind the wall opening (z = -0.82 to -6.62)
+    const bayStartZ = -0.82;
+    const bayCenterZ = bayStartZ - bayDepth * 0.5;
+    const bayBackZ = bayStartZ - bayDepth;
+
+    // Interior floor deck, ceiling, left/right side walls, and deep dark back wall
+    const bayFloor = new THREE.Mesh(new THREE.BoxGeometry(hatchW + 0.4, 0.22, bayDepth + 1.0), bayFloorMat);
+    bayFloor.position.set(0, -hatchH * 0.5 - 0.1, bayCenterZ + 0.45);
+    hGroup.add(bayFloor);
+
+    const bayCeil = new THREE.Mesh(new THREE.BoxGeometry(hatchW + 0.4, 0.22, bayDepth + 1.0), bayWallMat);
+    bayCeil.position.set(0, hatchH * 0.5 + 0.1, bayCenterZ + 0.45);
+    hGroup.add(bayCeil);
+
+    for (const sx of [-1, 1]) {
+      const bWall = new THREE.Mesh(new THREE.BoxGeometry(0.22, hatchH + 0.4, bayDepth + 0.4), bayWallMat);
+      bWall.position.set(sx * (hatchW * 0.5 + 0.1), 0, bayCenterZ);
+      hGroup.add(bWall);
+    }
+
+    const bayBackWall = new THREE.Mesh(new THREE.BoxGeometry(hatchW + 0.6, hatchH + 0.6, 0.25), bayWallMat);
+    bayBackWall.position.set(0, 0, bayBackZ);
+    hGroup.add(bayBackWall);
+
+    // Subtle interior glowing amber back grate + overhead & floor runway guide strips for deep 3D perspective
+    const bayGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xff9a28,
+      transparent: true,
+      opacity: 0.18,
+    });
+    const backGlow = new THREE.Mesh(new THREE.PlaneGeometry(hatchW * 0.68, hatchH * 0.34), bayGlowMat);
+    backGlow.position.set(0, 0.2, bayBackZ + 0.15);
+    hGroup.add(backGlow);
+
+    const stripMat = new THREE.MeshBasicMaterial({
+      color: 0x38d8ff,
+      transparent: true,
+      opacity: 0.45,
+    });
+    for (const sx of [-hatchW * 0.36, hatchW * 0.36]) {
+      const floorRail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, bayDepth * 0.85), stripMat);
+      floorRail.position.set(sx, -hatchH * 0.5 + 0.04, bayCenterZ + 0.3);
+      hGroup.add(floorRail);
+
+      const ceilBar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, bayDepth * 0.72), stripMat);
+      ceilBar.position.set(sx, hatchH * 0.5 - 0.04, bayCenterZ + 0.2);
+      hGroup.add(ceilBar);
+    }
+    // Interior steel structural ribs along the tunnel walls
+    for (let rIdx = 0; rIdx < 3; rIdx++) {
+      const rz = bayStartZ - 1.2 - rIdx * 1.85;
+      for (const sx of [-1, 1]) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.18, hatchH, 0.28), darkIronMat);
+        rib.position.set(sx * (hatchW * 0.5 - 0.05), 0, rz);
+        hGroup.add(rib);
+      }
+      const topRib = new THREE.Mesh(new THREE.BoxGeometry(hatchW, 0.22, 0.28), darkIronMat);
+      topRib.position.set(0, hatchH * 0.5 - 0.08, rz);
+      hGroup.add(topRib);
+    }
+
+    // Twin heavy armored sliding leaves recessed INSIDE the wall thickness (z = -0.36)
+    // When sliding open, they retract cleanly behind the neighboring solid wall faces!
+    const leafW = hatchW * 0.5 + 0.04;
+    const leafGeo = new THREE.BoxGeometry(leafW, hatchH + 0.04, 0.14);
+    const leafMat = new THREE.MeshStandardMaterial({
+      map: tex.wallStone.map,
+      normalMap: tex.wallStone.normalMap,
+      roughnessMap: tex.wallStone.roughnessMap,
+      color: 0x7e8a98,
+      roughness: 0.68,
+      metalness: 0.38,
+    });
+    const leftLeaf = new THREE.Mesh(leafGeo, leafMat);
+    leftLeaf.position.set(-hatchW * 0.25, 0, -0.34);
+    hGroup.add(leftLeaf);
+
+    const rightLeaf = new THREE.Mesh(leafGeo, leafMat);
+    rightLeaf.position.set(hatchW * 0.25, 0, -0.34);
+    hGroup.add(rightLeaf);
+
+    // Subtle warning chevrons painted at the top/bottom corners of the recessed frame
+    const beaconMat = new THREE.MeshBasicMaterial({ color: 0x1b303a });
+    for (const sx of [-1, 1]) {
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.08), beaconMat);
+      led.position.set(sx * (hatchW * 0.5 - 0.42), hatchH * 0.5 + frameThick * 0.5, 0.08);
+      hGroup.add(led);
+    }
+
+    const pos = new THREE.Vector3(wx, def.y, hz);
+    const norm = new THREE.Vector3(0, 0, nz);
+    const exitPoint = pos.clone().addScaledVector(norm, 3.8);
+
+    droneHatches.push({
+      id: idx,
+      position: pos,
+      normal: norm,
+      exitPoint,
+      openTarget: false,
+      openProgress: 0,
+      group: hGroup,
+      leftLeaf,
+      rightLeaf,
+      bayGlowMat,
+      beaconMat,
+      stripMat,
+      innerHalfSlide: hatchW * 0.5 + 0.08,
+    });
+  });
+
   // Batch all static architectural geometry in `group` and `raftersGroup` separately
   // (~3,000 individual tile/wall/conduit/catwalk/cove meshes -> ~35 single-draw-call meshes).
   batchStaticMeshes(group, {
@@ -1835,6 +2094,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
       coreGroup,
       shutterGroup,
       buildGhost,
+      ...droneHatchGroups,
       ...cryoBulkheadGroups,
       ...portalMeshes,
       ...conduitSurfaces,
@@ -1909,13 +2169,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
       l.intensity = 24 + Math.sin(t * 6.5 + i * 2.1) * 3.0;
     });
 
-    const attr = sporeGeo.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < sporeCount; i++) {
-      let y = attr.getY(i) + dt * (0.35 + (i % 5) * 0.08);
-      if (y > 11.5) y = -3.0;
-      attr.setY(i, y);
-    }
-    attr.needsUpdate = true;
+    sporeUniforms.uTime.value = t;
 
     conduitLights.forEach((l, i) => {
       l.intensity = 17 + Math.sin(t * 3.2 + i * 1.4) * 3.2;
@@ -1925,6 +2179,30 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
       const u = (t * 0.2 + sp.phase) % 1;
       sp.mesh.position.y = sp.baseY + u * 5.2;
       sp.mesh.scale.setScalar(0.6 + u * 0.95);
+    }
+
+    // Smoothly slide hidden wall drone bay hatches open/shut
+    for (const h of droneHatches) {
+      const target = h.openTarget ? 1 : 0;
+      if (Math.abs(h.openProgress - target) > 0.002) {
+        const rate = h.openTarget ? 3.2 : 1.75;
+        const delta = target > h.openProgress ? dt * rate : -dt * rate;
+        h.openProgress = THREE.MathUtils.clamp(h.openProgress + delta, 0, 1);
+      }
+      const ease = h.openProgress * h.openProgress * (3 - 2 * h.openProgress);
+      const baseHalf = hatchW * 0.25;
+      h.leftLeaf.position.x = -baseHalf - ease * h.innerHalfSlide;
+      h.rightLeaf.position.x = baseHalf + ease * h.innerHalfSlide;
+      h.leftLeaf.visible = ease < 0.99;
+      h.rightLeaf.visible = ease < 0.99;
+      h.bayGlowMat.opacity = ease * (0.48 + 0.12 * Math.sin(t * 7.5 + h.id));
+      h.stripMat.opacity = ease * (0.65 + 0.2 * Math.sin(t * 4.5 + h.id * 1.4));
+      if (h.openTarget || h.openProgress > 0.05) {
+        const pulse = Math.sin(t * 9.0 + h.id * 1.3) > 0;
+        h.beaconMat.color.setHex(pulse ? 0xffb830 : 0xff6218);
+      } else {
+        h.beaconMat.color.setHex(0x1b303a);
+      }
     }
 
     if (activeSurfaceMode === 'wall') {
@@ -1947,6 +2225,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     conduitSurfaces,
     propColliders,
     ceilingSurfaces,
+    droneHatches,
     ceilingY: CEILING_Y,
     atriumCeilingY: ATRIUM_Y,
     skylights: skylights.map((s) => ({ x: s.x, z: s.z, radius: s.radius })),

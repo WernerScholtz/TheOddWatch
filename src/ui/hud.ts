@@ -1,4 +1,4 @@
-import type { AlienAnimState, HudSnapshot, PatchMood, UpgradeBranch, WingId } from '../types';
+import type { AlienAnimState, HudSnapshot, PatchMood, TowerType, UpgradeBranch, WeaponId, WingId } from '../types';
 import {
   ALIEN_SPECIES,
   ALIEN_SPECIES_ORDER,
@@ -8,6 +8,13 @@ import {
 } from '../game/data';
 import { SHIP_WINGS, SHIP_WING_ORDER } from '../game/shipLayout';
 import { PATCH_FIELD_NOTES, STORY_ACTS } from '../game/story';
+import {
+  KEY_BIND_LIST,
+  formatKeyCode,
+  type GraphicsPreset,
+  type KeyBindAction,
+  type ShadowQuality,
+} from '../game/settings';
 import type { XenocryptEngine } from '../game/engine';
 
 function escapeHtml(text: string): string {
@@ -178,6 +185,90 @@ function nodePosPercent(tier: number, col: number): { x: number; y: number } {
   return { x: xMap[col] ?? 50, y: yMap[tier] ?? 50 };
 }
 
+interface PlayHudRefs {
+  damageFlash: HTMLDivElement;
+  crosshair: HTMLDivElement;
+  hitMarker: HTMLDivElement;
+  zoneVal: HTMLDivElement;
+  waveVal: HTMLDivElement;
+  coreLabel: HTMLDivElement;
+  coreFill: HTMLDivElement;
+  shieldWrap: HTMLDivElement;
+  shieldFill: HTMLDivElement;
+  scrapVal: HTMLDivElement;
+  hostilesVal: HTMLDivElement;
+  comboCard: HTMLDivElement;
+  comboVal: HTMLDivElement;
+  actKicker: HTMLSpanElement;
+  actTitle: HTMLSpanElement;
+  wingPills: Record<WingId, { el: HTMLSpanElement; label: Text }>;
+  shutterPill: HTMLSpanElement;
+  sendWaveBtn: HTMLButtonElement;
+  cryoBtn: HTMLButtonElement;
+  camBtn: HTMLButtonElement;
+  aimBtn: HTMLButtonElement;
+  muteBtn: HTMLButtonElement;
+  bossBar: HTMLDivElement;
+  bossName: HTMLSpanElement;
+  bossHpText: HTMLSpanElement;
+  bossFill: HTMLDivElement;
+  prepBanner: HTMLDivElement;
+  prepCountdown: HTMLSpanElement;
+  prepSkipBtn: HTMLButtonElement;
+  prepFill: HTMLDivElement;
+  eventBanner: HTMLDivElement;
+  propCard: HTMLDivElement;
+  propKeycap: HTMLDivElement;
+  propLabel: HTMLSpanElement;
+  propWingTag: HTMLSpanElement;
+  propStatus: HTMLDivElement;
+  propCdFill: HTMLDivElement;
+  buildWarning: HTMLDivElement;
+  radioSlot: HTMLDivElement;
+  inspectorSlot: HTMLDivElement;
+  endSlot: HTMLDivElement;
+  weaponSlots: Map<WeaponId, { btn: HTMLButtonElement; rightTag: HTMLSpanElement; meta: HTMLDivElement }>;
+  buildSlots: Map<TowerType, { btn: HTMLButtonElement; rightTag: HTMLSpanElement; meta: HTMLDivElement }>;
+  removeBtn: HTMLButtonElement;
+  // Last-applied scalar cache to skip redundant DOM writes
+  prev: {
+    damageFlashBucket: number;
+    tacticalCam: boolean;
+    crosshairClass: string;
+    crosshairColor: string;
+    hitMarkerState: number;
+    zone: string;
+    waveText: string;
+    coreText: string;
+    corePct: string;
+    hasShield: boolean;
+    shieldPct: string;
+    scrapText: string;
+    hostilesText: string;
+    combo: number;
+    actKicker: string;
+    actTitle: string;
+    wingsKey: string;
+    shutterClosed: boolean;
+    sendWaveVisible: boolean;
+    sendWaveLabel: string;
+    cryoOpen: boolean;
+    pointerLocked: boolean;
+    muted: boolean;
+    bossKey: string;
+    prepKey: string;
+    bannerKey: string;
+    propKey: string;
+    warningKey: string;
+    radioKey: string;
+    inspectorKey: string;
+    endKey: string;
+    weaponsKey: string;
+    buildsKey: string;
+    removeMode: boolean;
+  };
+}
+
 const FPS_STORAGE_KEY = 'xenocrypt.showFps';
 
 export class HudRenderer {
@@ -191,11 +282,19 @@ export class HudRenderer {
   private lastFpsTier = '';
   private engine: XenocryptEngine;
   private lastKey = '';
+  private activeView: 'none' | 'title' | 'play' | 'upgrades' | 'lab' | 'paused' = 'none';
+  private playRefs: PlayHudRefs | null = null;
+  private pauseTab: 'root' | 'settings' = 'root';
+  private settingsTab: 'sound' | 'controls' | 'graphics' = 'sound';
+  private controlsSubTab: 'mouse' | 'keyboard' = 'mouse';
+  private rebindingAction: KeyBindAction | null = null;
+  private wasPaused = false;
+  private currentSnap: HudSnapshot | null = null;
 
   constructor(root: HTMLElement, engine: XenocryptEngine) {
     this.root = root;
     this.engine = engine;
-    this.showFps = this.loadShowFps();
+    this.showFps = this.engine.settings.graphics.showFps || this.loadShowFps();
 
     this.contentEl = document.createElement('div');
     this.contentEl.className = 'hud-content';
@@ -218,7 +317,7 @@ export class HudRenderer {
     this.root.appendChild(this.contentEl);
     this.root.appendChild(this.fpsWrap);
 
-    window.addEventListener('keydown', this.handleFpsKeyDown);
+    window.addEventListener('keydown', this.handleGlobalKeyDown, true);
     this.applyFpsToggleState();
   }
 
@@ -238,17 +337,50 @@ export class HudRenderer {
     }
   }
 
-  private handleFpsKeyDown = (e: KeyboardEvent): void => {
+  private handleGlobalKeyDown = (e: KeyboardEvent): void => {
+    if (this.rebindingAction) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === 'Escape') {
+        this.cancelRebind();
+        return;
+      }
+      const action = this.rebindingAction;
+      this.rebindingAction = null;
+      this.engine.setKeyCaptureActive(false);
+      this.engine.setKeyBinding(action, e.code);
+      this.engine.playUiClick();
+      this.forceRerender();
+      return;
+    }
     if (e.code === 'F3' && !e.repeat) {
       e.preventDefault();
       this.toggleFps();
     }
   };
 
+  private cancelRebind(): void {
+    this.rebindingAction = null;
+    this.engine.setKeyCaptureActive(false);
+    this.forceRerender();
+  }
+
+  private forceRerender(): void {
+    this.lastKey = '';
+    if (this.currentSnap) this.render(this.currentSnap);
+  }
+
   public toggleFps(): void {
-    this.showFps = !this.showFps;
+    this.setFpsVisible(!this.showFps);
+  }
+
+  private setFpsVisible(next: boolean): void {
+    this.showFps = next;
     this.saveShowFps();
     this.applyFpsToggleState();
+    if (this.engine.settings.graphics.showFps !== next) {
+      this.engine.updateSettings({ graphics: { showFps: next } });
+    }
   }
 
   private applyFpsToggleState(): void {
@@ -271,75 +403,104 @@ export class HudRenderer {
   }
 
   public render(snap: HudSnapshot): void {
+    this.currentSnap = snap;
     this.updateFpsDisplay(snap.fps);
+
+    // Keep FPS toggle in sync with settings
+    if (snap.settings.graphics.showFps !== this.showFps) {
+      this.showFps = snap.settings.graphics.showFps;
+      this.applyFpsToggleState();
+    }
+
+    // Reset pause menu navigation cleanly whenever pause state flips
+    if (snap.paused !== this.wasPaused) {
+      this.wasPaused = snap.paused;
+      this.pauseTab = 'root';
+      if (this.rebindingAction) {
+        this.rebindingAction = null;
+        this.engine.setKeyCaptureActive(false);
+      }
+      this.lastKey = '';
+    }
+
+    // Pause menu overlay — use structural signature so dragging range sliders never loses focus
+    if (snap.paused) {
+      const kbSig = Object.values(snap.settings.keyboard).join(',');
+      const pauseKey = JSON.stringify([
+        'paused',
+        this.pauseTab,
+        this.settingsTab,
+        this.controlsSubTab,
+        this.rebindingAction,
+        snap.muted,
+        snap.settings.mouse.invertY,
+        snap.settings.mouse.pointerLockOnClick,
+        snap.settings.mouse.scrollWeaponSwap,
+        snap.settings.graphics.preset,
+        snap.settings.graphics.pixelRatioScale,
+        snap.settings.graphics.shadows,
+        snap.settings.graphics.bloom,
+        snap.settings.graphics.fog,
+        snap.settings.graphics.showFps,
+        kbSig,
+        snap.playerZone,
+        snap.wave,
+        snap.coreHp,
+        snap.scrap,
+        snap.kills,
+      ]);
+      if (pauseKey === this.lastKey) return;
+      this.lastKey = pauseKey;
+      this.activeView = 'paused';
+      this.playRefs = null;
+      this.renderPauseMenu(snap);
+      return;
+    }
 
     // Keep title screen DOM stable during the background demo skirmish so buttons never swap mid-click
     if (snap.mode === 'title') {
       const titleKey = JSON.stringify(['title', snap.totalUpgradeRanks, snap.maxUpgradeRanks]);
       if (titleKey === this.lastKey) return;
       this.lastKey = titleKey;
+      this.activeView = 'title';
+      this.playRefs = null;
       this.renderTitle(snap);
       return;
     }
-    // Lightweight signature to avoid unnecessary DOM thrashing while keeping hover clicks snappy
+
+    // Play HUD: mount once and patch individual DOM nodes in place (zero innerHTML / backdrop-filter churn)
+    if (snap.mode === 'play') {
+      this.lastKey = '';
+      if (this.activeView !== 'play' || !this.playRefs) {
+        this.mountPlayHud();
+        this.activeView = 'play';
+      }
+      this.patchPlayHud(snap);
+      return;
+    }
+
+    // Upgrade Tree / Specimen Lab modal screens (low-frequency state transitions)
     const key = JSON.stringify([
       snap.mode,
-      snap.wave,
-      snap.waveActive,
-      snap.enemiesAlive,
-      snap.enemiesRemainingToSpawn,
-      snap.coreHp,
-      snap.coreShield,
-      snap.coreMaxShield,
       snap.scrap,
-      snap.kills,
-      snap.combo,
-      snap.playerZone,
-      snap.activeWeapon,
-      snap.selectedBuild,
-      snap.selectedTowerInfo?.id,
-      snap.selectedTowerInfo?.tier,
-      snap.selectedTowerInfo?.kills,
-      snap.selectedTowerInfo?.lockedByTree,
-      snap.tacticalCam,
-      snap.pointerLocked,
-      snap.muted,
-      snap.bossInfo?.hp,
-      snap.bannerText,
-      snap.buildWarning,
-      snap.buildValid,
-      snap.buildRotationDeg,
-      snap.hitMarker > 0.25 ? (snap.hitMarkerCrit ? 2 : 1) : 0,
-      snap.damageFlash > 0.12 ? Math.round(snap.damageFlash * 5) : 0,
+      snap.unlockedWeapons?.join(','),
+      snap.unlockedTowers?.join(','),
       snap.labSpecies,
       snap.labAnim,
       snap.labLighting,
       snap.totalUpgradeRanks,
       snap.allUpgradesUnlocked,
-      snap.gameOver,
-      snap.victory,
-      snap.storyAct,
-      snap.storyTitle,
-      snap.cryoWingUnlocked,
-      snap.unlockedWings?.join(','),
-      snap.activeRadio?.id,
-      snap.activeRadio?.mood,
-      snap.nearbyProp?.id,
-      snap.nearbyProp?.ready,
-      Math.ceil(snap.nearbyProp?.cooldownRemaining ?? 0),
-      Math.ceil(snap.nearbyProp?.activeRemaining ?? 0),
-      snap.patchMood,
-      snap.shutterClosed,
     ]);
     if (key === this.lastKey) return;
     this.lastKey = key;
+    this.playRefs = null;
 
     if (snap.mode === 'upgrades') {
+      this.activeView = 'upgrades';
       this.renderUpgradeTree(snap);
-    } else if (snap.mode === 'lab') {
-      this.renderSpecimenLab(snap);
     } else {
-      this.renderPlayHud(snap);
+      this.activeView = 'lab';
+      this.renderSpecimenLab(snap);
     }
   }
 
@@ -372,99 +533,386 @@ export class HudRenderer {
     this.bindActions();
   }
 
-  private renderPlayHud(snap: HudSnapshot): void {
-    const corePct = Math.max(0, Math.min(100, (snap.coreHp / snap.coreMaxHp) * 100));
-    const shieldPct = snap.coreMaxShield > 0 ? Math.max(0, Math.min(100, (snap.coreShield / snap.coreMaxShield) * 100)) : 0;
-
-    const weaponSlots = WEAPONS.map((w) => {
-      const active = snap.activeWeapon === w.id ? 'active' : '';
-      return `
-        <button class="slot-btn ${active}" style="--slot-color:${w.color}" data-weapon="${w.id}">
+  private mountPlayHud(): void {
+    const weaponSlotsHtml = WEAPONS.map(
+      (w) => `
+        <button class="slot-btn" style="--slot-color:${w.color}" data-weapon="${w.id}">
           <div class="slot-stripe"></div>
-          <div class="slot-top"><span>[${w.index}]</span><span>T${w.tier}</span></div>
+          <div class="slot-top"><span>[${w.index}]</span><span class="js-slot-right"></span></div>
           <div class="slot-name">${w.shortName}</div>
-          <div class="slot-meta">${w.role.split(' ')[0]}</div>
+          <div class="slot-meta js-slot-meta"></div>
         </button>
-      `;
-    }).join('');
+      `
+    ).join('');
 
-    const buildSlots = TOWERS.map((t) => {
-      const cost = Math.round(t.cost * (1 - this.engine.mods.buildDiscount));
-      const active = snap.selectedBuild === t.type ? 'active' : '';
-      const tag = t.mount === 'wall' ? 'WALL' : t.mount === 'ceiling' ? 'CEIL' : t.isFloorTrap ? 'Trap' : t.type === 'barricade' ? 'Reroute' : 'Tower';
-      return `
-        <button class="slot-btn ${active}" style="--slot-color:${t.accentColor}" data-build="${t.type}">
+    const buildSlotsHtml = TOWERS.map(
+      (t) => `
+        <button class="slot-btn" style="--slot-color:${t.accentColor}" data-build="${t.type}">
           <div class="slot-stripe"></div>
-          <div class="slot-top"><span>[${t.slotKey}]</span><span>${cost}◆</span></div>
+          <div class="slot-top"><span>[${t.slotKey}]</span><span class="js-slot-right"></span></div>
           <div class="slot-name">${t.shortName}</div>
-          <div class="slot-meta">${tag}</div>
+          <div class="slot-meta js-slot-meta"></div>
         </button>
-      `;
+      `
+    ).join('');
+
+    const wingPillsHtml = SHIP_WING_ORDER.map((id) => {
+      const def = SHIP_WINGS[id];
+      return `<span class="wing-pill" data-wing-pill="${id}" style="--wing-color:${def.accentColor}"><span class="wing-dot"></span></span>`;
     }).join('');
 
-    const ti = snap.selectedTowerInfo;
-    const inspectorHtml = ti
-      ? `
-      <div class="tower-inspector interactive">
-        <div class="ti-title">${ti.name}</div>
-        <div class="ti-sub">TIER ${ti.tier} / 3 • ${ti.type.toUpperCase()}</div>
-        <div class="ti-stats">
-          <div><div class="stat-label">KILLS</div><div>${ti.kills}</div></div>
-          <div><div class="stat-label">DAMAGE</div><div>${ti.damageDealt}</div></div>
-        </div>
-        <div class="ti-actions">
-          ${
-            ti.upgradeCost !== null
-              ? `<button class="btn btn-sm ${ti.lockedByTree ? 'btn-amber' : 'btn-primary'}" data-act="${
-                  ti.lockedByTree ? 'open-tree' : 'upgrade-tower'
-                }">
-                  ${ti.lockedByTree ? `Unlock T${ti.tier + 1} in Tree` : `Upgrade [E] (${ti.upgradeCost}◆)`}
-                </button>`
-              : `<div class="stat-label" style="text-align:center;color:#ffd166;padding:4px 0;">MAX TIER EVOLVED</div>`
-          }
-          <button class="btn btn-sm btn-danger" data-act="sell-tower">Salvage [Q] (+${ti.sellValue}◆)</button>
-        </div>
-      </div>`
-      : '';
+    this.contentEl.innerHTML = `
+      <div class="damage-flash js-damage-flash" style="display:none"></div>
+      <div class="crosshair js-crosshair"></div>
+      <div class="hit-marker js-hit-marker" style="opacity:0"></div>
 
-    const bossHtml = snap.bossInfo
-      ? `
-      <div class="boss-bar">
+      <div class="hud-top">
+        <div class="hud-left-stack">
+          <div class="hud-cluster interactive">
+            <div class="stat-card">
+              <div>
+                <div class="stat-label">USV AEGIS-IX ZONE</div>
+                <div class="stat-val js-zone" style="color:var(--accent-cyan);font-size:12px"></div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div>
+                <div class="stat-label">WAVE</div>
+                <div class="stat-val js-wave" style="color:var(--accent-amber)"></div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div>
+                <div class="stat-label js-core-label"></div>
+                <div class="core-bar-wrap"><div class="core-bar-fill js-core-fill"></div></div>
+                <div class="core-bar-wrap js-shield-wrap" style="height:4px;display:none"><div class="shield-bar-fill js-shield-fill"></div></div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div>
+                <div class="stat-label">SCRAP</div>
+                <div class="stat-val js-scrap" style="color:var(--accent)"></div>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div>
+                <div class="stat-label">HOSTILES</div>
+                <div class="stat-val js-hostiles"></div>
+              </div>
+            </div>
+            <div class="stat-card js-combo-card" style="display:none">
+              <div class="stat-val js-combo-val" style="color:#ffd166;font-size:14px"></div>
+            </div>
+          </div>
+
+          <div class="story-wing-bar">
+            <div class="story-act-badge">
+              <span class="story-act-kicker js-act-kicker"></span>
+              <span class="story-act-title js-act-title"></span>
+            </div>
+            <div class="wing-status-pills">${wingPillsHtml}</div>
+            <span class="wing-pill shutter-alert js-shutter-pill" style="display:none"><span class="wing-dot"></span>SOUTH SHUTTER</span>
+          </div>
+        </div>
+
+        <div class="hud-cluster interactive">
+          <button class="btn btn-sm btn-primary js-send-wave" data-act="send-wave" style="display:none"></button>
+          <button class="btn btn-sm js-cryo-btn" data-act="toggle-cryo-wing"></button>
+          <button class="btn btn-sm btn-amber" data-act="spawn-all">All Species</button>
+          <button class="btn btn-sm" style="border-color:rgba(208,91,255,0.55);color:#e5abff" data-act="spawn-boss">Boss</button>
+          <button class="btn btn-sm" data-act="open-tree">Tree [U]</button>
+          <button class="btn btn-sm" data-act="open-lab">Lab</button>
+          <button class="btn btn-sm js-cam-btn" data-act="toggle-cam">Cam [T]</button>
+          <button class="btn btn-sm js-aim-btn" data-act="lock-aim">Aim [L]</button>
+          <button class="btn btn-sm js-mute-btn" data-act="toggle-mute"></button>
+        </div>
+      </div>
+
+      <div class="boss-bar js-boss-bar" style="display:none">
         <div class="boss-bar-head">
-          <span>${snap.bossInfo.name}</span>
-          <span>${snap.bossInfo.hp} / ${snap.bossInfo.maxHp}</span>
+          <span class="js-boss-name"></span>
+          <span class="js-boss-hp"></span>
         </div>
         <div class="boss-track">
-          <div class="boss-fill" style="width:${(snap.bossInfo.hp / snap.bossInfo.maxHp) * 100}%"></div>
+          <div class="boss-fill js-boss-fill"></div>
         </div>
-      </div>`
+      </div>
+
+      <div class="prep-banner interactive js-prep-banner" style="display:none">
+        <div class="prep-banner-row">
+          <div class="prep-banner-text">
+            <span class="prep-kicker">BUILD PHASE</span>
+            <span class="prep-countdown js-prep-countdown"></span>
+          </div>
+          <button class="btn btn-sm btn-primary prep-skip-btn js-prep-skip" data-act="send-wave"></button>
+        </div>
+        <div class="prep-track">
+          <div class="prep-fill js-prep-fill"></div>
+        </div>
+      </div>
+
+      <div class="event-banner js-event-banner" style="display:none"></div>
+
+      <div class="prop-prompt-card js-prop-card" style="display:none">
+        <div class="prop-keycap js-prop-keycap"></div>
+        <div class="prop-prompt-info">
+          <div class="prop-prompt-top">
+            <span class="prop-label js-prop-label"></span>
+            <span class="prop-wing-tag js-prop-wing-tag"></span>
+          </div>
+          <div class="prop-prompt-status js-prop-status"></div>
+          <div class="prop-cd-track">
+            <div class="prop-cd-fill js-prop-cd-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="build-warning js-build-warning" style="display:none"></div>
+      <div class="js-radio-slot"></div>
+      <div class="js-inspector-slot"></div>
+
+      <div class="controls-hint">
+        Mouse Turn &amp; Aim &nbsp;•&nbsp; WASD Move &nbsp;•&nbsp; Click Fire / Place &nbsp;•&nbsp; F Prop &nbsp;•&nbsp; E Upgrade &nbsp;•&nbsp; Q Remove &nbsp;•&nbsp; 1–6 Weapons &nbsp;•&nbsp; U Tree &nbsp;•&nbsp; ESC Pause
+      </div>
+
+      <div class="hud-bottom">
+        <div class="dock">${weaponSlotsHtml}</div>
+        <div class="dock">
+          ${buildSlotsHtml}
+          <button class="slot-btn slot-remove js-remove-btn" style="--slot-color:#ff4c6a" data-act="toggle-remove" title="Enter remove mode to salvage placed towers (72% scrap refund)">
+            <div class="slot-stripe"></div>
+            <div class="slot-top"><span>[Q]</span><span>72%</span></div>
+            <div class="slot-name">Remove</div>
+            <div class="slot-meta">Salvage</div>
+          </button>
+        </div>
+      </div>
+      <div class="js-end-slot"></div>
+    `;
+
+    const q = <T extends HTMLElement>(sel: string) => this.contentEl.querySelector(sel) as T;
+
+    const wingPills = {} as Record<WingId, { el: HTMLSpanElement; label: Text }>;
+    for (const id of SHIP_WING_ORDER) {
+      const el = q<HTMLSpanElement>(`[data-wing-pill="${id}"]`);
+      const label = document.createTextNode('');
+      el.appendChild(label);
+      wingPills[id] = { el, label };
+    }
+
+    const weaponSlots = new Map<WeaponId, { btn: HTMLButtonElement; rightTag: HTMLSpanElement; meta: HTMLDivElement }>();
+    for (const w of WEAPONS) {
+      const btn = q<HTMLButtonElement>(`[data-weapon="${w.id}"]`);
+      weaponSlots.set(w.id, {
+        btn,
+        rightTag: btn.querySelector('.js-slot-right') as HTMLSpanElement,
+        meta: btn.querySelector('.js-slot-meta') as HTMLDivElement,
+      });
+    }
+
+    const buildSlots = new Map<TowerType, { btn: HTMLButtonElement; rightTag: HTMLSpanElement; meta: HTMLDivElement }>();
+    for (const t of TOWERS) {
+      const btn = q<HTMLButtonElement>(`[data-build="${t.type}"]`);
+      buildSlots.set(t.type, {
+        btn,
+        rightTag: btn.querySelector('.js-slot-right') as HTMLSpanElement,
+        meta: btn.querySelector('.js-slot-meta') as HTMLDivElement,
+      });
+    }
+
+    this.playRefs = {
+      damageFlash: q<HTMLDivElement>('.js-damage-flash'),
+      crosshair: q<HTMLDivElement>('.js-crosshair'),
+      hitMarker: q<HTMLDivElement>('.js-hit-marker'),
+      zoneVal: q<HTMLDivElement>('.js-zone'),
+      waveVal: q<HTMLDivElement>('.js-wave'),
+      coreLabel: q<HTMLDivElement>('.js-core-label'),
+      coreFill: q<HTMLDivElement>('.js-core-fill'),
+      shieldWrap: q<HTMLDivElement>('.js-shield-wrap'),
+      shieldFill: q<HTMLDivElement>('.js-shield-fill'),
+      scrapVal: q<HTMLDivElement>('.js-scrap'),
+      hostilesVal: q<HTMLDivElement>('.js-hostiles'),
+      comboCard: q<HTMLDivElement>('.js-combo-card'),
+      comboVal: q<HTMLDivElement>('.js-combo-val'),
+      actKicker: q<HTMLSpanElement>('.js-act-kicker'),
+      actTitle: q<HTMLSpanElement>('.js-act-title'),
+      wingPills,
+      shutterPill: q<HTMLSpanElement>('.js-shutter-pill'),
+      sendWaveBtn: q<HTMLButtonElement>('.js-send-wave'),
+      cryoBtn: q<HTMLButtonElement>('.js-cryo-btn'),
+      camBtn: q<HTMLButtonElement>('.js-cam-btn'),
+      aimBtn: q<HTMLButtonElement>('.js-aim-btn'),
+      muteBtn: q<HTMLButtonElement>('.js-mute-btn'),
+      bossBar: q<HTMLDivElement>('.js-boss-bar'),
+      bossName: q<HTMLSpanElement>('.js-boss-name'),
+      bossHpText: q<HTMLSpanElement>('.js-boss-hp'),
+      bossFill: q<HTMLDivElement>('.js-boss-fill'),
+      prepBanner: q<HTMLDivElement>('.js-prep-banner'),
+      prepCountdown: q<HTMLSpanElement>('.js-prep-countdown'),
+      prepSkipBtn: q<HTMLButtonElement>('.js-prep-skip'),
+      prepFill: q<HTMLDivElement>('.js-prep-fill'),
+      eventBanner: q<HTMLDivElement>('.js-event-banner'),
+      propCard: q<HTMLDivElement>('.js-prop-card'),
+      propKeycap: q<HTMLDivElement>('.js-prop-keycap'),
+      propLabel: q<HTMLSpanElement>('.js-prop-label'),
+      propWingTag: q<HTMLSpanElement>('.js-prop-wing-tag'),
+      propStatus: q<HTMLDivElement>('.js-prop-status'),
+      propCdFill: q<HTMLDivElement>('.js-prop-cd-fill'),
+      buildWarning: q<HTMLDivElement>('.js-build-warning'),
+      radioSlot: q<HTMLDivElement>('.js-radio-slot'),
+      inspectorSlot: q<HTMLDivElement>('.js-inspector-slot'),
+      endSlot: q<HTMLDivElement>('.js-end-slot'),
+      weaponSlots,
+      buildSlots,
+      removeBtn: q<HTMLButtonElement>('.js-remove-btn'),
+      prev: {
+        damageFlashBucket: -1,
+        tacticalCam: false,
+        crosshairClass: '',
+        crosshairColor: '',
+        hitMarkerState: -1,
+        zone: '',
+        waveText: '',
+        coreText: '',
+        corePct: '',
+        hasShield: false,
+        shieldPct: '',
+        scrapText: '',
+        hostilesText: '',
+        combo: -1,
+        actKicker: '',
+        actTitle: '',
+        wingsKey: '',
+        shutterClosed: false,
+        sendWaveVisible: false,
+        sendWaveLabel: '',
+        cryoOpen: false,
+        pointerLocked: false,
+        muted: false,
+        bossKey: '',
+        prepKey: '',
+        bannerKey: '',
+        propKey: '',
+        warningKey: '',
+        radioKey: '',
+        inspectorKey: '',
+        endKey: '',
+        weaponsKey: '',
+        buildsKey: '',
+        removeMode: false,
+      },
+    };
+
+    this.bindActions();
+  }
+
+  private patchPlayHud(snap: HudSnapshot): void {
+    const r = this.playRefs!;
+    const p = r.prev;
+
+    // Damage flash
+    const flashBucket = snap.damageFlash > 0.12 ? Math.round(snap.damageFlash * 20) : 0;
+    if (flashBucket !== p.damageFlashBucket) {
+      p.damageFlashBucket = flashBucket;
+      if (flashBucket > 0) {
+        r.damageFlash.style.display = '';
+        r.damageFlash.style.opacity = String(snap.damageFlash);
+      } else {
+        r.damageFlash.style.display = 'none';
+      }
+    }
+
+    // Crosshair & hit marker
+    if (snap.tacticalCam !== p.tacticalCam) {
+      p.tacticalCam = snap.tacticalCam;
+      const disp = snap.tacticalCam ? 'none' : '';
+      r.crosshair.style.display = disp;
+      r.hitMarker.style.display = disp;
+      r.camBtn.classList.toggle('btn-active', snap.tacticalCam);
+    }
+
+    const xhairClass = snap.removeMode
+      ? 'crosshair js-crosshair remove-mode'
+      : snap.selectedBuild
+      ? 'crosshair js-crosshair build-mode'
+      : 'crosshair js-crosshair';
+    if (xhairClass !== p.crosshairClass) {
+      p.crosshairClass = xhairClass;
+      r.crosshair.className = xhairClass;
+    }
+    const xhairColor = snap.selectedBuild
+      ? TOWERS.find((t) => t.type === snap.selectedBuild)?.accentColor ?? '#4effce'
       : '';
+    if (xhairColor !== p.crosshairColor) {
+      p.crosshairColor = xhairColor;
+      if (xhairColor) r.crosshair.style.setProperty('--xhair-color', xhairColor);
+      else r.crosshair.style.removeProperty('--xhair-color');
+    }
 
-    const hitMarkerStyle =
-      snap.hitMarker > 0.25
-        ? `border-color:${snap.hitMarkerCrit ? '#ffd166' : '#ffffff'};opacity:0.95;`
-        : `opacity:0;`;
+    const hmState = snap.hitMarker > 0.25 ? (snap.hitMarkerCrit ? 2 : 1) : 0;
+    if (hmState !== p.hitMarkerState) {
+      p.hitMarkerState = hmState;
+      if (hmState === 0) {
+        r.hitMarker.style.opacity = '0';
+      } else {
+        r.hitMarker.style.borderColor = hmState === 2 ? '#ffd166' : '#ffffff';
+        r.hitMarker.style.opacity = '0.95';
+      }
+    }
 
-    const endHtml =
-      snap.gameOver || snap.victory
-        ? `
-      <div class="end-modal">
-        <div class="end-card">
-          <div class="modal-sub" style="color:${snap.victory ? '#ffd166' : '#ff4468'}">
-            ${snap.victory ? 'SECTOR SECURED' : 'CONTAINMENT LOST'}
-          </div>
-          <h2 class="modal-title" style="margin-top:6px">${snap.victory ? 'SHOWCASE COMPLETE' : 'CORE BREACHED'}</h2>
-          <p style="margin:12px 0 20px;color:#b8cfe5;font-family:var(--font-mono);font-size:12px">
-            KILLS: ${snap.kills} &nbsp;|&nbsp; SCORE: ${snap.score}
-          </p>
-          <div style="display:flex;gap:10px;justify-content:center">
-            <button class="btn btn-primary" data-act="restart">Deploy Again</button>
-            <button class="btn" data-act="open-lab">Specimen Lab</button>
-          </div>
-        </div>
-      </div>`
-        : '';
+    // Top-left stat cards
+    if (snap.playerZone !== p.zone) {
+      p.zone = snap.playerZone;
+      r.zoneVal.textContent = snap.playerZone;
+    }
+    const waveText = `${snap.wave}/${snap.maxWaves}`;
+    if (waveText !== p.waveText) {
+      p.waveText = waveText;
+      r.waveVal.textContent = waveText;
+    }
+    const coreText = `AEGIS CORE ${snap.coreHp}/${snap.coreMaxHp}`;
+    if (coreText !== p.coreText) {
+      p.coreText = coreText;
+      r.coreLabel.textContent = coreText;
+    }
+    const corePctStr = `${Math.max(0, Math.min(100, (snap.coreHp / snap.coreMaxHp) * 100)).toFixed(1)}%`;
+    if (corePctStr !== p.corePct) {
+      p.corePct = corePctStr;
+      r.coreFill.style.width = corePctStr;
+    }
+    const hasShield = snap.coreMaxShield > 0;
+    if (hasShield !== p.hasShield) {
+      p.hasShield = hasShield;
+      r.shieldWrap.style.display = hasShield ? '' : 'none';
+    }
+    if (hasShield) {
+      const shieldPctStr = `${Math.max(0, Math.min(100, (snap.coreShield / snap.coreMaxShield) * 100)).toFixed(1)}%`;
+      if (shieldPctStr !== p.shieldPct) {
+        p.shieldPct = shieldPctStr;
+        r.shieldFill.style.width = shieldPctStr;
+      }
+    }
+    const scrapText = `${snap.scrap}◆`;
+    if (scrapText !== p.scrapText) {
+      p.scrapText = scrapText;
+      r.scrapVal.textContent = scrapText;
+    }
+    const hostilesText = String(snap.enemiesAlive + snap.enemiesRemainingToSpawn);
+    if (hostilesText !== p.hostilesText) {
+      p.hostilesText = hostilesText;
+      r.hostilesVal.textContent = hostilesText;
+    }
+    if (snap.combo !== p.combo) {
+      p.combo = snap.combo;
+      if (snap.combo > 1) {
+        r.comboCard.style.display = '';
+        r.comboVal.textContent = `${snap.combo}x COMBO`;
+      } else {
+        r.comboCard.style.display = 'none';
+      }
+    }
 
+    // Story wing bar
     const unlockedSet = new Set<WingId>(
       snap.unlockedWings && snap.unlockedWings.length > 0
         ? snap.unlockedWings
@@ -475,182 +923,340 @@ export class HudRenderer {
     const cryoOpen = Boolean(snap.cryoWingUnlocked ?? unlockedSet.has('cryo'));
     const actNum = snap.storyAct ?? (cryoOpen ? 2 : 1);
     const actTitle = snap.storyTitle ?? STORY_ACTS[Math.max(0, Math.min(STORY_ACTS.length - 1, actNum - 1))].title;
-
-    const wingPillsHtml = SHIP_WING_ORDER.map((id) => {
-      const def = SHIP_WINGS[id];
-      const open = unlockedSet.has(id);
-      const shortLabel = id === 'airlock' ? 'AIRLOCK' : id === 'atrium' ? 'ATRIUM' : open ? 'CRYO OPEN' : 'CRYO LOCKED';
-      return `<span class="wing-pill ${open ? 'open' : 'locked'}" style="--wing-color:${def.accentColor}">
-        <span class="wing-dot"></span>${shortLabel}
-      </span>`;
-    }).join('');
-
-    const radio = snap.activeRadio;
-    const radioHtml = radio
-      ? (() => {
-          const isPatch = radio.speaker === 'patch';
-          const mood: PatchMood = radio.mood ?? snap.patchMood ?? 'idle';
-          const speakerTag = isPatch ? 'M-08 &ldquo;PATCH&rdquo;' : 'SOLARIS // SHIP AI';
-          const speakerClass = isPatch ? 'speaker-patch' : 'speaker-solaris';
-          return `
-            <button type="button" class="radio-comms-card ${speakerClass} interactive" data-act="dismiss-radio" title="Click to dismiss transmission">
-              ${isPatch ? renderPatchPortrait(mood) : renderSolarisPortrait()}
-              <div class="radio-body">
-                <div class="radio-head">
-                  <span class="radio-speaker">${speakerTag}</span>
-                  <span class="radio-meta">${isPatch ? mood.toUpperCase() : 'LIVE COMMS'} &nbsp;×</span>
-                </div>
-                <div class="radio-text">${escapeHtml(radio.text)}</div>
-              </div>
-              <div class="radio-signal-bar"></div>
-            </button>
-          `;
-        })()
-      : '';
-
-    const prop = snap.nearbyProp;
-    const propPromptHtml = prop
-      ? (() => {
-          const wingDef = SHIP_WINGS[prop.wing];
-          const cdTotal = Math.max(0.01, prop.cooldownDuration);
-          const cdRem = Math.max(0, prop.cooldownRemaining);
-          const activeRem = Math.max(0, prop.activeRemaining);
-          const cdPct = prop.ready ? 100 : Math.max(0, Math.min(100, ((cdTotal - cdRem) / cdTotal) * 100));
-          const statusText = prop.ready
-            ? 'READY'
-            : activeRem > 0.05
-            ? `ACTIVE • ${Math.ceil(activeRem)}s`
-            : `COOLING • ${Math.ceil(cdRem)}s`;
-          return `
-            <div class="prop-prompt-card ${prop.ready ? 'ready' : activeRem > 0.05 ? 'active' : 'cooling'}" style="--prop-accent:${wingDef.accentColor}">
-              <div class="prop-keycap">${escapeHtml(prop.key || 'F')}</div>
-              <div class="prop-prompt-info">
-                <div class="prop-prompt-top">
-                  <span class="prop-label">${escapeHtml(prop.label)}</span>
-                  <span class="prop-wing-tag">${escapeHtml(wingDef.shortName.toUpperCase())}</span>
-                </div>
-                <div class="prop-prompt-status">${statusText}</div>
-                <div class="prop-cd-track">
-                  <div class="prop-cd-fill" style="width:${cdPct}%"></div>
-                </div>
-              </div>
-            </div>
-          `;
-        })()
-      : '';
-
-    this.contentEl.innerHTML = `
-      ${snap.damageFlash > 0.12 ? `<div class="damage-flash" style="opacity:${snap.damageFlash}"></div>` : ''}
-      ${!snap.tacticalCam ? `<div class="crosshair ${snap.selectedBuild ? 'build-mode' : ''}" style="${snap.selectedBuild ? `--xhair-color:${TOWERS.find((t) => t.type === snap.selectedBuild)?.accentColor ?? '#4effce'}` : ''}"></div><div class="hit-marker" style="${hitMarkerStyle}"></div>` : ''}
-
-      <div class="hud-top">
-        <div class="hud-left-stack">
-          <div class="hud-cluster interactive">
-            <div class="stat-card">
-              <div>
-                <div class="stat-label">USV AEGIS-IX ZONE</div>
-                <div class="stat-val" style="color:var(--accent-cyan);font-size:12px">${snap.playerZone}</div>
-              </div>
-            </div>
-            <div class="stat-card">
-              <div>
-                <div class="stat-label">WAVE</div>
-                <div class="stat-val" style="color:var(--accent-amber)">${snap.wave}/${snap.maxWaves}</div>
-              </div>
-            </div>
-            <div class="stat-card">
-              <div>
-                <div class="stat-label">AEGIS CORE ${snap.coreHp}/${snap.coreMaxHp}</div>
-                <div class="core-bar-wrap"><div class="core-bar-fill" style="width:${corePct}%"></div></div>
-                ${
-                  snap.coreMaxShield > 0
-                    ? `<div class="core-bar-wrap" style="height:4px"><div class="shield-bar-fill" style="width:${shieldPct}%"></div></div>`
-                    : ''
-                }
-              </div>
-            </div>
-            <div class="stat-card">
-              <div>
-                <div class="stat-label">SCRAP</div>
-                <div class="stat-val" style="color:var(--accent)">${snap.scrap}◆</div>
-              </div>
-            </div>
-            <div class="stat-card">
-              <div>
-                <div class="stat-label">HOSTILES</div>
-                <div class="stat-val">${snap.enemiesAlive + snap.enemiesRemainingToSpawn}</div>
-              </div>
-            </div>
-            ${
-              snap.combo > 1
-                ? `<div class="stat-card"><div class="stat-val" style="color:#ffd166;font-size:14px">${snap.combo}x COMBO</div></div>`
-                : ''
-            }
-          </div>
-
-          <div class="story-wing-bar">
-            <div class="story-act-badge">
-              <span class="story-act-kicker">ACT ${toRoman(actNum)}</span>
-              <span class="story-act-title">${escapeHtml(actTitle)}</span>
-            </div>
-            <div class="wing-status-pills">${wingPillsHtml}</div>
-            ${
-              snap.shutterClosed
-                ? `<span class="wing-pill shutter-alert"><span class="wing-dot"></span>SOUTH SHUTTER</span>`
-                : ''
-            }
-          </div>
-        </div>
-
-        <div class="hud-cluster interactive">
-          ${
-            !snap.waveActive && !snap.gameOver
-              ? `<button class="btn btn-sm btn-primary" data-act="send-wave">Send Wave [G]</button>`
-              : ''
-          }
-          <button class="btn btn-sm ${cryoOpen ? 'btn-active' : 'btn-amber'}" data-act="toggle-cryo-wing">${
-            cryoOpen ? 'Cryo Open' : 'Unlock Cryo Wing'
-          }</button>
-          <button class="btn btn-sm btn-amber" data-act="spawn-all">All Species</button>
-          <button class="btn btn-sm" style="border-color:rgba(208,91,255,0.55);color:#e5abff" data-act="spawn-boss">Boss</button>
-          <button class="btn btn-sm" data-act="open-tree">Tree [U]</button>
-          <button class="btn btn-sm" data-act="open-lab">Lab</button>
-          <button class="btn btn-sm ${snap.tacticalCam ? 'btn-active' : ''}" data-act="toggle-cam">Cam [T]</button>
-          <button class="btn btn-sm ${snap.pointerLocked ? 'btn-active' : ''}" data-act="lock-aim">Aim [L]</button>
-          <button class="btn btn-sm" data-act="toggle-mute">${snap.muted ? 'Muted' : 'SFX'}</button>
-        </div>
-      </div>
-
-      ${bossHtml}
-      ${snap.bannerText ? `<div class="event-banner" style="color:${snap.bannerColor}">${snap.bannerText}</div>` : ''}
-      ${propPromptHtml}
-      ${
-        snap.selectedBuild && snap.buildWarning
-          ? `<div class="build-warning" style="${
-              snap.buildValid && snap.buildWarning.includes('BREACH')
-                ? 'color:#ffd166;background:rgba(36,24,6,0.9);border-color:rgba(255,184,77,0.75);'
-                : snap.buildValid
-                ? 'color:#6bffd2;background:rgba(6,28,26,0.9);border-color:rgba(78,255,184,0.72);'
-                : snap.buildWarning.startsWith('AIM AT')
-                ? 'color:#7ef2ff;background:rgba(8,24,38,0.9);border-color:rgba(78,224,255,0.65);'
-                : ''
-            }">${snap.buildWarning}</div>`
-          : ''
+    const actKicker = `ACT ${toRoman(actNum)}`;
+    if (actKicker !== p.actKicker) {
+      p.actKicker = actKicker;
+      r.actKicker.textContent = actKicker;
+    }
+    if (actTitle !== p.actTitle) {
+      p.actTitle = actTitle;
+      r.actTitle.textContent = actTitle;
+    }
+    const wingsKey = `${cryoOpen ? 1 : 0}:${snap.unlockedWings?.join(',') ?? ''}`;
+    if (wingsKey !== p.wingsKey) {
+      p.wingsKey = wingsKey;
+      for (const id of SHIP_WING_ORDER) {
+        const open = unlockedSet.has(id);
+        const pill = r.wingPills[id];
+        pill.el.classList.toggle('open', open);
+        pill.el.classList.toggle('locked', !open);
+        pill.label.data =
+          id === 'airlock' ? 'AIRLOCK' : id === 'atrium' ? 'ATRIUM' : open ? 'CRYO OPEN' : 'CRYO LOCKED';
       }
-      ${radioHtml}
-      ${inspectorHtml}
+    }
+    const shutterClosed = Boolean(snap.shutterClosed);
+    if (shutterClosed !== p.shutterClosed) {
+      p.shutterClosed = shutterClosed;
+      r.shutterPill.style.display = shutterClosed ? '' : 'none';
+    }
 
-      <div class="controls-hint">
-        Mouse Turn & Aim &nbsp;•&nbsp; WASD Move &nbsp;•&nbsp; Click Fire / Place &nbsp;•&nbsp; F Prop &nbsp;•&nbsp; E Upgrade &nbsp;•&nbsp; R / Wheel Rotate &nbsp;•&nbsp; 1–6 Weapons &nbsp;•&nbsp; T Overview &nbsp;•&nbsp; U Tree
-      </div>
+    // Top-right action buttons
+    const sendWaveKey = formatKeyCode(snap.settings.keyboard.sendWave);
+    const prepActive =
+      !snap.waveActive && !snap.gameOver && !snap.victory && snap.wavePrepRemaining > 0;
+    const sendWaveVisible = !snap.waveActive && !snap.gameOver && !prepActive;
+    if (sendWaveVisible !== p.sendWaveVisible) {
+      p.sendWaveVisible = sendWaveVisible;
+      r.sendWaveBtn.style.display = sendWaveVisible ? '' : 'none';
+    }
+    const sendWaveLabel = `Send Wave [${sendWaveKey}]`;
+    if (sendWaveVisible && sendWaveLabel !== p.sendWaveLabel) {
+      p.sendWaveLabel = sendWaveLabel;
+      r.sendWaveBtn.textContent = sendWaveLabel;
+    }
+    if (cryoOpen !== p.cryoOpen || r.cryoBtn.textContent === '') {
+      p.cryoOpen = cryoOpen;
+      r.cryoBtn.className = `btn btn-sm js-cryo-btn ${cryoOpen ? 'btn-active' : 'btn-amber'}`;
+      r.cryoBtn.textContent = cryoOpen ? 'Cryo Open' : 'Unlock Cryo Wing';
+    }
+    if (snap.pointerLocked !== p.pointerLocked) {
+      p.pointerLocked = snap.pointerLocked;
+      r.aimBtn.classList.toggle('btn-active', snap.pointerLocked);
+    }
+    if (snap.muted !== p.muted || r.muteBtn.textContent === '') {
+      p.muted = snap.muted;
+      r.muteBtn.textContent = snap.muted ? 'Muted' : 'SFX';
+    }
 
-      <div class="hud-bottom">
-        <div class="dock">${weaponSlots}</div>
-        <div class="dock">${buildSlots}</div>
-      </div>
-      ${endHtml}
-    `;
-    this.bindActions();
+    // Boss bar
+    const bossKey = snap.bossInfo ? `${snap.bossInfo.name}:${snap.bossInfo.hp}:${snap.bossInfo.maxHp}` : '';
+    if (bossKey !== p.bossKey) {
+      p.bossKey = bossKey;
+      if (snap.bossInfo) {
+        r.bossBar.style.display = '';
+        r.bossName.textContent = snap.bossInfo.name;
+        r.bossHpText.textContent = `${snap.bossInfo.hp} / ${snap.bossInfo.maxHp}`;
+        r.bossFill.style.width = `${(snap.bossInfo.hp / snap.bossInfo.maxHp) * 100}%`;
+      } else {
+        r.bossBar.style.display = 'none';
+      }
+    }
+
+    // Prep banner
+    const showPrep = prepActive && !snap.bossInfo;
+    const prepSecLeft = Math.ceil(snap.wavePrepRemaining);
+    const prepKey = showPrep ? `${snap.wave}:${prepSecLeft}:${snap.wavePrepDuration}:${sendWaveKey}` : '';
+    if (prepKey !== p.prepKey) {
+      p.prepKey = prepKey;
+      if (showPrep) {
+        const prepPct =
+          snap.wavePrepDuration > 0
+            ? Math.max(0, Math.min(100, (prepSecLeft / snap.wavePrepDuration) * 100))
+            : 0;
+        r.prepBanner.style.display = '';
+        r.prepBanner.classList.toggle('urgent', prepSecLeft <= 5);
+        r.prepCountdown.textContent = `WAVE ${snap.wave} IN ${prepSecLeft}s`;
+        r.prepSkipBtn.textContent = `Start Wave ${snap.wave} [${sendWaveKey}]`;
+        r.prepFill.style.width = `${prepPct}%`;
+      } else {
+        r.prepBanner.style.display = 'none';
+      }
+    }
+
+    // Event banner
+    const bannerKey = snap.bannerText ? `${snap.bannerText}|${snap.bannerColor}|${showPrep ? 1 : 0}` : '';
+    if (bannerKey !== p.bannerKey) {
+      p.bannerKey = bannerKey;
+      if (snap.bannerText) {
+        r.eventBanner.style.display = '';
+        r.eventBanner.classList.toggle('below-prep', showPrep);
+        r.eventBanner.style.color = snap.bannerColor;
+        r.eventBanner.textContent = snap.bannerText;
+      } else {
+        r.eventBanner.style.display = 'none';
+      }
+    }
+
+    // Nearby interactive prop prompt
+    const prop = snap.nearbyProp;
+    const propKey = prop
+      ? `${prop.id}|${prop.ready ? 1 : 0}|${Math.ceil(prop.cooldownRemaining)}|${Math.ceil(prop.activeRemaining)}`
+      : '';
+    if (propKey !== p.propKey) {
+      p.propKey = propKey;
+      if (prop) {
+        const wingDef = SHIP_WINGS[prop.wing];
+        const cdTotal = Math.max(0.01, prop.cooldownDuration);
+        const cdRem = Math.max(0, prop.cooldownRemaining);
+        const activeRem = Math.max(0, prop.activeRemaining);
+        const cdPct = prop.ready ? 100 : Math.max(0, Math.min(100, ((cdTotal - cdRem) / cdTotal) * 100));
+        const stateCls = prop.ready ? 'ready' : activeRem > 0.05 ? 'active' : 'cooling';
+        r.propCard.style.display = '';
+        r.propCard.className = `prop-prompt-card js-prop-card ${stateCls}`;
+        r.propCard.style.setProperty('--prop-accent', wingDef.accentColor);
+        r.propKeycap.textContent = prop.key || 'F';
+        r.propLabel.textContent = prop.label;
+        r.propWingTag.textContent = wingDef.shortName.toUpperCase();
+        r.propStatus.textContent = prop.ready
+          ? 'READY'
+          : activeRem > 0.05
+          ? `ACTIVE • ${Math.ceil(activeRem)}s`
+          : `COOLING • ${Math.ceil(cdRem)}s`;
+        r.propCdFill.style.width = `${cdPct}%`;
+      } else {
+        r.propCard.style.display = 'none';
+      }
+    }
+
+    // Build / remove mode warning bar
+    const warningKey = snap.removeMode
+      ? `rem|${snap.hoveredRemoveTower?.id ?? ''}|${snap.hoveredRemoveTower?.sellValue ?? ''}`
+      : snap.selectedBuild && snap.buildWarning
+      ? `bld|${snap.buildValid ? 1 : 0}|${snap.buildWarning}`
+      : '';
+    if (warningKey !== p.warningKey) {
+      p.warningKey = warningKey;
+      if (!warningKey) {
+        r.buildWarning.style.display = 'none';
+      } else if (snap.removeMode) {
+        r.buildWarning.style.display = '';
+        if (snap.hoveredRemoveTower) {
+          r.buildWarning.style.cssText =
+            'color:#ff9aa9;background:rgba(46,10,18,0.92);border-color:rgba(255,76,106,0.85);';
+          r.buildWarning.textContent = `CLICK TO REMOVE ${snap.hoveredRemoveTower.name.toUpperCase()} (T${snap.hoveredRemoveTower.tier}) — +${snap.hoveredRemoveTower.sellValue}◆ SCRAP`;
+        } else {
+          r.buildWarning.style.cssText =
+            'color:#ffbd8f;background:rgba(36,16,14,0.88);border-color:rgba(255,108,108,0.6);';
+          r.buildWarning.textContent = 'REMOVE MODE — AIM AT ANY TOWER OR TRAP TO SALVAGE (72% REFUND)';
+        }
+      } else {
+        r.buildWarning.style.display = '';
+        if (snap.buildValid && snap.buildWarning!.includes('BREACH')) {
+          r.buildWarning.style.cssText =
+            'color:#ffd166;background:rgba(36,24,6,0.9);border-color:rgba(255,184,77,0.75);';
+        } else if (snap.buildValid) {
+          r.buildWarning.style.cssText =
+            'color:#6bffd2;background:rgba(6,28,26,0.9);border-color:rgba(78,255,184,0.72);';
+        } else if (snap.buildWarning!.startsWith('AIM AT')) {
+          r.buildWarning.style.cssText =
+            'color:#7ef2ff;background:rgba(8,24,38,0.9);border-color:rgba(78,224,255,0.65);';
+        } else {
+          r.buildWarning.style.cssText = '';
+        }
+        r.buildWarning.textContent = snap.buildWarning!;
+      }
+    }
+
+    // Radio comms card (only re-rendered when transmission ID or mood changes)
+    const radio = snap.activeRadio;
+    const radioMood: PatchMood = radio ? radio.mood ?? snap.patchMood ?? 'idle' : 'idle';
+    const radioKey = radio ? `${radio.id}|${radio.speaker}|${radioMood}` : '';
+    if (radioKey !== p.radioKey) {
+      p.radioKey = radioKey;
+      if (!radio) {
+        r.radioSlot.innerHTML = '';
+      } else {
+        const isPatch = radio.speaker === 'patch';
+        const speakerTag = isPatch ? 'M-08 &ldquo;PATCH&rdquo;' : 'SOLARIS // SHIP AI';
+        const speakerClass = isPatch ? 'speaker-patch' : 'speaker-solaris';
+        r.radioSlot.innerHTML = `
+          <button type="button" class="radio-comms-card ${speakerClass} interactive" data-act="dismiss-radio" title="Click to dismiss transmission">
+            ${isPatch ? renderPatchPortrait(radioMood) : renderSolarisPortrait()}
+            <div class="radio-body">
+              <div class="radio-head">
+                <span class="radio-speaker">${speakerTag}</span>
+                <span class="radio-meta">${isPatch ? radioMood.toUpperCase() : 'LIVE COMMS'} &nbsp;×</span>
+              </div>
+              <div class="radio-text">${escapeHtml(radio.text)}</div>
+            </div>
+            <div class="radio-signal-bar"></div>
+          </button>
+        `;
+        const dismissBtn = r.radioSlot.querySelector<HTMLElement>('[data-act="dismiss-radio"]');
+        if (dismissBtn) {
+          dismissBtn.onclick = (e) => {
+            e.stopPropagation();
+            (this.engine as unknown as OptionalEngineHooks).dismissRadio?.();
+          };
+        }
+      }
+    }
+
+    // Tower inspector card (only re-rendered when selected tower stats change)
+    const ti = snap.selectedTowerInfo;
+    const inspectorKey = ti
+      ? `${ti.id}|${ti.tier}|${ti.kills}|${ti.damageDealt}|${ti.upgradeCost}|${ti.sellValue}|${ti.lockedByTree ? 1 : 0}`
+      : '';
+    if (inspectorKey !== p.inspectorKey) {
+      p.inspectorKey = inspectorKey;
+      if (!ti) {
+        r.inspectorSlot.innerHTML = '';
+      } else {
+        r.inspectorSlot.innerHTML = `
+          <div class="tower-inspector interactive">
+            <div class="ti-title">${ti.name}</div>
+            <div class="ti-sub">TIER ${ti.tier} / 3 • ${ti.type.toUpperCase()}</div>
+            <div class="ti-stats">
+              <div><div class="stat-label">KILLS</div><div>${ti.kills}</div></div>
+              <div><div class="stat-label">DAMAGE</div><div>${ti.damageDealt}</div></div>
+            </div>
+            <div class="ti-actions">
+              ${
+                ti.upgradeCost !== null
+                  ? `<button class="btn btn-sm ${ti.lockedByTree ? 'btn-amber' : 'btn-primary'}" data-act="${
+                      ti.lockedByTree ? 'open-tree' : 'upgrade-tower'
+                    }">
+                      ${ti.lockedByTree ? `Unlock T${ti.tier + 1} in Tree` : `Upgrade [E] (${ti.upgradeCost}◆)`}
+                    </button>`
+                  : `<div class="stat-label" style="text-align:center;color:#ffd166;padding:4px 0;">MAX TIER EVOLVED</div>`
+              }
+              <button class="btn btn-sm btn-danger" data-act="sell-tower">Salvage [Q] (+${ti.sellValue}◆)</button>
+            </div>
+          </div>
+        `;
+        this.bindActionsIn(r.inspectorSlot);
+      }
+    }
+
+    // Weapon dock slots (patched in place only when active/unlocked/new changes)
+    const weaponsKey = `${snap.activeWeapon}|${snap.newlyUnlockedWeapon ?? ''}|${snap.unlockedWeapons?.join(',') ?? ''}`;
+    if (weaponsKey !== p.weaponsKey) {
+      p.weaponsKey = weaponsKey;
+      const unlockedWeapons = new Set<WeaponId>(
+        snap.unlockedWeapons && snap.unlockedWeapons.length > 0 ? snap.unlockedWeapons : ['pistol']
+      );
+      for (const w of WEAPONS) {
+        const slot = r.weaponSlots.get(w.id)!;
+        const unlocked = unlockedWeapons.has(w.id);
+        const active = unlocked && snap.activeWeapon === w.id;
+        const isNew = unlocked && snap.newlyUnlockedWeapon === w.id;
+        slot.btn.classList.toggle('active', active);
+        slot.btn.classList.toggle('locked', !unlocked);
+        slot.btn.classList.toggle('newly-unlocked', isNew);
+        slot.btn.title = unlocked ? `${w.name} — ${w.role}` : `Locked — ${w.unlockEventLabel}`;
+        slot.rightTag.textContent = unlocked ? (isNew ? 'NEW' : `T${w.tier}`) : w.unlockShortTag;
+        slot.meta.textContent = unlocked ? w.role.split(' ')[0] : 'LOCKED';
+      }
+    }
+
+    // Build dock slots (patched in place only when selection/unlock/discount changes)
+    const buildsKey = `${snap.selectedBuild ?? ''}|${this.engine.mods.buildDiscount}|${snap.unlockedTowers?.join(',') ?? ''}|${snap.newlyUnlockedTowers?.join(',') ?? ''}`;
+    if (buildsKey !== p.buildsKey) {
+      p.buildsKey = buildsKey;
+      const unlockedTowers = new Set<TowerType>(
+        snap.unlockedTowers && snap.unlockedTowers.length > 0
+          ? snap.unlockedTowers
+          : ['barricade', 'sentry', 'spikes']
+      );
+      const newlyUnlockedTowers = new Set<TowerType>(snap.newlyUnlockedTowers ?? []);
+      for (const t of TOWERS) {
+        const slot = r.buildSlots.get(t.type)!;
+        const unlocked = unlockedTowers.has(t.type);
+        const cost = Math.round(t.cost * (1 - this.engine.mods.buildDiscount));
+        const active = unlocked && snap.selectedBuild === t.type;
+        const isNew = unlocked && newlyUnlockedTowers.has(t.type);
+        const tag =
+          t.mount === 'wall'
+            ? 'WALL'
+            : t.mount === 'ceiling'
+            ? 'CEIL'
+            : t.isFloorTrap
+            ? 'Trap'
+            : t.type === 'barricade'
+            ? 'Reroute'
+            : 'Tower';
+        slot.btn.classList.toggle('active', active);
+        slot.btn.classList.toggle('locked', !unlocked);
+        slot.btn.classList.toggle('newly-unlocked', isNew);
+        slot.btn.title = unlocked ? `${t.name} (${cost}◆) — ${t.description}` : `Locked — ${t.unlockEventLabel}`;
+        slot.rightTag.textContent = unlocked ? (isNew ? 'NEW' : `${cost}◆`) : t.unlockShortTag;
+        slot.meta.textContent = unlocked ? tag : 'LOCKED';
+      }
+    }
+
+    // Remove slot
+    if (snap.removeMode !== p.removeMode) {
+      p.removeMode = snap.removeMode;
+      r.removeBtn.classList.toggle('active', snap.removeMode);
+    }
+
+    // End-of-game modal
+    const endKey = snap.gameOver || snap.victory ? `${snap.victory ? 'V' : 'D'}|${snap.kills}|${snap.score}` : '';
+    if (endKey !== p.endKey) {
+      p.endKey = endKey;
+      if (!endKey) {
+        r.endSlot.innerHTML = '';
+      } else {
+        r.endSlot.innerHTML = `
+          <div class="end-modal">
+            <div class="end-card">
+              <div class="modal-sub" style="color:${snap.victory ? '#ffd166' : '#ff4468'}">
+                ${snap.victory ? 'SECTOR SECURED' : 'CONTAINMENT LOST'}
+              </div>
+              <h2 class="modal-title" style="margin-top:6px">${snap.victory ? 'SHOWCASE COMPLETE' : 'CORE BREACHED'}</h2>
+              <p style="margin:12px 0 20px;color:#b8cfe5;font-family:var(--font-mono);font-size:12px">
+                KILLS: ${snap.kills} &nbsp;|&nbsp; SCORE: ${snap.score}
+              </p>
+              <div style="display:flex;gap:10px;justify-content:center">
+                <button class="btn btn-primary" data-act="restart">Deploy Again</button>
+                <button class="btn" data-act="open-lab">Specimen Lab</button>
+              </div>
+            </div>
+          </div>
+        `;
+        this.bindActionsIn(r.endSlot);
+      }
+    }
   }
 
   private renderUpgradeTree(snap: HudSnapshot): void {
@@ -733,13 +1339,19 @@ export class HudRenderer {
       })
       .join('');
 
+    const unlockedWeapons = new Set<WeaponId>(
+      snap.unlockedWeapons && snap.unlockedWeapons.length > 0 ? snap.unlockedWeapons : ['pistol']
+    );
     const weaponStrip = WEAPONS.map((w) => {
+      const unlocked = unlockedWeapons.has(w.id);
       const dmg = Math.round(w.damage * this.engine.mods.weaponDamageMult);
+      const statusText = unlocked ? 'UNLOCKED' : `LOCKED • ${w.unlockShortTag}`;
+      const statusColor = unlocked ? w.color : '#8da5be';
       return `
-        <div class="ws-card" style="border-top:2px solid ${w.color}">
-          <div class="tn-top"><span>WEAPON ${w.index} • T${w.tier}</span><span style="color:${w.color}">UNLOCKED</span></div>
+        <div class="ws-card ${unlocked ? '' : 'locked'}" style="border-top:2px solid ${unlocked ? w.color : 'rgba(130,155,180,0.35)'}" title="${escapeHtml(w.unlockEventLabel)}">
+          <div class="tn-top"><span>WEAPON ${w.index} • T${w.tier}</span><span style="color:${statusColor}">${statusText}</span></div>
           <div class="tn-name">${w.name}</div>
-          <div class="tn-stat" style="color:${w.color}">${w.isContinuous ? `${dmg} DPS` : `${dmg}${w.pellets > 1 ? `×${w.pellets}` : ''} DMG`} • ${w.role}</div>
+          <div class="tn-stat" style="color:${statusColor}">${unlocked ? `${w.isContinuous ? `${dmg} DPS` : `${dmg}${w.pellets > 1 ? `×${w.pellets}` : ''} DMG`} • ${w.role}` : w.unlockEventLabel}</div>
         </div>
       `;
     }).join('');
@@ -758,7 +1370,7 @@ export class HudRenderer {
                 <div class="stat-val" style="color:var(--accent)">${snap.scrap}◆</div>
               </div>
             </div>
-            <button class="btn btn-sm btn-amber" data-act="unlock-all">Unlock All Showcase</button>
+            <button class="btn btn-sm btn-amber" data-act="unlock-all" title="Unlocks all 18 upgrade nodes, 6 weapons, and 10 defenses for showcase inspection">Unlock All Showcase</button>
             <button class="btn btn-sm" data-act="reset-tree">Reset</button>
             <button class="btn btn-sm" data-act="open-lab">Specimen Lab</button>
             <button class="btn btn-sm btn-primary" data-act="resume-play">Back to Combat [U]</button>
@@ -850,14 +1462,538 @@ export class HudRenderer {
     this.bindActions();
   }
 
+  private renderPauseMenu(snap: HudSnapshot): void {
+    const s = snap.settings;
+
+    if (this.pauseTab === 'root') {
+      this.contentEl.innerHTML = `
+        <div class="pause-overlay interactive" role="dialog" aria-modal="true" aria-label="Game Paused">
+          <div class="pause-card">
+            <div class="pause-kicker">SYSTEM PAUSED // USV AEGIS-IX</div>
+            <h2 class="pause-title">PAUSED</h2>
+            <div class="pause-telemetry">
+              <div class="pause-stat"><span class="stat-label">ZONE</span><span class="pause-stat-val">${escapeHtml(snap.playerZone)}</span></div>
+              <div class="pause-stat"><span class="stat-label">WAVE</span><span class="pause-stat-val" style="color:var(--accent-amber)">${snap.wave}/${snap.maxWaves}</span></div>
+              <div class="pause-stat"><span class="stat-label">CORE</span><span class="pause-stat-val" style="color:var(--accent-cyan)">${snap.coreHp}/${snap.coreMaxHp}</span></div>
+              <div class="pause-stat"><span class="stat-label">SCRAP</span><span class="pause-stat-val" style="color:var(--accent)">${snap.scrap}◆</span></div>
+              <div class="pause-stat"><span class="stat-label">KILLS</span><span class="pause-stat-val">${snap.kills}</span></div>
+            </div>
+            <div class="pause-actions">
+              <button type="button" class="btn btn-primary pause-btn" data-act="pause-resume">
+                <span>Resume</span><span class="pause-kbd">ESC</span>
+              </button>
+              <button type="button" class="btn pause-btn" data-act="pause-open-settings">
+                <span>Settings</span><span class="pause-btn-meta">Audio • Controls • Graphics</span>
+              </button>
+              <button type="button" class="btn btn-danger pause-btn" data-act="pause-exit-title">
+                <span>Exit to Main Menu</span><span class="pause-btn-meta">Title Screen</span>
+              </button>
+            </div>
+            <div class="pause-foot">Tap <kbd>ESC</kbd> again to close menu and resume</div>
+          </div>
+        </div>
+      `;
+      this.bindActions();
+      return;
+    }
+
+    const bodyHtml =
+      this.settingsTab === 'sound'
+        ? this.renderSoundSettings(snap)
+        : this.settingsTab === 'controls'
+        ? this.renderControlsSettings(snap)
+        : this.renderGraphicsSettings(snap);
+
+    this.contentEl.innerHTML = `
+      <div class="pause-overlay interactive" role="dialog" aria-modal="true" aria-label="Settings">
+        <div class="pause-card pause-card-wide">
+          <div class="settings-header">
+            <div class="settings-header-left">
+              <button type="button" class="btn btn-sm" data-act="pause-back-root">← Back</button>
+              <div>
+                <div class="pause-kicker" style="margin-bottom:2px">SYSTEM CONFIG // ${this.settingsTab.toUpperCase()}</div>
+                <h2 class="settings-title">SETTINGS</h2>
+              </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" data-act="pause-resume">Resume [ESC]</button>
+          </div>
+
+          <div class="settings-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected="${this.settingsTab === 'sound'}" class="settings-tab ${this.settingsTab === 'sound' ? 'active' : ''}" data-stab="sound">Sound</button>
+            <button type="button" role="tab" aria-selected="${this.settingsTab === 'controls'}" class="settings-tab ${this.settingsTab === 'controls' ? 'active' : ''}" data-stab="controls">Controls</button>
+            <button type="button" role="tab" aria-selected="${this.settingsTab === 'graphics'}" class="settings-tab ${this.settingsTab === 'graphics' ? 'active' : ''}" data-stab="graphics">Graphics</button>
+          </div>
+
+          <div class="settings-body">${bodyHtml}</div>
+
+          <div class="settings-footer">
+            <button type="button" class="btn btn-sm btn-danger" data-act="settings-reset-all">Reset Defaults</button>
+            <span class="pause-foot-inline">Changes save automatically &nbsp;•&nbsp; Preset: <strong style="color:var(--accent)">${s.graphics.preset.toUpperCase()}</strong></span>
+            <button type="button" class="btn btn-sm" data-act="pause-back-root">Done</button>
+          </div>
+        </div>
+      </div>
+    `;
+    this.bindActions();
+    this.bindSettingsControls();
+  }
+
+  private renderSoundSettings(snap: HudSnapshot): string {
+    const snd = snap.settings.sound;
+    const pct = (v: number) => `${Math.round(v * 100)}%`;
+    return `
+      <div class="settings-section">
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Main Volume</div>
+            <div class="setting-desc">Master output level for all audio channels.</div>
+          </div>
+          <div class="setting-control setting-slider-wrap">
+            <input type="range" class="setting-range" min="0" max="100" step="1" value="${Math.round(snd.masterVolume * 100)}" data-range="masterVolume" />
+            <span class="setting-val" data-val="masterVolume">${pct(snd.masterVolume)}</span>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Music Volume</div>
+            <div class="setting-desc">Soundtrack channel level (dedicated bus ready).</div>
+          </div>
+          <div class="setting-control setting-slider-wrap">
+            <input type="range" class="setting-range" min="0" max="100" step="1" value="${Math.round(snd.musicVolume * 100)}" data-range="musicVolume" />
+            <span class="setting-val" data-val="musicVolume">${pct(snd.musicVolume)}</span>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Environment &amp; Gameplay</div>
+            <div class="setting-desc">Weapons, towers, traps, aliens, props, and atrium air circulation.</div>
+          </div>
+          <div class="setting-control setting-slider-wrap">
+            <input type="range" class="setting-range" min="0" max="100" step="1" value="${Math.round(snd.gameplayVolume * 100)}" data-range="gameplayVolume" />
+            <span class="setting-val" data-val="gameplayVolume">${pct(snd.gameplayVolume)}</span>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Mute All Audio</div>
+            <div class="setting-desc">Instantly silence every channel without losing your volume mix.</div>
+          </div>
+          <div class="setting-control">
+            <button type="button" class="btn btn-sm" data-act="sound-test">Test Chime</button>
+            <button type="button" class="toggle-pill ${snap.muted ? 'is-on warn' : ''}" data-act="toggle-mute">
+              <span class="toggle-knob"></span><span>${snap.muted ? 'MUTED' : 'ACTIVE'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private renderControlsSettings(snap: HudSnapshot): string {
+    const subTabs = `
+      <div class="subtab-bar">
+        <button type="button" class="subtab-btn ${this.controlsSubTab === 'mouse' ? 'active' : ''}" data-ctab="mouse">Mouse</button>
+        <button type="button" class="subtab-btn ${this.controlsSubTab === 'keyboard' ? 'active' : ''}" data-ctab="keyboard">Keyboard</button>
+      </div>
+    `;
+
+    if (this.controlsSubTab === 'mouse') {
+      const m = snap.settings.mouse;
+      return `
+        ${subTabs}
+        <div class="settings-section">
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-label">Mouse Sensitivity</div>
+              <div class="setting-desc">Applies to both pointer-locked and fallback unlocked camera look.</div>
+            </div>
+            <div class="setting-control setting-slider-wrap">
+              <input type="range" class="setting-range" min="25" max="250" step="5" value="${Math.round(m.sensitivity * 100)}" data-range="mouseSensitivity" />
+              <span class="setting-val" data-val="mouseSensitivity">${m.sensitivity.toFixed(2)}×</span>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-label">Invert Y-Axis</div>
+              <div class="setting-desc">Reverse vertical pitch direction when moving the mouse up or down.</div>
+            </div>
+            <div class="setting-control">
+              <button type="button" class="toggle-pill ${m.invertY ? 'is-on' : ''}" data-toggle="invertY">
+                <span class="toggle-knob"></span><span>${m.invertY ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-label">Lock Cursor on Combat Click</div>
+              <div class="setting-desc">Capture cursor for unlimited turning. Turn off for free-cursor aiming.</div>
+            </div>
+            <div class="setting-control">
+              <button type="button" class="toggle-pill ${m.pointerLockOnClick ? 'is-on' : ''}" data-toggle="pointerLockOnClick">
+                <span class="toggle-knob"></span><span>${m.pointerLockOnClick ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-label">Scroll Wheel Weapon Swap</div>
+              <div class="setting-desc">Cycle weapons with mouse wheel when not rotating a build blueprint.</div>
+            </div>
+            <div class="setting-control">
+              <button type="button" class="toggle-pill ${m.scrollWeaponSwap ? 'is-on' : ''}" data-toggle="scrollWeaponSwap">
+                <span class="toggle-knob"></span><span>${m.scrollWeaponSwap ? 'ON' : 'OFF'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    const kb = snap.settings.keyboard;
+    const groups: Array<'Movement' | 'Combat & Build' | 'Interface'> = [
+      'Movement',
+      'Combat & Build',
+      'Interface',
+    ];
+    const groupHtml = groups
+      .map((group) => {
+        const rows = KEY_BIND_LIST.filter((item) => item.group === group)
+          .map((item) => {
+            const listening = this.rebindingAction === item.action;
+            const keyText = listening ? 'PRESS KEY...' : formatKeyCode(kb[item.action]);
+            return `
+              <div class="kb-row">
+                <span class="kb-label">${escapeHtml(item.label)}</span>
+                <button type="button" class="kb-key ${listening ? 'listening' : ''}" data-rebind="${item.action}">
+                  ${escapeHtml(keyText)}
+                </button>
+              </div>
+            `;
+          })
+          .join('');
+        return `
+          <div class="kb-group">
+            <div class="kb-group-title">${group}</div>
+            <div class="kb-grid">${rows}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    return `
+      ${subTabs}
+      <div class="settings-section kb-section">
+        <div class="kb-toolbar">
+          <span class="setting-desc">${
+            this.rebindingAction
+              ? 'Press any key to assign &nbsp;•&nbsp; ESC cancels'
+              : 'Click any keycap to rebind. Duplicate keys swap automatically.'
+          }</span>
+          <button type="button" class="btn btn-sm" data-act="reset-keys">Reset Keys</button>
+        </div>
+        ${groupHtml}
+        <div class="kb-fixed-strip">
+          <span><kbd>ESC</kbd> Pause / Resume</span>
+          <span><kbd>1–6</kbd> Weapons</span>
+          <span><kbd>Z–N</kbd> Floor Traps</span>
+          <span><kbd>7–0</kbd> Wall / Ceil Traps</span>
+          <span><kbd>F3</kbd> FPS Counter</span>
+        </div>
+      </div>
+    `;
+  }
+
+  private renderGraphicsSettings(snap: HudSnapshot): string {
+    const g = snap.settings.graphics;
+    const presets: Array<{ id: Exclude<GraphicsPreset, 'custom'>; label: string }> = [
+      { id: 'low', label: 'Low' },
+      { id: 'medium', label: 'Medium' },
+      { id: 'high', label: 'High' },
+      { id: 'ultra', label: 'Ultra' },
+    ];
+    const presetBtns = presets
+      .map(
+        (p) =>
+          `<button type="button" class="seg-btn ${g.preset === p.id ? 'active' : ''}" data-preset="${p.id}">${p.label}</button>`
+      )
+      .join('');
+
+    const scales = [0.5, 0.75, 1.0, 1.5, 2.0];
+    const scaleBtns = scales
+      .map(
+        (sc) =>
+          `<button type="button" class="seg-btn ${Math.abs(g.pixelRatioScale - sc) < 0.01 ? 'active' : ''}" data-scale="${sc}">${sc}×</button>`
+      )
+      .join('');
+
+    const shadowOpts: Array<{ id: ShadowQuality; label: string }> = [
+      { id: 'off', label: 'Off' },
+      { id: 'standard', label: 'Standard' },
+      { id: 'high', label: 'High' },
+    ];
+    const shadowBtns = shadowOpts
+      .map(
+        (opt) =>
+          `<button type="button" class="seg-btn ${g.shadows === opt.id ? 'active' : ''}" data-shadow="${opt.id}">${opt.label}</button>`
+      )
+      .join('');
+
+    return `
+      <div class="settings-section">
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Quality Preset</div>
+            <div class="setting-desc">Quickly balance visual fidelity and frame rate.</div>
+          </div>
+          <div class="setting-control seg-group">${presetBtns}</div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Resolution Scale</div>
+            <div class="setting-desc">Internal WebGL pixel ratio. Lowering boosts FPS significantly.</div>
+          </div>
+          <div class="setting-control seg-group">${scaleBtns}</div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Shadow Quality</div>
+            <div class="setting-desc">Directional key light shadow map resolution (Off / 1024 / 2048).</div>
+          </div>
+          <div class="setting-control seg-group">${shadowBtns}</div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Bloom &amp; Post-Processing</div>
+            <div class="setting-desc">Glow halos on lasers, bioluminescence, and energy vents.</div>
+          </div>
+          <div class="setting-control">
+            <button type="button" class="toggle-pill ${g.bloom ? 'is-on' : ''}" data-toggle="bloom">
+              <span class="toggle-knob"></span><span>${g.bloom ? 'ON' : 'OFF'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="setting-row ${g.bloom ? '' : 'is-disabled'}">
+          <div class="setting-info">
+            <div class="setting-label">Bloom Intensity</div>
+            <div class="setting-desc">Adjust glow strength when post-processing is enabled.</div>
+          </div>
+          <div class="setting-control setting-slider-wrap">
+            <input type="range" class="setting-range" min="0" max="80" step="2" value="${Math.round(g.bloomStrength * 100)}" data-range="bloomStrength" ${g.bloom ? '' : 'disabled'} />
+            <span class="setting-val" data-val="bloomStrength">${Math.round(g.bloomStrength * 100)}%</span>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Exposure / Brightness</div>
+            <div class="setting-desc">ACES filmic tone-mapping exposure across the ship interior.</div>
+          </div>
+          <div class="setting-control setting-slider-wrap">
+            <input type="range" class="setting-range" min="80" max="170" step="2" value="${Math.round(g.exposure * 100)}" data-range="exposure" />
+            <span class="setting-val" data-val="exposure">${g.exposure.toFixed(2)}</span>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Field of View (FOV)</div>
+            <div class="setting-desc">Third-person camera perspective angle (dash adds +10° boost).</div>
+          </div>
+          <div class="setting-control setting-slider-wrap">
+            <input type="range" class="setting-range" min="50" max="85" step="1" value="${Math.round(g.fov)}" data-range="fov" />
+            <span class="setting-val" data-val="fov">${Math.round(g.fov)}°</span>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Atmosphere Fog</div>
+            <div class="setting-desc">Volumetric exponential depth haze across the Atrium and corridors.</div>
+          </div>
+          <div class="setting-control">
+            <button type="button" class="toggle-pill ${g.fog ? 'is-on' : ''}" data-toggle="fog">
+              <span class="toggle-knob"></span><span>${g.fog ? 'ON' : 'OFF'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <div class="setting-label">Show FPS Counter</div>
+            <div class="setting-desc">Toggle the top-right live frame rate badge (shortcut: F3).</div>
+          </div>
+          <div class="setting-control">
+            <button type="button" class="toggle-pill ${this.showFps ? 'is-on' : ''}" data-toggle="showFps">
+              <span class="toggle-knob"></span><span>${this.showFps ? 'ON' : 'OFF'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private bindSettingsControls(): void {
+    this.contentEl.querySelectorAll<HTMLElement>('[data-stab]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        if (this.rebindingAction) this.cancelRebind();
+        this.settingsTab = el.dataset.stab as 'sound' | 'controls' | 'graphics';
+        this.forceRerender();
+      };
+    });
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-ctab]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        if (this.rebindingAction) this.cancelRebind();
+        this.controlsSubTab = el.dataset.ctab as 'mouse' | 'keyboard';
+        this.forceRerender();
+      };
+    });
+
+    this.contentEl.querySelectorAll<HTMLInputElement>('[data-range]').forEach((input) => {
+      const key = input.dataset.range!;
+      const readout = this.contentEl.querySelector<HTMLElement>(`[data-val="${key}"]`);
+      input.oninput = (e) => {
+        e.stopPropagation();
+        const raw = Number(input.value);
+        if (key === 'masterVolume') {
+          if (readout) readout.textContent = `${Math.round(raw)}%`;
+          this.engine.updateSettings({ sound: { masterVolume: raw / 100 } });
+        } else if (key === 'musicVolume') {
+          if (readout) readout.textContent = `${Math.round(raw)}%`;
+          this.engine.updateSettings({ sound: { musicVolume: raw / 100 } });
+        } else if (key === 'gameplayVolume') {
+          if (readout) readout.textContent = `${Math.round(raw)}%`;
+          this.engine.updateSettings({ sound: { gameplayVolume: raw / 100 } });
+        } else if (key === 'mouseSensitivity') {
+          const val = raw / 100;
+          if (readout) readout.textContent = `${val.toFixed(2)}×`;
+          this.engine.updateSettings({ mouse: { sensitivity: val } });
+        } else if (key === 'bloomStrength') {
+          if (readout) readout.textContent = `${Math.round(raw)}%`;
+          this.engine.updateSettings({ graphics: { bloomStrength: raw / 100 } });
+        } else if (key === 'exposure') {
+          const val = raw / 100;
+          if (readout) readout.textContent = val.toFixed(2);
+          this.engine.updateSettings({ graphics: { exposure: val } });
+        } else if (key === 'fov') {
+          if (readout) readout.textContent = `${Math.round(raw)}°`;
+          this.engine.updateSettings({ graphics: { fov: raw } });
+        }
+      };
+    });
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-toggle]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        const key = el.dataset.toggle!;
+        const s = this.engine.settings;
+        if (key === 'invertY') this.engine.updateSettings({ mouse: { invertY: !s.mouse.invertY } });
+        else if (key === 'pointerLockOnClick') {
+          this.engine.updateSettings({ mouse: { pointerLockOnClick: !s.mouse.pointerLockOnClick } });
+        } else if (key === 'scrollWeaponSwap') {
+          this.engine.updateSettings({ mouse: { scrollWeaponSwap: !s.mouse.scrollWeaponSwap } });
+        } else if (key === 'bloom') {
+          this.engine.updateSettings({ graphics: { bloom: !s.graphics.bloom } });
+        } else if (key === 'fog') {
+          this.engine.updateSettings({ graphics: { fog: !s.graphics.fog } });
+        } else if (key === 'showFps') {
+          this.setFpsVisible(!this.showFps);
+        }
+      };
+    });
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-preset]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        this.engine.applyGraphicsPreset(el.dataset.preset as Exclude<GraphicsPreset, 'custom'>);
+      };
+    });
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-scale]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        this.engine.updateSettings({ graphics: { pixelRatioScale: Number(el.dataset.scale) } });
+      };
+    });
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-shadow]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        this.engine.updateSettings({ graphics: { shadows: el.dataset.shadow as ShadowQuality } });
+      };
+    });
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-rebind]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        const action = el.dataset.rebind as KeyBindAction;
+        if (this.rebindingAction === action) {
+          this.cancelRebind();
+          return;
+        }
+        this.rebindingAction = action;
+        this.engine.setKeyCaptureActive(true);
+        this.forceRerender();
+      };
+    });
+  }
+
   private bindActions(): void {
-    this.contentEl.querySelectorAll<HTMLElement>('[data-act]').forEach((el) => {
+    this.bindActionsIn(this.contentEl);
+  }
+
+  private bindActionsIn(container: HTMLElement): void {
+    container.querySelectorAll<HTMLElement>('[data-act]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         const act = el.dataset.act;
         if (act === 'start-play' || act === 'restart') this.engine.startFreshGame();
         else if (act === 'resume-play') this.engine.setMode('play');
-        else if (act === 'open-tree') this.engine.setMode('upgrades');
+        else if (act === 'pause-resume') {
+          this.engine.playUiClick();
+          this.engine.resumeGame();
+        } else if (act === 'pause-open-settings') {
+          this.engine.playUiClick();
+          this.pauseTab = 'settings';
+          this.forceRerender();
+        } else if (act === 'pause-back-root') {
+          this.engine.playUiClick();
+          if (this.rebindingAction) this.cancelRebind();
+          this.pauseTab = 'root';
+          this.forceRerender();
+        } else if (act === 'pause-exit-title') {
+          this.engine.playUiClick();
+          this.engine.exitToMainMenu();
+        } else if (act === 'sound-test') {
+          this.engine.playTestSfx();
+        } else if (act === 'reset-keys') {
+          this.engine.playUiClick();
+          this.engine.resetKeyBindings();
+        } else if (act === 'settings-reset-all') {
+          this.engine.playUiClick();
+          this.engine.resetAllSettings();
+          this.showFps = this.engine.settings.graphics.showFps;
+          this.applyFpsToggleState();
+        } else if (act === 'open-tree') this.engine.setMode('upgrades');
         else if (act === 'open-lab') this.engine.setMode('lab');
         else if (act === 'send-wave') this.engine.startWave();
         else if (act === 'spawn-all') this.engine.spawnAllSpeciesShowcase();
@@ -867,6 +2003,7 @@ export class HudRenderer {
         else if (act === 'toggle-mute') this.engine.toggleMute();
         else if (act === 'upgrade-tower') this.engine.upgradeSelectedTower();
         else if (act === 'sell-tower') this.engine.sellSelectedTower();
+        else if (act === 'toggle-remove') this.engine.toggleRemoveMode();
         else if (act === 'unlock-all') this.engine.unlockAllUpgrades();
         else if (act === 'reset-tree') this.engine.resetUpgrades();
         else if (act === 'toggle-cryo-wing') (this.engine as unknown as OptionalEngineHooks).toggleCryoWing?.();
@@ -874,42 +2011,42 @@ export class HudRenderer {
       };
     });
 
-    this.contentEl.querySelectorAll<HTMLElement>('[data-weapon]').forEach((el) => {
+    container.querySelectorAll<HTMLElement>('[data-weapon]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         this.engine.selectWeapon(el.dataset.weapon as typeof WEAPONS[number]['id']);
       };
     });
 
-    this.contentEl.querySelectorAll<HTMLElement>('[data-build]').forEach((el) => {
+    container.querySelectorAll<HTMLElement>('[data-build]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         this.engine.selectBuild(el.dataset.build as typeof TOWERS[number]['type']);
       };
     });
 
-    this.contentEl.querySelectorAll<HTMLElement>('[data-upgrade]').forEach((el) => {
+    container.querySelectorAll<HTMLElement>('[data-upgrade]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         this.engine.purchaseUpgrade(el.dataset.upgrade!);
       };
     });
 
-    this.contentEl.querySelectorAll<HTMLElement>('[data-species]').forEach((el) => {
+    container.querySelectorAll<HTMLElement>('[data-species]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         this.engine.setLabSpecies(el.dataset.species as typeof ALIEN_SPECIES_ORDER[number]);
       };
     });
 
-    this.contentEl.querySelectorAll<HTMLElement>('[data-anim]').forEach((el) => {
+    container.querySelectorAll<HTMLElement>('[data-anim]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         this.engine.setLabAnim(el.dataset.anim as AlienAnimState);
       };
     });
 
-    this.contentEl.querySelectorAll<HTMLElement>('[data-light]').forEach((el) => {
+    container.querySelectorAll<HTMLElement>('[data-light]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         this.engine.setLabLighting(el.dataset.light as 'biolab' | 'dungeon' | 'noir');

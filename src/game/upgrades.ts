@@ -116,7 +116,7 @@ export class UpgradeState {
       weakpointStunBonus: 1 + cmdCombo * 0.25 + cmdApex * 0.3,
       passiveScrapPerSec: cmdBase * 4,
       buildDiscount: Math.min(0.25, cmdDiscount * 0.1),
-      unlockedWeaponMaxTier: 6, // All 6 weapons usable in the showcase level
+      unlockedWeaponMaxTier: this.isAllMaxed() ? 6 : 1, // Story unlocks are tracked in engine.ts; Unlock All overrides
     };
   }
 }

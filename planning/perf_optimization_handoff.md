@@ -2,7 +2,7 @@
 
 **Branch**: `perf/optimize-fps-60plus` (branched off `main` at `809b557`)
 **Primary Perf Commit**: `fbe5351` — *"Optimize rendering pipeline to 120-235 FPS QHD (72-123 FPS 4K Retina) without visual or gameplay loss"*
-**Status**: **Phase 1 Complete & Verified** — All tested scenarios exceed 60 FPS (**122–240+ FPS** at 2560×1440 DPR 1; **72–123+ FPS** at 3840×2160 4K Retina DPR 2) with zero visual/gameplay degradation and zero console/runtime errors. Phase 2 opportunities (late-wave combat scaling, tower caching, HUD DOM patching, 4K Retina `p95` pacing) are documented in detail below for the next agent to pick up cleanly.
+**Status**: **Phase 1 & Phase 2 Complete & Verified** — All 9 Phase 2 opportunities plus 5 additional zero-compromise optimizations have been implemented and verified with zero visual/gameplay degradation and zero console/runtime errors. Draw calls dropped **-44% to -50%** in heavy 25-tower + multi-species + particle-burst combat (`2,106` → `1,168` in 3rd-person, `2,506` → `1,248–1,349` in tactical overview), **-93% to -95%** in Specimen Lab (`581–588` → `29–40`), geometries dropped **-45%** (`938` → `522`) with zero growth on tower placement/upgrades/bursts, and True 4K Retina (`3840×2160` Ultra) now runs cleanly end-to-end without OOM/crash.
 
 ### Important Working-Tree Notes for Next Agent
 - When committing on `perf/optimize-fps-60plus`, be careful with pre-existing unstaged local edits from the user/other work:
@@ -69,64 +69,47 @@
 
 ---
 
-## Phase 2 — Remaining Optimization Opportunities (Left on the Table)
+## Phase 2 — Completed Optimizations & Verified Impact
 
-All items below preserve **100% visual quality and gameplay**. Ordered by impact (especially for late-wave combat with 25–40 placed towers, 40+ aliens, active gunfire/explosions, and 4K Retina `p95` frame pacing).
+All 9 Phase 2 opportunities from the original handoff plus 5 additional zero-compromise wins discovered during profiling were implemented while preserving **100% visual quality and gameplay**.
 
-### High Impact (Combat & Late-Wave Scaling)
+### Implemented in Phase 2
+1. **Instanced Particle Pool (`320` draw calls → `1`)** — `src/game/engine.ts`:
+   - Replaced individual `THREE.Mesh` particles in `spawnDirectionalBurst`, `spawnBurst`, and `updateFX` with a single pre-allocated `THREE.InstancedMesh` (`MAX_PARTICLES = 320`, `DynamicDrawUsage`, `instanceColor` enabled) backed by flat `Float32Array` pools with swap-remove and direct 16-float matrix writes. Zero `scene.add`/`remove`, zero `Vector3`/`Mesh` allocations, **1 draw call** total.
+2. **Tower Rig Prototype Caching, Batching & Disposal** — `src/entities/towers.ts`, `src/game/engine.ts`:
+   - Added `WeakMap<TextureLibrary, Map<string, TowerVisualRig>>` prototype cache keyed by `${type}:${tier}`, static sub-mesh batching via `batchStaticMeshes` on `root`, `head`, `barrelGroup`, `spikeBed`, `crusherSlab`, `crusherPistons`, and `sawBlade`, geometry/material sharing across clones, and `disposeTowerRig()` called on upgrade, salvage, breach, and reset.
+3. **In-Place Play HUD DOM Patching (Zero `innerHTML` Rebuilds)** — `src/ui/hud.ts`, `src/game/engine.ts`:
+   - Mounts the Play HUD DOM skeleton **once** on entering `'play'` mode (`mountPlayHud`) and patches only changed text, styles, classes, and conditional slots in place (`patchPlayHud`), eliminating 12.5 Hz full `innerHTML` wipes, SVG re-parses, `JSON.stringify` hashing, and `backdrop-filter` glass teardown/recomposition. Also skips `cloneSettings()` on non-paused Play HUD snapshots.
+4. **GPU Vertex-Shader Alien Tentacles (`80–84` draw calls → `2` per alien)** — `src/entities/aliens.ts`:
+   - Replaced multi-segment child cylinder/sphere chains on Mind-Squid and Brood Matriarch with merged smooth tapered tentacle tubes + bioluminescent suction nodes animated via `onBeforeCompile` (`aTentacleMeta`, `aTentacleBendX`, `aTentacleBendZ`) plus matching animated `customDepthMaterial` shadow passes, shared shader programs (`customProgramCacheKey`), and full per-instance status/hit-flash support.
+5. **Disabled Wasted Default-Backbuffer MSAA** — `src/game/engine.ts`:
+   - Switched `WebGLRenderer` to `antialias: false` since `EffectComposer` + `OutputPass` renders into its own offscreen `HalfFloatType` target and blits a fullscreen quad (A/B verified **+10% to +17% higher FPS** across every mode on Apple M5 Metal with pixel-identical output on Medium/High/Ultra, and eliminated 3840×2160 headless Metal OOM).
+6. **Gameplay Entity Isolation & Lab Shadow Hygiene** — `src/game/engine.ts`:
+   - Parented all gameplay entities (`aliens`, `towers`, `projectiles`, `vortices`, `beams`, `lightnings`, `shockwaves`, `puffs`, `particles`, `decals`) under `gameplayGroup`, toggled `gameplayGroup.visible = newMode !== 'lab'`, disabled `keyDirLight.castShadow` during `'lab'` mode (eliminating a duplicate 2048×2048 shadow pass), and restored the dungeon overview camera when entering `'upgrades'` from `'lab'`.
+7. **Shared Beam Geometry, Projectile Material Cache, Vortex Leak Fix & Cooled Decal Cleanup** — `src/game/engine.ts`:
+   - Reused shared unit cylinder `geoBeamUnit` in `spawnBeamLine` (scaling `(radius, len, radius)`), cached opaque projectile `MeshBasicMaterial`s (`projectileMatCache`) to eliminate per-shot material churn, shared Singularity Vortex geometries/materials (fixing GPU leak on collapse), and immediately removed/disposed decal glow overlays once `coolFrac >= 1` (cutting zero-opacity transparent draw calls).
+8. **GPU-Driven Spore Particles** — `src/world/dungeon.ts`:
+   - Replaced CPU loop + per-frame GPU buffer upload for 420 spores with vertex attribute `aSpeed` + `uTime` in `PointsMaterial.onBeforeCompile`.
+9. **Static Batching for Bulkheads, Shutter, Consoles, Chandeliers & PATCH Rig** — `src/world/dungeon.ts`, `src/world/props.ts`, `src/entities/player.ts`:
+   - Shared Cryo bulkhead beacon materials and batched static frames/leaves/shutter/chandeliers + hoisted Atrium skylight shaft materials in `dungeon.ts`; batched console pedestals, turbine rotor, wheel valve, and pipe manifold in `props.ts`; batched PATCH's rigid body parts/weapons/legs and converted the 12 power-cable beads to 2 `InstancedMesh`es in `player.ts`.
+10. **Bonus Discoveries Fixed**:
+    - **PATCH LED Visor Canvas Upload Throttling** (`src/graphics/patchTextures.ts`): Disabled mipmaps (`generateMipmaps = false`, `LinearFilter`) and throttled 512×256 `shadowBlur` canvas redraws + GPU `texImage2D` uploads from 200+ Hz down to ~30 Hz (immediate on mood flip / active blink).
+    - **Zero-Alloc `DynamicPointLightPool.update()`** (`src/graphics/lightPool.ts`): Replaced per-frame `new Array<boolean>` allocations with pre-allocated `Uint8Array` flags.
+    - **True Full-Frame Draw Call Instrumentation** (`src/game/engine.ts`): Configured `renderer.info.autoReset = false` with per-frame `renderer.info.reset()` in `renderFrame()` so `getPerfStats()` reports exact total frame draw calls and triangles across shadow + main + bloom + output passes.
 
-1. **Instanced Particle Pool (`320` draw calls → `1`)**
-   - **Where**: `src/game/engine.ts` (`spawnDirectionalBurst` ~L4633, `spawnBurst` ~L4654, `updateFX` ~L5106).
-   - **Issue**: Active explosions/sparks/hits add up to **320 individual `THREE.Mesh`es** to `this.scene`, causing up to 320 draw calls plus per-burst scene-graph add/remove churn.
-   - **Fix**: Replace with a single pre-allocated `THREE.InstancedMesh(this.geoParticle, sharedWhiteBasicMat, 320)` (`frustumCulled = false`, `instanceMatrix.setUsage(THREE.DynamicDrawUsage)`, `instanceColor` enabled). Maintain a compact active-slot list/swap-remove pool, set `mesh.count = activeCount`, and write matrices + colors into the instanced buffers each frame. Zero scene add/remove, **1 draw call** total.
+### Verified Resource & Draw-Call Impact (Phase 2 Before vs After — 25 Mixed Towers + Heavy Combat + Active Bursts)
 
-2. **Tower Rig Prototype Caching, Batching & Disposal**
-   - **Where**: `src/entities/towers.ts` (`createTowerRig` L21), `src/game/engine.ts` (tower placement, upgrade, sell, breach removal).
-   - **Issue**: Every placed or upgraded tower constructs brand-new geometries & materials (~47 geometry/material allocations in `towers.ts`) and never disposes them when sold, upgraded, or breached. Also, our Phase 1 benchmark ran with `SHOWCASE_LAYOUT = []` (0 towers), so heavy tower setups (25–40 floor/wall/ceiling towers) haven't been stress-tested yet.
-   - **Fix**: Apply the exact same prototype-batching + clone + disposal pattern we built for aliens (`WeakMap<TextureLibrary, Map<string, TowerVisualRig>>` keyed by `${type}:${tier}`):
-     - Batch static sub-meshes on `root` (excluding `head`, `barrelGroup`, `spikeBed`, `crusherSlab`, `crusherPistons`, `sawBlade`, `haloRings`) and on `head` (excluding animated sub-parts) via `batchStaticMeshes`.
-     - Share 100% of geometries and static materials (`steelMat`, `darkMetal`, `armorMat`); clone only `accentMat` if mutated per-instance, and add `disposeTowerRig(rig)` called on upgrade/sell/breach/reset.
-   - **Benchmark tip**: Extend the benchmark script to place ~25 mixed floor/wall/ceiling towers (barricades, sentries, arc pylons, cryo vents, rail obelisks, spikes, wall blades/flames, ceiling lasers/crushers) while waves + gunfire are active!
-
-3. **Eliminate Full-HUD `innerHTML` Rebuilds & Audit `backdrop-filter` Re-Compositing**
-   - **Where**: `src/ui/hud.ts` (`renderPlayHud` / `contentEl.innerHTML` at L446, L650, L859, L921, L969, L1007), `src/styles.css` (14 `backdrop-filter: blur(8px..14px)` rules).
-   - **Issue**: Whenever *any* combat field changes (scrap, kills, combo, enemiesAlive, boss HP, hitMarker, damageFlash — up to 12.5×/sec in combat), `HudRenderer` wipes and re-parses `this.contentEl.innerHTML` (including inline SVG portraits) across 14 `backdrop-filter` glass layers composited over the WebGL canvas. This causes main-thread DOM/style/layout churn and Chromium/Metal backdrop-blur invalidation spikes (likely contributing to the `p95: 27.5 ms` jitter in Play-Idle on 4K Retina).
-   - **Fix**:
-     - Build the Play HUD DOM skeleton **once** when entering `'play'` mode, cache element references (scrap, wave, core HP/shield bars, hostiles, boss bar, banner, hitmarker, damage flash, build/weapon active classes, radio card, prop prompt), and patch only changed `textContent` / `style.width` / `classList` in place!
-     - Measure frame time with/without `backdrop-filter` on small always-on HUD badges; keep blur where visually impactful (e.g. modals/radio card) or keep all of them if DOM patching alone already flattens `p95`.
-
-4. **Skinned or Shader-Animated Alien Tentacles**
-   - **Where**: `src/entities/aliens.ts` (`makeSegmentedTentacle` L98, `buildMindSquid`, `buildBroodMatriarch`).
-   - **Issue**: Even after rigid-bone batching, each Mind-Squid still emits ~60 draw calls (6 tentacles × 6 segments + glow nodes) and each Brood Matriarch ~76 draw calls (8 × 6 + nodes). That's why `visibleMeshes` jumped from `762` (Play-Idle) to `1,493–1,831` with 31–41 aliens.
-   - **Fix**: Replace per-segment child meshes with either a single `THREE.SkinnedMesh` per tentacle cluster (1 draw call for all 6/8 tentacles!) or a merged tentacle geometry using a lightweight `onBeforeCompile` vertex-shader wave driven by vertex-encoded tentacle phase + arc-length `t` (zero JS bone math AND 1 draw call for all tentacles + 1 draw call for all glow suckers!).
-
-### Medium Impact (4K Retina Fill-Rate & Mode Hygiene)
-
-5. **Disable Wasted Default-Backbuffer MSAA When `EffectComposer` Is Active**
-   - **Where**: `src/game/engine.ts` (`new THREE.WebGLRenderer({ antialias: true, ... })` ~L455, `setupComposer()`).
-   - **Issue**: `EffectComposer` + `OutputPass` renders the scene into its own offscreen `WebGLRenderTarget` and blits a fullscreen quad to the canvas. Having `antialias: true` on the default WebGL backbuffer allocates an unused full-resolution (up to 3840×2160) MSAA backbuffer and resolve pass on top of the composer's MSAA target.
-   - **Fix**: Initialize `WebGLRenderer` with `antialias: false` when using `EffectComposer` (keeping `samples: 4` MSAA on the composer's `WebGLRenderTarget` so edges stay equally crisp), and only fall back cleanly if composer fails. Also inspect `composer.renderTarget1.samples` in Three.js r172 to verify whether `samples: 2` vs `samples: 4` on 4K Retina improves `p95` with zero visible aliasing difference.
-
-6. **Hide Gameplay Entities in Specimen Lab Mode**
-   - **Where**: `src/game/engine.ts` (`setMode` ~L940).
-   - **Issue**: `setMode('lab')` sets `this.dungeon.group.visible = false` and `this.playerRig.root.visible = false`, but active `aliens`, `towers`, `projectiles`, `vortices`, `beams`, `particles`, and `decals` are attached directly to `this.scene`, so they remain visible (`visibleMeshes: 1,494`, `shadowCasters: 479`) and still get submitted to the shadow pass during Specimen Lab!
-   - **Fix**: Parent all gameplay entities under a single `private gameplayGroup = new THREE.Group()` and toggle `this.gameplayGroup.visible = newMode !== 'lab'` in `setMode()`. Also ensure `UpgradeTree` mode resets/preserves camera cleanly if entered from `'lab'` (currently `lab -> upgrades` left camera at `z = -140`, resulting in `visiblePointLights: 0` in the UpgradeTree background).
-
-7. **Shared Unit-Length Geometry for Beams & Pooled Decals**
-   - **Where**: `src/game/engine.ts` (`spawnBeamLine` ~L3869, `spawnSurfaceMark` ~L4039).
-   - **Issue**: `spawnBeamLine` allocates & disposes a new `CylinderGeometry(radius, radius, len, 6, 1, true)` on every sentry/rail/laser shot. `decals` allows up to 96 marks × 2 meshes (base + cooling glow = up to 192 transparent draw calls).
-   - **Fix**: Use one shared unit cylinder `CylinderGeometry(1, 1, 1, 6, 1, true)` and set `mesh.scale.set(radius, len, radius)` in `spawnBeamLine` (don't dispose the shared geo in `updateFX`!). For decals, consider lowering active glow-layer cap or pooling meshes/materials.
-
-### Smaller / Cleanup Wins
-
-8. **GPU-Driven Spore Particles**
-   - **Where**: `src/world/dungeon.ts` (`sporeCount = 420` at L1742, CPU loop at L1913).
-   - **Issue**: Loops over 420 particles on CPU and uploads `position` buffer to GPU (`attr.needsUpdate = true`) every frame.
-   - **Fix**: Store per-particle `aSpeed` attribute and animate `y = mod(position.y + uTime * aSpeed + 3.0, 14.5) - 3.0` in a tiny `ShaderMaterial` / `onBeforeCompile` — zero CPU loop and zero buffer upload per frame.
-
-9. **Batch Static Sub-Parts of Interactive Consoles, Bulkhead Frames & PATCH Rig**
-   - **Where**: `src/world/dungeon.ts` (3 Cryo bulkhead static jambs/lintels/transoms/thresholds), `src/world/props.ts` (6 interactive console pedestals/curbs/trunks/heads/masts), `src/entities/player.ts` (static sub-meshes on PATCH's torso/head/backpack/legs, ~65 meshes & ~30 shadow casters).
-   - **Fix**: Batch non-moving parts inside each parent group via `batchStaticMeshes` (excluding animated door leaves, levers, screens, status strips, and limbs) to shed another ~180–220 draw calls.
+| Scenario (2560×1440 High) | Draw Calls (Before → After) | Visible Meshes (Before → After) | Geometries (Before → After) | Shadow Casters / Lights |
+|---|---:|---:|---:|---:|
+| **Title** | 924 → **616–647** (**-33%**) | 738 → **481–497** (**-35%**) | 535 → **387** (**-28%**) | 181 → **136–145** / 1 |
+| **Play-Idle** | 810 → **590–611** (**-27%**) | 757 → **495–509** (**-34%**) | 572 → **419** (**-27%**) | 170 → **125–134** / 1 |
+| **Play-25Towers-Combat (+bursts)** | 2,106 → **1,168** (**-44.5%**) | 1,813 → **900** (**-50.4%**) | 929 → **514** (**-44.7%**) | 464 → **295** / 1 |
+| **Play-Tactical-25Towers** | 2,506 → **1,248–1,349** (**-50%**) | 1,966 → **929–998** (**-53%**) | 932 → **516** (**-44.6%**) | 525 → **307–329** / 1 |
+| **SpecimenLab-Stalker** | 513 → **58** (**-88.7%**) | 1,630 → **36** (**-97.8%**) | 938 → **522** | 463 → **8** / 2 → **1** |
+| **SpecimenLab-Squid** | 581 → **29** (**-95.0%**) | 1,689 → **13** (**-99.2%**) | 938 → **522** | 472 → **2** / 2 → **1** |
+| **SpecimenLab-Matriarch** | 588 → **40** (**-93.2%**) | 1,692 → **20** (**-98.8%**) | 938 → **522** | 476 → **6** / 2 → **1** |
+| **UpgradeTree (from Lab)** | `visiblePointLights: 0` → **8** | Clean lit dungeon backdrop | 937 → **522** | 514 → **318** / 1 |
+| **True 4K Retina 3840×2160 (Ultra)** | Crashed/OOM → **Runs cleanly (0 errors)** | **68–173 FPS** across scenes | Flatline **522** | 0 runtime/console errors |
 
 ---
 

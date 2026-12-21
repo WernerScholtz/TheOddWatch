@@ -21,6 +21,8 @@ export class DynamicPointLightPool {
   private readonly pool: THREE.PointLight[] = [];
   private readonly slotOwner: Array<VirtualPointLight | null> = [];
   private readonly slotBlend: Float32Array;
+  private readonly assignedFlags: Uint8Array;
+  private readonly slotUsedFlags: Uint8Array;
   private readonly virtualLights: VirtualPointLight[] = [];
   private readonly selected: VirtualPointLight[] = [];
 
@@ -32,6 +34,8 @@ export class DynamicPointLightPool {
 
   constructor(scene: THREE.Scene, poolSize = 8) {
     this.slotBlend = new Float32Array(poolSize);
+    this.assignedFlags = new Uint8Array(poolSize);
+    this.slotUsedFlags = new Uint8Array(poolSize);
     for (let i = 0; i < poolSize; i++) {
       const pl = new THREE.PointLight(0xffffff, 0, 1, 1.3);
       pl.castShadow = false;
@@ -189,17 +193,19 @@ export class DynamicPointLightPool {
       }
     }
 
-    // Sticky slot assignment: keep existing owners in their slots to avoid popping
-    const assigned = new Array<boolean>(this.selected.length).fill(false);
-    const slotUsed = new Array<boolean>(k).fill(false);
+    // Sticky slot assignment: keep existing owners in their slots to avoid popping (zero-alloc)
+    const assigned = this.assignedFlags;
+    const slotUsed = this.slotUsedFlags;
+    assigned.fill(0);
+    slotUsed.fill(0);
 
     for (let s = 0; s < k; s++) {
       const owner = this.slotOwner[s];
       if (!owner) continue;
       const idx = this.selected.indexOf(owner);
       if (idx >= 0) {
-        assigned[idx] = true;
-        slotUsed[s] = true;
+        assigned[idx] = 1;
+        slotUsed[s] = 1;
       } else {
         this.slotOwner[s] = null;
         this.slotBlend[s] = 0;
@@ -214,7 +220,7 @@ export class DynamicPointLightPool {
       if (nextSlot >= k) break;
       this.slotOwner[nextSlot] = this.selected[i];
       this.slotBlend[nextSlot] = this.selected[i].isMuzzle ? 1 : 0.25;
-      slotUsed[nextSlot] = true;
+      slotUsed[nextSlot] = 1;
     }
 
     const rampStep = Math.min(1, dt * 7.5);

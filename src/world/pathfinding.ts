@@ -37,6 +37,46 @@ export interface ObstacleInstance {
   yaw: number;
   isBarricade: boolean;
   hpRatio: number;
+  tier?: number;
+}
+
+export interface ThreatSource {
+  id: number;
+  type: TowerType;
+  tier: number;
+  x: number;
+  z: number;
+  radius: number;
+  weight: number;
+  isHazard: boolean;
+  isLowBarricade: boolean;
+  mountKind: 'floor' | 'wall' | 'ceiling';
+  normalX: number;
+  normalZ: number;
+}
+
+export interface CoverSpot {
+  x: number;
+  z: number;
+  score: number;
+  threatDist: number;
+  coreDelta: number;
+}
+
+export interface HazardAhead {
+  type: TowerType;
+  x: number;
+  z: number;
+  dist: number;
+  isLowBarricade: boolean;
+  radius: number;
+}
+
+export interface LeapLanding {
+  x: number;
+  z: number;
+  dist: number;
+  overBarricade: boolean;
 }
 
 export function getTowerFootprintSpec(type: TowerType): FootprintSpec {
@@ -346,6 +386,11 @@ export class DungeonPathfinder {
     large: new Float32Array(NAV_COUNT),
     apex: new Float32Array(NAV_COUNT),
   };
+  // Static-only airborne fields (ignore barricades, floor traps & placed ground towers,
+  // while respecting solid perimeter walls, pillars, conduit decks, closed bulkheads & shutters)
+  private airOpenField = new Float32Array(NAV_COUNT);
+  private airNorthField = new Float32Array(NAV_COUNT);
+  private airSouthField = new Float32Array(NAV_COUNT);
 
   private scratchField = new Float32Array(NAV_COUNT);
   private scratchClearance = new Float32Array(NAV_COUNT);
@@ -355,6 +400,10 @@ export class DungeonPathfinder {
   private spawnNavIndices: number[] = [];
 
   private obstacles: ObstacleInstance[] = [];
+  private threatSources: ThreatSource[] = [];
+  private threatField = new Float32Array(NAV_COUNT);
+  private deathHeat = new Float32Array(NAV_COUNT);
+  private deathHeatAccum = 0;
 
   constructor() {
     this.reset();
@@ -392,6 +441,10 @@ export class DungeonPathfinder {
     this.rebuildStaticNav();
 
     this.obstacles = [];
+    this.threatSources = [];
+    this.threatField.fill(0);
+    this.deathHeat.fill(0);
+    this.deathHeatAccum = 0;
     this.syncTowers([]);
   }
 
@@ -472,6 +525,13 @@ export class DungeonPathfinder {
         this.staticClearance[idx] = Math.max(0, minD);
       }
     }
+    this.recomputeAir();
+  }
+
+  private recomputeAir(): void {
+    this.runDijkstra(this.airOpenField, this.staticClearance, 'medium', false, 'shortest');
+    this.runDijkstra(this.airNorthField, this.staticClearance, 'medium', false, 'north');
+    this.runDijkstra(this.airSouthField, this.staticClearance, 'medium', false, 'south');
   }
 
   /**
@@ -1027,6 +1087,170 @@ export class DungeonPathfinder {
     };
   }
 
+  public getAirSteering(
+    x: number,
+    z: number,
+    pref: RoutePreference,
+    lateralBias: number
+  ): { dx: number; dz: number } {
+    const [nc, nr] = this.worldToNav(x, z);
+    const curIdx = nr * NAV_COLS + nc;
+    const req = TIER_CLEARANCE.medium;
+    const field =
+      pref === 'north'
+        ? this.airNorthField
+        : pref === 'south'
+        ? this.airSouthField
+        : this.airOpenField;
+
+    // If spawned or pushed slightly into a low-clearance border next to a wall/pillar/conduit,
+    // step smoothly out toward the nearest reachable open-air cell.
+    if (this.airOpenField[curIdx] >= INF * 0.5 || this.staticClearance[curIdx] < req) {
+      let bestIdx = -1;
+      let bestVal = INF;
+      for (const [dc, dr] of DIRS) {
+        const c2 = nc + dc;
+        const r2 = nr + dr;
+        if (c2 < 0 || c2 >= NAV_COLS || r2 < 0 || r2 >= NAV_ROWS) continue;
+        const idx2 = r2 * NAV_COLS + c2;
+        if (this.staticBlocked[idx2]) continue;
+        if (this.airOpenField[idx2] < bestVal) {
+          bestVal = this.airOpenField[idx2];
+          bestIdx = idx2;
+        }
+      }
+      if (bestIdx >= 0) {
+        const tx = this.navToWorldX(bestIdx % NAV_COLS);
+        const tz = this.navToWorldZ(Math.floor(bestIdx / NAV_COLS));
+        const d = Math.hypot(tx - x, tz - z) || 1;
+        return { dx: (tx - x) / d, dz: (tz - z) / d };
+      }
+    }
+
+    let bestCol = nc;
+    let bestRow = nr;
+    let bestVal = field[curIdx];
+
+    for (let k = 0; k < 8; k++) {
+      const dc = DIRS[k][0];
+      const dr = DIRS[k][1];
+      const c2 = nc + dc;
+      const r2 = nr + dr;
+      if (c2 < 0 || c2 >= NAV_COLS || r2 < 0 || r2 >= NAV_ROWS) continue;
+      const idx2 = r2 * NAV_COLS + c2;
+      if (this.staticBlocked[idx2] || this.staticClearance[idx2] < req) continue;
+      if (dc !== 0 && dr !== 0) {
+        if (
+          this.staticClearance[nr * NAV_COLS + c2] < req ||
+          this.staticClearance[r2 * NAV_COLS + nc] < req
+        ) {
+          continue;
+        }
+      }
+      const v = field[idx2];
+      if (v < bestVal) {
+        bestVal = v;
+        bestCol = c2;
+        bestRow = r2;
+      }
+    }
+
+    if (bestCol === nc && bestRow === nr) {
+      const [cx, cz] = gridToWorld(CORE_TILES[0][0], CORE_TILES[0][1]);
+      const d = Math.hypot(cx - x, cz - z) || 1;
+      return { dx: (cx - x) / d, dz: (cz - z) / d };
+    }
+
+    // Look ahead one extra step for smooth curving around pillars, conduits & corridor corners
+    let goalCol = bestCol;
+    let goalRow = bestRow;
+    let secondBest = bestVal;
+    for (let k = 0; k < 8; k++) {
+      const c2 = bestCol + DIRS[k][0];
+      const r2 = bestRow + DIRS[k][1];
+      if (c2 < 0 || c2 >= NAV_COLS || r2 < 0 || r2 >= NAV_ROWS) continue;
+      const idx2 = r2 * NAV_COLS + c2;
+      if (this.staticBlocked[idx2] || this.staticClearance[idx2] < req) continue;
+      const v = field[idx2];
+      if (v < secondBest) {
+        secondBest = v;
+        goalCol = c2;
+        goalRow = r2;
+      }
+    }
+
+    const tx = this.navToWorldX(goalCol);
+    const tz = this.navToWorldZ(goalRow);
+    const dirX = tx - x;
+    const dirZ = tz - z;
+    const dLen = Math.hypot(dirX, dirZ) || 1;
+    const ndx = dirX / dLen;
+    const ndz = dirZ / dLen;
+
+    const bestIdx = bestRow * NAV_COLS + bestCol;
+    const roomToSpare = Math.max(0, this.staticClearance[bestIdx] - req);
+    const spread = Math.min(roomToSpare * 0.55, Math.abs(lateralBias)) * Math.sign(lateralBias);
+    const sx = tx - ndz * spread - x;
+    const sz = tz + ndx * spread - z;
+    const sLen = Math.hypot(sx, sz) || 1;
+    return { dx: sx / sLen, dz: sz / sLen };
+  }
+
+  /**
+   * Resolves airborne circle collisions against solid static architecture only
+   * (perimeter bulkhead walls, pillars, conduit bastions, sealed bulkheads & blast shutters).
+   * Intentionally skips placed ground barricades, floor traps, and ground turrets so flying
+   * aliens soar cleanly over them.
+   */
+  public resolveAirCollisions(x: number, z: number, circleR: number): { x: number; z: number } {
+    let rx = x;
+    let rz = z;
+    const halfTile = TILE_SIZE * 0.5;
+    const wallFp: FootprintSpec = {
+      shape: 'obb',
+      halfW: halfTile + 0.3, // matches exact inner face of wallEdgeGeo
+      halfD: halfTile + 0.3,
+      radius: halfTile + 0.3,
+    };
+    const halfPillar = TILE_SIZE * 0.36;
+    const pillarFp: FootprintSpec = { shape: 'obb', halfW: halfPillar, halfD: halfPillar, radius: halfPillar };
+    const conduitFp: FootprintSpec = { shape: 'obb', halfW: halfTile, halfD: halfTile, radius: halfTile };
+
+    for (let iter = 0; iter < 2; iter++) {
+      const [tc, tr] = worldToGrid(rx, rz);
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const c = tc + dc;
+          const r = tr + dr;
+          if (!this.inBounds(c, r) || this.voidMask[r][c]) {
+            const [wx, wz] = gridToWorld(c, r);
+            const res = resolveCircleVsFootprint(rx, rz, circleR, wx, wz, 0, wallFp);
+            if (res.hit) {
+              rx = res.x;
+              rz = res.z;
+            }
+          } else if (this.pillarMask[r][c]) {
+            const [px, pz] = gridToWorld(c, r);
+            const res = resolveCircleVsFootprint(rx, rz, circleR, px, pz, 0, pillarFp);
+            if (res.hit) {
+              rx = res.x;
+              rz = res.z;
+            }
+          } else if (this.conduitMask[r][c] || this.lockedTileMask[r][c]) {
+            const [cx, cz] = gridToWorld(c, r);
+            const res = resolveCircleVsFootprint(rx, rz, circleR, cx, cz, 0, conduitFp);
+            if (res.hit) {
+              rx = res.x;
+              rz = res.z;
+            }
+          }
+        }
+      }
+    }
+
+    return { x: rx, z: rz };
+  }
+
   public getOpenDistanceFromSpawn(spawnIndex = 0, tier: AlienSizeTier = 'small'): number {
     const idx = this.spawnNavIndices[spawnIndex % this.spawnNavIndices.length];
     return this.openFields[tier][idx];
@@ -1175,5 +1399,439 @@ export class DungeonPathfinder {
     }
 
     return { x: rx, z: rz };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Spatial Tactical Intelligence (Threat Field, Death Heat, LOS, Cover, Leaps)
+  // ---------------------------------------------------------------------------
+
+  public syncThreatSources(sources: ThreatSource[]): void {
+    this.threatSources = sources;
+    this.threatField.fill(0);
+    for (const s of sources) {
+      if (s.weight <= 0 || s.radius <= 0.1) continue;
+      // Directional wall traps project danger primarily forward along their normal
+      const isDirWall = s.mountKind === 'wall' && (s.normalX !== 0 || s.normalZ !== 0);
+      const minC = Math.max(0, Math.floor((s.x - s.radius + ARENA_WIDTH * 0.5) / NAV_CELL));
+      const maxC = Math.min(NAV_COLS - 1, Math.floor((s.x + s.radius + ARENA_WIDTH * 0.5) / NAV_CELL));
+      const minR = Math.max(0, Math.floor((s.z - s.radius + ARENA_DEPTH * 0.5) / NAV_CELL));
+      const maxR = Math.min(NAV_ROWS - 1, Math.floor((s.z + s.radius + ARENA_DEPTH * 0.5) / NAV_CELL));
+      const invR = 1 / s.radius;
+      for (let nr = minR; nr <= maxR; nr++) {
+        const wz = this.navToWorldZ(nr);
+        const dz = wz - s.z;
+        const rowOff = nr * NAV_COLS;
+        for (let nc = minC; nc <= maxC; nc++) {
+          const idx = rowOff + nc;
+          if (this.staticBlocked[idx]) continue;
+          const wx = this.navToWorldX(nc);
+          const dx = wx - s.x;
+          const d = Math.hypot(dx, dz);
+          if (d >= s.radius) continue;
+          let falloff = 1 - d * invR;
+          falloff = falloff * (0.45 + 0.55 * falloff);
+          if (isDirWall && d > 0.35) {
+            const align = (dx * s.normalX + dz * s.normalZ) / d;
+            if (align < 0.25) continue;
+            falloff *= Math.min(1.15, (align - 0.15) * 1.3);
+          }
+          this.threatField[idx] = Math.min(14, this.threatField[idx] + s.weight * falloff);
+        }
+      }
+    }
+  }
+
+  public recordDeathAt(x: number, z: number, severity = 1.0): void {
+    this.stampDeathHeat(x, z, 4.8, 1.8 * severity);
+  }
+
+  public recordHazardHitAt(x: number, z: number, severity = 0.65): void {
+    this.stampDeathHeat(x, z, 3.6, 1.15 * severity);
+  }
+
+  private stampDeathHeat(x: number, z: number, radius: number, peak: number): void {
+    const minC = Math.max(0, Math.floor((x - radius + ARENA_WIDTH * 0.5) / NAV_CELL));
+    const maxC = Math.min(NAV_COLS - 1, Math.floor((x + radius + ARENA_WIDTH * 0.5) / NAV_CELL));
+    const minR = Math.max(0, Math.floor((z - radius + ARENA_DEPTH * 0.5) / NAV_CELL));
+    const maxR = Math.min(NAV_ROWS - 1, Math.floor((z + radius + ARENA_DEPTH * 0.5) / NAV_CELL));
+    const invR = 1 / radius;
+    for (let nr = minR; nr <= maxR; nr++) {
+      const wz = this.navToWorldZ(nr);
+      const dz = wz - z;
+      const rowOff = nr * NAV_COLS;
+      for (let nc = minC; nc <= maxC; nc++) {
+        const idx = rowOff + nc;
+        if (this.staticBlocked[idx]) continue;
+        const dx = this.navToWorldX(nc) - x;
+        const d = Math.hypot(dx, dz);
+        if (d >= radius) continue;
+        const w = (1 - d * invR);
+        this.deathHeat[idx] = Math.min(8.0, this.deathHeat[idx] + peak * w * w);
+      }
+    }
+  }
+
+  public decayDeathHeat(dt: number): void {
+    this.deathHeatAccum += dt;
+    if (this.deathHeatAccum < 0.25) return;
+    const step = this.deathHeatAccum;
+    this.deathHeatAccum = 0;
+    const factor = Math.pow(0.5, step / 15.0);
+    for (let i = 0; i < NAV_COUNT; i++) {
+      const v = this.deathHeat[i] * factor;
+      this.deathHeat[i] = v < 0.02 ? 0 : v;
+    }
+  }
+
+  public getThreatAt(x: number, z: number): number {
+    const [nc, nr] = this.worldToNav(x, z);
+    const idx = nr * NAV_COLS + nc;
+    return this.threatField[idx] + this.deathHeat[idx];
+  }
+
+  public getStaticThreatAt(x: number, z: number): number {
+    const [nc, nr] = this.worldToNav(x, z);
+    return this.threatField[nr * NAV_COLS + nc];
+  }
+
+  public getDeathHeatAt(x: number, z: number): number {
+    const [nc, nr] = this.worldToNav(x, z);
+    return this.deathHeat[nr * NAV_COLS + nc];
+  }
+
+  public getFlowDistance(x: number, z: number, radius: number): number {
+    const [nc, nr] = this.worldToNav(x, z);
+    const tier = getAlienSizeTier(radius);
+    return this.openFields[tier][nr * NAV_COLS + nc];
+  }
+
+  public getAirFlowDistance(x: number, z: number): number {
+    const [nc, nr] = this.worldToNav(x, z);
+    return this.airOpenField[nr * NAV_COLS + nc];
+  }
+
+  public getLaneThreat(pref: RoutePreference, fromX?: number): number {
+    // Sample East & West crossing corridors (and mid room) ahead of fromX if supplied
+    const rowMin = pref === 'north' ? 2 : pref === 'south' ? 11 : 8;
+    const rowMax = pref === 'north' ? 6 : pref === 'south' ? 15 : 9;
+    let sum = 0;
+    let peak = 0;
+    let count = 0;
+    let blockedCount = 0;
+    const colStart = fromX !== undefined ? Math.max(8, Math.min(26, worldToGrid(fromX, 0)[0])) : 9;
+    for (let r = rowMin; r <= rowMax; r++) {
+      for (let c = colStart; c <= 26; c++) {
+        if (!this.inBounds(c, r) || this.voidMask[r][c] || this.conduitMask[r][c] || this.pillarMask[r][c]) continue;
+        if (this.lockedTileMask[r][c]) {
+          blockedCount++;
+          continue;
+        }
+        const [wx, wz] = gridToWorld(c, r);
+        const val = this.getThreatAt(wx, wz) + this.getDeathHeatAt(wx, wz) * 0.6;
+        sum += val;
+        if (val > peak) peak = val;
+        count++;
+      }
+    }
+    if (count === 0) return 999;
+    return (sum / count) * 0.65 + peak * 0.28 + blockedCount * 6.0;
+  }
+
+  public getBestOpenLane(fromX?: number): RoutePreference {
+    const n = this.getLaneThreat('north', fromX);
+    const c = this.getLaneThreat('shortest', fromX);
+    const s = this.getLaneThreat('south', fromX);
+    if (n <= c && n <= s) return 'north';
+    if (s <= c && s <= n) return 'south';
+    return 'shortest';
+  }
+
+  public sampleGroundSafe(x: number, z: number, radius: number): boolean {
+    const [tc, tr] = worldToGrid(x, z);
+    if (!this.inBounds(tc, tr)) return false;
+    if (this.voidMask[tr][tc] || this.conduitMask[tr][tc] || this.lockedTileMask[tr][tc] || this.pillarMask[tr][tc]) {
+      return false;
+    }
+    const [nc, nr] = this.worldToNav(x, z);
+    const idx = nr * NAV_COLS + nc;
+    if (this.staticBlocked[idx] || this.towerOwner[idx] >= 0) return false;
+    const req = TIER_CLEARANCE[getAlienSizeTier(radius)];
+    return this.clearance[idx] >= req;
+  }
+
+  public sampleAirSafe(x: number, z: number): boolean {
+    const [tc, tr] = worldToGrid(x, z);
+    if (!this.inBounds(tc, tr)) return false;
+    if (this.voidMask[tr][tc] || this.conduitMask[tr][tc] || this.lockedTileMask[tr][tc] || this.pillarMask[tr][tc]) {
+      return false;
+    }
+    const [nc, nr] = this.worldToNav(x, z);
+    const idx = nr * NAV_COLS + nc;
+    return !this.staticBlocked[idx] && this.staticClearance[idx] >= TIER_CLEARANCE.medium * 0.92;
+  }
+
+  public hasGroundLOS(x0: number, z0: number, x1: number, z1: number, includeObstacles = true): boolean {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.8) return true;
+    const steps = Math.ceil(dist / (NAV_CELL * 0.72));
+    const stepX = dx / steps;
+    const stepZ = dz / steps;
+    for (let i = 1; i < steps; i++) {
+      const px = x0 + stepX * i;
+      const pz = z0 + stepZ * i;
+      const [nc, nr] = this.worldToNav(px, pz);
+      const idx = nr * NAV_COLS + nc;
+      if (this.staticBlocked[idx]) return false;
+      if (includeObstacles && this.towerOwner[idx] >= 0) return false;
+    }
+    return true;
+  }
+
+  public getNearestThreatPoint(
+    x: number,
+    z: number,
+    maxDist = 20
+  ): { x: number; z: number; weight: number; type: TowerType } | null {
+    let best: { x: number; z: number; weight: number; type: TowerType } | null = null;
+    let bestScore = 0;
+    for (const s of this.threatSources) {
+      if (s.weight <= 0.2 || s.isLowBarricade) continue;
+      const d = Math.hypot(s.x - x, s.z - z);
+      if (d > maxDist || d < 0.2) continue;
+      const score = s.weight / (1 + d * 0.14);
+      if (score > bestScore) {
+        bestScore = score;
+        best = { x: s.x, z: s.z, weight: s.weight, type: s.type };
+      }
+    }
+    return best;
+  }
+
+  public getSafeEscapeVector(x: number, z: number, radius: number, flying = false): { dx: number; dz: number } {
+    const [nc, nr] = this.worldToNav(x, z);
+    const req = TIER_CLEARANCE[flying ? 'medium' : getAlienSizeTier(radius)];
+    const curThreat = this.threatField[nr * NAV_COLS + nc] + this.deathHeat[nr * NAV_COLS + nc];
+    let bestX = 0;
+    let bestZ = 0;
+    let bestDelta = 0.05;
+    for (let k = 0; k < 8; k++) {
+      const dc = DIRS[k][0] * 2;
+      const dr = DIRS[k][1] * 2;
+      const c2 = nc + dc;
+      const r2 = nr + dr;
+      if (c2 < 0 || c2 >= NAV_COLS || r2 < 0 || r2 >= NAV_ROWS) continue;
+      const idx2 = r2 * NAV_COLS + c2;
+      if (this.staticBlocked[idx2]) continue;
+      if (flying) {
+        if (this.staticClearance[idx2] < req * 0.9) continue;
+      } else {
+        if (this.clearance[idx2] < req || this.towerOwner[idx2] >= 0) continue;
+      }
+      const t = this.threatField[idx2] + this.deathHeat[idx2];
+      const delta = curThreat - t;
+      if (delta > bestDelta) {
+        bestDelta = delta;
+        const wx = this.navToWorldX(c2) - x;
+        const wz = this.navToWorldZ(r2) - z;
+        const l = Math.hypot(wx, wz) || 1;
+        bestX = wx / l;
+        bestZ = wz / l;
+      }
+    }
+    return { dx: bestX, dz: bestZ };
+  }
+
+  /**
+   * Finds a genuine LOS-breaking cover tile behind a structural pillar or blocking barricade
+   * relative to (threatX, threatZ). Strictly validates floor clearance, non-void tiles, and
+   * forward/lateral core progress so aliens never retreat endlessly to spawn.
+   */
+  public findBestCoverSpot(
+    ax: number,
+    az: number,
+    threatX: number,
+    threatZ: number,
+    radius: number,
+    maxRange = 10.5
+  ): CoverSpot | null {
+    const tier = getAlienSizeTier(radius);
+    const req = TIER_CLEARANCE[tier];
+    const [anc, anr] = this.worldToNav(ax, az);
+    const curCoreDist = this.openFields[tier][anr * NAV_COLS + anc];
+    if (curCoreDist >= INF * 0.5) return null;
+
+    const span = Math.ceil(maxRange / NAV_CELL);
+    const minC = Math.max(0, anc - span);
+    const maxC = Math.min(NAV_COLS - 1, anc + span);
+    const minR = Math.max(0, anr - span);
+    const maxR = Math.min(NAV_ROWS - 1, anr + span);
+
+    let best: CoverSpot | null = null;
+    const stride = 2; // 1.6m grid sampling keeps cover lookup < 0.03ms
+
+    for (let nr = minR; nr <= maxR; nr += stride) {
+      const wz = this.navToWorldZ(nr);
+      const rowOff = nr * NAV_COLS;
+      for (let nc = minC; nc <= maxC; nc += stride) {
+        const idx = rowOff + nc;
+        if (this.staticBlocked[idx] || this.towerOwner[idx] >= 0) continue;
+        if (this.clearance[idx] < req) continue;
+        const wx = this.navToWorldX(nc);
+        const distFromAlien = Math.hypot(wx - ax, wz - az);
+        if (distFromAlien < 1.8 || distFromAlien > maxRange) continue;
+
+        const [tc, tr] = worldToGrid(wx, wz);
+        if (!this.inBounds(tc, tr) || this.voidMask[tr][tc] || this.conduitMask[tr][tc] || this.lockedTileMask[tr][tc]) {
+          continue;
+        }
+
+        // Prevent fleeing far back toward spawn
+        const candCoreDist = this.openFields[tier][idx];
+        if (candCoreDist >= INF * 0.5) continue;
+        const coreDelta = candCoreDist - curCoreDist;
+        if (coreDelta > 4.2) continue;
+
+        // Must actually be close to an opaque obstacle (pillar or barricade)
+        const nearWall =
+          this.clearance[idx] < req + 1.45 ||
+          this.staticClearance[idx] < req + 1.65;
+        if (!nearWall) continue;
+
+        // Must truly break ground LOS from the threat source!
+        if (this.hasGroundLOS(wx, wz, threatX, threatZ, true)) continue;
+
+        const threatHere = this.threatField[idx] + this.deathHeat[idx];
+        const threatDist = Math.hypot(wx - threatX, wz - threatZ);
+        const score =
+          5.0 -
+          distFromAlien * 0.34 -
+          threatHere * 0.55 -
+          Math.max(0, coreDelta) * 0.42 +
+          Math.min(1.6, Math.max(0, -coreDelta) * 0.35);
+
+        if (!best || score > best.score) {
+          best = { x: wx, z: wz, score, threatDist, coreDelta };
+        }
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Detects the nearest floor trap, directional wall hazard, or low Tier-1 barricade
+   * directly ahead along (dirX, dirZ) within `lookAhead`.
+   */
+  public findHazardAhead(
+    ax: number,
+    az: number,
+    dirX: number,
+    dirZ: number,
+    lookAhead = 5.2,
+    allowLowBarricade = true
+  ): HazardAhead | null {
+    const dl = Math.hypot(dirX, dirZ);
+    if (dl < 0.01) return null;
+    const ux = dirX / dl;
+    const uz = dirZ / dl;
+    let best: HazardAhead | null = null;
+    for (const s of this.threatSources) {
+      if (!s.isHazard && !(allowLowBarricade && s.isLowBarricade)) continue;
+      const toX = s.x - ax;
+      const toZ = s.z - az;
+      const dist = Math.hypot(toX, toZ);
+      if (dist < 0.6 || dist > lookAhead) continue;
+      const dot = (toX * ux + toZ * uz) / dist;
+      const cone = s.isLowBarricade ? 0.62 : 0.48;
+      if (dot < cone) continue;
+      if (!best || dist < best.dist) {
+        best = {
+          type: s.type,
+          x: s.x,
+          z: s.z,
+          dist,
+          isLowBarricade: s.isLowBarricade,
+          radius: s.radius,
+        };
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Finds a guaranteed safe ballistic leap landing point along (dirX, dirZ),
+   * optionally allowing arcs to vault over a single Tier-1 low barricade while
+   * strictly refusing walls, pillars, conduits, void chasms, or fortified Tier 2/3 walls.
+   */
+  public findSafeLeapLanding(
+    ax: number,
+    az: number,
+    dirX: number,
+    dirZ: number,
+    minDist: number,
+    maxDist: number,
+    radius: number,
+    allowOverLowBarricade = false
+  ): LeapLanding | null {
+    const dl = Math.hypot(dirX, dirZ);
+    if (dl < 0.01) return null;
+    const ux = dirX / dl;
+    const uz = dirZ / dl;
+    const curThreat = this.getThreatAt(ax, az);
+
+    const angles = [0, 0.34, -0.34, 0.62, -0.62];
+    const dists = [maxDist, (minDist + maxDist) * 0.52, minDist];
+
+    for (const ang of angles) {
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      const dx = ux * ca - uz * sa;
+      const dz = ux * sa + uz * ca;
+
+      for (const dist of dists) {
+        const lx = ax + dx * dist;
+        const lz = az + dz * dist;
+        if (!this.sampleGroundSafe(lx, lz, radius)) continue;
+
+        // Verify no solid static geometry (wall/pillar/conduit/void) intersects the flight line
+        // and no fortified (Tier 2/3) barricade blocks the vault.
+        const samples = Math.ceil(dist / 0.7);
+        let arcClear = true;
+        let overBarricade = false;
+        for (let i = 1; i < samples; i++) {
+          const t = i / samples;
+          const sx = ax + dx * dist * t;
+          const sz = az + dz * dist * t;
+          const [tc, tr] = worldToGrid(sx, sz);
+          if (!this.inBounds(tc, tr) || this.voidMask[tr][tc] || this.conduitMask[tr][tc] || this.lockedTileMask[tr][tc] || this.pillarMask[tr][tc]) {
+            arcClear = false;
+            break;
+          }
+          const [nc, nr] = this.worldToNav(sx, sz);
+          const owner = this.towerOwner[nr * NAV_COLS + nc];
+          if (owner >= 0) {
+            if (!allowOverLowBarricade) {
+              arcClear = false;
+              break;
+            }
+            const obs = this.obstacles.find((o) => o.id === owner);
+            if (!obs || !obs.isBarricade || (obs.tier ?? 1) > 1) {
+              arcClear = false;
+              break;
+            }
+            overBarricade = true;
+          }
+        }
+        if (!arcClear) continue;
+
+        // Prefer landing spots that aren't worse than jumping straight into a massive trap
+        const landThreat = this.getThreatAt(lx, lz);
+        if (landThreat > curThreat + 3.5 && !overBarricade) continue;
+
+        return { x: lx, z: lz, dist, overBarricade };
+      }
+    }
+    return null;
   }
 }

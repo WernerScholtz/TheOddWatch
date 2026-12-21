@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { AlienAnimState, AlienSpeciesId } from '../types';
 import type { TextureLibrary } from '../graphics/textures';
-import { createAlienRig, updateAlienRigAnimation, type AlienVisualRig } from '../entities/aliens';
+import { createAlienRig, triggerAlienDeathPose, updateAlienRigAnimation, type AlienVisualRig } from '../entities/aliens';
 
 /**
  * Isolated quarantine turntable gallery placed high above/far from the main dungeon
@@ -128,6 +128,11 @@ export class SpecimenLab {
     for (const [sp, rig] of this.rigs.entries()) {
       rig.root.visible = sp === species;
       rig.deathTime = 0;
+      rig.deathSettled = false;
+    }
+    if (this.animState === 'die') {
+      const rig = this.rigs.get(species);
+      if (rig) triggerAlienDeathPose(rig);
     }
     this.orbitAngle = 0.62;
     this.orbitDist = species === 'matriarch' ? 10.6 : species === 'juggernaut' ? 8.2 : species === 'squid' ? 7.6 : species === 'drone' ? 4.4 : 6.2;
@@ -137,7 +142,14 @@ export class SpecimenLab {
   public setAnimState(state: AlienAnimState): void {
     this.animState = state;
     const rig = this.rigs.get(this.activeSpecies);
-    if (rig) rig.deathTime = 0;
+    if (rig) {
+      if (state === 'die') {
+        triggerAlienDeathPose(rig);
+      } else {
+        rig.deathTime = 0;
+        rig.deathSettled = false;
+      }
+    }
   }
 
   public applyLighting(mode: 'biolab' | 'dungeon' | 'noir'): void {
@@ -188,7 +200,7 @@ export class SpecimenLab {
     if (autoRotate) {
       this.orbitAngle += dt * 0.28;
     }
-    updateAlienRigAnimation(rig, t, this.animState, 0, this.animState === 'stun');
+    updateAlienRigAnimation(rig, t, this.animState, 0, this.animState === 'stun', dt);
 
     const focusY =
       this.activeSpecies === 'matriarch'

@@ -1,0 +1,286 @@
+export type GraphicsPreset = 'low' | 'medium' | 'high' | 'ultra' | 'custom';
+export type ShadowQuality = 'off' | 'standard' | 'high';
+
+export type KeyBindAction =
+  | 'moveForward'
+  | 'moveBack'
+  | 'moveLeft'
+  | 'moveRight'
+  | 'jump'
+  | 'dash'
+  | 'interact'
+  | 'upgrade'
+  | 'salvage'
+  | 'rotate'
+  | 'tacticalCam'
+  | 'sendWave'
+  | 'upgradeTree'
+  | 'lockAim';
+
+export type KeyBindings = Record<KeyBindAction, string>;
+
+export interface SoundSettings {
+  masterVolume: number; // 0..1
+  musicVolume: number; // 0..1
+  gameplayVolume: number; // 0..1 (environment & gameplay SFX)
+}
+
+export interface MouseSettings {
+  sensitivity: number; // 0.25..2.5
+  invertY: boolean;
+  pointerLockOnClick: boolean;
+  scrollWeaponSwap: boolean;
+}
+
+export interface GraphicsSettings {
+  preset: GraphicsPreset;
+  pixelRatioScale: number; // 0.5, 0.75, 1.0, 1.5, 2.0 (capped to device DPR or up to 2)
+  shadows: ShadowQuality;
+  bloom: boolean;
+  bloomStrength: number; // 0..0.8
+  exposure: number; // 0.8..1.7
+  fov: number; // 50..85
+  fog: boolean;
+  showFps: boolean;
+}
+
+export interface GameSettings {
+  sound: SoundSettings;
+  mouse: MouseSettings;
+  keyboard: KeyBindings;
+  graphics: GraphicsSettings;
+}
+
+export interface KeyBindMeta {
+  action: KeyBindAction;
+  label: string;
+  group: 'Movement' | 'Combat & Build' | 'Interface';
+}
+
+export const KEY_BIND_LIST: KeyBindMeta[] = [
+  { action: 'moveForward', label: 'Move Forward', group: 'Movement' },
+  { action: 'moveBack', label: 'Move Backward', group: 'Movement' },
+  { action: 'moveLeft', label: 'Strafe Left', group: 'Movement' },
+  { action: 'moveRight', label: 'Strafe Right', group: 'Movement' },
+  { action: 'jump', label: 'Jump', group: 'Movement' },
+  { action: 'dash', label: 'Thruster Dash', group: 'Movement' },
+  { action: 'interact', label: 'Use Room Prop', group: 'Combat & Build' },
+  { action: 'upgrade', label: 'Upgrade Tower', group: 'Combat & Build' },
+  { action: 'salvage', label: 'Salvage / Remove', group: 'Combat & Build' },
+  { action: 'rotate', label: 'Rotate Blueprint', group: 'Combat & Build' },
+  { action: 'sendWave', label: 'Send Next Wave', group: 'Combat & Build' },
+  { action: 'tacticalCam', label: 'Tactical Overview', group: 'Interface' },
+  { action: 'upgradeTree', label: 'Upgrade Tree', group: 'Interface' },
+  { action: 'lockAim', label: 'Lock Aim Cursor', group: 'Interface' },
+];
+
+export const DEFAULT_KEY_BINDINGS: KeyBindings = {
+  moveForward: 'KeyW',
+  moveBack: 'KeyS',
+  moveLeft: 'KeyA',
+  moveRight: 'KeyD',
+  jump: 'Space',
+  dash: 'ShiftLeft',
+  interact: 'KeyF',
+  upgrade: 'KeyE',
+  salvage: 'KeyQ',
+  rotate: 'KeyR',
+  tacticalCam: 'KeyT',
+  sendWave: 'KeyG',
+  upgradeTree: 'KeyU',
+  lockAim: 'KeyL',
+};
+
+export const GRAPHICS_PRESETS: Record<
+  Exclude<GraphicsPreset, 'custom'>,
+  Omit<GraphicsSettings, 'preset' | 'showFps' | 'fov' | 'exposure'>
+> = {
+  low: {
+    pixelRatioScale: 0.75,
+    shadows: 'off',
+    bloom: false,
+    bloomStrength: 0,
+    fog: false,
+  },
+  medium: {
+    pixelRatioScale: 1.0,
+    shadows: 'standard',
+    bloom: true,
+    bloomStrength: 0.16,
+    fog: true,
+  },
+  high: {
+    pixelRatioScale: 1.0,
+    shadows: 'high',
+    bloom: true,
+    bloomStrength: 0.22,
+    fog: true,
+  },
+  ultra: {
+    pixelRatioScale: 2.0,
+    shadows: 'high',
+    bloom: true,
+    bloomStrength: 0.3,
+    fog: true,
+  },
+};
+
+export const DEFAULT_SETTINGS: GameSettings = {
+  sound: {
+    masterVolume: 0.75,
+    musicVolume: 0.6,
+    gameplayVolume: 0.85,
+  },
+  mouse: {
+    sensitivity: 1.0,
+    invertY: false,
+    pointerLockOnClick: true,
+    scrollWeaponSwap: true,
+  },
+  keyboard: { ...DEFAULT_KEY_BINDINGS },
+  graphics: {
+    preset: 'high',
+    pixelRatioScale: 1.0,
+    shadows: 'high',
+    bloom: true,
+    bloomStrength: 0.22,
+    exposure: 1.24,
+    fov: 60,
+    fog: true,
+    showFps: false,
+  },
+};
+
+const STORAGE_KEY = 'xenocrypt.settings.v1';
+const FPS_LEGACY_KEY = 'xenocrypt.showFps';
+
+function clamp(v: number, min: number, max: number): number {
+  return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min;
+}
+
+export function cloneSettings(s: GameSettings): GameSettings {
+  return {
+    sound: { ...s.sound },
+    mouse: { ...s.mouse },
+    keyboard: { ...s.keyboard },
+    graphics: { ...s.graphics },
+  };
+}
+
+export function loadSettings(): GameSettings {
+  const base = cloneSettings(DEFAULT_SETTINGS);
+  try {
+    if (window.localStorage.getItem(FPS_LEGACY_KEY) === '1') {
+      base.graphics.showFps = true;
+    }
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw) as Partial<GameSettings>;
+
+    if (parsed.sound) {
+      if (typeof parsed.sound.masterVolume === 'number') {
+        base.sound.masterVolume = clamp(parsed.sound.masterVolume, 0, 1);
+      }
+      if (typeof parsed.sound.musicVolume === 'number') {
+        base.sound.musicVolume = clamp(parsed.sound.musicVolume, 0, 1);
+      }
+      if (typeof parsed.sound.gameplayVolume === 'number') {
+        base.sound.gameplayVolume = clamp(parsed.sound.gameplayVolume, 0, 1);
+      }
+    }
+
+    if (parsed.mouse) {
+      if (typeof parsed.mouse.sensitivity === 'number') {
+        base.mouse.sensitivity = clamp(parsed.mouse.sensitivity, 0.25, 2.5);
+      }
+      if (typeof parsed.mouse.invertY === 'boolean') base.mouse.invertY = parsed.mouse.invertY;
+      if (typeof parsed.mouse.pointerLockOnClick === 'boolean') {
+        base.mouse.pointerLockOnClick = parsed.mouse.pointerLockOnClick;
+      }
+      if (typeof parsed.mouse.scrollWeaponSwap === 'boolean') {
+        base.mouse.scrollWeaponSwap = parsed.mouse.scrollWeaponSwap;
+      }
+    }
+
+    if (parsed.keyboard) {
+      for (const meta of KEY_BIND_LIST) {
+        const val = parsed.keyboard[meta.action];
+        if (typeof val === 'string' && val.length > 0 && val !== 'Escape') {
+          base.keyboard[meta.action] = val;
+        }
+      }
+    }
+
+    if (parsed.graphics) {
+      const g = parsed.graphics;
+      if (g.preset === 'low' || g.preset === 'medium' || g.preset === 'high' || g.preset === 'ultra' || g.preset === 'custom') {
+        base.graphics.preset = g.preset;
+      }
+      if (typeof g.pixelRatioScale === 'number') {
+        base.graphics.pixelRatioScale = clamp(g.pixelRatioScale, 0.5, 2.0);
+      }
+      if (g.shadows === 'off' || g.shadows === 'standard' || g.shadows === 'high') {
+        base.graphics.shadows = g.shadows;
+      }
+      if (typeof g.bloom === 'boolean') base.graphics.bloom = g.bloom;
+      if (typeof g.bloomStrength === 'number') {
+        base.graphics.bloomStrength = clamp(g.bloomStrength, 0, 0.8);
+      }
+      if (typeof g.exposure === 'number') {
+        base.graphics.exposure = clamp(g.exposure, 0.8, 1.7);
+      }
+      if (typeof g.fov === 'number') {
+        base.graphics.fov = clamp(g.fov, 50, 85);
+      }
+      if (typeof g.fog === 'boolean') base.graphics.fog = g.fog;
+      if (typeof g.showFps === 'boolean') base.graphics.showFps = g.showFps;
+    }
+  } catch {
+    // Ignore storage read errors in restricted environments
+  }
+  return base;
+}
+
+export function saveSettings(settings: GameSettings): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    window.localStorage.setItem(FPS_LEGACY_KEY, settings.graphics.showFps ? '1' : '0');
+  } catch {
+    // Ignore storage write errors in restricted environments
+  }
+}
+
+export function formatKeyCode(code: string): string {
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) return `NUM ${code.slice(6)}`;
+  const map: Record<string, string> = {
+    Space: 'SPACE',
+    ShiftLeft: 'L-SHIFT',
+    ShiftRight: 'R-SHIFT',
+    ControlLeft: 'L-CTRL',
+    ControlRight: 'R-CTRL',
+    AltLeft: 'L-ALT',
+    AltRight: 'R-ALT',
+    ArrowUp: '↑',
+    ArrowDown: '↓',
+    ArrowLeft: '←',
+    ArrowRight: '→',
+    Tab: 'TAB',
+    Enter: 'ENTER',
+    Backspace: 'BKSP',
+    Backquote: '`',
+    Minus: '-',
+    Equal: '=',
+    BracketLeft: '[',
+    BracketRight: ']',
+    Semicolon: ';',
+    Quote: "'",
+    Comma: ',',
+    Period: '.',
+    Slash: '/',
+    Backslash: '\\',
+    Escape: 'ESC',
+  };
+  return map[code] ?? code.toUpperCase();
+}

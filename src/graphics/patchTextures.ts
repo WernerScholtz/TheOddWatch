@@ -696,6 +696,8 @@ export function createPatchVisorTexture(): PatchVisorController {
   const [canvas, ctx] = createCanvas(W, H);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
 
   let mood: PatchMood = 'idle';
@@ -708,6 +710,8 @@ export function createPatchVisorTexture(): PatchVisorController {
   let glanceY = 0;
   let glanceTargetY = 0;
   let glanceTimer = 1.8;
+  let redrawAccum = 0;
+  let dirtyImmediate = true;
 
   const drawFrame = (t: number) => {
     // Deep smoked optical glass faceplate
@@ -1013,6 +1017,7 @@ export function createPatchVisorTexture(): PatchVisorController {
         mood = next;
         moodAge = 0;
         blinkProgress = 0;
+        dirtyImmediate = true;
       }
     },
     update: (t: number, dt: number) => {
@@ -1034,6 +1039,7 @@ export function createPatchVisorTexture(): PatchVisorController {
       glanceY += (glanceTargetY - glanceY) * Math.min(1, dt * 6);
 
       // Natural blinking cycle (occasional double blink!)
+      const prevBlink = blinkProgress;
       if (mood === 'idle' || mood === 'combat' || mood === 'build') {
         blinkTimer -= dt;
         if (blinkTimer <= 0) {
@@ -1056,7 +1062,14 @@ export function createPatchVisorTexture(): PatchVisorController {
         blinkProgress = 0;
       }
 
-      drawFrame(t);
+      // Throttle 512x256 canvas blur + GPU texImage2D upload to ~30 Hz (immediate on mood flip / blink)
+      redrawAccum += dt;
+      const isBlinking = blinkProgress > 0 || prevBlink > 0;
+      if (dirtyImmediate || redrawAccum >= (isBlinking ? 1 / 45 : 1 / 30)) {
+        redrawAccum = 0;
+        dirtyImmediate = false;
+        drawFrame(t);
+      }
     },
     dispose: () => {
       texture.dispose();

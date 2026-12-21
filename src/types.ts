@@ -1,3 +1,5 @@
+import type { GameSettings } from './game/settings';
+
 export type GameMode = 'title' | 'play' | 'lab' | 'upgrades';
 
 export type AlienSpeciesId =
@@ -122,6 +124,8 @@ export interface WeaponSpec {
   color: string;
   emissive: string;
   unlockCost: number;
+  unlockShortTag: string;
+  unlockEventLabel: string;
   description: string;
   isContinuous?: boolean;
   slowAmount?: number;
@@ -147,6 +151,8 @@ export interface TowerSpec {
   isFloorTrap: boolean;
   blocksGround: boolean;
   accentColor: string;
+  unlockShortTag: string;
+  unlockEventLabel: string;
   description: string;
   tierNames: [string, string, string];
 }
@@ -205,6 +211,8 @@ export interface HudSnapshot {
   wave: number;
   maxWaves: number;
   waveActive: boolean;
+  wavePrepRemaining: number;
+  wavePrepDuration: number;
   enemiesAlive: number;
   enemiesRemainingToSpawn: number;
   coreHp: number;
@@ -220,7 +228,18 @@ export interface HudSnapshot {
   playerZone: string;
   dashReady: number;
   activeWeapon: WeaponId;
+  unlockedWeapons?: WeaponId[];
+  newlyUnlockedWeapon?: WeaponId | null;
+  unlockedTowers?: TowerType[];
+  newlyUnlockedTowers?: TowerType[];
   selectedBuild: TowerType | null;
+  removeMode: boolean;
+  hoveredRemoveTower: {
+    id: number;
+    name: string;
+    tier: 1 | 2 | 3;
+    sellValue: number;
+  } | null;
   selectedTowerInfo: {
     id: number;
     type: TowerType;
@@ -236,7 +255,9 @@ export interface HudSnapshot {
   } | null;
   tacticalCam: boolean;
   pointerLocked: boolean;
+  paused: boolean;
   muted: boolean;
+  settings: GameSettings;
   bossInfo: {
     name: string;
     hp: number;

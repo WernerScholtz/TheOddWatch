@@ -1,4 +1,4 @@
-import type { AlienSpeciesId, PatchMood, RadioMessage, WingId } from '../types';
+import type { AlienSpeciesId, PatchMood, RadioMessage, TowerType, WeaponId, WingId } from '../types';
 
 export interface StoryActDef {
   act: number;
@@ -40,6 +40,26 @@ export function getStoryActForWave(wave: number, cryoUnlocked: boolean): StoryAc
   if (wave >= 4) return STORY_ACTS[2];
   if (wave >= 2 || cryoUnlocked) return STORY_ACTS[1];
   return STORY_ACTS[0];
+}
+
+export function getStoryUnlockedWeaponsForWave(wave: number): WeaponId[] {
+  const unlocked: WeaponId[] = ['pistol'];
+  if (wave >= 2) unlocked.push('shotgun');
+  if (wave >= 3) unlocked.push('plasma');
+  if (wave >= 4) unlocked.push('laser');
+  if (wave >= 5) unlocked.push('cryo', 'singularity');
+  return unlocked;
+}
+
+export const STARTING_TOWERS: TowerType[] = ['barricade', 'sentry', 'spikes'];
+
+export function getStoryUnlockedTowersForWave(wave: number): TowerType[] {
+  const unlocked: TowerType[] = [...STARTING_TOWERS];
+  if (wave >= 2) unlocked.push('cryo', 'wall_blades');
+  if (wave >= 3) unlocked.push('arc', 'wall_flame');
+  if (wave >= 4) unlocked.push('ceil_laser');
+  if (wave >= 5) unlocked.push('rail', 'ceil_crusher');
+  return unlocked;
 }
 
 export const STORY_BEATS: Record<string, RadioMessage[]> = {
@@ -115,7 +135,7 @@ export const STORY_BEATS: Record<string, RadioMessage[]> = {
     {
       id: 'cryo_unlock_solaris_2',
       speaker: 'solaris',
-      text: 'Xeno Stalkers inbound. Good news: I just voided your warranty to unlock the Breach Shotgun and Wall Sawblades. Happy cleaning!',
+      text: 'Xeno Stalkers inbound. Good news: I just voided your warranty to unlock the Breach Shotgun, Cryo Slow Vent, and Wall Sawblades. Happy cleaning!',
       duration: 5.4,
     },
   ],
@@ -136,6 +156,22 @@ export const STORY_BEATS: Record<string, RadioMessage[]> = {
     },
   ],
 
+  wave_2_clear: [
+    {
+      id: 'w2_clear_solaris',
+      speaker: 'solaris',
+      text: 'Airlock and Med-Bay are holding! I siphoned spare smelter power onto your rig — ARC-9 Plasma Rifle, Arc Stun Pylon, and Wall Incinerator unlocked.',
+      duration: 5.0,
+    },
+    {
+      id: 'w2_clear_patch',
+      speaker: 'patch',
+      mood: 'happy',
+      text: 'Ooh, glowing green! Totally OSHA-compliant... probably.',
+      duration: 3.9,
+    },
+  ],
+
   wave_3_start: [
     {
       id: 'w3_start_solaris',
@@ -152,12 +188,69 @@ export const STORY_BEATS: Record<string, RadioMessage[]> = {
     },
   ],
 
+  wave_3_clear: [
+    {
+      id: 'w3_clear_solaris',
+      speaker: 'solaris',
+      text: 'Juggernauts down! Dense columns forming next wave — overriding overhead gantry interlocks. HELION Tri-Beam Laser and Ceiling Beam Gimbal unlocked!',
+      duration: 5.2,
+    },
+    {
+      id: 'w3_clear_patch',
+      speaker: 'patch',
+      mood: 'combat',
+      text: 'A piercing thermal lance? Finally, something for the REALLY stubborn stains.',
+      duration: 4.0,
+    },
+  ],
+
+  wave_4_start: [
+    {
+      id: 'w4_start_solaris',
+      speaker: 'solaris',
+      text: 'Abyssal convergence detected across every lane. Line up the swarm and slice right through them with that Tri-Beam!',
+      duration: 4.6,
+    },
+  ],
+
+  wave_4_clear: [
+    {
+      id: 'w4_clear_solaris',
+      speaker: 'solaris',
+      text: 'Wave 4 cleared! Emergency prep complete — CRYO-VEX Frost Cannon, Rail Obelisk, and Ceiling Hydraulic Crusher are online.',
+      duration: 5.0,
+    },
+    {
+      id: 'w4_clear_patch',
+      speaker: 'patch',
+      mood: 'happy',
+      text: 'Sub-zero mop duty engaged. Freeze first, sweep later.',
+      duration: 3.8,
+    },
+  ],
+
+  unlock_cryo_cannon: [
+    {
+      id: 'unlock_cryo_solaris',
+      speaker: 'solaris',
+      text: 'Brilliant improvisation! I just tapped that ruptured N2 coolant line to fabricate your CRYO-VEX Frost Cannon!',
+      duration: 5.2,
+    },
+    {
+      id: 'unlock_cryo_patch',
+      speaker: 'patch',
+      mood: 'happy',
+      text: 'Coolant spill turned into crowd control! Put that on my performance review.',
+      duration: 4.1,
+    },
+  ],
+
   boss_spawn: [
     {
       id: 'boss_solaris',
       speaker: 'solaris',
-      text: 'CRITICAL: Apex signature rising! That is the Brood Matriarch — and she is headed straight for the Aegis Core!',
-      duration: 5.0,
+      text: 'CRITICAL: Apex signature rising! Brood Matriarch inbound — breaking emergency glass for the NOVA Singularity Launcher!',
+      duration: 5.4,
     },
     {
       id: 'boss_patch',

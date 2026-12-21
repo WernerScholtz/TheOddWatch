@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { TowerType } from '../types';
 import type { TextureLibrary } from '../graphics/textures';
+import { batchStaticMeshes } from '../graphics/staticBatcher';
 import { TILE_SIZE } from '../game/data';
 
 export interface TowerVisualRig {
@@ -18,7 +19,9 @@ export interface TowerVisualRig {
   spinSpeed: number;
 }
 
-export function createTowerRig(type: TowerType, tier: 1 | 2 | 3, tex: TextureLibrary): TowerVisualRig {
+const towerPrototypeCache = new WeakMap<TextureLibrary, Map<string, TowerVisualRig>>();
+
+function buildRawTowerRig(type: TowerType, tier: 1 | 2 | 3, tex: TextureLibrary): TowerVisualRig {
   const root = new THREE.Group();
   const head = new THREE.Group();
   const muzzlePoint = new THREE.Object3D();
@@ -507,4 +510,101 @@ export function createTowerRig(type: TowerType, tier: 1 | 2 | 3, tex: TextureLib
     recoil: 0,
     spinSpeed: 0,
   };
+}
+
+function optimizeTowerPrototype(rig: TowerVisualRig): void {
+  const rootExclude = new Set<THREE.Object3D>([rig.head, rig.muzzlePoint]);
+  if (rig.barrelGroup) rootExclude.add(rig.barrelGroup);
+  if (rig.spikeBed) rootExclude.add(rig.spikeBed);
+  if (rig.crusherSlab) rootExclude.add(rig.crusherSlab);
+  if (rig.crusherPistons) rootExclude.add(rig.crusherPistons);
+  if (rig.sawBlade) rootExclude.add(rig.sawBlade);
+  for (const h of rig.haloRings) rootExclude.add(h);
+
+  batchStaticMeshes(rig.root, { exclude: rootExclude });
+
+  if (rig.head.children.length > 0) {
+    const headExclude = new Set<THREE.Object3D>([rig.muzzlePoint]);
+    if (rig.barrelGroup) headExclude.add(rig.barrelGroup);
+    for (const h of rig.haloRings) {
+      if (h !== rig.head) headExclude.add(h);
+    }
+    batchStaticMeshes(rig.head, { exclude: headExclude });
+  }
+
+  if (rig.barrelGroup) batchStaticMeshes(rig.barrelGroup);
+  if (rig.spikeBed) batchStaticMeshes(rig.spikeBed);
+  if (rig.crusherSlab) batchStaticMeshes(rig.crusherSlab);
+  if (rig.crusherPistons) batchStaticMeshes(rig.crusherPistons);
+  if (rig.sawBlade) batchStaticMeshes(rig.sawBlade);
+}
+
+function cloneTowerRig(proto: TowerVisualRig): TowerVisualRig {
+  const nodeMap = new Map<THREE.Object3D, THREE.Object3D>();
+  const cloneNode = (src: THREE.Object3D): THREE.Object3D => {
+    let dst: THREE.Object3D;
+    if ((src as THREE.Mesh).isMesh) {
+      const sm = src as THREE.Mesh;
+      const dm = new THREE.Mesh(sm.geometry, sm.material);
+      dm.castShadow = sm.castShadow;
+      dm.receiveShadow = sm.receiveShadow;
+      dst = dm;
+    } else if (src.type === 'Group') {
+      dst = new THREE.Group();
+    } else {
+      dst = new THREE.Object3D();
+    }
+    dst.name = src.name;
+    dst.position.copy(src.position);
+    dst.rotation.copy(src.rotation);
+    dst.scale.copy(src.scale);
+    dst.visible = src.visible;
+    nodeMap.set(src, dst);
+    for (let i = 0; i < src.children.length; i++) {
+      dst.add(cloneNode(src.children[i]));
+    }
+    return dst;
+  };
+
+  const root = cloneNode(proto.root) as THREE.Group;
+  const mapObj = <T extends THREE.Object3D>(o: T): T => (nodeMap.get(o) as T) ?? o;
+
+  return {
+    root,
+    head: mapObj(proto.head),
+    barrelGroup: proto.barrelGroup ? mapObj(proto.barrelGroup) : undefined,
+    muzzlePoint: mapObj(proto.muzzlePoint),
+    spikeBed: proto.spikeBed ? mapObj(proto.spikeBed) : undefined,
+    crusherSlab: proto.crusherSlab ? mapObj(proto.crusherSlab) : undefined,
+    crusherPistons: proto.crusherPistons ? mapObj(proto.crusherPistons) : undefined,
+    sawBlade: proto.sawBlade ? mapObj(proto.sawBlade) : undefined,
+    accentMat: proto.accentMat,
+    haloRings: proto.haloRings.map((h) => mapObj(h)),
+    recoil: 0,
+    spinSpeed: 0,
+  };
+}
+
+/**
+ * Releases any per-instance resources owned by a cloned tower rig.
+ * Shared prototype geometries and materials are intentionally preserved in cache.
+ */
+export function disposeTowerRig(rig: TowerVisualRig): void {
+  rig.root.clear();
+}
+
+export function createTowerRig(type: TowerType, tier: 1 | 2 | 3, tex: TextureLibrary): TowerVisualRig {
+  let cache = towerPrototypeCache.get(tex);
+  if (!cache) {
+    cache = new Map();
+    towerPrototypeCache.set(tex, cache);
+  }
+  const key = `${type}:${tier}`;
+  let proto = cache.get(key);
+  if (!proto) {
+    proto = buildRawTowerRig(type, tier, tex);
+    optimizeTowerPrototype(proto);
+    cache.set(key, proto);
+  }
+  return cloneTowerRig(proto);
 }

@@ -803,6 +803,9 @@ export function createShipProps(tex?: TextureLibrary): ShipPropsSystem {
     const { mesh: ringMesh, uniforms: ringUniforms } = createCooldownRingMesh(1.38, accent);
     consoleGroup.add(ringMesh);
 
+    // Batch static console housing parts (base+head+mast, strip+bulb) while keeping ringMesh/screen intact
+    batchStaticMeshes(consoleGroup, { exclude: [ringMesh, screen] });
+
     return { consoleGroup, statusLightMat, screenMat, beaconLight, ringUniforms };
   }
 
@@ -864,6 +867,7 @@ export function createShipProps(tex?: TextureLibrary): ShipPropsSystem {
       blade.rotation.y = 0.45;
       rotor.add(blade);
     }
+    batchStaticMeshes(rotor);
 
     // Active swirling suction rings pulled straight toward the breach
     const suctionRings: THREE.Mesh[] = [];
@@ -1168,6 +1172,8 @@ export function createShipProps(tex?: TextureLibrary): ShipPropsSystem {
       spoke.rotation.z = (i * Math.PI) / 4;
       wheel.add(spoke);
     }
+    batchStaticMeshes(wheel);
+    batchStaticMeshes(manifold, { exclude: [gaugeNeedle, wheel] });
 
     // Expanding translucent icy N2 mist sphere + floor frost rings at target
     const [tx, tz] = shipGridToWorld(cryoDef.targetCol, cryoDef.targetRow);
@@ -2050,12 +2056,12 @@ export function createShipProps(tex?: TextureLibrary): ShipPropsSystem {
     maxDist: number,
     unlockedWings: Iterable<WingId>
   ): PropPromptInfo | null {
-    const allowed = new Set<WingId>(unlockedWings);
+    syncUnlocked(unlockedWings);
     let best: InteractivePropEntry | null = null;
     let bestDist = maxDist;
 
     for (const entry of entries.values()) {
-      if (!allowed.has(entry.def.wing)) continue;
+      if (!lastUnlocked.has(entry.def.wing)) continue;
       const d = Math.hypot(entry.consolePos.x - x, entry.consolePos.z - z);
       if (d <= bestDist) {
         bestDist = d;
