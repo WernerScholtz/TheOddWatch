@@ -36,6 +36,41 @@ export type TileZone = 'void' | 'hive' | 'bridge' | 'conduit' | 'cryo' | 'smelte
 
 export type UpgradeBranch = 'arsenal' | 'fortress' | 'command';
 
+export type WingId = 'airlock' | 'atrium' | 'cryo';
+
+export type PatchMood = 'idle' | 'combat' | 'hit' | 'dash' | 'build' | 'happy';
+
+export type InteractivePropKind =
+  | 'airlock_vent'
+  | 'cargo_drop'
+  | 'cryo_valve'
+  | 'holo_decoy'
+  | 'blast_shutter'
+  | 'repair_terminal';
+
+export type RadioSpeaker = 'patch' | 'solaris';
+
+export interface RadioMessage {
+  id: string;
+  speaker: RadioSpeaker;
+  mood?: PatchMood;
+  text: string;
+  duration: number;
+}
+
+export interface PropPromptInfo {
+  id: string;
+  kind: InteractivePropKind;
+  label: string;
+  key: string;
+  ready: boolean;
+  cooldownRemaining: number;
+  cooldownDuration: number;
+  activeRemaining: number;
+  wing: WingId;
+  worldPos: [number, number, number];
+}
+
 export interface BuildPlacementPreview {
   valid: boolean;
   mount: MountKind;
@@ -225,4 +260,12 @@ export interface HudSnapshot {
   gameOver: boolean;
   victory: boolean;
   fps: number;
+  storyAct?: number;
+  storyTitle?: string;
+  unlockedWings?: WingId[];
+  cryoWingUnlocked?: boolean;
+  activeRadio?: RadioMessage | null;
+  nearbyProp?: PropPromptInfo | null;
+  patchMood?: PatchMood;
+  shutterClosed?: boolean;
 }
