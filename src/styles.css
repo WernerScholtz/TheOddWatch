@@ -630,20 +630,21 @@ body,
   pointer-events: none;
 }
 
+/* The docks never wrap: on narrow screens the slots and their text shrink instead. */
 .dock {
   display: flex;
-  gap: 5px;
+  gap: clamp(2px, 0.32vw, 5px);
+  min-width: 0;
   pointer-events: auto;
-  flex-wrap: wrap;
 }
-.dock:last-child {
+.hud-bottom-right > .dock {
+  align-self: stretch;
   justify-content: flex-end;
 }
 
 .slot-btn {
   position: relative;
-  min-width: 78px;
-  padding: 6px 8px 5px;
+  padding: 6px clamp(3px, 0.52vw, 8px) 5px;
   text-align: left;
   background: var(--bg-glass);
   border: 1px solid var(--border-subtle);
@@ -727,23 +728,43 @@ body,
 .slot-top {
   display: flex;
   justify-content: space-between;
+  gap: 3px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: clamp(7px, 0.62vw, 9.5px);
   color: var(--text-dim);
 }
 
 .slot-name {
   margin-top: 3px;
-  font-size: 11.5px;
+  font-size: clamp(8px, 0.74vw, 11.5px);
   font-weight: 700;
-  white-space: nowrap;
+  line-height: 1.2;
 }
 
 .slot-meta {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: clamp(7px, 0.62vw, 9.5px);
   color: #a9c6df;
   margin-top: 1px;
+}
+
+@media (max-width: 900px) {
+  .dock {
+    gap: 2px;
+  }
+  .slot-btn {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+  .slot-name {
+    font-size: 7.5px;
+  }
+}
+
+@media (min-width: 1700px) {
+  .slot-btn {
+    min-width: 78px;
+  }
 }
 
 .controls-hint {
