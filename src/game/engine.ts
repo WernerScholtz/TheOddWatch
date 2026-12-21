@@ -301,6 +301,11 @@ export class XenocryptEngine {
   private fireCooldown = 0;
   private recoilShake = 0;
   private tacticalCam = false;
+  private camBoomDist = 7.6;
+  private snapCameraNextFrame = true;
+  private camTmpA = new THREE.Vector3();
+  private camTmpB = new THREE.Vector3();
+  private camDir = new THREE.Vector3();
   private pointerLocked = false;
   private rightMouseDown = false;
   private leftMouseDown = false;
@@ -878,6 +883,7 @@ export class XenocryptEngine {
 
   public setMode(newMode: GameMode): void {
     this.sound.unlock();
+    const prevMode = this.mode;
     this.mode = newMode;
     if (newMode !== 'play' && document.pointerLockElement === this.canvas) {
       document.exitPointerLock();
@@ -890,6 +896,7 @@ export class XenocryptEngine {
       this.leftMouseDown = false;
       this.rightMouseDown = false;
       this.hasLastPointer = false;
+      if (prevMode !== 'play') this.snapCameraNextFrame = true;
       this.updateBuildSurfaceVisuals();
     } else {
       this.hideBuildPreviews();
@@ -919,6 +926,8 @@ export class XenocryptEngine {
     this.camYaw = Math.PI / 2;
     this.camPitch = 0.2;
     this.playerYaw = -Math.PI / 2;
+    this.camBoomDist = 7.6;
+    this.snapCameraNextFrame = true;
     this.gameOver = false;
     this.victory = false;
     this.selectedBuild = null;
@@ -1884,23 +1893,132 @@ export class XenocryptEngine {
     this.hideBuildPreviews();
   }
 
+  /**
+   * Returns true if a camera position violates the solid interior bounds of the dungeon
+   * (void-bordering perimeter walls, structural pillars, low-angle conduit bastions, or ceiling/floor).
+   * Uses exact wall inner-face distances matching `dungeon.ts` so diagonal corner seams can never leak.
+   */
+  private isCameraPointBlocked(x: number, y: number, z: number, pad = 0.45): boolean {
+    if (y > 9.35 || y < 0.7) return true;
+    // Perimeter bulkhead inner face sits 1.897m from any void tile center (3.2 - (0.54*3.2 - 0.85/2))
+    const voidHalf = TILE_SIZE - (TILE_SIZE * 0.54 - 0.425) + pad;
+    const pillarHalf = TILE_SIZE * 0.36 + pad;
+    const conduitHalf = TILE_SIZE * 0.5 + pad;
+    const checkConduits = y < CONDUIT_HEIGHT + pad;
+    const [tc, tr] = worldToGrid(x, z);
+
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const c = tc + dc;
+        const r = tr + dr;
+        const [wx, wz] = gridToWorld(c, r);
+        const dx = Math.abs(x - wx);
+        const dz = Math.abs(z - wz);
+        if (!this.pathfinder.inBounds(c, r) || this.pathfinder.voidMask[r][c]) {
+          if (dx < voidHalf && dz < voidHalf) return true;
+        } else if (this.pathfinder.pillarMask[r][c]) {
+          if (dx < pillarHalf && dz < pillarHalf) return true;
+        } else if (checkConduits && this.pathfinder.conduitMask[r][c]) {
+          if (dx < conduitHalf && dz < conduitHalf) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Clips a camera boom segment (`from` -> `to`) against wall, pillar, conduit, and ceiling
+   * meshes AND runs a watertight static grid sweep so the camera can never escape outside the map.
+   */
+  private clampCameraSegment(from: THREE.Vector3, to: THREE.Vector3, out: THREE.Vector3, pad = 0.45): number {
+    this.camDir.subVectors(to, from);
+    const fullDist = this.camDir.length();
+    if (fullDist < 1e-4) {
+      out.copy(from);
+      return 0;
+    }
+    this.camDir.multiplyScalar(1 / fullDist);
+
+    let safeDist = fullDist;
+
+    // 1. Mesh raycast against walls, pillars, conduits, and ceilings/gantries
+    this.raycaster.set(from, this.camDir);
+    this.raycaster.near = 0.05;
+    this.raycaster.far = fullDist + pad;
+    const wallHits = this.raycaster.intersectObjects(this.dungeon.wallSurfaces, false);
+    if (wallHits.length > 0) {
+      safeDist = Math.min(safeDist, Math.max(0, wallHits[0].distance - pad));
+    }
+    const conduitHits = this.raycaster.intersectObjects(this.dungeon.conduitSurfaces, false);
+    if (conduitHits.length > 0) {
+      safeDist = Math.min(safeDist, Math.max(0, conduitHits[0].distance - pad));
+    }
+    const ceilHits = this.raycaster.intersectObjects(this.dungeon.ceilingSurfaces, false);
+    if (ceilHits.length > 0) {
+      safeDist = Math.min(safeDist, Math.max(0, ceilHits[0].distance - pad));
+    }
+    this.raycaster.near = 0;
+    this.raycaster.far = Infinity;
+
+    // 2. Watertight static grid sweep (catches diagonal wall-corner seams & grazing angles)
+    const steps = Math.max(1, Math.ceil(safeDist / 0.25));
+    let lastValidDist = 0;
+    for (let i = 1; i <= steps; i++) {
+      const d = (safeDist * i) / steps;
+      const sx = from.x + this.camDir.x * d;
+      const sy = from.y + this.camDir.y * d;
+      const sz = from.z + this.camDir.z * d;
+      if (this.isCameraPointBlocked(sx, sy, sz, pad)) {
+        // Binary refine between lastValidDist and d for smooth sliding along corners
+        let lo = lastValidDist;
+        let hi = d;
+        for (let iter = 0; iter < 5; iter++) {
+          const mid = (lo + hi) * 0.5;
+          if (
+            this.isCameraPointBlocked(
+              from.x + this.camDir.x * mid,
+              from.y + this.camDir.y * mid,
+              from.z + this.camDir.z * mid,
+              pad
+            )
+          ) {
+            hi = mid;
+          } else {
+            lo = mid;
+          }
+        }
+        safeDist = lo;
+        break;
+      }
+      lastValidDist = d;
+    }
+
+    out.copy(from).addScaledVector(this.camDir, safeDist);
+    return safeDist;
+  }
+
   private updateGameplayCamera(dt: number): void {
     this.recoilShake = Math.max(0, this.recoilShake - dt * 5.5);
     const sx = (Math.random() - 0.5) * this.recoilShake * 0.28;
     const sy = (Math.random() - 0.5) * this.recoilShake * 0.22;
 
-    this.dungeon.raftersGroup.visible = !(this.mode === 'play' && this.tacticalCam) && this.camera.position.y < 9.6;
     if (this.tacticalCam) {
+      this.dungeon.raftersGroup.visible = false;
       const targetPos = new THREE.Vector3(0, 84, 42);
-      this.camera.position.lerp(targetPos, Math.min(1, dt * 6));
+      if (this.snapCameraNextFrame) {
+        this.camera.position.copy(targetPos);
+        this.snapCameraNextFrame = false;
+      } else {
+        this.camera.position.lerp(targetPos, Math.min(1, dt * 6));
+      }
       this.camera.lookAt(0, 0, 1.0);
       this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 54, dt * 6);
       this.camera.updateProjectionMatrix();
       return;
     }
 
-    // Over-the-right-shoulder 3rd-person camera kept cleanly beneath vaulted ceiling gantries
-    const dist = 7.6;
+    // Over-the-right-shoulder 3rd-person spring-arm camera kept strictly inside the dungeon
+    const maxDist = 7.6;
     const pivotHeight = 2.15;
     const baseLift = 0.95;
     const shoulder = 1.2;
@@ -1911,23 +2029,72 @@ export class XenocryptEngine {
     const sinY = Math.sin(this.camYaw);
     const cosY = Math.cos(this.camYaw);
 
-    const backX = sinY * cosP * dist;
-    const backZ = cosY * cosP * dist;
-    const backY = sinP * dist + baseLift;
-
     const rightX = cosY * shoulder;
     const rightZ = -sinY * shoulder;
 
-    const desiredX = this.playerPos.x + backX + rightX;
-    const desiredZ = this.playerPos.z + backZ + rightZ;
-    const desiredY = THREE.MathUtils.clamp(this.playerPos.y + pivotHeight + backY, 1.15, ceilingClearY);
+    // 1. Safe player pivot inside room bounds
+    const pivot = this.camTmpA.set(
+      this.playerPos.x,
+      THREE.MathUtils.clamp(this.playerPos.y + pivotHeight, 1.15, ceilingClearY),
+      this.playerPos.z
+    );
 
-    this.camera.position.lerp(this.tmpV1.set(desiredX + sx, desiredY + sy, desiredZ), Math.min(1, dt * 16));
+    // 2. Clamp right-shoulder offset against adjacent walls/pillars/conduits
+    const rawShoulder = this.camTmpB.set(pivot.x + rightX, pivot.y, pivot.z + rightZ);
+    const shoulderPivot = this.tmpV2;
+    this.clampCameraSegment(pivot, rawShoulder, shoulderPivot, 0.45);
+
+    // 3. Clamp boom arm from shoulder pivot back toward desired camera location
+    const rawBackX = sinY * cosP * maxDist;
+    const rawBackZ = cosY * cosP * maxDist;
+    const rawBackY = sinP * maxDist + baseLift;
+    const desiredBack = this.camTmpB.set(
+      shoulderPivot.x + rawBackX,
+      THREE.MathUtils.clamp(pivot.y + rawBackY, 1.15, ceilingClearY),
+      shoulderPivot.z + rawBackZ
+    );
+    const clampedBack = this.tmpV1;
+    const fullBoomVecLen = shoulderPivot.distanceTo(desiredBack);
+    const safeBoomLen = this.clampCameraSegment(shoulderPivot, desiredBack, clampedBack, 0.45);
+
+    // Pull in instantly on wall hit; smoothly extend back out when clear
+    if (this.snapCameraNextFrame || safeBoomLen <= this.camBoomDist) {
+      this.camBoomDist = safeBoomLen;
+    } else {
+      this.camBoomDist = THREE.MathUtils.lerp(this.camBoomDist, safeBoomLen, Math.min(1, dt * 10));
+    }
+    this.snapCameraNextFrame = false;
+
+    // Reconstruct final camera position at smoothed boom length
+    const frac = fullBoomVecLen > 1e-4 ? THREE.MathUtils.clamp(this.camBoomDist / fullBoomVecLen, 0, 1) : 0;
+    const targetX = shoulderPivot.x + (desiredBack.x - shoulderPivot.x) * frac;
+    const targetZ = shoulderPivot.z + (desiredBack.z - shoulderPivot.z) * frac;
+    let targetY = shoulderPivot.y + (desiredBack.y - shoulderPivot.y) * frac;
+
+    // When backed tightly into a wall/corner, lift cleanly above the trooper's helmet and re-center slightly
+    if (this.camBoomDist < 1.8) {
+      const tightT = 1 - this.camBoomDist / 1.8;
+      const pullTowardPivot = tightT * 0.75;
+      const cx = THREE.MathUtils.lerp(targetX, pivot.x, pullTowardPivot);
+      const cz = THREE.MathUtils.lerp(targetZ, pivot.z, pullTowardPivot);
+      targetY = Math.max(targetY, this.playerPos.y + 2.55 + tightT * 0.45);
+      targetY = THREE.MathUtils.clamp(targetY, 1.15, ceilingClearY);
+      this.camTmpB.set(cx + sx, targetY + sy, cz);
+    } else {
+      targetY = THREE.MathUtils.clamp(targetY, 1.15, ceilingClearY);
+      this.camTmpB.set(targetX + sx, targetY + sy, targetZ);
+    }
+
+    // Final safety clamp guarantees camera never exits the dungeon even during fast mouse flicks or shake
+    this.clampCameraSegment(pivot, this.camTmpB, this.tmpV3, 0.45);
+    this.camera.position.copy(this.tmpV3);
+
+    this.dungeon.raftersGroup.visible = this.camera.position.y < 9.6;
 
     const lookDist = 30;
-    const lx = desiredX - sinY * cosP * lookDist;
-    const lz = desiredZ - cosY * cosP * lookDist;
-    const ly = desiredY - sinP * lookDist;
+    const lx = this.camera.position.x - sinY * cosP * lookDist;
+    const lz = this.camera.position.z - cosY * cosP * lookDist;
+    const ly = this.camera.position.y - sinP * lookDist;
     this.camera.lookAt(lx, ly, lz);
 
     const targetFov = this.dashTimer > 0 ? 70 : 60;
