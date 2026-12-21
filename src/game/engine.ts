@@ -42,6 +42,7 @@ import { UpgradeState } from './upgrades';
 import { RadioQueueController, getStoryActForWave } from './story';
 import { createTextureLibrary, type TextureLibrary } from '../graphics/textures';
 import { createDungeonEnvironment } from '../graphics/env';
+import { DynamicPointLightPool } from '../graphics/lightPool';
 import { SoundEngine } from '../audio/sound';
 import {
   DungeonPathfinder,
@@ -56,7 +57,7 @@ import {
 import { buildDungeon, type DungeonVisuals } from '../world/dungeon';
 import { createShipProps, type ShipPropsSystem } from '../world/props';
 import { SpecimenLab } from '../world/specimenLab';
-import { createAlienRig, updateAlienRigAnimation, type AlienVisualRig } from '../entities/aliens';
+import { createAlienRig, disposeAlienRig, updateAlienRigAnimation, type AlienVisualRig } from '../entities/aliens';
 import { createTowerRig, type TowerVisualRig } from '../entities/towers';
 import { createPlayerRig, type PlayerVisualRig } from '../entities/player';
 
@@ -236,6 +237,7 @@ export class XenocryptEngine {
   private overlayCtx: CanvasRenderingContext2D;
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private dungeonFog = new THREE.FogExp2(0x050a12, 0.0085);
@@ -246,6 +248,7 @@ export class XenocryptEngine {
   private shipProps: ShipPropsSystem;
   private lab: SpecimenLab;
   private playerRig: PlayerVisualRig;
+  private lightPool: DynamicPointLightPool;
   private radio = new RadioQueueController();
   public upgrades = new UpgradeState();
   public mods: ComputedModifiers;
@@ -278,6 +281,9 @@ export class XenocryptEngine {
   private hudEmitTimer = 0;
   private fpsAccum = 0;
   private fpsFrames = 0;
+  private perfSimMs = 0;
+  private perfRenderMs = 0;
+  private perfOverlayMs = 0;
   private fps = 60;
 
   // Entities
@@ -299,6 +305,18 @@ export class XenocryptEngine {
   private geoImpactPlane = new THREE.PlaneGeometry(2.0, 2.0);
   private geoDecal = new THREE.PlaneGeometry(1.0, 1.0);
   private geoSaw = new THREE.CylinderGeometry(0.55, 0.55, 0.09, 14);
+  private geoFlame = new THREE.SphereGeometry(0.55, 8, 8);
+  private geoAcid = new THREE.SphereGeometry(0.24, 8, 8);
+  private geoProjSingularity = new THREE.SphereGeometry(0.46, 12, 12);
+  private geoProjCryo = new THREE.SphereGeometry(0.28, 10, 10);
+  private geoProjPlasma = new THREE.SphereGeometry(0.16, 8, 8);
+  private geoProjBolt = new THREE.BoxGeometry(0.09, 0.09, 0.72);
+  private particleMatCache = new Map<string, THREE.MeshBasicMaterial>();
+  private tmpOverlayProj = new THREE.Vector3();
+  private tmpMove = new THREE.Vector3();
+  private tmpFwd = new THREE.Vector3();
+  private tmpRight = new THREE.Vector3();
+  private tmpCenterNdc = new THREE.Vector2(0, 0);
   private decalSeq = 0;
   private lastLaserMarkPos = new THREE.Vector3(9999, 9999, 9999);
   private lastLaserMarkTime = -10;
@@ -451,13 +469,20 @@ export class XenocryptEngine {
     this.dungeon.group.add(this.shipProps.group);
 
     this.lab = new SpecimenLab(this.tex);
-    this.lab.group.visible = false;
+    this.lab.setActive(false);
     this.scene.add(this.lab.group);
 
     this.playerRig = createPlayerRig();
     this.playerRig.root.position.copy(this.playerPos);
     this.playerRig.setWeapon(this.activeWeapon);
     this.scene.add(this.playerRig.root);
+
+    // Replace ~40 static/prop/muzzle PointLights with a fixed pool of 8 dynamic PointLights
+    this.lightPool = new DynamicPointLightPool(this.scene, 8);
+    this.lightPool.captureLights(this.scene, {
+      excludeRoot: this.lab.group,
+      muzzleLight: this.playerRig.muzzleLight,
+    });
 
     this.laserBeamMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.18, 0.18, 1, 8, 1, true),
@@ -609,6 +634,61 @@ export class XenocryptEngine {
         this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * 0.0032, -0.22, 0.92);
       },
       getPlayerYaw: () => this.playerYaw,
+      getPerfStats: () => {
+        let visibleMeshes = 0;
+        let visiblePointLights = 0;
+        let totalPointLights = 0;
+        let shadowCasters = 0;
+        let shadowLights = 0;
+        this.scene.traverse((obj) => {
+          if ((obj as THREE.PointLight).isPointLight) {
+            totalPointLights++;
+            let v = obj.visible;
+            let p = obj.parent;
+            while (v && p) {
+              v = p.visible;
+              p = p.parent;
+            }
+            if (v && (obj as THREE.PointLight).intensity > 0) visiblePointLights++;
+          }
+          if ((obj as THREE.Light).isLight && (obj as THREE.Light).castShadow) {
+            let v = obj.visible;
+            let p = obj.parent;
+            while (v && p) {
+              v = p.visible;
+              p = p.parent;
+            }
+            if (v) shadowLights++;
+          }
+          if ((obj as THREE.Mesh).isMesh) {
+            let v = obj.visible;
+            let p = obj.parent;
+            while (v && p) {
+              v = p.visible;
+              p = p.parent;
+            }
+            if (v) {
+              visibleMeshes++;
+              if (obj.castShadow) shadowCasters++;
+            }
+          }
+        });
+        return {
+          calls: this.renderer.info.render.calls,
+          triangles: this.renderer.info.render.triangles,
+          geometries: this.renderer.info.memory.geometries,
+          textures: this.renderer.info.memory.textures,
+          programs: this.renderer.info.programs?.length ?? 0,
+          visibleMeshes,
+          visiblePointLights,
+          totalPointLights,
+          shadowCasters,
+          shadowLights,
+          simMs: +this.perfSimMs.toFixed(2),
+          renderMs: +this.perfRenderMs.toFixed(2),
+          overlayMs: +this.perfOverlayMs.toFixed(2),
+        };
+      },
     };
 
     this.lastTime = performance.now();
@@ -622,8 +702,9 @@ export class XenocryptEngine {
       this.renderer.getSize(size);
       const composer = new EffectComposer(this.renderer);
       composer.addPass(new RenderPass(this.scene, this.camera));
+      // Bloom is a wide Gaussian blur; half-resolution cuts all 11 blur passes by 4x pixels with identical look
       const bloom = new UnrealBloomPass(
-        new THREE.Vector2(Math.max(1, size.x), Math.max(1, size.y)),
+        new THREE.Vector2(Math.max(1, Math.floor(size.x * 0.5)), Math.max(1, Math.floor(size.y * 0.5))),
         0.22,
         0.38,
         1.14
@@ -631,8 +712,10 @@ export class XenocryptEngine {
       composer.addPass(bloom);
       composer.addPass(new OutputPass());
       this.composer = composer;
+      this.bloomPass = bloom;
     } catch {
       this.composer = null;
+      this.bloomPass = null;
     }
   }
 
@@ -926,7 +1009,10 @@ export class XenocryptEngine {
   }
 
   public clearAliens(): void {
-    for (const a of this.aliens) this.scene.remove(a.rig.root);
+    for (const a of this.aliens) {
+      this.scene.remove(a.rig.root);
+      disposeAlienRig(a.rig);
+    }
     this.aliens = [];
   }
 
@@ -938,7 +1024,7 @@ export class XenocryptEngine {
       document.exitPointerLock();
     }
     this.scene.fog = newMode === 'lab' ? null : this.dungeonFog;
-    this.lab.group.visible = newMode === 'lab';
+    this.lab.setActive(newMode === 'lab');
     this.dungeon.group.visible = newMode !== 'lab';
     this.playerRig.root.visible = newMode !== 'lab';
     if (newMode === 'play') {
@@ -1413,7 +1499,12 @@ export class XenocryptEngine {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
-    if (this.composer) this.composer.setSize(w, h);
+    if (this.composer) {
+      this.composer.setSize(w, h);
+      if (this.bloomPass) {
+        this.bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
+      }
+    }
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.overlayCanvas.width = Math.floor(w * dpr);
     this.overlayCanvas.height = Math.floor(h * dpr);
@@ -1998,11 +2089,13 @@ export class XenocryptEngine {
 
   private loop = (now: number): void => {
     this.rafId = requestAnimationFrame(this.loop);
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+    const frameStart = performance.now();
+    const rawDt = Math.max(0.001, (now - this.lastTime) / 1000);
+    const dt = Math.min(0.05, rawDt);
     this.lastTime = now;
     this.elapsed += dt;
 
-    this.fpsAccum += dt;
+    this.fpsAccum += rawDt;
     this.fpsFrames++;
     if (this.fpsAccum >= 0.45) {
       this.fps = Math.round(this.fpsFrames / this.fpsAccum);
@@ -2011,6 +2104,7 @@ export class XenocryptEngine {
     }
 
     if (this.mode === 'lab') {
+      this.lightPool.silenceAll();
       this.lab.update(this.elapsed, dt, this.camera, !this.labDrag);
       this.clearOverlayCanvas();
       this.renderFrame();
@@ -2087,8 +2181,20 @@ export class XenocryptEngine {
       }
     }
 
+    this.lightPool.update(
+      this.camera,
+      this.mode === 'play' ? this.playerPos : null,
+      this.mode === 'title' || this.tacticalCam,
+      dt
+    );
+
+    const tBeforeRender = performance.now();
+    this.perfSimMs = tBeforeRender - frameStart;
     this.renderFrame();
+    const tAfterRender = performance.now();
+    this.perfRenderMs = tAfterRender - tBeforeRender;
     this.drawOverlay2D();
+    this.perfOverlayMs = performance.now() - tAfterRender;
     this.tickHudEmit(dt);
   };
 
@@ -2337,15 +2443,15 @@ export class XenocryptEngine {
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
 
-    const move = new THREE.Vector3();
+    const move = this.tmpMove.set(0, 0, 0);
     if (this.tacticalCam) {
       if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) move.z -= 1;
       if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) move.z += 1;
       if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) move.x -= 1;
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) move.x += 1;
     } else {
-      const fwd = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
-      const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
+      const fwd = this.tmpFwd.set(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
+      const right = this.tmpRight.set(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
       if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) move.add(fwd);
       if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) move.sub(fwd);
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) move.add(right);
@@ -2478,7 +2584,7 @@ export class XenocryptEngine {
       considerHit(ch, Math.abs(n.y) > 0.7 ? 'floor' : 'wall');
     }
 
-    if (this.dungeon.raftersGroup.visible) {
+    if (this.dungeon.raftersGroup.visible && dir.y > 0.001) {
       const ceilHits = this.raycaster.intersectObjects(this.dungeon.ceilingSurfaces, false);
       if (ceilHits.length > 0) considerHit(ceilHits[0], 'ceiling');
     }
@@ -2510,7 +2616,7 @@ export class XenocryptEngine {
   }
 
   private computeAimPoint(): THREE.Vector3 {
-    const ndc = !this.tacticalCam ? new THREE.Vector2(0, 0) : this.mouseNdc;
+    const ndc = !this.tacticalCam ? this.tmpCenterNdc : this.mouseNdc;
     this.raycaster.setFromCamera(ndc, this.camera);
 
     const ro = this.raycaster.ray.origin.clone();
@@ -2633,15 +2739,15 @@ export class XenocryptEngine {
       }
       const geo =
         spec.id === 'singularity'
-          ? new THREE.SphereGeometry(0.46, 12, 12)
+          ? this.geoProjSingularity
           : spec.id === 'cryo'
-          ? new THREE.SphereGeometry(0.28, 10, 10)
+          ? this.geoProjCryo
           : spec.id === 'plasma'
-          ? new THREE.SphereGeometry(0.16, 8, 8)
-          : new THREE.BoxGeometry(0.09, 0.09, 0.72);
+          ? this.geoProjPlasma
+          : this.geoProjBolt;
       const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color }));
       mesh.position.copy(muzzle);
-      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+      mesh.quaternion.setFromUnitVectors(this.zAxis, dir);
       this.scene.add(mesh);
 
       this.projectiles.push({
@@ -3035,7 +3141,8 @@ export class XenocryptEngine {
           const slopeY = THREE.MathUtils.clamp((targetY - tw.pos.y) / alongDist, -0.58, 0.35);
 
           for (let f = 0; f < 4; f++) {
-            const sp = new THREE.Mesh(new THREE.SphereGeometry(0.45 + f * 0.14, 8, 8), new THREE.MeshBasicMaterial({ color: f % 2 === 0 ? 0xff7824 : 0xffd058, transparent: true, opacity: 0.72 }));
+            const sp = new THREE.Mesh(this.geoFlame, new THREE.MeshBasicMaterial({ color: f % 2 === 0 ? 0xff7824 : 0xffd058, transparent: true, opacity: 0.72 }));
+            sp.scale.setScalar((0.45 + f * 0.14) / 0.55);
             const start = tw.pos.clone().addScaledVector(horizDir, 0.8);
             sp.position.copy(start);
             this.scene.add(sp);
@@ -3195,6 +3302,7 @@ export class XenocryptEngine {
         updateAlienRigAnimation(a.rig, this.elapsed, 'die', 0, false);
         if (a.deathTimer > 0.9) {
           this.scene.remove(a.rig.root);
+          disposeAlienRig(a.rig);
           this.aliens.splice(i, 1);
         }
         continue;
@@ -3390,6 +3498,7 @@ export class XenocryptEngine {
       if (Math.hypot(a.pos.x - coreX, a.pos.z - coreZ) < 3.2) {
         if (this.mode === 'play') this.applyCoreDamage(ALIEN_SPECIES[a.species].coreDamage);
         this.scene.remove(a.rig.root);
+        disposeAlienRig(a.rig);
         this.aliens.splice(i, 1);
       }
     }
@@ -3401,9 +3510,10 @@ export class XenocryptEngine {
     const dir = target.sub(start).normalize();
     const color = new THREE.Color(ALIEN_SPECIES[a.species].acidColor);
     const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(a.species === 'matriarch' ? 0.36 : 0.24, 8, 8),
+      this.geoAcid,
       new THREE.MeshBasicMaterial({ color })
     );
+    if (a.species === 'matriarch') mesh.scale.setScalar(1.5);
     mesh.position.copy(start);
     this.scene.add(mesh);
     this.projectiles.push({
@@ -3694,6 +3804,7 @@ export class XenocryptEngine {
           this.spawnVortex(p.pos, p.aoeRadius, p.pullStrength ?? 12, p.damage);
         }
         this.scene.remove(p.mesh);
+        (p.mesh.material as THREE.Material).dispose();
         this.projectiles.splice(i, 1);
       }
     }
@@ -3872,6 +3983,15 @@ export class XenocryptEngine {
     }
   }
 
+  private getParticleMat(hex: string): THREE.MeshBasicMaterial {
+    let mat = this.particleMatCache.get(hex);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color: hex });
+      this.particleMatCache.set(hex, mat);
+    }
+    return mat;
+  }
+
   private spawnDirectionalBurst(
     pos: THREE.Vector3,
     normal: THREE.Vector3,
@@ -3883,7 +4003,7 @@ export class XenocryptEngine {
     maxLifeBase = 0.28
   ): void {
     if (this.particles.length > 320) return;
-    const mat = new THREE.MeshBasicMaterial({ color: hex });
+    const mat = this.getParticleMat(hex);
     const n = normal.clone().normalize();
     for (let i = 0; i < count; i++) {
       const m = new THREE.Mesh(this.geoParticle, mat);
@@ -3904,7 +4024,7 @@ export class XenocryptEngine {
 
   private spawnBurst(x: number, y: number, z: number, count: number, hex: string, speed: number): void {
     if (this.particles.length > 320) return;
-    const mat = new THREE.MeshBasicMaterial({ color: hex });
+    const mat = this.getParticleMat(hex);
     for (let i = 0; i < count; i++) {
       const m = new THREE.Mesh(this.geoParticle, mat);
       m.position.set(x, y, z);
@@ -4314,6 +4434,7 @@ export class XenocryptEngine {
       if (b.life >= b.maxLife) {
         this.scene.remove(b.mesh);
         b.mesh.geometry.dispose();
+        (b.mesh.material as THREE.Material).dispose();
         this.beams.splice(i, 1);
       }
     }
@@ -4323,6 +4444,7 @@ export class XenocryptEngine {
       if (l.life <= 0) {
         this.scene.remove(l.line);
         l.line.geometry.dispose();
+        (l.line.material as THREE.Material).dispose();
         this.lightnings.splice(i, 1);
       }
     }
@@ -4407,7 +4529,7 @@ export class XenocryptEngine {
     ctx.clearRect(0, 0, w, h);
     if (this.mode !== 'play') return;
 
-    const proj = new THREE.Vector3();
+    const proj = this.tmpOverlayProj;
     for (const a of this.aliens) {
       if (a.dead) continue;
       if (a.hp >= a.maxHp && a.slowTimer <= 0 && a.stunTimer <= 0 && a.species !== 'matriarch') continue;

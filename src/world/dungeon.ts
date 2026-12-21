@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { TextureLibrary } from '../graphics/textures';
+import { batchStaticMeshes } from '../graphics/staticBatcher';
 import type { TileZone } from '../types';
 import {
   ARENA_DEPTH,
@@ -155,6 +156,12 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   const tileGeo = new THREE.BoxGeometry(TILE_SIZE, 0.75, TILE_SIZE);
   const bridgeGeo = new THREE.BoxGeometry(TILE_SIZE, 0.48, TILE_SIZE);
   const wallEdgeGeo = new THREE.BoxGeometry(TILE_SIZE, 10.6, 0.85);
+  const wallCurbGeo = new THREE.BoxGeometry(TILE_SIZE, 0.35, 0.96);
+  const trimPlaneGeo = new THREE.PlaneGeometry(TILE_SIZE * 0.94, TILE_SIZE * 0.94);
+  const trimMatCryo = new THREE.MeshBasicMaterial({ color: 0x3b8ec4, transparent: true, opacity: 0.08, depthWrite: false });
+  const trimMatSmelter = new THREE.MeshBasicMaterial({ color: 0xc45e28, transparent: true, opacity: 0.08, depthWrite: false });
+  const trimMatHive = new THREE.MeshBasicMaterial({ color: 0x4b8058, transparent: true, opacity: 0.08, depthWrite: false });
+  const trimMatDefault = new THREE.MeshBasicMaterial({ color: 0x44758a, transparent: true, opacity: 0.08, depthWrite: false });
   const conduitPlinthGeo = new THREE.BoxGeometry(TILE_SIZE, 0.34, TILE_SIZE * 0.98);
   const conduitCoreGeo = new THREE.BoxGeometry(TILE_SIZE, CONDUIT_HEIGHT - 0.56, TILE_SIZE * 0.76);
   const conduitTopDeckGeo = new THREE.BoxGeometry(TILE_SIZE, 0.28, TILE_SIZE * 0.98);
@@ -360,15 +367,9 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
         group.add(slab);
 
         // Subtle tile border frame so every room reads like a tactical dungeon grid
-        const trim = new THREE.Mesh(
-          new THREE.PlaneGeometry(TILE_SIZE * 0.94, TILE_SIZE * 0.94),
-          new THREE.MeshBasicMaterial({
-            color: z === 'cryo' ? 0x3b8ec4 : z === 'smelter' ? 0xc45e28 : z === 'hive' ? 0x4b8058 : 0x44758a,
-            transparent: true,
-            opacity: 0.08,
-            depthWrite: false,
-          })
-        );
+        const trimMat =
+          z === 'cryo' ? trimMatCryo : z === 'smelter' ? trimMatSmelter : z === 'hive' ? trimMatHive : trimMatDefault;
+        const trim = new THREE.Mesh(trimPlaneGeo, trimMat);
         trim.rotation.x = -Math.PI / 2;
         trim.position.set(wx, 0.012, wz);
         group.add(trim);
@@ -385,10 +386,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
           group.add(wMesh);
           wallSurfaces.push(wMesh);
 
-          const curb = new THREE.Mesh(
-            new THREE.BoxGeometry(TILE_SIZE, 0.35, 0.96),
-            z === 'sanctum' ? brassMat : hazardMat
-          );
+          const curb = new THREE.Mesh(wallCurbGeo, z === 'sanctum' ? brassMat : hazardMat);
           curb.position.set(wx + ox, 0.17, wz + oz);
           if (rotY) curb.rotation.y = Math.PI / 2;
           group.add(curb);
@@ -413,6 +411,15 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
 
   // ================== STRUCTURAL PILLARS ==================
   const sconceLights: THREE.PointLight[] = [];
+  const pillarLampMats = new Map<number, THREE.MeshBasicMaterial>();
+  const getPillarLampMat = (hex: number) => {
+    let m = pillarLampMats.get(hex);
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({ color: hex });
+      pillarLampMats.set(hex, m);
+    }
+    return m;
+  };
   for (const [pc, pr] of PILLAR_TILES) {
     const [px, pz] = gridToWorld(pc, pr);
     const z = pc < 10 ? 'hive' : pr < 8 ? 'cryo' : pc > 26 ? 'sanctum' : 'smelter';
@@ -436,10 +443,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
 
     const lampColor =
       z === 'hive' ? 0x62ff82 : z === 'cryo' ? 0x52e2ff : z === 'smelter' ? 0xff7a24 : 0xffd275;
-    const lamp = new THREE.Mesh(
-      new THREE.BoxGeometry(0.95, 0.24, 0.28),
-      new THREE.MeshBasicMaterial({ color: lampColor })
-    );
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.24, 0.28), getPillarLampMat(lampColor));
     lamp.position.set(0, 3.8, pz > 0 ? -TILE_SIZE * 0.44 : TILE_SIZE * 0.44);
     pGroup.add(lamp);
 
@@ -1095,6 +1099,15 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   }
 
   // Tall arched steel vault ribs spanning the soaring Grand Aegis Atrium ceiling!
+  const archTrimMats = new Map<number, THREE.MeshBasicMaterial>();
+  const getArchTrimMat = (hex: number) => {
+    let m = archTrimMats.get(hex);
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({ color: hex, fog: false });
+      archTrimMats.set(hex, m);
+    }
+    return m;
+  };
   const addVaultArch = (x: number, zMin: number, zMax: number, accentHex: number) => {
     const span = zMax - zMin;
     const midZ = (zMin + zMax) * 0.5;
@@ -1121,7 +1134,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     );
     const trimMesh = new THREE.Mesh(
       new THREE.TubeGeometry(trimCurve, 26, 0.08, 6, false),
-      new THREE.MeshBasicMaterial({ color: accentHex, fog: false })
+      getArchTrimMat(accentHex)
     );
     archGroup.add(trimMesh);
     raftersGroup.add(archGroup);
@@ -1209,6 +1222,13 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   }
 
   // Build multi-tiered octagonal skylight bezels, bright glowing LED wells, linear light bars & starry space domes
+  const sharedShaftCapMat = new THREE.MeshStandardMaterial({
+    color: 0x3b4654,
+    side: THREE.BackSide,
+    roughness: 0.6,
+    metalness: 0.55,
+  });
+  const sharedGantryStripMat = new THREE.MeshBasicMaterial({ color: 0x62ccf0, fog: false });
   for (const sk of skylights) {
     const sg = new THREE.Group();
     sg.position.set(sk.x, sk.y, sk.z);
@@ -1278,13 +1298,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
 
     // Outer dark recessed shaft wall sealing gap between octagonal halo and circular porthole collar
     const shaftCapGeo = new THREE.CylinderGeometry(sk.radius * 0.9, sk.radius * 0.9, 0.55, 16, 1, true);
-    const shaftCapMat = new THREE.MeshStandardMaterial({
-      color: 0x3b4654,
-      side: THREE.BackSide,
-      roughness: 0.6,
-      metalness: 0.55,
-    });
-    const shaftCap = new THREE.Mesh(shaftCapGeo, shaftCapMat);
+    const shaftCap = new THREE.Mesh(shaftCapGeo, sharedShaftCapMat);
     shaftCap.position.y = 1.12;
     sg.add(shaftCap);
 
@@ -1367,7 +1381,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
       if (isGantry) {
         const strip = new THREE.Mesh(
           new THREE.BoxGeometry(0.22, 0.07, Math.max(0.4, len - 0.8)),
-          new THREE.MeshBasicMaterial({ color: 0x62ccf0, fog: false })
+          sharedGantryStripMat
         );
         strip.position.set(gx, beamY - beamH * 0.5 - 0.015, midZ);
         raftersGroup.add(strip);
@@ -1480,12 +1494,14 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     light: THREE.PointLight;
   }
   const cryoBulkheads: BulkheadVisual[] = [];
+  const cryoBulkheadGroups: THREE.Group[] = [];
 
   for (const bh of CRYO_BULKHEAD_DOORS) {
     const bhGroup = new THREE.Group();
     bhGroup.position.set(bh.x, 0, bh.z);
     bhGroup.rotation.y = bh.yaw;
     group.add(bhGroup);
+    cryoBulkheadGroups.push(bhGroup);
 
     const doorH = 6.2;
     const transomH = CEILING_Y - doorH + 0.1;
@@ -1807,6 +1823,30 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   buildGhost.add(buildRangeRing);
   group.add(buildGhost);
 
+  const healthyColorScratch = new THREE.Color(0x45d8ff);
+  const dangerColorScratch = new THREE.Color(0xff3b5c);
+
+  // Batch all static architectural geometry in `group` and `raftersGroup` separately
+  // (~3,000 individual tile/wall/conduit/catwalk/cove meshes -> ~35 single-draw-call meshes).
+  batchStaticMeshes(group, {
+    exclude: [
+      raftersGroup,
+      cryoPortalGroup,
+      coreGroup,
+      shutterGroup,
+      buildGhost,
+      ...cryoBulkheadGroups,
+      ...portalMeshes,
+      ...conduitSurfaces,
+      ...steamPlumes.map((sp) => sp.mesh),
+    ],
+    surfaceLists: { wall: wallSurfaces },
+  });
+  batchStaticMeshes(raftersGroup, {
+    exclude: [...chandelierRings],
+    surfaceLists: { ceiling: ceilingSurfaces },
+  });
+
   function update(t: number, dt: number, shieldRatio: number, coreHpRatio: number): void {
     portalShaderMat.uniforms.uTime.value = t;
     cryoPortalShaderMat.uniforms.uTime.value = t;
@@ -1858,10 +1898,8 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     coreRings[2].rotation.z = -t * 0.85;
     coreRings[3].rotation.y = -t * 0.65;
 
-    const healthy = new THREE.Color(0x45d8ff);
-    const danger = new THREE.Color(0xff3b5c);
-    coreLight.color.lerpColors(danger, healthy, coreHpRatio);
-    coreCrystalMat.emissive.lerpColors(danger, healthy, coreHpRatio);
+    coreLight.color.lerpColors(dangerColorScratch, healthyColorScratch, coreHpRatio);
+    coreCrystalMat.emissive.lerpColors(dangerColorScratch, healthyColorScratch, coreHpRatio);
 
     const sm = coreShieldMesh.material as THREE.MeshBasicMaterial;
     sm.opacity = shieldRatio > 0.01 ? 0.14 + 0.1 * Math.sin(t * 3.0) : 0;

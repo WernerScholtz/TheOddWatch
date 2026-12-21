@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { AlienAnimState, AlienSpeciesId } from '../types';
 import type { TextureLibrary } from '../graphics/textures';
+import { batchStaticMeshes } from '../graphics/staticBatcher';
 
 export interface LimbRig {
   pivot: THREE.Object3D;
@@ -33,6 +34,7 @@ export interface AlienVisualRig {
   pulsingParts: Array<{ mesh: THREE.Object3D; baseScale: THREE.Vector3; speed: number; amp: number; phase: number }>;
   emissiveMats: Array<{ mat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial; baseIntensity: number }>;
   statusMats: Array<{ mat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial; baseColor: THREE.Color; baseIntensity: number }>;
+  clonedMaterials?: THREE.Material[];
   weakSpotMesh?: THREE.Object3D;
   species: AlienSpeciesId;
   baseY: number;
@@ -121,7 +123,7 @@ function makeSegmentedTentacle(
       mat
     );
     mesh.position.y = -segLen * 0.5;
-    mesh.castShadow = true;
+    mesh.castShadow = i < 2;
     grp.add(mesh);
 
     // Organic knuckle/suction bulge
@@ -164,7 +166,7 @@ function makeSegmentedTail(
     );
     bone.rotation.x = Math.PI / 2;
     bone.position.z = -segLen * 0.5;
-    bone.castShadow = true;
+    bone.castShadow = i < 2;
     seg.add(bone);
 
     // Vertebral ridge spine
@@ -220,9 +222,10 @@ function buildDrone(tex: TextureLibrary): AlienVisualRig {
   const sacMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(0x9f2c48),
     emissive: new THREE.Color(0xd9385a),
-    emissiveIntensity: 0.75,
+    emissiveIntensity: 0.78,
     roughness: 0.16,
-    transmission: 0.25,
+    transparent: true,
+    opacity: 0.9,
     clearcoat: 1.0,
     clearcoatRoughness: 0.08,
   });
@@ -1337,7 +1340,9 @@ function buildBroodMatriarch(tex: TextureLibrary): AlienVisualRig {
   };
 }
 
-export function createAlienRig(species: AlienSpeciesId, tex: TextureLibrary): AlienVisualRig {
+const alienPrototypeCache = new WeakMap<TextureLibrary, Map<AlienSpeciesId, AlienVisualRig>>();
+
+function buildRawAlienRig(species: AlienSpeciesId, tex: TextureLibrary): AlienVisualRig {
   switch (species) {
     case 'drone':
       return buildDrone(tex);
@@ -1352,6 +1357,156 @@ export function createAlienRig(species: AlienSpeciesId, tex: TextureLibrary): Al
     case 'matriarch':
       return buildBroodMatriarch(tex);
   }
+}
+
+function optimizeRigPrototype(rig: AlienVisualRig): void {
+  const dynamicNodes = new Set<THREE.Object3D>();
+  if (rig.head) dynamicNodes.add(rig.head);
+  if (rig.innerJaw) dynamicNodes.add(rig.innerJaw);
+  if (rig.weakSpotMesh) dynamicNodes.add(rig.weakSpotMesh);
+  for (const p of rig.pulsingParts) dynamicNodes.add(p.mesh);
+  for (const l of rig.legs) dynamicNodes.add(l.pivot);
+  for (const a of rig.arms) dynamicNodes.add(a.pivot);
+
+  if (rig.tailSegments.length > 0) {
+    const tailRoot = rig.tailSegments[0].parent;
+    if (tailRoot && tailRoot !== rig.body) dynamicNodes.add(tailRoot);
+    for (const seg of rig.tailSegments) dynamicNodes.add(seg);
+  }
+  for (const chain of rig.tentacles) {
+    if (chain.length > 0) {
+      const tRoot = chain[0].group.parent;
+      if (tRoot && tRoot !== rig.body) dynamicNodes.add(tRoot);
+      for (const seg of chain) dynamicNodes.add(seg.group);
+    }
+  }
+
+  // Batch static sub-meshes on rigid body parts (torso+ribs+plates+tubes, head+teeth+jaws, limbs, tail segments)
+  batchStaticMeshes(rig.body, { exclude: dynamicNodes });
+
+  if (rig.head) {
+    const headEx = new Set<THREE.Object3D>();
+    if (rig.innerJaw) headEx.add(rig.innerJaw);
+    if (rig.weakSpotMesh && rig.weakSpotMesh !== rig.head) headEx.add(rig.weakSpotMesh);
+    for (const p of rig.pulsingParts) {
+      if (p.mesh !== rig.head) headEx.add(p.mesh);
+    }
+    batchStaticMeshes(rig.head, { exclude: headEx });
+  }
+  if (rig.innerJaw) {
+    batchStaticMeshes(rig.innerJaw);
+  }
+  for (const l of rig.legs) {
+    batchStaticMeshes(l.pivot);
+  }
+  for (const a of rig.arms) {
+    batchStaticMeshes(a.pivot);
+  }
+  for (let i = 0; i < rig.tailSegments.length; i++) {
+    const seg = rig.tailSegments[i];
+    const nextSeg = rig.tailSegments[i + 1];
+    batchStaticMeshes(seg, nextSeg ? { exclude: [nextSeg] } : undefined);
+  }
+}
+
+function cloneAlienRig(proto: AlienVisualRig): AlienVisualRig {
+  // Only clone materials that are animated per-instance (emissive pulse / hit flash / stun / chill)
+  const animatedProtoMats = new Set<THREE.Material>();
+  for (const e of proto.emissiveMats) animatedProtoMats.add(e.mat);
+  for (const s of proto.statusMats) animatedProtoMats.add(s.mat);
+
+  const matMap = new Map<THREE.Material, THREE.Material>();
+  const clonedMaterials: THREE.Material[] = [];
+  for (const m of animatedProtoMats) {
+    const c = m.clone();
+    matMap.set(m, c);
+    clonedMaterials.push(c);
+  }
+
+  const nodeMap = new Map<THREE.Object3D, THREE.Object3D>();
+  const cloneNode = (src: THREE.Object3D): THREE.Object3D => {
+    let dst: THREE.Object3D;
+    if ((src as THREE.Mesh).isMesh) {
+      const sm = src as THREE.Mesh;
+      const srcMat = sm.material;
+      const dstMat = Array.isArray(srcMat)
+        ? srcMat.map((m) => matMap.get(m) ?? m)
+        : (matMap.get(srcMat) ?? srcMat);
+      const dm = new THREE.Mesh(sm.geometry, dstMat);
+      dm.castShadow = sm.castShadow;
+      dm.receiveShadow = sm.receiveShadow;
+      dst = dm;
+    } else if (src.type === 'Group') {
+      dst = new THREE.Group();
+    } else {
+      dst = new THREE.Object3D();
+    }
+    dst.name = src.name;
+    dst.position.copy(src.position);
+    dst.rotation.copy(src.rotation);
+    dst.scale.copy(src.scale);
+    dst.visible = src.visible;
+    nodeMap.set(src, dst);
+    for (let i = 0; i < src.children.length; i++) {
+      dst.add(cloneNode(src.children[i]));
+    }
+    return dst;
+  };
+
+  const root = cloneNode(proto.root) as THREE.Group;
+  const mapObj = <T extends THREE.Object3D>(o: T): T => (nodeMap.get(o) as T) ?? o;
+  const mapMat = <T extends THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial>(m: T): T =>
+    (matMap.get(m) as T) ?? m;
+
+  return {
+    root,
+    body: mapObj(proto.body),
+    head: proto.head ? mapObj(proto.head) : undefined,
+    innerJaw: proto.innerJaw ? mapObj(proto.innerJaw) : undefined,
+    tailSegments: proto.tailSegments.map((s) => mapObj(s)),
+    legs: proto.legs.map((l) => ({ ...l, pivot: mapObj(l.pivot) })),
+    arms: proto.arms.map((a) => ({ ...a, pivot: mapObj(a.pivot) })),
+    tentacles: proto.tentacles.map((chain) => chain.map((seg) => ({ ...seg, group: mapObj(seg.group) }))),
+    pulsingParts: proto.pulsingParts.map((p) => ({
+      ...p,
+      mesh: mapObj(p.mesh),
+      baseScale: p.baseScale.clone(),
+    })),
+    emissiveMats: proto.emissiveMats.map((e) => ({ mat: mapMat(e.mat), baseIntensity: e.baseIntensity })),
+    statusMats: proto.statusMats.map((s) => ({
+      mat: mapMat(s.mat),
+      baseColor: s.baseColor.clone(),
+      baseIntensity: s.baseIntensity,
+    })),
+    clonedMaterials,
+    weakSpotMesh: proto.weakSpotMesh ? mapObj(proto.weakSpotMesh) : undefined,
+    species: proto.species,
+    baseY: proto.baseY,
+    hitFlash: 0,
+    deathTime: 0,
+    attackPhase: 0,
+  };
+}
+
+export function disposeAlienRig(rig: AlienVisualRig): void {
+  if (!rig.clonedMaterials) return;
+  for (const m of rig.clonedMaterials) m.dispose();
+  rig.clonedMaterials.length = 0;
+}
+
+export function createAlienRig(species: AlienSpeciesId, tex: TextureLibrary): AlienVisualRig {
+  let cache = alienPrototypeCache.get(tex);
+  if (!cache) {
+    cache = new Map();
+    alienPrototypeCache.set(tex, cache);
+  }
+  let proto = cache.get(species);
+  if (!proto) {
+    proto = buildRawAlienRig(species, tex);
+    optimizeRigPrototype(proto);
+    cache.set(species, proto);
+  }
+  return cloneAlienRig(proto);
 }
 
 export function updateAlienRigAnimation(

@@ -115,6 +115,12 @@ export class SpecimenLab {
     });
 
     this.applyLighting('biolab');
+    this.setActive(false);
+  }
+
+  public setActive(active: boolean): void {
+    this.group.visible = active;
+    this.keyLight.castShadow = active;
   }
 
   public setSpecies(species: AlienSpeciesId): void {

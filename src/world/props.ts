@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { TextureLibrary } from '../graphics/textures';
+import { batchStaticMeshes } from '../graphics/staticBatcher';
 import type { PropPromptInfo, WingId } from '../types';
 import {
   INTERACTIVE_PROPS,
@@ -1654,14 +1655,16 @@ export function createShipProps(tex?: TextureLibrary): ShipPropsSystem {
       dressingGroup.add(jack);
 
       // Pair of tiny safety cones beside tipped pallet
+      const coneMat = new THREE.MeshStandardMaterial({ color: 0xff6b22, roughness: 0.45 });
       for (const [ox, oz] of [[1.4, -0.2], [1.75, 0.45]]) {
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.48, 8), new THREE.MeshStandardMaterial({ color: 0xff6b22, roughness: 0.45 }));
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.48, 8), coneMat);
         cone.position.set(px + ox, 0.24, pz + oz);
         dressingGroup.add(cone);
       }
     }
 
     // Dangling amber work lights overhead in Airlock (well above player & aliens)
+    const workBulbMat = new THREE.MeshBasicMaterial({ color: 0xffbd59 });
     for (const [col, row] of [[2.6, 3.4], [6.6, 3.4], [3.0, 13.7], [6.8, 13.7]]) {
       const [lx, lz] = shipGridToWorld(col, row);
       const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 4.0, 6), darkSteelMat);
@@ -1672,7 +1675,7 @@ export function createShipProps(tex?: TextureLibrary): ShipPropsSystem {
       dressingGroup.add(shade);
       const bulb = new THREE.Mesh(
         new THREE.SphereGeometry(0.16, 8, 8),
-        new THREE.MeshBasicMaterial({ color: 0xffbd59 })
+        workBulbMat
       );
       bulb.position.set(lx, 7.16, lz);
       dressingGroup.add(bulb);
@@ -1845,6 +1848,9 @@ export function createShipProps(tex?: TextureLibrary): ShipPropsSystem {
       opacity: 0.58,
     });
 
+    const cryoLedOkMat = new THREE.MeshBasicMaterial({ color: 0x56e8ff });
+    const cryoLedCrackedMat = new THREE.MeshBasicMaterial({ color: 0x55ff6a });
+
     const addCryoPod = (col: number, row: number, yaw: number, cracked = false) => {
       const [x, z] = shipGridToWorld(col, row);
       const pod = new THREE.Group();
@@ -1913,7 +1919,7 @@ export function createShipProps(tex?: TextureLibrary): ShipPropsSystem {
       // Status collar LED
       const led = new THREE.Mesh(
         new THREE.BoxGeometry(0.5, 0.08, 0.08),
-        new THREE.MeshBasicMaterial({ color: cracked ? 0x55ff6a : 0x56e8ff })
+        cracked ? cryoLedCrackedMat : cryoLedOkMat
       );
       led.position.set(0, 2.86, 0.68);
       pod.add(led);
@@ -1970,6 +1976,9 @@ export function createShipProps(tex?: TextureLibrary): ShipPropsSystem {
     drawing2.rotation.z = 0.07;
     dressingGroup.add(drawing2);
   }
+
+  // Batch all static storytelling props (~200 meshes -> ~20 single-draw-call meshes)
+  batchStaticMeshes(dressingGroup);
 
   // ==========================================================================
   // Public API Implementation
