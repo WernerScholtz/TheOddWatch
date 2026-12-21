@@ -1,4 +1,4 @@
-import type { TowerType } from '../types';
+import type { TowerType, WingId } from '../types';
 import {
   ARENA_DEPTH,
   ARENA_WIDTH,
@@ -12,6 +12,12 @@ import {
   gridToWorld,
   worldToGrid,
 } from '../game/data';
+import {
+  CRYO_BULKHEAD_DOORS,
+  SHIP_WING_ORDER,
+  SHUTTER_LANE_TILES,
+  getWingForTile,
+} from '../game/shipLayout';
 
 export type RoutePreference = 'shortest' | 'north' | 'south';
 export type AlienSizeTier = 'small' | 'medium' | 'large' | 'apex';
@@ -301,6 +307,11 @@ export class DungeonPathfinder {
   public pillarMask: boolean[][] = [];
   public voidMask: boolean[][] = [];
   public conduitMask: boolean[][] = [];
+  public lockedTileMask: boolean[][] = [];
+
+  private unlockedWings: Set<WingId> = new Set(SHIP_WING_ORDER);
+  private shutterClosed = false;
+  private activeSpawnTiles: Array<[number, number]> = SPAWN_TILES.map(([c, r]) => [c, r]);
 
   private staticBlocked = new Uint8Array(NAV_COUNT);
   private staticClearance = new Float32Array(NAV_COUNT);
@@ -353,6 +364,11 @@ export class DungeonPathfinder {
     this.pillarMask = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(false));
     this.voidMask = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(false));
     this.conduitMask = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(false));
+    this.lockedTileMask = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(false));
+
+    this.unlockedWings = new Set(SHIP_WING_ORDER);
+    this.shutterClosed = false;
+    this.activeSpawnTiles = SPAWN_TILES.map(([c, r]) => [c, r]);
 
     for (let r = 0; r < GRID_ROWS; r++) {
       for (let c = 0; c < GRID_COLS; c++) {
@@ -371,14 +387,49 @@ export class DungeonPathfinder {
       const [nc, nr] = this.worldToNav(wx, wz);
       this.coreNavIndices.push(nr * NAV_COLS + nc);
     }
+    this.rebuildSpawnNavIndices();
+    this.rebuildLockedMask();
+    this.rebuildStaticNav();
+
+    this.obstacles = [];
+    this.syncTowers([]);
+  }
+
+  private rebuildSpawnNavIndices(): void {
     this.spawnNavIndices = [];
-    for (const [tc, tr] of SPAWN_TILES) {
+    for (const [tc, tr] of this.activeSpawnTiles) {
+      if (!this.inBounds(tc, tr)) continue;
       const [wx, wz] = gridToWorld(tc, tr);
       const [nc, nr] = this.worldToNav(wx, wz);
       this.spawnNavIndices.push(nr * NAV_COLS + nc);
     }
+  }
 
-    // Precompute exact static signed distance to void chasms & structural pillars once
+  private rebuildLockedMask(): void {
+    for (let r = 0; r < GRID_ROWS; r++) {
+      for (let c = 0; c < GRID_COLS; c++) {
+        const wing = getWingForTile(c, r);
+        this.lockedTileMask[r][c] = wing !== null && !this.unlockedWings.has(wing);
+      }
+    }
+    // Bulkhead doorway tiles stay locked whenever their wing is sealed
+    for (const door of CRYO_BULKHEAD_DOORS) {
+      if (!this.unlockedWings.has(door.wing)) {
+        for (const [c, r] of door.blockedTiles) {
+          if (this.inBounds(c, r)) this.lockedTileMask[r][c] = true;
+        }
+      }
+    }
+    // Temporary emergency blast shutter seals the East Crossing South Lane
+    if (this.shutterClosed) {
+      for (const [c, r] of SHUTTER_LANE_TILES) {
+        if (this.inBounds(c, r)) this.lockedTileMask[r][c] = true;
+      }
+    }
+  }
+
+  private rebuildStaticNav(): void {
+    // Precompute exact static signed distance to void chasms, structural pillars, conduits, locked wings & active shutters
     const halfTile = TILE_SIZE * 0.5;
     const halfPillar = TILE_SIZE * 0.36; // matches shaft BoxGeometry(TILE_SIZE * 0.72)
 
@@ -390,7 +441,12 @@ export class DungeonPathfinder {
         const wx = this.navToWorldX(nc);
         const tc = Math.floor(nc / SUB);
 
-        if (this.voidMask[tr][tc] || this.pillarMask[tr][tc] || this.conduitMask[tr][tc]) {
+        if (
+          this.voidMask[tr][tc] ||
+          this.pillarMask[tr][tc] ||
+          this.conduitMask[tr][tc] ||
+          this.lockedTileMask[tr][tc]
+        ) {
           this.staticBlocked[idx] = 1;
           this.staticClearance[idx] = 0;
           continue;
@@ -404,7 +460,8 @@ export class DungeonPathfinder {
             const isVoid = !this.inBounds(c, r) || this.voidMask[r][c];
             const isPillar = this.inBounds(c, r) && this.pillarMask[r][c];
             const isConduit = this.inBounds(c, r) && this.conduitMask[r][c];
-            if (!isVoid && !isPillar && !isConduit) continue;
+            const isLocked = this.inBounds(c, r) && this.lockedTileMask[r][c];
+            if (!isVoid && !isPillar && !isConduit && !isLocked) continue;
             const [bx, bz] = gridToWorld(c, r);
             const h = isPillar ? halfPillar : halfTile;
             const d = signedDistToOBB(wx, wz, bx, bz, h, h, 0);
@@ -415,9 +472,57 @@ export class DungeonPathfinder {
         this.staticClearance[idx] = Math.max(0, minD);
       }
     }
+  }
 
-    this.obstacles = [];
-    this.syncTowers([]);
+  /**
+   * Dynamically unlocks or locks spaceship wings while preserving ALL placed towers/obstacles intact.
+   * Recomputes static clearances and all 4 size-tier Dijkstra fields immediately when state changes.
+   */
+  public setUnlockedWings(wings: Iterable<WingId>): void {
+    const next = new Set<WingId>(wings);
+    let changed = next.size !== this.unlockedWings.size;
+    if (!changed) {
+      for (const w of next) {
+        if (!this.unlockedWings.has(w)) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (!changed) return;
+    this.unlockedWings = next;
+    this.rebuildLockedMask();
+    this.rebuildStaticNav();
+    this.syncTowers(this.obstacles);
+  }
+
+  public isWingUnlocked(wing: WingId): boolean {
+    return this.unlockedWings.has(wing);
+  }
+
+  /**
+   * Dynamically closes or opens the temporary East Crossing South Lane emergency blast shutter
+   * without resetting or removing any placed towers/obstacles.
+   */
+  public setShutterClosed(closed: boolean): void {
+    if (this.shutterClosed === closed) return;
+    this.shutterClosed = closed;
+    this.rebuildLockedMask();
+    this.rebuildStaticNav();
+    this.syncTowers(this.obstacles);
+  }
+
+  public isShutterClosed(): boolean {
+    return this.shutterClosed;
+  }
+
+  /**
+   * Updates active spawn tiles evaluated by `areAllPathsSealed` and `testPlacementSealsPaths`
+   * (e.g. adding CRYO_SPAWN_TILES once Wing 2 unlocks).
+   */
+  public setActiveSpawnTiles(tiles: Array<[number, number]>): void {
+    this.activeSpawnTiles = tiles.map(([c, r]) => [c, r]);
+    this.rebuildSpawnNavIndices();
   }
 
   public inBounds(col: number, row: number): boolean {
@@ -430,6 +535,7 @@ export class DungeonPathfinder {
   }
 
   public isReserved(col: number, row: number): boolean {
+    if (this.activeSpawnTiles.some(([c, r]) => c === col && r === row)) return true;
     if (SPAWN_TILES.some(([c, r]) => c === col && r === row)) return true;
     if (CORE_TILES.some(([c, r]) => c === col && r === row)) return true;
     if (col === 1 && (row === 5 || row === 6 || row === 11 || row === 12)) return true;
@@ -439,14 +545,19 @@ export class DungeonPathfinder {
 
   public isImpassableStatic(col: number, row: number): boolean {
     if (!this.inBounds(col, row)) return true;
-    return this.voidMask[row][col] || this.pillarMask[row][col] || this.conduitMask[row][col];
+    return (
+      this.voidMask[row][col] ||
+      this.pillarMask[row][col] ||
+      this.conduitMask[row][col] ||
+      this.lockedTileMask[row][col]
+    );
   }
 
   public isPointReserved(x: number, z: number, pad = 0): boolean {
     const [col, row] = worldToGrid(x, z);
     if (this.isReserved(col, row)) return true;
     if (pad <= 0) return false;
-    for (const [sc, sr] of SPAWN_TILES) {
+    for (const [sc, sr] of this.activeSpawnTiles) {
       const [sx, sz] = gridToWorld(sc, sr);
       if (Math.hypot(x - sx, z - sz) < TILE_SIZE * 0.65 + pad) return true;
     }
@@ -524,7 +635,13 @@ export class DungeonPathfinder {
   private exactClearanceAt(wx: number, wz: number): number {
     const tc = Math.floor((wx + ARENA_WIDTH * 0.5) / TILE_SIZE);
     const tr = Math.floor((wz + ARENA_DEPTH * 0.5) / TILE_SIZE);
-    if (!this.inBounds(tc, tr) || this.voidMask[tr][tc] || this.pillarMask[tr][tc] || this.conduitMask[tr][tc]) {
+    if (
+      !this.inBounds(tc, tr) ||
+      this.voidMask[tr][tc] ||
+      this.pillarMask[tr][tc] ||
+      this.conduitMask[tr][tc] ||
+      this.lockedTileMask[tr][tc]
+    ) {
       return 0;
     }
     const halfTile = TILE_SIZE * 0.5;
@@ -537,7 +654,8 @@ export class DungeonPathfinder {
         const isVoid = !this.inBounds(c, r) || this.voidMask[r][c];
         const isPillar = this.inBounds(c, r) && this.pillarMask[r][c];
         const isConduit = this.inBounds(c, r) && this.conduitMask[r][c];
-        if (!isVoid && !isPillar && !isConduit) continue;
+        const isLocked = this.inBounds(c, r) && this.lockedTileMask[r][c];
+        if (!isVoid && !isPillar && !isConduit && !isLocked) continue;
         const [bx, bz] = gridToWorld(c, r);
         const h = isPillar ? halfPillar : halfTile;
         const d = signedDistToOBB(wx, wz, bx, bz, h, h, 0);
@@ -960,7 +1078,7 @@ export class DungeonPathfinder {
             rx = res.x;
             rz = res.z;
           }
-        } else if (this.conduitMask[r][c]) {
+        } else if (this.conduitMask[r][c] || this.lockedTileMask[r][c]) {
           const [px, pz] = gridToWorld(c, r);
           const res = resolveCircleVsFootprint(rx, rz, circleR, px, pz, 0, conduitFp);
           if (res.hit) {
@@ -1044,7 +1162,7 @@ export class DungeonPathfinder {
               rx = res.x;
               rz = res.z;
             }
-          } else if (this.conduitMask[r][c]) {
+          } else if (this.conduitMask[r][c] || this.lockedTileMask[r][c]) {
             const [cx, cz] = gridToWorld(c, r);
             const res = resolveCircleVsFootprint(rx, rz, circleR, cx, cz, 0, conduitFp);
             if (res.hit) {

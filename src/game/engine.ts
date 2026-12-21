@@ -11,8 +11,10 @@ import type {
   GameMode,
   HudSnapshot,
   MountKind,
+  PatchMood,
   TowerType,
   WeaponId,
+  WingId,
 } from '../types';
 import {
   ALIEN_SPECIES,
@@ -21,6 +23,7 @@ import {
   CITADEL_MAP,
   CONDUIT_HEIGHT,
   CORE_TILES,
+  CRYO_SPAWN_TILES,
   SHOWCASE_LAYOUT,
   SHOWCASE_MOUNT_ANCHORS,
   SHOWCASE_WAVES,
@@ -29,12 +32,14 @@ import {
   TOWER_MAP,
   WEAPON_MAP,
   WEAPONS,
+  getWingForTile,
   getZoneDisplayName,
   gridToWorld,
   worldToGrid,
   type ShowcaseMountAnchor,
 } from './data';
 import { UpgradeState } from './upgrades';
+import { RadioQueueController, getStoryActForWave } from './story';
 import { createTextureLibrary, type TextureLibrary } from '../graphics/textures';
 import { createDungeonEnvironment } from '../graphics/env';
 import { SoundEngine } from '../audio/sound';
@@ -49,6 +54,7 @@ import {
   type RoutePreference,
 } from '../world/pathfinding';
 import { buildDungeon, type DungeonVisuals } from '../world/dungeon';
+import { createShipProps, type ShipPropsSystem } from '../world/props';
 import { SpecimenLab } from '../world/specimenLab';
 import { createAlienRig, updateAlienRigAnimation, type AlienVisualRig } from '../entities/aliens';
 import { createTowerRig, type TowerVisualRig } from '../entities/towers';
@@ -237,10 +243,32 @@ export class XenocryptEngine {
   private sound = new SoundEngine();
   private pathfinder = new DungeonPathfinder();
   private dungeon: DungeonVisuals;
+  private shipProps: ShipPropsSystem;
   private lab: SpecimenLab;
   private playerRig: PlayerVisualRig;
+  private radio = new RadioQueueController();
   public upgrades = new UpgradeState();
   public mods: ComputedModifiers;
+
+  // 3-Wing expanding ship & interactive prop state
+  private unlockedWings = new Set<WingId>(['airlock', 'atrium']);
+  private cryoWingUnlocked = false;
+  private shutterActiveTimer = 0;
+  private airlockVentTimer = 0;
+  private airlockVentCenter = new THREE.Vector3();
+  private airlockVentRadius = 16.5;
+  private cryoValveTimer = 0;
+  private cryoValveCenter = new THREE.Vector3();
+  private cryoValveRadius = 12.5;
+  private holoDecoyTimer = 0;
+  private holoDecoyCenter = new THREE.Vector3();
+  private holoDecoyRadius = 15.0;
+  private turretOverchargeTimer = 0;
+  private turretOverchargeCenter = new THREE.Vector3();
+  private turretOverchargeRadius = 22.0;
+  private patchMood: PatchMood = 'idle';
+  private patchHappyTimer = 0;
+  private lastRadioId: string | null = null;
 
   private mode: GameMode = 'title';
   private onHudUpdate: (snap: HudSnapshot) => void;
@@ -419,6 +447,9 @@ export class XenocryptEngine {
     this.dungeon = buildDungeon(this.tex);
     this.scene.add(this.dungeon.group);
 
+    this.shipProps = createShipProps(this.tex);
+    this.dungeon.group.add(this.shipProps.group);
+
     this.lab = new SpecimenLab(this.tex);
     this.lab.group.visible = false;
     this.scene.add(this.lab.group);
@@ -529,6 +560,7 @@ export class XenocryptEngine {
     this.setupComposer();
     this.handleResize();
     this.resetShowcaseLayout();
+    this.applyCryoWingState(false, true, true);
     this.spawnDemoSkirmish();
     this.bindEvents();
 
@@ -546,6 +578,21 @@ export class XenocryptEngine {
       rotateBuild: (deg: number) => this.rotateBuild((deg * Math.PI) / 180),
       toggleTacticalCam: () => this.toggleTacticalCam(),
       unlockAllUpgrades: () => this.unlockAllUpgrades(),
+      toggleCryoWing: () => this.toggleCryoWing(),
+      setCryoWingUnlocked: (u: boolean, instant?: boolean) => this.applyCryoWingState(u, !!instant, false),
+      triggerProp: (id: string) => this.triggerPropById(id),
+      getProps: () => this.shipProps.props.map((p) => ({ id: p.id, kind: p.kind, wing: p.wing, col: p.col, row: p.row })),
+      setPatchMood: (m: PatchMood) => {
+        this.patchMood = m;
+        this.patchHappyTimer = m === 'happy' ? 3.5 : 0;
+        this.playerRig.setMood?.(m);
+      },
+      enqueueRadio: (beatId: string) => this.radio.enqueue(beatId, { replace: true }),
+      dismissRadio: () => this.dismissRadio(),
+      setCameraDebug: (cx: number, cy: number, cz: number, lx: number, ly: number, lz: number) => {
+        this.camera.position.set(cx, cy, cz);
+        this.camera.lookAt(lx, ly, lz);
+      },
       getState: () => this.buildHudSnapshot(),
       arePathsSealed: () => this.pathfinder.areAllPathsSealed(),
       getOpenDist: () => this.pathfinder.getOpenDistanceFromSpawn(0),
@@ -833,10 +880,12 @@ export class XenocryptEngine {
   public spawnAlien(species: AlienSpeciesId, customX?: number, customZ?: number): AlienEntity {
     const spec = ALIEN_SPECIES[species];
     const rig = createAlienRig(species, this.tex);
-    const spawnPair = SPAWN_TILES[Math.floor(Math.random() * SPAWN_TILES.length)];
+    const useCryoSpawn = customX === undefined && this.cryoWingUnlocked && Math.random() < 0.32;
+    const pool = useCryoSpawn ? CRYO_SPAWN_TILES : SPAWN_TILES;
+    const spawnPair = pool[Math.floor(Math.random() * pool.length)];
     const [sx, sz] = gridToWorld(spawnPair[0], spawnPair[1]);
-    const x = customX ?? sx - 0.6 + (Math.random() - 0.5) * 1.1;
-    const z = customZ ?? sz + (Math.random() - 0.5) * 1.6;
+    const x = customX ?? (useCryoSpawn ? sx + (Math.random() - 0.5) * 1.4 : sx - 0.6 + (Math.random() - 0.5) * 1.1);
+    const z = customZ ?? (useCryoSpawn ? sz + 0.55 + Math.random() * 0.8 : sz + (Math.random() - 0.5) * 1.6);
 
     rig.root.position.set(x, 0, z);
     this.scene.add(rig.root);
@@ -936,7 +985,20 @@ export class XenocryptEngine {
     this.buildValid = false;
     this.hideBuildPreviews();
     this.updateBuildSurfaceVisuals();
+    this.shipProps.reset();
+    this.radio.reset();
+    this.lastRadioId = null;
+    this.shutterActiveTimer = 0;
+    this.airlockVentTimer = 0;
+    this.cryoValveTimer = 0;
+    this.holoDecoyTimer = 0;
+    this.turretOverchargeTimer = 0;
+    this.dungeon.setShutterClosed(false);
+    this.pathfinder.setShutterClosed(false);
+    this.applyCryoWingState(false, true, true);
     this.setMode('play');
+    this.radio.enqueue('intro', { replace: true });
+    this.sound.playPatchChirp('curious');
     this.startWave(1);
   }
 
@@ -944,6 +1006,10 @@ export class XenocryptEngine {
     this.sound.unlock();
     if (waveNum !== undefined) this.wave = Math.max(1, Math.min(SHOWCASE_WAVES.length, waveNum));
     const def = SHOWCASE_WAVES[this.wave - 1] ?? SHOWCASE_WAVES[SHOWCASE_WAVES.length - 1];
+    // Automatically unlock Wing 2 (Cryo Foundry & Med-Bay) live when advancing into Wave 2+
+    if (this.wave >= 2 && !this.cryoWingUnlocked) {
+      this.applyCryoWingState(true, false, false);
+    }
     this.spawnQueue = [];
     this.waveClock = 0;
     for (const e of def.entries) {
@@ -958,6 +1024,10 @@ export class XenocryptEngine {
     this.waveActive = true;
     this.sound.playWaveHorn();
     this.showBanner(`WAVE ${def.number}: ${def.title.toUpperCase()}`, def.number === 5 ? '#d05bff' : '#ffb85c');
+    if (def.number === 1) this.radio.enqueueOnce('wave_1_start');
+    else if (def.number === 2) this.radio.enqueueOnce('wave_2_start');
+    else if (def.number === 3) this.radio.enqueueOnce('wave_3_start');
+    else if (def.number === 5) this.radio.enqueueOnce('boss_spawn', { replace: true });
     this.emitHud();
   }
 
@@ -983,7 +1053,141 @@ export class XenocryptEngine {
     this.waveActive = true;
     this.sound.playWaveHorn();
     this.showBanner('APEX DETECTED: BROOD MATRIARCH', '#d65aff');
+    this.radio.enqueueOnce('boss_spawn', { replace: true });
+    this.sound.playPatchChirp('alert');
     this.emitHud();
+  }
+
+  public toggleCryoWing(): void {
+    this.sound.unlock();
+    this.applyCryoWingState(!this.cryoWingUnlocked, false, false);
+    this.emitHud();
+  }
+
+  public dismissRadio(): void {
+    this.radio.skip();
+    this.emitHud();
+  }
+
+  private applyCryoWingState(unlocked: boolean, instant: boolean, silent: boolean): void {
+    this.cryoWingUnlocked = unlocked;
+    if (unlocked) {
+      this.unlockedWings.add('cryo');
+    } else {
+      this.unlockedWings.delete('cryo');
+    }
+    this.dungeon.setCryoWingUnlocked(unlocked, instant);
+    this.pathfinder.setUnlockedWings(this.unlockedWings);
+    this.pathfinder.setActiveSpawnTiles(
+      unlocked ? [...SPAWN_TILES, ...CRYO_SPAWN_TILES] : SPAWN_TILES
+    );
+    if (!silent) {
+      if (unlocked) {
+        this.sound.playBulkheadUnlock();
+        this.sound.playPatchChirp('alert');
+        this.playerRig.triggerHappyBounce?.();
+        this.patchHappyTimer = 1.6;
+        this.showBanner('WING 2 UNLOCKED: CRYO FOUNDRY & MED-BAY', '#66f0ff');
+        this.radio.enqueueOnce('cryo_unlock', { replace: true });
+        this.recoilShake = Math.max(this.recoilShake, 0.35);
+      } else {
+        this.sound.playShutterSlam();
+        this.showBanner('CRYO BULKHEADS SEALED', '#ffaa3b');
+      }
+    }
+  }
+
+  private triggerPropById(propId: string): boolean {
+    const res = this.shipProps.tryActivateProp(propId, this.unlockedWings);
+    if (!res.ok) return false;
+    const { prop, targetWorldPos } = res;
+    const tx = targetWorldPos.x;
+    const tz = targetWorldPos.z;
+
+    if (prop.kind === 'airlock_vent') {
+      this.airlockVentTimer = prop.activeDuration;
+      this.airlockVentCenter.set(tx, 0, tz);
+      this.airlockVentRadius = prop.effectRadius;
+      this.sound.playAirlockVent();
+      this.sound.playPatchChirp('curious');
+      this.spawnShockwave(tx, 0.35, tz, 8.5, '#ff6b4a', 0.55);
+      this.showBanner('AIRLOCK DECOMPRESSION — SUCTION ACTIVE!', '#ff6b4a');
+      this.radio.enqueue('prop_airlock_vent', { replace: true });
+    } else if (prop.kind === 'cargo_drop') {
+      this.sound.playCargoDrop();
+      this.sound.playPatchChirp('happy');
+      this.spawnShockwave(tx, 0.25, tz, prop.effectRadius, '#ffaa3b', 0.55);
+      this.spawnBurst(tx, 0.8, tz, 22, '#ffaa3b', 11);
+      this.recoilShake = Math.max(this.recoilShake, 0.55);
+      for (const a of this.aliens) {
+        if (a.dead || a.flying) continue;
+        if (Math.hypot(a.pos.x - tx, a.pos.z - tz) <= prop.effectRadius) {
+          a.stunTimer = Math.max(a.stunTimer, 1.8);
+          this.damageAlien(a, 240, false, true, 'tower');
+        }
+      }
+      this.showBanner('CARGO DROP IMPACT!', '#ffaa3b');
+      this.radio.enqueue('prop_cargo_drop', { replace: true });
+    } else if (prop.kind === 'cryo_valve') {
+      this.cryoValveTimer = prop.activeDuration;
+      this.cryoValveCenter.set(tx, 0, tz);
+      this.cryoValveRadius = prop.effectRadius;
+      this.sound.playCryoBurst();
+      this.sound.playPatchChirp('curious');
+      this.spawnShockwave(tx, 0.35, tz, prop.effectRadius * 0.8, '#66f0ff', 0.65);
+      this.spawnBurst(tx, 1.2, tz, 20, '#88f4ff', 9);
+      this.showBanner('LIQUID-N2 LINE RUPTURED — FLASH FREEZE!', '#66f0ff');
+      this.radio.enqueue('prop_cryo_valve', { replace: true });
+    } else if (prop.kind === 'holo_decoy') {
+      this.holoDecoyTimer = prop.activeDuration;
+      this.holoDecoyCenter.set(tx, 0, tz);
+      this.holoDecoyRadius = prop.effectRadius;
+      this.sound.playHoloDecoy();
+      this.sound.playPatchChirp('happy');
+      this.spawnShockwave(tx, 0.35, tz, 6.2, '#56e8ff', 0.5);
+      this.showBanner('DECOY ACTIVE: FREE COFFEE IN SECTOR B!', '#56e8ff');
+      this.radio.enqueue('prop_holo_decoy', { replace: true });
+    } else if (prop.kind === 'blast_shutter') {
+      this.shutterActiveTimer = prop.activeDuration;
+      this.dungeon.setShutterClosed(true);
+      this.pathfinder.setShutterClosed(true);
+      this.sound.playShutterSlam();
+      this.sound.playPatchChirp('alert');
+      this.recoilShake = Math.max(this.recoilShake, 0.4);
+      this.showBanner('SOUTH GATE SHUTTER SEALED (14s)', '#ff4f5e');
+      this.radio.enqueue('prop_blast_shutter', { replace: true });
+    } else if (prop.kind === 'repair_terminal') {
+      this.turretOverchargeTimer = prop.activeDuration;
+      this.turretOverchargeCenter.set(tx, 0, tz);
+      this.turretOverchargeRadius = prop.effectRadius;
+      this.playerHp = Math.min(this.playerMaxHp, this.playerHp + 60);
+      for (const tw of this.towers) {
+        if (Math.hypot(tw.pos.x - tx, tw.pos.z - tz) <= prop.effectRadius) {
+          tw.hp = Math.min(tw.maxHp, tw.hp + 220);
+        }
+      }
+      this.sound.playOvercharge();
+      this.sound.playPatchChirp('happy');
+      this.playerRig.triggerHappyBounce?.();
+      this.patchHappyTimer = 1.6;
+      this.spawnShockwave(tx, 0.35, tz, 11.5, '#ffd166', 0.65);
+      this.spawnBurst(tx, 1.3, tz, 18, '#ffd166', 8);
+      this.showBanner('AEGIS OVERCHARGE — REPAIRED & +35% ROF!', '#ffd166');
+      this.radio.enqueue('prop_repair_terminal', { replace: true });
+    }
+
+    this.emitHud();
+    return true;
+  }
+
+  private tryInteractNearestProp(): void {
+    const nearest = this.shipProps.getNearestProp(this.playerPos.x, this.playerPos.z, 5.2, this.unlockedWings);
+    if (!nearest) return;
+    if (!nearest.ready) {
+      this.sound.playError();
+      return;
+    }
+    this.triggerPropById(nearest.id);
   }
 
   public selectWeapon(id: WeaponId): void {
@@ -1131,6 +1335,9 @@ export class XenocryptEngine {
     this.syncPathfinder();
     this.spawnShockwave(tw.pos.x, tw.mountKind !== 'floor' ? Math.max(0.25, tw.pos.y - 1) : 0.25, tw.pos.z, 3.2, spec.accentColor, 0.4);
     this.sound.playUpgrade();
+    this.sound.playPatchChirp('happy');
+    this.playerRig.triggerHappyBounce?.();
+    this.patchHappyTimer = 1.2;
     this.emitHud();
     return true;
   }
@@ -1277,6 +1484,9 @@ export class XenocryptEngine {
     if (e.code === 'KeyE') {
       if (!this.selectedTowerId) this.selectNearestTower();
       this.upgradeSelectedTower();
+    }
+    if (e.code === 'KeyF') {
+      this.tryInteractNearestProp();
     }
     if (e.code === 'KeyQ') this.sellSelectedTower();
     if (e.code === 'Space' && this.playerPos.y <= 0.05) {
@@ -1812,6 +2022,27 @@ export class XenocryptEngine {
     const sdt = dt * simScale;
 
     this.updateDungeon(sdt);
+    this.shipProps.update(sdt, this.elapsed, this.unlockedWings);
+    const activeRadio = this.radio.update(dt);
+    if (activeRadio && activeRadio.id !== this.lastRadioId) {
+      this.lastRadioId = activeRadio.id;
+      this.sound.playRadioPing(activeRadio.speaker);
+    } else if (!activeRadio) {
+      this.lastRadioId = null;
+    }
+    if (this.airlockVentTimer > 0) this.airlockVentTimer = Math.max(0, this.airlockVentTimer - sdt);
+    if (this.cryoValveTimer > 0) this.cryoValveTimer = Math.max(0, this.cryoValveTimer - sdt);
+    if (this.holoDecoyTimer > 0) this.holoDecoyTimer = Math.max(0, this.holoDecoyTimer - sdt);
+    if (this.turretOverchargeTimer > 0) this.turretOverchargeTimer = Math.max(0, this.turretOverchargeTimer - sdt);
+    if (this.shutterActiveTimer > 0) {
+      this.shutterActiveTimer = Math.max(0, this.shutterActiveTimer - sdt);
+      if (this.shutterActiveTimer <= 0) {
+        this.dungeon.setShutterClosed(false);
+        this.pathfinder.setShutterClosed(false);
+        this.showBanner('SOUTH GATE SHUTTER REOPENED', '#56e8ff');
+      }
+    }
+    if (this.patchHappyTimer > 0) this.patchHappyTimer = Math.max(0, this.patchHappyTimer - dt);
     this.updateWaveSpawner(sdt);
 
     if (this.mode === 'title') {
@@ -2194,6 +2425,22 @@ export class XenocryptEngine {
       this.laserBeamCore.visible = false;
     }
 
+    const desiredMood: PatchMood =
+      this.patchHappyTimer > 0
+        ? 'happy'
+        : this.damageFlash > 0.25
+        ? 'hit'
+        : this.dashTimer > 0
+        ? 'dash'
+        : this.selectedBuild !== null
+        ? 'build'
+        : this.leftMouseDown || this.aliens.some((a) => !a.dead && a.pos.distanceTo(this.playerPos) < 22)
+        ? 'combat'
+        : 'idle';
+    if (desiredMood !== this.patchMood) {
+      this.patchMood = desiredMood;
+      this.playerRig.setMood?.(desiredMood);
+    }
     this.playerRig.updateAnim(this.elapsed, dt, moving, this.dashTimer > 0, armPitch);
   }
 
@@ -2585,10 +2832,18 @@ export class XenocryptEngine {
       this.scrap += bonus;
       if (this.wave < SHOWCASE_WAVES.length) {
         this.showBanner(`WAVE ${this.wave} CLEARED! +${bonus} SCRAP`, '#7dffb3');
+        this.sound.playPatchChirp('happy');
+        this.playerRig.triggerHappyBounce?.();
+        this.patchHappyTimer = 1.8;
+        if (this.wave === 1) this.radio.enqueueOnce('wave_1_clear');
         this.wave++;
       } else {
         this.victory = true;
-        this.showBanner('SHOWCASE VICTORY — CITADEL SECURED!', '#ffd166');
+        this.showBanner('AEGIS-IX SECURED — CLEAN SWEEP!', '#ffd166');
+        this.sound.playPatchChirp('happy');
+        this.playerRig.triggerHappyBounce?.();
+        this.patchHappyTimer = 4.0;
+        this.radio.enqueueOnce('victory', { replace: true });
       }
       this.emitHud();
     }
@@ -2596,14 +2851,22 @@ export class XenocryptEngine {
 
   private updateTowers(dt: number): void {
     for (const tw of this.towers) {
+      const twWing = getWingForTile(tw.col, tw.row);
+      const wingLocked = twWing !== null && !this.unlockedWings.has(twWing);
       const spec = TOWER_MAP[tw.type];
       const tierMult = tw.tier === 1 ? 1 : tw.tier === 2 ? 1.55 : 2.35;
       const range = spec.range * this.mods.towerRangeMult * (tw.tier === 3 ? 1.15 : 1);
+      const overcharged =
+        this.turretOverchargeTimer > 0 &&
+        Math.hypot(tw.pos.x - this.turretOverchargeCenter.x, tw.pos.z - this.turretOverchargeCenter.z) <=
+          this.turretOverchargeRadius;
       const fireRate =
         spec.fireRate *
         this.mods.towerFireRateMult *
+        (overcharged ? 1.35 : 1) *
         (tw.type === 'spikes' || tw.type === 'ceil_crusher' ? 1 / this.mods.spikeCooldownMult : 1);
       const damage = spec.damage * tierMult * this.mods.towerDamageMult;
+      if (wingLocked) continue;
 
       tw.rig.haloRings.forEach((h, i) => {
         h.rotation.y += dt * (1.2 + i * 0.6);
@@ -2953,6 +3216,26 @@ export class XenocryptEngine {
       }
 
       const speedMult = a.stunTimer > 0 ? 0.0 : Math.max(0.24, 1 - a.slowAmount);
+      // Active tactical prop environmental effects
+      if (this.airlockVentTimer > 0 && !a.flying && (a.species === 'drone' || a.species === 'stalker' || a.species === 'spitter')) {
+        const vx = this.airlockVentCenter.x - a.pos.x;
+        const vz = this.airlockVentCenter.z - a.pos.z;
+        const vd = Math.hypot(vx, vz);
+        if (vd > 1.2 && vd < this.airlockVentRadius) {
+          const pull = (a.species === 'drone' ? 10.5 : 6.8) * (1 - vd / (this.airlockVentRadius + 4));
+          a.vel.x += (vx / vd) * pull * dt * 3.0;
+          a.vel.z += (vz / vd) * pull * dt * 3.0;
+          a.hp -= 12 * dt;
+        }
+      }
+      if (this.cryoValveTimer > 0) {
+        const cd = Math.hypot(a.pos.x - this.cryoValveCenter.x, a.pos.z - this.cryoValveCenter.z);
+        if (cd < this.cryoValveRadius) {
+          a.slowAmount = Math.max(a.slowAmount, 0.68);
+          a.slowTimer = Math.max(a.slowTimer, 2.2);
+          a.hp -= 10 * dt;
+        }
+      }
       let dx = 0;
       let dz = 0;
       let breachingBlock: TowerEntity | null = null;
@@ -2960,7 +3243,18 @@ export class XenocryptEngine {
       const physR = getAlienPhysicalRadius(a.radius);
       let isBreachingRoute = false;
 
-      if (a.flying) {
+      if (
+        this.holoDecoyTimer > 0 &&
+        !a.flying &&
+        (a.species === 'drone' || a.species === 'stalker') &&
+        Math.hypot(a.pos.x - this.holoDecoyCenter.x, a.pos.z - this.holoDecoyCenter.z) < this.holoDecoyRadius
+      ) {
+        const lx = this.holoDecoyCenter.x - a.pos.x;
+        const lz = this.holoDecoyCenter.z - a.pos.z;
+        const ld = Math.hypot(lx, lz) || 1;
+        dx = ld > 1.6 ? lx / ld : 0;
+        dz = ld > 1.6 ? lz / ld : 0;
+      } else if (a.flying) {
         const d = Math.hypot(coreX - a.pos.x, coreZ - a.pos.z) || 1;
         dx = (coreX - a.pos.x) / d;
         dz = (coreZ - a.pos.z) / d;
@@ -3162,6 +3456,8 @@ export class XenocryptEngine {
     if (this.coreHp <= 0 && !this.gameOver) {
       this.gameOver = true;
       this.showBanner('AEGIS CORE BREACHED — RETRY?', '#ff3b5c');
+      this.radio.enqueueOnce('defeat', { replace: true });
+      this.sound.playPatchChirp('hurt');
     }
     this.emitHud();
   }
@@ -3278,6 +3574,7 @@ export class XenocryptEngine {
         if (p.pos.distanceTo(playerCenter) < 1.05) {
           this.playerHp = Math.max(20, this.playerHp - p.damage);
           this.damageFlash = 0.48;
+          this.sound.playPatchChirp('hurt');
           this.spawnDirectHitFX('acid', p.pos, stepDir, hex);
           remove = true;
         }
@@ -4183,6 +4480,11 @@ export class XenocryptEngine {
     }
 
     const boss = this.aliens.find((a) => !a.dead && a.species === 'matriarch');
+    const storyActInfo = getStoryActForWave(this.wave, this.cryoWingUnlocked);
+    const nearbyProp =
+      this.mode === 'play'
+        ? this.shipProps.getNearestProp(this.playerPos.x, this.playerPos.z, 5.2, this.unlockedWings)
+        : null;
     return {
       mode: this.mode,
       wave: this.wave,
@@ -4229,6 +4531,14 @@ export class XenocryptEngine {
       gameOver: this.gameOver,
       victory: this.victory,
       fps: this.fps,
+      storyAct: storyActInfo.act,
+      storyTitle: storyActInfo.title,
+      unlockedWings: Array.from(this.unlockedWings),
+      cryoWingUnlocked: this.cryoWingUnlocked,
+      activeRadio: this.radio.getCurrent(),
+      nearbyProp,
+      patchMood: this.patchMood,
+      shutterClosed: this.shutterActiveTimer > 0,
     };
   }
 

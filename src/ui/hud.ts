@@ -1,4 +1,4 @@
-import type { AlienAnimState, HudSnapshot, UpgradeBranch } from '../types';
+import type { AlienAnimState, HudSnapshot, PatchMood, UpgradeBranch, WingId } from '../types';
 import {
   ALIEN_SPECIES,
   ALIEN_SPECIES_ORDER,
@@ -6,7 +6,147 @@ import {
   UPGRADE_TREE,
   WEAPONS,
 } from '../game/data';
+import { SHIP_WINGS, SHIP_WING_ORDER } from '../game/shipLayout';
+import { PATCH_FIELD_NOTES, STORY_ACTS } from '../game/story';
 import type { XenocryptEngine } from '../game/engine';
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function toRoman(act: number): string {
+  if (act === 1) return 'I';
+  if (act === 2) return 'II';
+  if (act === 3) return 'III';
+  return String(act);
+}
+
+function renderPatchPortrait(mood: PatchMood): string {
+  let eyes = '';
+  let visorGlow = '#4fefff';
+  let statusBadge = 'IDLE';
+
+  if (mood === 'combat') {
+    visorGlow = '#ffbe4f';
+    statusBadge = 'ENGAGED';
+    eyes = `
+      <polygon points="15,28 29,31 28,37 15,35" fill="#ffd266" class="patch-eye"/>
+      <polygon points="49,28 35,31 36,37 49,35" fill="#ffd266" class="patch-eye"/>
+      <rect x="27" y="42" width="10" height="2" rx="1" fill="#ffaa3b" opacity="0.75"/>
+    `;
+  } else if (mood === 'hit') {
+    visorGlow = '#ff6b85';
+    statusBadge = 'ALERT';
+    eyes = `
+      <circle cx="22" cy="33" r="6.2" fill="none" stroke="#ff7a92" stroke-width="2.6" class="patch-eye-shock"/>
+      <circle cx="42" cy="33" r="6.2" fill="none" stroke="#ff7a92" stroke-width="2.6" class="patch-eye-shock"/>
+      <circle cx="22" cy="33" r="1.8" fill="#ffd9e0"/>
+      <circle cx="42" cy="33" r="1.8" fill="#ffd9e0"/>
+    `;
+  } else if (mood === 'dash') {
+    visorGlow = '#66f4ff';
+    statusBadge = 'BOOST';
+    eyes = `
+      <path d="M14 29 L28 33 L14 37" fill="none" stroke="#78f7ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="patch-eye"/>
+      <path d="M50 29 L36 33 L50 37" fill="none" stroke="#78f7ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="patch-eye"/>
+    `;
+  } else if (mood === 'build') {
+    visorGlow = '#56f5d8';
+    statusBadge = 'BUILD';
+    eyes = `
+      <circle cx="22" cy="33" r="5.2" fill="none" stroke="#5effd9" stroke-width="2.2" class="patch-eye"/>
+      <line x1="15" y1="33" x2="29" y2="33" stroke="#5effd9" stroke-width="1.3" opacity="0.7"/>
+      <line x1="22" y1="26" x2="22" y2="40" stroke="#5effd9" stroke-width="1.3" opacity="0.7"/>
+      <rect x="37" y="28" width="10" height="10" rx="2.5" fill="#5effd9" class="patch-eye"/>
+    `;
+  } else if (mood === 'happy') {
+    visorGlow = '#5effc6';
+    statusBadge = 'HAPPY';
+    eyes = `
+      <path d="M15 36 Q22 26 29 36" fill="none" stroke="#6dffcc" stroke-width="3.2" stroke-linecap="round" class="patch-eye-happy"/>
+      <path d="M35 36 Q42 26 49 36" fill="none" stroke="#6dffcc" stroke-width="3.2" stroke-linecap="round" class="patch-eye-happy"/>
+      <path d="M27 42 Q32 46 37 42" fill="none" stroke="#6dffcc" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>
+    `;
+  } else {
+    eyes = `
+      <rect x="16" y="27" width="12" height="11.5" rx="4.5" fill="#5ef0ff" class="patch-eye patch-blink"/>
+      <rect x="36" y="27" width="12" height="11.5" rx="4.5" fill="#5ef0ff" class="patch-eye patch-blink"/>
+      <circle cx="19.5" cy="30.5" r="1.5" fill="#e9ffff" opacity="0.85"/>
+      <circle cx="39.5" cy="30.5" r="1.5" fill="#e9ffff" opacity="0.85"/>
+    `;
+  }
+
+  return `
+    <div class="portrait-wrap portrait-patch mood-${mood}" style="--p-glow:${visorGlow}" title="M-08 PATCH • ${statusBadge}">
+      <svg viewBox="0 0 64 64" class="portrait-svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="patchShell" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#ffe175"/>
+            <stop offset="55%" stop-color="#f2b632"/>
+            <stop offset="100%" stop-color="#b97c10"/>
+          </linearGradient>
+          <linearGradient id="patchVisor" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#0b1726"/>
+            <stop offset="100%" stop-color="#050b14"/>
+          </linearGradient>
+        </defs>
+        <!-- Radio antenna -->
+        <line x1="46" y1="15" x2="51" y2="5" stroke="#c8d6e6" stroke-width="2" stroke-linecap="round" class="patch-antenna"/>
+        <circle cx="51.5" cy="4.5" r="3" fill="${visorGlow}" class="patch-beacon"/>
+        <!-- Side ear pods -->
+        <rect x="4" y="27" width="6" height="14" rx="2.5" fill="#9fb0c4" stroke="#303e4d" stroke-width="1"/>
+        <rect x="54" y="27" width="6" height="14" rx="2.5" fill="#9fb0c4" stroke="#303e4d" stroke-width="1"/>
+        <!-- Rounded yellow M-08 helmet -->
+        <rect x="8" y="13" width="48" height="39" rx="14" fill="url(#patchShell)" stroke="#ffe89c" stroke-width="1.2"/>
+        <!-- Ceramic top cap -->
+        <path d="M18 13 Q32 9 46 13" fill="none" stroke="#eef4fa" stroke-width="2.6" stroke-linecap="round" opacity="0.8"/>
+        <!-- Recessed dark visor -->
+        <rect x="12" y="20" width="40" height="26" rx="8" fill="url(#patchVisor)" stroke="${visorGlow}" stroke-opacity="0.5" stroke-width="1.2"/>
+        <!-- Subtle visor sheen -->
+        <path d="M15 24 Q24 21 36 22" fill="none" stroke="#a8eeff" stroke-width="1.1" opacity="0.22" stroke-linecap="round"/>
+        ${eyes}
+        <!-- Tiny stencil badge -->
+        <rect x="24" y="48.5" width="16" height="3.2" rx="1.2" fill="#2c210b" opacity="0.55"/>
+        <rect x="26" y="49.5" width="12" height="1.2" rx="0.6" fill="#fff0b8" opacity="0.65"/>
+      </svg>
+    </div>
+  `;
+}
+
+function renderSolarisPortrait(): string {
+  return `
+    <div class="portrait-wrap portrait-solaris" style="--p-glow:#56e8ff" title="SOLARIS // SHIP AI">
+      <svg viewBox="0 0 64 64" class="portrait-svg" aria-hidden="true">
+        <defs>
+          <radialGradient id="solarisCore" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#fff6cc"/>
+            <stop offset="40%" stop-color="#ffd166"/>
+            <stop offset="78%" stop-color="#3cd8ff" stop-opacity="0.55"/>
+            <stop offset="100%" stop-color="#0a2738" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <circle cx="32" cy="32" r="24" fill="url(#solarisCore)" class="solaris-halo"/>
+        <circle cx="32" cy="32" r="21" fill="none" stroke="#56e8ff" stroke-opacity="0.45" stroke-width="1.4" stroke-dasharray="10 6" class="solaris-ring-outer"/>
+        <circle cx="32" cy="32" r="15.5" fill="none" stroke="#ffd166" stroke-opacity="0.72" stroke-width="1.5" stroke-dasharray="14 8" class="solaris-ring-inner"/>
+        <circle cx="32" cy="32" r="10.5" fill="rgba(8, 22, 36, 0.88)" stroke="#78f0ff" stroke-width="1.4"/>
+        <!-- Animated AI voice waveform bars -->
+        <rect x="25.5" y="29" width="2" height="6" rx="1" fill="#ffd166" class="solaris-bar b1"/>
+        <rect x="29" y="26" width="2" height="12" rx="1" fill="#78f0ff" class="solaris-bar b2"/>
+        <rect x="32.5" y="24" width="2" height="16" rx="1" fill="#fff2be" class="solaris-bar b3"/>
+        <rect x="36" y="27" width="2" height="10" rx="1" fill="#56e8ff" class="solaris-bar b4"/>
+      </svg>
+    </div>
+  `;
+}
+
+interface OptionalEngineHooks {
+  toggleCryoWing?: () => void;
+  dismissRadio?: () => void;
+}
 
 const BRANCH_META: Record<UpgradeBranch, { title: string; subtitle: string; color: string }> = {
   arsenal: {
@@ -49,6 +189,14 @@ export class HudRenderer {
   }
 
   public render(snap: HudSnapshot): void {
+    // Keep title screen DOM stable during the background demo skirmish so buttons never swap mid-click
+    if (snap.mode === 'title') {
+      const titleKey = JSON.stringify(['title', snap.totalUpgradeRanks, snap.maxUpgradeRanks]);
+      if (titleKey === this.lastKey) return;
+      this.lastKey = titleKey;
+      this.renderTitle(snap);
+      return;
+    }
     // Lightweight signature to avoid unnecessary DOM thrashing while keeping hover clicks snappy
     const key = JSON.stringify([
       snap.mode,
@@ -83,15 +231,26 @@ export class HudRenderer {
       snap.labAnim,
       snap.labLighting,
       snap.totalUpgradeRanks,
+      snap.allUpgradesUnlocked,
       snap.gameOver,
       snap.victory,
+      snap.storyAct,
+      snap.storyTitle,
+      snap.cryoWingUnlocked,
+      snap.unlockedWings?.join(','),
+      snap.activeRadio?.id,
+      snap.activeRadio?.mood,
+      snap.nearbyProp?.id,
+      snap.nearbyProp?.ready,
+      Math.ceil(snap.nearbyProp?.cooldownRemaining ?? 0),
+      Math.ceil(snap.nearbyProp?.activeRemaining ?? 0),
+      snap.patchMood,
+      snap.shutterClosed,
     ]);
     if (key === this.lastKey) return;
     this.lastKey = key;
 
-    if (snap.mode === 'title') {
-      this.renderTitle(snap);
-    } else if (snap.mode === 'upgrades') {
+    if (snap.mode === 'upgrades') {
       this.renderUpgradeTree(snap);
     } else if (snap.mode === 'lab') {
       this.renderSpecimenLab(snap);
@@ -103,12 +262,13 @@ export class HudRenderer {
   private renderTitle(snap: HudSnapshot): void {
     this.root.innerHTML = `
       <div class="title-screen">
-        <div class="title-kicker">SUBTERRANEAN CONTAINMENT BREACH // SHOWCASE BUILD</div>
+        <div class="title-kicker">USV AEGIS-IX // XENOCRYPT: THE LAST CUSTODIAN</div>
         <h1 class="title-logo">XENOCRYPT</h1>
+        <div class="title-edition">THE LAST CUSTODIAN</div>
         <p class="title-sub">
-          3D third-person dungeon tower defense. Funnel hyper-realistic xenomorph hunters, mind-squids,
-          and apex brood bosses through electrified barricades, arc pylons, cryo vents, and spike traps
-          while unleashing six escalating weapons.
+          Guide <strong>M-08 &ldquo;PATCH&rdquo;</strong> and ship AI <strong>SOLARIS</strong> across an expanding
+          3-wing ark carrying 40,000 cryo-sleeping colonists. Defend the vaulted Grand Aegis Atrium with
+          persistent traps, interactive room devices, and six escalating weapons.
         </p>
         <div class="title-actions">
           <button class="btn btn-primary" data-act="start-play">Enter Combat</button>
@@ -116,9 +276,10 @@ export class HudRenderer {
           <button class="btn" data-act="open-lab">Specimen Lab (6 Aliens)</button>
         </div>
         <div class="title-badges">
-          <span class="pill-tag">4 THEMED ROOMS & 6 BRIDGES</span>
+          <span class="pill-tag">3-WING EXPANDING SHIP</span>
+          <span class="pill-tag">M-08 &ldquo;PATCH&rdquo; &amp; SOLARIS</span>
+          <span class="pill-tag">INTERACTIVE PROPS [F]</span>
           <span class="pill-tag">6 WEAPONS • 1–6</span>
-          <span class="pill-tag">FLOOR, WALL & CEILING TRAPS</span>
           <span class="pill-tag">6 ALIEN SPECIES</span>
           <span class="pill-tag">18-NODE UPGRADE TREE</span>
         </div>
@@ -220,52 +381,141 @@ export class HudRenderer {
       </div>`
         : '';
 
+    const unlockedSet = new Set<WingId>(
+      snap.unlockedWings && snap.unlockedWings.length > 0
+        ? snap.unlockedWings
+        : snap.cryoWingUnlocked
+        ? ['airlock', 'atrium', 'cryo']
+        : ['airlock', 'atrium']
+    );
+    const cryoOpen = Boolean(snap.cryoWingUnlocked ?? unlockedSet.has('cryo'));
+    const actNum = snap.storyAct ?? (cryoOpen ? 2 : 1);
+    const actTitle = snap.storyTitle ?? STORY_ACTS[Math.max(0, Math.min(STORY_ACTS.length - 1, actNum - 1))].title;
+
+    const wingPillsHtml = SHIP_WING_ORDER.map((id) => {
+      const def = SHIP_WINGS[id];
+      const open = unlockedSet.has(id);
+      const shortLabel = id === 'airlock' ? 'AIRLOCK' : id === 'atrium' ? 'ATRIUM' : open ? 'CRYO OPEN' : 'CRYO LOCKED';
+      return `<span class="wing-pill ${open ? 'open' : 'locked'}" style="--wing-color:${def.accentColor}">
+        <span class="wing-dot"></span>${shortLabel}
+      </span>`;
+    }).join('');
+
+    const radio = snap.activeRadio;
+    const radioHtml = radio
+      ? (() => {
+          const isPatch = radio.speaker === 'patch';
+          const mood: PatchMood = radio.mood ?? snap.patchMood ?? 'idle';
+          const speakerTag = isPatch ? 'M-08 &ldquo;PATCH&rdquo;' : 'SOLARIS // SHIP AI';
+          const speakerClass = isPatch ? 'speaker-patch' : 'speaker-solaris';
+          return `
+            <button type="button" class="radio-comms-card ${speakerClass} interactive" data-act="dismiss-radio" title="Click to dismiss transmission">
+              ${isPatch ? renderPatchPortrait(mood) : renderSolarisPortrait()}
+              <div class="radio-body">
+                <div class="radio-head">
+                  <span class="radio-speaker">${speakerTag}</span>
+                  <span class="radio-meta">${isPatch ? mood.toUpperCase() : 'LIVE COMMS'} &nbsp;×</span>
+                </div>
+                <div class="radio-text">${escapeHtml(radio.text)}</div>
+              </div>
+              <div class="radio-signal-bar"></div>
+            </button>
+          `;
+        })()
+      : '';
+
+    const prop = snap.nearbyProp;
+    const propPromptHtml = prop
+      ? (() => {
+          const wingDef = SHIP_WINGS[prop.wing];
+          const cdTotal = Math.max(0.01, prop.cooldownDuration);
+          const cdRem = Math.max(0, prop.cooldownRemaining);
+          const activeRem = Math.max(0, prop.activeRemaining);
+          const cdPct = prop.ready ? 100 : Math.max(0, Math.min(100, ((cdTotal - cdRem) / cdTotal) * 100));
+          const statusText = prop.ready
+            ? 'READY'
+            : activeRem > 0.05
+            ? `ACTIVE • ${Math.ceil(activeRem)}s`
+            : `COOLING • ${Math.ceil(cdRem)}s`;
+          return `
+            <div class="prop-prompt-card ${prop.ready ? 'ready' : activeRem > 0.05 ? 'active' : 'cooling'}" style="--prop-accent:${wingDef.accentColor}">
+              <div class="prop-keycap">${escapeHtml(prop.key || 'F')}</div>
+              <div class="prop-prompt-info">
+                <div class="prop-prompt-top">
+                  <span class="prop-label">${escapeHtml(prop.label)}</span>
+                  <span class="prop-wing-tag">${escapeHtml(wingDef.shortName.toUpperCase())}</span>
+                </div>
+                <div class="prop-prompt-status">${statusText}</div>
+                <div class="prop-cd-track">
+                  <div class="prop-cd-fill" style="width:${cdPct}%"></div>
+                </div>
+              </div>
+            </div>
+          `;
+        })()
+      : '';
+
     this.root.innerHTML = `
       ${snap.damageFlash > 0.12 ? `<div class="damage-flash" style="opacity:${snap.damageFlash}"></div>` : ''}
       ${!snap.tacticalCam ? `<div class="crosshair ${snap.selectedBuild ? 'build-mode' : ''}" style="${snap.selectedBuild ? `--xhair-color:${TOWERS.find((t) => t.type === snap.selectedBuild)?.accentColor ?? '#4effce'}` : ''}"></div><div class="hit-marker" style="${hitMarkerStyle}"></div>` : ''}
 
       <div class="hud-top">
-        <div class="hud-cluster interactive">
-          <div class="stat-card">
-            <div>
-              <div class="stat-label">SECTOR 09 ZONE</div>
-              <div class="stat-val" style="color:var(--accent-cyan);font-size:12px">${snap.playerZone}</div>
+        <div class="hud-left-stack">
+          <div class="hud-cluster interactive">
+            <div class="stat-card">
+              <div>
+                <div class="stat-label">USV AEGIS-IX ZONE</div>
+                <div class="stat-val" style="color:var(--accent-cyan);font-size:12px">${snap.playerZone}</div>
+              </div>
             </div>
-          </div>
-          <div class="stat-card">
-            <div>
-              <div class="stat-label">WAVE</div>
-              <div class="stat-val" style="color:var(--accent-amber)">${snap.wave}/${snap.maxWaves}</div>
+            <div class="stat-card">
+              <div>
+                <div class="stat-label">WAVE</div>
+                <div class="stat-val" style="color:var(--accent-amber)">${snap.wave}/${snap.maxWaves}</div>
+              </div>
             </div>
-          </div>
-          <div class="stat-card">
-            <div>
-              <div class="stat-label">AEGIS CORE ${snap.coreHp}/${snap.coreMaxHp}</div>
-              <div class="core-bar-wrap"><div class="core-bar-fill" style="width:${corePct}%"></div></div>
-              ${
-                snap.coreMaxShield > 0
-                  ? `<div class="core-bar-wrap" style="height:4px"><div class="shield-bar-fill" style="width:${shieldPct}%"></div></div>`
-                  : ''
-              }
+            <div class="stat-card">
+              <div>
+                <div class="stat-label">AEGIS CORE ${snap.coreHp}/${snap.coreMaxHp}</div>
+                <div class="core-bar-wrap"><div class="core-bar-fill" style="width:${corePct}%"></div></div>
+                ${
+                  snap.coreMaxShield > 0
+                    ? `<div class="core-bar-wrap" style="height:4px"><div class="shield-bar-fill" style="width:${shieldPct}%"></div></div>`
+                    : ''
+                }
+              </div>
             </div>
-          </div>
-          <div class="stat-card">
-            <div>
-              <div class="stat-label">SCRAP</div>
-              <div class="stat-val" style="color:var(--accent)">${snap.scrap}◆</div>
+            <div class="stat-card">
+              <div>
+                <div class="stat-label">SCRAP</div>
+                <div class="stat-val" style="color:var(--accent)">${snap.scrap}◆</div>
+              </div>
             </div>
-          </div>
-          <div class="stat-card">
-            <div>
-              <div class="stat-label">HOSTILES</div>
-              <div class="stat-val">${snap.enemiesAlive + snap.enemiesRemainingToSpawn}</div>
+            <div class="stat-card">
+              <div>
+                <div class="stat-label">HOSTILES</div>
+                <div class="stat-val">${snap.enemiesAlive + snap.enemiesRemainingToSpawn}</div>
+              </div>
             </div>
+            ${
+              snap.combo > 1
+                ? `<div class="stat-card"><div class="stat-val" style="color:#ffd166;font-size:14px">${snap.combo}x COMBO</div></div>`
+                : ''
+            }
           </div>
-          ${
-            snap.combo > 1
-              ? `<div class="stat-card"><div class="stat-val" style="color:#ffd166;font-size:14px">${snap.combo}x COMBO</div></div>`
-              : ''
-          }
+
+          <div class="story-wing-bar">
+            <div class="story-act-badge">
+              <span class="story-act-kicker">ACT ${toRoman(actNum)}</span>
+              <span class="story-act-title">${escapeHtml(actTitle)}</span>
+            </div>
+            <div class="wing-status-pills">${wingPillsHtml}</div>
+            ${
+              snap.shutterClosed
+                ? `<span class="wing-pill shutter-alert"><span class="wing-dot"></span>SOUTH SHUTTER</span>`
+                : ''
+            }
+          </div>
         </div>
 
         <div class="hud-cluster interactive">
@@ -274,6 +524,9 @@ export class HudRenderer {
               ? `<button class="btn btn-sm btn-primary" data-act="send-wave">Send Wave [G]</button>`
               : ''
           }
+          <button class="btn btn-sm ${cryoOpen ? 'btn-active' : 'btn-amber'}" data-act="toggle-cryo-wing">${
+            cryoOpen ? 'Cryo Open' : 'Unlock Cryo Wing'
+          }</button>
           <button class="btn btn-sm btn-amber" data-act="spawn-all">All Species</button>
           <button class="btn btn-sm" style="border-color:rgba(208,91,255,0.55);color:#e5abff" data-act="spawn-boss">Boss</button>
           <button class="btn btn-sm" data-act="open-tree">Tree [U]</button>
@@ -286,6 +539,7 @@ export class HudRenderer {
 
       ${bossHtml}
       ${snap.bannerText ? `<div class="event-banner" style="color:${snap.bannerColor}">${snap.bannerText}</div>` : ''}
+      ${propPromptHtml}
       ${
         snap.selectedBuild && snap.buildWarning
           ? `<div class="build-warning" style="${
@@ -299,10 +553,11 @@ export class HudRenderer {
             }">${snap.buildWarning}</div>`
           : ''
       }
+      ${radioHtml}
       ${inspectorHtml}
 
       <div class="controls-hint">
-        Mouse Turn & Aim &nbsp;•&nbsp; WASD Move &nbsp;•&nbsp; Click Fire / Place &nbsp;•&nbsp; R / Wheel Rotate &nbsp;•&nbsp; Right-Click Select / Cancel &nbsp;•&nbsp; 1–6 Weapons &nbsp;•&nbsp; Z–0 All Defenses Free &nbsp;•&nbsp; T Overview &nbsp;•&nbsp; U Tree
+        Mouse Turn & Aim &nbsp;•&nbsp; WASD Move &nbsp;•&nbsp; Click Fire / Place &nbsp;•&nbsp; F Prop &nbsp;•&nbsp; E Upgrade &nbsp;•&nbsp; R / Wheel Rotate &nbsp;•&nbsp; 1–6 Weapons &nbsp;•&nbsp; T Overview &nbsp;•&nbsp; U Tree
       </div>
 
       <div class="hud-bottom">
@@ -471,7 +726,7 @@ export class HudRenderer {
       <div class="hud-top">
         <div class="stat-card interactive">
           <div>
-            <div class="stat-label">QUARANTINE TURNTABLE // DRAG TO ORBIT • SCROLL TO ZOOM</div>
+            <div class="stat-label" style="color:var(--accent-amber)">PATCH&rsquo;S QUARANTINE FIELD GUIDE</div>
             <div class="stat-val" style="color:var(--accent)">SPECIMEN LAB</div>
           </div>
         </div>
@@ -487,6 +742,11 @@ export class HudRenderer {
         <div class="modal-sub" style="color:${spec.bioColor}">${spec.threatClass} THREAT • ${spec.subtitle.toUpperCase()}</div>
         <h2 style="font-size:24px;font-weight:900;letter-spacing:0.06em;margin-top:4px">${spec.name}</h2>
         <p style="margin-top:10px;font-size:13px;line-height:1.5;color:#bfd5ec">${spec.description}</p>
+        <div class="patch-field-note">
+          <div class="pfn-tape"></div>
+          <div class="pfn-head">M-08 &ldquo;PATCH&rdquo; // CUSTODIAL NOTE</div>
+          <div class="pfn-body">&ldquo;${escapeHtml(PATCH_FIELD_NOTES[spec.id])}&rdquo;</div>
+        </div>
         <div class="stat-grid">
           <div class="mini-stat"><div class="stat-label">BASE HP</div><div class="stat-val">${spec.hp}</div></div>
           <div class="mini-stat"><div class="stat-label">SPEED</div><div class="stat-val">${spec.speed}</div></div>
@@ -525,6 +785,8 @@ export class HudRenderer {
         else if (act === 'sell-tower') this.engine.sellSelectedTower();
         else if (act === 'unlock-all') this.engine.unlockAllUpgrades();
         else if (act === 'reset-tree') this.engine.resetUpgrades();
+        else if (act === 'toggle-cryo-wing') (this.engine as unknown as OptionalEngineHooks).toggleCryoWing?.();
+        else if (act === 'dismiss-radio') (this.engine as unknown as OptionalEngineHooks).dismissRadio?.();
       };
     });
 

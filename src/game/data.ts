@@ -7,7 +7,19 @@ import type {
   UpgradeNodeDef,
   WeaponId,
   WeaponSpec,
+  WingId,
 } from '../types';
+
+export {
+  SHIP_WINGS,
+  SHIP_WING_ORDER,
+  CRYO_BULKHEAD_DOORS,
+  CRYO_SPAWN_TILES,
+  SHUTTER_LANE_TILES,
+  SHUTTER_DOOR_ANCHOR,
+  INTERACTIVE_PROPS,
+  getWingForTile,
+} from './shipLayout';
 
 export const GRID_COLS = 36;
 export const GRID_ROWS = 18;
@@ -118,21 +130,21 @@ export function worldToGrid(x: number, z: number): [number, number] {
 export function getZoneDisplayName(z: TileZone): string {
   switch (z) {
     case 'hive':
-      return 'HIVE BREACH ATRIUM';
+      return 'CARGO AIRLOCK & HIVE BREACH';
     case 'bridge':
       return 'FORTIFIED TRANSIT CROSSING';
     case 'conduit':
       return 'CONDUIT TURRET DECK';
     case 'cryo':
-      return 'CRYO FOUNDRY LAB';
+      return 'CRYO FOUNDRY & MED-BAY';
     case 'smelter':
-      return 'MAGMA SMELTER VAULT';
+      return 'GRAND AEGIS ATRIUM — SMELTER DECK';
     case 'plaza':
-      return 'REACTOR OVERPASS';
+      return 'GRAND AEGIS ATRIUM — OVERPASS';
     case 'sanctum':
-      return 'AEGIS SANCTUM';
+      return 'GRAND AEGIS ATRIUM — CORE SANCTUM';
     default:
-      return 'CITADEL SECTOR 09';
+      return 'USV AEGIS-IX';
   }
 }
 
@@ -978,6 +990,8 @@ export interface WaveEntry {
 export interface WaveDef {
   number: number;
   title: string;
+  storyAct?: 1 | 2 | 3;
+  wingFocus?: WingId[];
   entries: WaveEntry[];
 }
 
@@ -985,6 +999,8 @@ export const SHOWCASE_WAVES: WaveDef[] = [
   {
     number: 1,
     title: 'Breach Contact',
+    storyAct: 1,
+    wingFocus: ['airlock'],
     entries: [
       { species: 'drone', count: 12, interval: 0.62, delay: 0 },
       { species: 'stalker', count: 4, interval: 1.3, delay: 2.5 },
@@ -993,7 +1009,9 @@ export const SHOWCASE_WAVES: WaveDef[] = [
   },
   {
     number: 2,
-    title: 'Bridge Assault',
+    title: 'Airlock Crossing Assault',
+    storyAct: 1,
+    wingFocus: ['airlock', 'atrium'],
     entries: [
       { species: 'drone', count: 14, interval: 0.5, delay: 0 },
       { species: 'stalker', count: 6, interval: 1.05, delay: 2.0 },
@@ -1003,7 +1021,9 @@ export const SHOWCASE_WAVES: WaveDef[] = [
   },
   {
     number: 3,
-    title: 'Foundry & Smelter Siege',
+    title: 'Cryo Breach & Foundry Siege',
+    storyAct: 2,
+    wingFocus: ['airlock', 'cryo', 'atrium'],
     entries: [
       { species: 'stalker', count: 8, interval: 0.9, delay: 0 },
       { species: 'juggernaut', count: 3, interval: 3.1, delay: 2.0 },
@@ -1015,6 +1035,8 @@ export const SHOWCASE_WAVES: WaveDef[] = [
   {
     number: 4,
     title: 'Abyssal Convergence',
+    storyAct: 2,
+    wingFocus: ['airlock', 'cryo', 'atrium'],
     entries: [
       { species: 'squid', count: 8, interval: 0.95, delay: 0 },
       { species: 'spitter', count: 7, interval: 1.25, delay: 1.6 },
@@ -1025,6 +1047,8 @@ export const SHOWCASE_WAVES: WaveDef[] = [
   {
     number: 5,
     title: 'APEX: Brood Matriarch',
+    storyAct: 3,
+    wingFocus: ['airlock', 'cryo', 'atrium'],
     entries: [
       { species: 'drone', count: 14, interval: 0.42, delay: 0 },
       { species: 'stalker', count: 6, interval: 0.9, delay: 1.5 },

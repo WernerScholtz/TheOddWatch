@@ -1,0 +1,357 @@
+import type { AlienSpeciesId, PatchMood, RadioMessage, WingId } from '../types';
+
+export interface StoryActDef {
+  act: number;
+  roman: string;
+  title: string;
+  subtitle: string;
+  unlockedWings: WingId[];
+  waveRange: [number, number];
+}
+
+export const STORY_ACTS: StoryActDef[] = [
+  {
+    act: 1,
+    roman: 'I',
+    title: 'FIRST SWEEP',
+    subtitle: 'Seal the Cargo Airlock breach & defend the Grand Aegis Atrium.',
+    unlockedWings: ['airlock', 'atrium'],
+    waveRange: [1, 1],
+  },
+  {
+    act: 2,
+    roman: 'II',
+    title: 'COLD SLEEP',
+    subtitle: 'Cryo Med-Bay bulkheads unsealed — guard the 40,000 sleepers.',
+    unlockedWings: ['airlock', 'atrium', 'cryo'],
+    waveRange: [2, 3],
+  },
+  {
+    act: 3,
+    roman: 'III',
+    title: 'CROSS-DECK SURGE',
+    subtitle: 'Multi-wing convergence aboard USV Aegis-IX. Protect the Core.',
+    unlockedWings: ['airlock', 'atrium', 'cryo'],
+    waveRange: [4, 99],
+  },
+];
+
+export function getStoryActForWave(wave: number, cryoUnlocked: boolean): StoryActDef {
+  if (wave >= 4) return STORY_ACTS[2];
+  if (wave >= 2 || cryoUnlocked) return STORY_ACTS[1];
+  return STORY_ACTS[0];
+}
+
+export const STORY_BEATS: Record<string, RadioMessage[]> = {
+  intro: [
+    {
+      id: 'intro_patch_1',
+      speaker: 'patch',
+      mood: 'hit',
+      text: 'Alert! Unidentified wet footsteps on Deck 1. I JUST waxed that airlock grating.',
+      duration: 4.4,
+    },
+    {
+      id: 'intro_solaris_1',
+      speaker: 'solaris',
+      text: 'Morning, M-08! Hull breach confirmed. Under Maritime Salvage Clause 9, I am authorizing improvised defensive welding.',
+      duration: 5.2,
+    },
+    {
+      id: 'intro_patch_2',
+      speaker: 'patch',
+      mood: 'combat',
+      text: 'Authorization accepted. Setting mop to "stun." Nobody wakes the sleepers on my shift.',
+      duration: 4.3,
+    },
+  ],
+
+  wave_1_start: [
+    {
+      id: 'w1_start_solaris',
+      speaker: 'solaris',
+      text: 'Skitter Drones spilling through the Cargo Airlock. Funnel them past the Atrium killbox — and try not to scuff the chandeliers.',
+      duration: 4.6,
+    },
+    {
+      id: 'w1_start_patch',
+      speaker: 'patch',
+      mood: 'build',
+      text: 'Barricades down, sentry humming. Note to self: invoice the swarm for carpet cleaning.',
+      duration: 4.0,
+    },
+  ],
+
+  wave_1_clear: [
+    {
+      id: 'w1_clear_patch',
+      speaker: 'patch',
+      mood: 'happy',
+      text: 'Airlock swept! Only three minor acid puddles and one moderately traumatized pallet jack.',
+      duration: 4.2,
+    },
+    {
+      id: 'w1_clear_solaris',
+      speaker: 'solaris',
+      text: 'Gold star, Patch. Enjoy the quiet — my hull sensors just twitched on the North Cryo wall.',
+      duration: 4.4,
+    },
+  ],
+
+  cryo_unlock: [
+    {
+      id: 'cryo_unlock_solaris_1',
+      speaker: 'solaris',
+      text: 'Warning: Cryo Med-Bay bulkheads unsealing! A cracked pod is leaking hostiles right beside 40,000 very loud roommates.',
+      duration: 5.2,
+    },
+    {
+      id: 'cryo_unlock_patch_1',
+      speaker: 'patch',
+      mood: 'hit',
+      text: 'They are flanking past the sleeping pods?! Oh no. Not the quiet zone.',
+      duration: 4.0,
+    },
+    {
+      id: 'cryo_unlock_solaris_2',
+      speaker: 'solaris',
+      text: 'Xeno Stalkers inbound. Good news: I just voided your warranty to unlock the Breach Shotgun and Wall Sawblades. Happy cleaning!',
+      duration: 5.4,
+    },
+  ],
+
+  wave_2_start: [
+    {
+      id: 'w2_start_solaris',
+      speaker: 'solaris',
+      text: 'Multi-lane contacts detected. Keep an eye on the Atrium choke points — and remember your existing Airlock traps are still live.',
+      duration: 4.6,
+    },
+    {
+      id: 'w2_start_patch',
+      speaker: 'patch',
+      mood: 'combat',
+      text: 'Two wings, zero coffee, one tiny custodian. Let us sweep.',
+      duration: 3.8,
+    },
+  ],
+
+  wave_3_start: [
+    {
+      id: 'w3_start_solaris',
+      speaker: 'solaris',
+      text: 'Act III escalation: heavy bio-signatures converging across both decks. Something beneath the keel is humming back at the Core.',
+      duration: 4.8,
+    },
+    {
+      id: 'w3_start_patch',
+      mood: 'combat',
+      speaker: 'patch',
+      text: 'Well, that sounds deeply ominous. Turning the voltage up to "sparkly."',
+      duration: 3.9,
+    },
+  ],
+
+  boss_spawn: [
+    {
+      id: 'boss_solaris',
+      speaker: 'solaris',
+      text: 'CRITICAL: Apex signature rising! That is the Brood Matriarch — and she is headed straight for the Aegis Core!',
+      duration: 5.0,
+    },
+    {
+      id: 'boss_patch',
+      speaker: 'patch',
+      mood: 'combat',
+      text: 'That is NOT a regulation stowaway. Aim for the glowing weak-spots — I am not repainting the Atrium twice!',
+      duration: 4.6,
+    },
+  ],
+
+  prop_airlock_vent: [
+    {
+      id: 'prop_vent_1',
+      speaker: 'patch',
+      mood: 'happy',
+      text: 'Emergency vacuum engaged! Free lint-roller service for everyone near the breach.',
+      duration: 3.6,
+    },
+  ],
+
+  prop_cargo_drop: [
+    {
+      id: 'prop_cargo_1',
+      speaker: 'solaris',
+      text: 'Freight crate released. Please log that impact as "express gravity delivery."',
+      duration: 3.5,
+    },
+  ],
+
+  prop_cryo_valve: [
+    {
+      id: 'prop_cryo_1',
+      speaker: 'patch',
+      mood: 'build',
+      text: 'Bursting N2 valve! Chilling the Med-Bay to "please wear two sweaters."',
+      duration: 3.6,
+    },
+  ],
+
+  prop_holo_decoy: [
+    {
+      id: 'prop_decoy_1',
+      speaker: 'solaris',
+      text: 'Broadcasting "Free Coffee in Sector B." Somehow it works on apex predators too.',
+      duration: 3.8,
+    },
+  ],
+
+  prop_blast_shutter: [
+    {
+      id: 'prop_shutter_1',
+      speaker: 'patch',
+      mood: 'combat',
+      text: 'South lane sealed! Redirecting traffic directly into my nicest sawblades.',
+      duration: 3.5,
+    },
+  ],
+
+  prop_repair_terminal: [
+    {
+      id: 'prop_repair_1',
+      speaker: 'patch',
+      mood: 'happy',
+      text: 'Aegis overcharge online! Chassis patched, turrets caffeinated.',
+      duration: 3.5,
+    },
+  ],
+
+  victory: [
+    {
+      id: 'victory_solaris',
+      speaker: 'solaris',
+      text: 'All breaches stabilized and every sleeper vitals check is green. You just saved 40,000 lives, little guy.',
+      duration: 5.0,
+    },
+    {
+      id: 'victory_patch',
+      speaker: 'patch',
+      mood: 'happy',
+      text: 'Mission complete! Requesting one celebratory sticker and a fresh bucket of floor polish.',
+      duration: 4.5,
+    },
+  ],
+
+  defeat: [
+    {
+      id: 'defeat_solaris',
+      speaker: 'solaris',
+      text: 'Aegis Core offline — emergency shutters dropping! Hang tight, Patch, rerouting backup power for another sweep.',
+      duration: 4.8,
+    },
+    {
+      id: 'defeat_patch',
+      speaker: 'patch',
+      mood: 'hit',
+      text: 'Lens cracked. Dignity bruised. Mop still functional. Re-deploying!',
+      duration: 4.2,
+    },
+  ],
+};
+
+export const PATCH_FIELD_NOTES: Record<AlienSpeciesId, string> = {
+  drone:
+    'Eight twitchy legs and ZERO respect for "Wet Floor" signs. Skips straight into vents and leaves scuff marks on polished steel. Vacuum suction works wonders.',
+  stalker:
+    'Tall, shiny obsidian dome — looks nice until it tries to peel open the Cryo Med-Bay like a sardine can. Flanks through shadows. Recommend Breach Shotgun.',
+  squid:
+    'Floats RIGHT over my barricades! Rude. Six slippery tentacles dripping glowing mystery goo directly onto the Atrium skylights. Zap with Arc Pylons before it settles.',
+  spitter:
+    'Do NOT let this one sneeze on the bulkhead. Bright green mortar blobs dissolve floor wax in 0.4 seconds and void every plating warranty on Deck 3.',
+  juggernaut:
+    'Absolute unit with siege horns and a terrible attitude. Shrugs off small arms — wait for it to overheat, crack those glowing vents, and drop a cargo crate on its head.',
+  matriarch:
+    'Technically classified as "Apex Bio-Threat." Personally classified as "Needs a Bigger Mop." Seems weirdly drawn to the Aegis Core lullaby. Bring EVERYTHING.',
+};
+
+export class RadioQueueController {
+  private current: RadioMessage | null = null;
+  private remaining = 0;
+  private queue: RadioMessage[] = [];
+  private playedBeats = new Set<string>();
+
+  public enqueue(beatOrMessages: string | RadioMessage[], options?: { replace?: boolean }): boolean {
+    const messages = typeof beatOrMessages === 'string' ? STORY_BEATS[beatOrMessages] : beatOrMessages;
+    if (!messages || messages.length === 0) return false;
+
+    if (typeof beatOrMessages === 'string') {
+      this.playedBeats.add(beatOrMessages);
+    }
+
+    const cloned = messages.map((m) => ({ ...m }));
+
+    if (options?.replace) {
+      this.queue = cloned.slice(1);
+      this.current = cloned[0];
+      this.remaining = Math.max(1.2, cloned[0].duration);
+      return true;
+    }
+
+    if (!this.current) {
+      this.current = cloned[0];
+      this.remaining = Math.max(1.2, cloned[0].duration);
+      this.queue.push(...cloned.slice(1));
+    } else {
+      this.queue.push(...cloned);
+    }
+    return true;
+  }
+
+  public enqueueOnce(beatId: string, options?: { replace?: boolean }): boolean {
+    if (this.playedBeats.has(beatId)) return false;
+    return this.enqueue(beatId, options);
+  }
+
+  public update(dt: number): RadioMessage | null {
+    if (!this.current) return null;
+    this.remaining -= Math.max(0, dt);
+    if (this.remaining <= 0) {
+      this.advance();
+    }
+    return this.current;
+  }
+
+  public getCurrent(): RadioMessage | null {
+    return this.current;
+  }
+
+  public getCurrentMood(): PatchMood | undefined {
+    return this.current?.speaker === 'patch' ? this.current.mood : undefined;
+  }
+
+  public getPendingCount(): number {
+    return this.queue.length;
+  }
+
+  public skip(): RadioMessage | null {
+    this.advance();
+    return this.current;
+  }
+
+  public clear(): void {
+    this.current = null;
+    this.remaining = 0;
+    this.queue = [];
+  }
+
+  public reset(): void {
+    this.clear();
+    this.playedBeats.clear();
+  }
+
+  private advance(): void {
+    const next = this.queue.shift() ?? null;
+    this.current = next;
+    this.remaining = next ? Math.max(1.2, next.duration) : 0;
+  }
+}

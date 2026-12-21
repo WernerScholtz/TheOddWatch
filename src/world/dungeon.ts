@@ -7,10 +7,14 @@ import {
   CITADEL_MAP,
   CONDUIT_HEIGHT,
   CORE_TILES,
+  CRYO_BULKHEAD_DOORS,
   GRID_COLS,
   GRID_ROWS,
   PILLAR_TILES,
+  SHIP_WINGS,
+  SHUTTER_DOOR_ANCHOR,
   TILE_SIZE,
+  getWingForTile,
   gridToWorld,
 } from '../game/data';
 
@@ -31,9 +35,11 @@ export interface DungeonVisuals {
   propColliders: StaticPropCollider[];
   ceilingSurfaces: THREE.Object3D[];
   ceilingY: number;
+  atriumCeilingY: number;
   skylights: Array<{ x: number; z: number; radius: number }>;
   portals: Array<{ x: number; y: number; z: number; radius: number }>;
   portalMeshes: THREE.Mesh[];
+  cryoPortalMeshes: THREE.Mesh[];
   coreRings: THREE.Object3D[];
   coreShieldMesh: THREE.Mesh;
   coreLight: THREE.PointLight;
@@ -47,6 +53,8 @@ export interface DungeonVisuals {
   steamPlumes: Array<{ mesh: THREE.Mesh; phase: number; baseX: number; baseY: number; baseZ: number }>;
   isInsideSkylight: (x: number, z: number, margin?: number) => boolean;
   setBuildSurfaceMode: (mode: 'none' | 'wall' | 'ceiling' | 'floor') => void;
+  setCryoWingUnlocked: (unlocked: boolean, instant?: boolean) => void;
+  setShutterClosed: (closed: boolean) => void;
   update: (t: number, dt: number, shieldRatio: number, coreHpRatio: number) => void;
 }
 
@@ -509,7 +517,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   hiveLight.position.set(hx, 6.5, hz);
   group.add(hiveLight);
 
-  // ROOM 2: CRYO FOUNDRY LAB — Towering liquid-nitrogen containment vats & ice crystals!
+  // ROOM 2: CRYO FOUNDRY LAB — Towering liquid-nitrogen containment vats, cracked pods & Cryo Breach Portal!
   const cryoVatMat = new THREE.MeshPhysicalMaterial({
     map: tex.frostCrystal.map,
     normalMap: tex.frostCrystal.normalMap,
@@ -520,21 +528,114 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     transparent: true,
     opacity: 0.82,
   });
-  for (const col of [14, 17.5, 21]) {
+  for (const col of [14, 15.8, 19.2, 21]) {
     const [cx, cz] = gridToWorld(col, 1.3);
-    const vat = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 5.8, 16), cryoVatMat);
-    vat.position.set(cx, 3.0, cz - 0.9);
+    const vat = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.02, 5.6, 16), cryoVatMat);
+    vat.position.set(cx, 2.9, cz - 0.9);
     group.add(vat);
-    propColliders.push({ shape: 'circle', x: cx, z: cz - 0.9, halfW: 1.12, halfD: 1.12, radius: 1.12 });
-    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.25, 0.55, 16), darkIronMat);
-    capTop.position.set(cx, 6.0, cz - 0.9);
+    propColliders.push({ shape: 'circle', x: cx, z: cz - 0.9, halfW: 1.05, halfD: 1.05, radius: 1.05 });
+    const capTop = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.18, 0.55, 16), darkIronMat);
+    capTop.position.set(cx, 5.8, cz - 0.9);
     group.add(capTop);
-    const ice = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), cryoVatMat);
-    ice.scale.set(0.7, 1.8, 0.7);
-    ice.position.set(cx + 1.3, 0.9, cz + 0.5);
-    group.add(ice);
-    propColliders.push({ shape: 'circle', x: cx + 1.3, z: cz + 0.5, halfW: 0.5, halfD: 0.5, radius: 0.5 });
+    if (col === 14 || col === 21) {
+      const ice = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), cryoVatMat);
+      ice.scale.set(0.7, 1.8, 0.7);
+      ice.position.set(cx + (col === 14 ? 1.25 : -1.25), 0.9, cz + 0.5);
+      group.add(ice);
+      propColliders.push({
+        shape: 'circle',
+        x: cx + (col === 14 ? 1.25 : -1.25),
+        z: cz + 0.5,
+        halfW: 0.5,
+        halfD: 0.5,
+        radius: 0.5,
+      });
+    }
   }
+
+  // Ruptured Cryo-Pod Spawn Portal centered at CRYO_SPAWN_TILES ([17, 1], [18, 1]) facing south (+Z)
+  const cryoPortalShaderMat = new THREE.ShaderMaterial({
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    uniforms: { uTime: { value: 0 }, uActive: { value: 0 } },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uActive;
+      varying vec2 vUv;
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+        float angle = atan(p.y, p.x);
+        float swirl = sin(angle * 6.0 + r * 11.0 - uTime * 3.6) * 0.5 + 0.5;
+        float ripple = sin(r * 18.0 - uTime * 5.0) * 0.5 + 0.5;
+        vec3 inner = vec3(0.86, 0.99, 1.0);
+        vec3 mid = vec3(0.18, 0.82, 1.0);
+        vec3 outer = vec3(0.32, 0.24, 0.92);
+        vec3 col = mix(inner, mid, smoothstep(0.0, 0.52, r));
+        col = mix(col, outer, smoothstep(0.45, 0.95, r));
+        col *= (0.68 + 0.6 * swirl * ripple);
+        float alpha = smoothstep(1.0, 0.62, r) * (0.72 + 0.28 * ripple) * uActive;
+        gl_FragColor = vec4(col * (1.25 + 0.3 * uActive), alpha);
+      }
+    `,
+  });
+  const [cpX, cpZ] = gridToWorld(17.5, 1.0);
+  const cryoPortalGroup = new THREE.Group();
+  cryoPortalGroup.position.set(cpX, 0, cpZ - 1.12);
+  group.add(cryoPortalGroup);
+
+  const cryoPortalFrame = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.36, 10, 28), conduitFrameMat);
+  cryoPortalFrame.position.set(0, 2.75, 0);
+  cryoPortalGroup.add(cryoPortalFrame);
+
+  const cryoPortalTrim = new THREE.Mesh(
+    new THREE.TorusGeometry(2.96, 0.08, 8, 28),
+    new THREE.MeshBasicMaterial({ color: 0x62ebff })
+  );
+  cryoPortalTrim.position.set(0, 2.75, 0.06);
+  cryoPortalGroup.add(cryoPortalTrim);
+
+  // Twin cracked frosty shard pillars flanking the breach portal
+  for (const s of [-1, 1]) {
+    const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), cryoVatMat);
+    shard.scale.set(0.65, 2.2, 0.65);
+    shard.position.set(s * 2.75, 1.2, 0.45);
+    shard.rotation.z = s * -0.22;
+    cryoPortalGroup.add(shard);
+  }
+
+  const cryoPortalMesh = new THREE.Mesh(new THREE.CircleGeometry(2.45, 32), cryoPortalShaderMat);
+  cryoPortalMesh.position.set(0, 2.75, 0.08);
+  cryoPortalMesh.visible = false;
+  cryoPortalGroup.add(cryoPortalMesh);
+  const cryoPortalMeshes: THREE.Mesh[] = [cryoPortalMesh];
+
+  const cryoPortalPad = new THREE.Mesh(
+    new THREE.CircleGeometry(3.4, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0x45d8ff,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+    })
+  );
+  cryoPortalPad.rotation.x = -Math.PI / 2;
+  cryoPortalPad.position.set(0, 0.03, 1.65);
+  cryoPortalGroup.add(cryoPortalPad);
+
+  const cryoBreachLight = new THREE.PointLight(0x52e8ff, 0, 28, 1.3);
+  cryoBreachLight.position.set(cpX, 3.2, cpZ + 0.8);
+  group.add(cryoBreachLight);
+
   const cryoLight = new THREE.PointLight(0x48d8ff, 68, 46, 1.2);
   const [crx, crz] = gridToWorld(17.5, 4.5);
   cryoLight.position.set(crx, 7.2, crz);
@@ -631,11 +732,38 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   coreLight.position.set(coreX - 1.5, 5.2, coreZ);
   group.add(coreLight);
 
-  // ================== SCI-FI COFFERED CEILING, ARCH RIBS & OCTAGONAL SKYLIGHTS ==================
+  // ================== SCI-FI COFFERED CEILING, SOARING 22m GRAND AEGIS ATRIUM & SKYLIGHTS ==================
   // All placed inside raftersGroup so they auto-hide in Title & Tactical Overview cameras.
   const CEILING_Y = 10.65;
+  const ATRIUM_Y = SHIP_WINGS.atrium.ceilingHeight; // 22.0m soaring vaulted rotunda!
   const ceilingHalfW = ARENA_WIDTH / 2 + 12;
   const ceilingHalfD = ARENA_DEPTH / 2 + 12;
+
+  const isAtriumTile = (c: number, r: number) =>
+    c >= 0 && c < GRID_COLS && r >= 0 && r < GRID_ROWS && getWingForTile(c, r) === 'atrium';
+  const gridEdgeX = (cEdge: number) => (cEdge - GRID_COLS * 0.5) * TILE_SIZE;
+  const gridEdgeZ = (rEdge: number) => (rEdge - GRID_ROWS * 0.5) * TILE_SIZE;
+  const isAtriumWorld = (wx: number, wz: number) => {
+    const tc = Math.floor(wx / TILE_SIZE + GRID_COLS * 0.5);
+    const tr = Math.floor(wz / TILE_SIZE + GRID_ROWS * 0.5);
+    return isAtriumTile(tc, tr);
+  };
+
+  // Exact 12-vertex rectilinear boundary of SHIP_WINGS.atrium (in tile edge coords)
+  const ATRIUM_POLY_EDGES: Array<[number, number]> = [
+    [13, 8],
+    [23, 8],
+    [23, 4],
+    [27, 4],
+    [27, 3],
+    [36, 3],
+    [36, 15],
+    [27, 15],
+    [27, 14],
+    [23, 14],
+    [23, 17],
+    [13, 17],
+  ];
 
   const ceilingPanelMat = new THREE.MeshStandardMaterial({
     map: tex.sciFiCeilingPanel.map,
@@ -771,15 +899,23 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   const [cryoSx, cryoSz] = gridToWorld(17.5, 3.2);
   const [plazaSx, plazaSz] = gridToWorld(19.3, 8.5);
   const [meltSx, meltSz] = gridToWorld(17.5, 13.8);
-  const skylights: Array<{ x: number; z: number; radius: number; lightIntensity: number; lightDist: number }> = [
-    { x: hiveSx, z: hiveSz, radius: 4.5, lightIntensity: 48, lightDist: 38 },
-    { x: cryoSx, z: cryoSz, radius: 3.15, lightIntensity: 38, lightDist: 32 },
-    { x: plazaSx, z: plazaSz, radius: 2.5, lightIntensity: 30, lightDist: 26 },
-    { x: meltSx, z: meltSz, radius: 3.15, lightIntensity: 38, lightDist: 32 },
-    { x: coreX, z: coreZ, radius: 4.35, lightIntensity: 52, lightDist: 40 },
+  const skylights: Array<{
+    x: number;
+    z: number;
+    radius: number;
+    y: number;
+    inAtrium: boolean;
+    lightIntensity: number;
+    lightDist: number;
+  }> = [
+    { x: hiveSx, z: hiveSz, radius: 4.5, y: CEILING_Y, inAtrium: false, lightIntensity: 48, lightDist: 38 },
+    { x: cryoSx, z: cryoSz, radius: 3.15, y: CEILING_Y, inAtrium: false, lightIntensity: 38, lightDist: 32 },
+    { x: plazaSx, z: plazaSz, radius: 2.8, y: ATRIUM_Y, inAtrium: true, lightIntensity: 78, lightDist: 52 },
+    { x: meltSx, z: meltSz, radius: 3.4, y: ATRIUM_Y, inAtrium: true, lightIntensity: 84, lightDist: 54 },
+    { x: coreX, z: coreZ, radius: 4.6, y: ATRIUM_Y, inAtrium: true, lightIntensity: 105, lightDist: 62 },
   ];
 
-  // Build main continuous coffered ceiling hull with real octagonal skylight holes!
+  // Build lower coffered ceiling hull (Wing 1 Airlock + Wing 2 Cryo) with skylight holes & Atrium cutout!
   // Note: rotation.x = +Math.PI/2 maps local (x, y, 0) -> world (x, CEILING_Y, y) and normal (0,0,+1) -> (0,-1,0) downward.
   const ceilingShape = new THREE.Shape();
   ceilingShape.moveTo(-ceilingHalfW, -ceilingHalfD);
@@ -790,6 +926,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
 
   const OCT_OFFSET = Math.PI / 8;
   for (const sk of skylights) {
+    if (sk.inAtrium) continue;
     const hole = new THREE.Path();
     for (let i = 8; i >= 0; i--) {
       const a = (i / 8) * Math.PI * 2 + OCT_OFFSET;
@@ -801,6 +938,18 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     hole.closePath();
     ceilingShape.holes.push(hole);
   }
+
+  // Punch exact rectilinear hole for the soaring 22m Grand Aegis Atrium!
+  const atriumCutHole = new THREE.Path();
+  for (let i = ATRIUM_POLY_EDGES.length - 1; i >= 0; i--) {
+    const [ce, re] = ATRIUM_POLY_EDGES[i];
+    const hx = gridEdgeX(ce);
+    const hz = gridEdgeZ(re);
+    if (i === ATRIUM_POLY_EDGES.length - 1) atriumCutHole.moveTo(hx, hz);
+    else atriumCutHole.lineTo(hx, hz);
+  }
+  atriumCutHole.closePath();
+  ceilingShape.holes.push(atriumCutHole);
 
   const ceilingGeo = new THREE.ShapeGeometry(ceilingShape);
   const ceilUv = ceilingGeo.getAttribute('uv') as THREE.BufferAttribute;
@@ -816,10 +965,253 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   raftersGroup.add(ceilingMesh);
   ceilingSurfaces.push(ceilingMesh);
 
+  // Build soaring 22m GRAND AEGIS ATRIUM vaulted ceiling polygon with skylight holes!
+  const atriumCeilShape = new THREE.Shape();
+  for (let i = 0; i < ATRIUM_POLY_EDGES.length; i++) {
+    const [ce, re] = ATRIUM_POLY_EDGES[i];
+    const ax = gridEdgeX(ce);
+    const az = gridEdgeZ(re);
+    if (i === 0) atriumCeilShape.moveTo(ax, az);
+    else atriumCeilShape.lineTo(ax, az);
+  }
+  atriumCeilShape.closePath();
+  for (const sk of skylights) {
+    if (!sk.inAtrium) continue;
+    const hole = new THREE.Path();
+    for (let i = 8; i >= 0; i--) {
+      const a = (i / 8) * Math.PI * 2 + OCT_OFFSET;
+      const hx = sk.x + Math.cos(a) * sk.radius;
+      const hz = sk.z + Math.sin(a) * sk.radius;
+      if (i === 8) hole.moveTo(hx, hz);
+      else hole.lineTo(hx, hz);
+    }
+    hole.closePath();
+    atriumCeilShape.holes.push(hole);
+  }
+  const atriumCeilGeo = new THREE.ShapeGeometry(atriumCeilShape);
+  const aCeilUv = atriumCeilGeo.getAttribute('uv') as THREE.BufferAttribute;
+  for (let i = 0; i < aCeilUv.count; i++) {
+    aCeilUv.setXY(i, aCeilUv.getX(i) / 8.0, aCeilUv.getY(i) / 8.0);
+  }
+  aCeilUv.needsUpdate = true;
+  const atriumCeilMesh = new THREE.Mesh(atriumCeilGeo, ceilingPanelMat);
+  atriumCeilMesh.rotation.x = Math.PI / 2;
+  atriumCeilMesh.position.y = ATRIUM_Y;
+  atriumCeilMesh.receiveShadow = true;
+  raftersGroup.add(atriumCeilMesh);
+
+  // ================== GRAND AEGIS ATRIUM UPPER WALLS, CATWALKS, VAULT ARCHES & CHANDELIERS ==================
+  const upperWallH = ATRIUM_Y - CEILING_Y + 0.85;
+  const upperWallMidY = CEILING_Y - 0.3 + upperWallH * 0.5;
+  const upperWallGeo = new THREE.BoxGeometry(TILE_SIZE + 0.08, upperWallH, 0.82);
+  const clerestoryStripMat = new THREE.MeshBasicMaterial({ color: 0x58e2ff, fog: false });
+  const catwalkAmberMat = new THREE.MeshBasicMaterial({ color: 0xffc668, fog: false });
+  const catwalkDeckGeo = new THREE.BoxGeometry(TILE_SIZE + 0.04, 0.24, 1.35);
+  const catwalkRailGeo = new THREE.BoxGeometry(TILE_SIZE + 0.04, 0.09, 0.09);
+
+  for (let r = 0; r < GRID_ROWS; r++) {
+    for (let c = 0; c < GRID_COLS; c++) {
+      if (!isAtriumTile(c, r)) continue;
+      const [wx, wz] = gridToWorld(c, r);
+
+      const atriumEdges: Array<[number, number, number, number, number]> = [
+        [0, -1, 0, 1, 0], // north edge faces +Z into atrium
+        [0, 1, 0, -1, Math.PI], // south edge faces -Z
+        [-1, 0, 1, 0, Math.PI / 2], // west edge faces +X
+        [1, 0, -1, 0, -Math.PI / 2], // east edge faces -X
+      ];
+
+      for (const [dc, dr, inX, inZ, rotY] of atriumEdges) {
+        if (isAtriumTile(c + dc, r + dr)) continue;
+
+        const edgeX = wx - inX * (TILE_SIZE * 0.52);
+        const edgeZ = wz - inZ * (TILE_SIZE * 0.52);
+
+        // Tall upper bulkhead wall from low ceiling (10.35m) up to vaulted Atrium roof (22.5m)
+        const uw = new THREE.Mesh(upperWallGeo, wallMat);
+        uw.position.set(edgeX, upperWallMidY, edgeZ);
+        uw.rotation.y = rotY;
+        uw.receiveShadow = true;
+        raftersGroup.add(uw);
+
+        // Glowing recessed clerestory band high along the Atrium wall (17.2m)
+        if ((c + r) % 2 === 0) {
+          const strip = new THREE.Mesh(
+            new THREE.BoxGeometry(TILE_SIZE * 0.82, 0.32, 0.14),
+            c >= 27 ? catwalkAmberMat : clerestoryStripMat
+          );
+          strip.position.set(edgeX + inX * 0.44, 17.4, edgeZ + inZ * 0.44);
+          strip.rotation.y = rotY;
+          raftersGroup.add(strip);
+        }
+
+        // Upper perimeter catwalk balcony ledge at y = 13.8m overlooking the Atrium floor!
+        const catGroup = new THREE.Group();
+        catGroup.position.set(edgeX + inX * 0.88, 13.8, edgeZ + inZ * 0.88);
+        catGroup.rotation.y = rotY;
+
+        const deck = new THREE.Mesh(catwalkDeckGeo, conduitFrameMat);
+        catGroup.add(deck);
+
+        const railTop = new THREE.Mesh(catwalkRailGeo, brassMat);
+        railTop.position.set(0, 0.92, 0.62);
+        catGroup.add(railTop);
+
+        const edgeGlow = new THREE.Mesh(
+          new THREE.BoxGeometry(TILE_SIZE * 0.96, 0.08, 0.08),
+          c >= 27 ? catwalkAmberMat : clerestoryStripMat
+        );
+        edgeGlow.position.set(0, -0.04, 0.69);
+        catGroup.add(edgeGlow);
+
+        for (const sx of [-1.2, 1.2]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.96, 0.1), darkIronMat);
+          post.position.set(sx, 0.48, 0.62);
+          catGroup.add(post);
+        }
+        raftersGroup.add(catGroup);
+      }
+    }
+  }
+
+  // Extend Atrium structural pillars upward to the soaring 22m vaulted ceiling!
+  for (const [pc, pr] of PILLAR_TILES) {
+    if (!isAtriumTile(pc, pr)) continue;
+    const [px, pz] = gridToWorld(pc, pr);
+    const upperShaftH = ATRIUM_Y - 11.2;
+    const upperShaft = new THREE.Mesh(
+      new THREE.BoxGeometry(TILE_SIZE * 0.68, upperShaftH, TILE_SIZE * 0.68),
+      wallMat
+    );
+    upperShaft.position.set(px, 11.2 + upperShaftH * 0.5, pz);
+    raftersGroup.add(upperShaft);
+
+    const capital = new THREE.Mesh(
+      new THREE.BoxGeometry(TILE_SIZE * 0.98, 0.95, TILE_SIZE * 0.98),
+      pc > 26 ? brassMat : ribMat
+    );
+    capital.position.set(px, ATRIUM_Y - 0.55, pz);
+    raftersGroup.add(capital);
+  }
+
+  // Tall arched steel vault ribs spanning the soaring Grand Aegis Atrium ceiling!
+  const addVaultArch = (x: number, zMin: number, zMax: number, accentHex: number) => {
+    const span = zMax - zMin;
+    const midZ = (zMin + zMax) * 0.5;
+    const archGroup = new THREE.Group();
+    archGroup.position.set(x, 0, midZ);
+    const halfSpan = span * 0.5 - 0.25;
+    const riseStart = 12.6;
+    const crownY = ATRIUM_Y - 0.55;
+    // Quadratic Bezier hits apex at 0.5*(riseStart + controlY) => solve for exact crownY kiss!
+    const controlY = 2 * crownY - riseStart;
+    const curve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(0, riseStart, -halfSpan),
+      new THREE.Vector3(0, controlY, 0),
+      new THREE.Vector3(0, riseStart, halfSpan)
+    );
+    const tubeGeo = new THREE.TubeGeometry(curve, 28, 0.42, 8, false);
+    const tube = new THREE.Mesh(tubeGeo, ribMat);
+    archGroup.add(tube);
+
+    const trimCurve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(0, riseStart - 0.15, -halfSpan + 0.35),
+      new THREE.Vector3(0, controlY - 0.48, 0),
+      new THREE.Vector3(0, riseStart - 0.15, halfSpan - 0.35)
+    );
+    const trimMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(trimCurve, 26, 0.08, 6, false),
+      new THREE.MeshBasicMaterial({ color: accentHex, fog: false })
+    );
+    archGroup.add(trimMesh);
+    raftersGroup.add(archGroup);
+  };
+
+  for (const col of [14.5, 17.5, 20.5]) {
+    const [ax] = gridToWorld(col, 12);
+    addVaultArch(ax, gridEdgeZ(8), gridEdgeZ(17), 0x4fdcff);
+  }
+  for (const col of [24, 26]) {
+    const [ax] = gridToWorld(col, 8);
+    addVaultArch(ax, gridEdgeZ(4), gridEdgeZ(14), 0x58e2ff);
+  }
+  for (const col of [28.5, 31.5, 34.0]) {
+    const [ax] = gridToWorld(col, 8);
+    addVaultArch(ax, gridEdgeZ(3), gridEdgeZ(15), 0xffcf70);
+  }
+
+  // Warm golden-amber Reactor Chandeliers suspended inside the soaring Atrium!
+  const chandelierLights: THREE.PointLight[] = [];
+  const chandelierRings: THREE.Group[] = [];
+  const chandelierSpecs: Array<[number, number, number]> = [
+    [16.0, 11.8, 14.6], // Central Atrium Hall (Plaza/Smelter)
+    [24.5, 8.5, 14.8],  // East Crossing Gatehouse
+    [30.2, 8.5, 14.5],  // Core Sanctum Rotunda
+  ];
+  const chanGlowMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false });
+  for (const [col, row, cy] of chandelierSpecs) {
+    const [chX, chZ] = gridToWorld(col, row);
+    const chGroup = new THREE.Group();
+    chGroup.position.set(chX, cy, chZ);
+
+    // Suspension rod anchored all the way up to the 22m vaulted roof
+    const rodLen = ATRIUM_Y - cy;
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, rodLen, 8), darkIronMat);
+    rod.position.y = rodLen * 0.5;
+    chGroup.add(rod);
+
+    // Tiered brass & warm-amber reactor halo rings
+    const outerRing = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.14, 10, 32), brassMat);
+    outerRing.rotation.x = Math.PI / 2;
+    chGroup.add(outerRing);
+
+    const glowRing = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.09, 8, 32), chanGlowMat);
+    glowRing.rotation.x = Math.PI / 2;
+    glowRing.position.y = -0.14;
+    chGroup.add(glowRing);
+
+    const innerRing = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.11, 8, 24), brassMat);
+    innerRing.rotation.x = Math.PI / 2;
+    innerRing.position.y = -0.55;
+    chGroup.add(innerRing);
+
+    const coreBulb = new THREE.Mesh(new THREE.OctahedronGeometry(0.58, 0), chanGlowMat);
+    coreBulb.position.y = -0.55;
+    chGroup.add(coreBulb);
+
+    raftersGroup.add(chGroup);
+    chandelierRings.push(chGroup);
+
+    const cLight = new THREE.PointLight(0xffbe5c, 92, 48, 1.15);
+    cLight.position.set(chX, cy - 0.85, chZ);
+    raftersGroup.add(cLight);
+    chandelierLights.push(cLight);
+  }
+
+  // Tall glowing skylight lightwell shafts descending gracefully from the 22m Atrium skylights!
+  for (const sk of skylights) {
+    if (!sk.inAtrium) continue;
+    const shaftH = ATRIUM_Y - 1.2;
+    const shaftMat = new THREE.MeshBasicMaterial({
+      color: sk.x > 25 ? 0x9ef2ff : 0x72d8ff,
+      transparent: true,
+      opacity: 0.045,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const lightShaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(sk.radius * 0.78, sk.radius * 1.42, shaftH, 16, 1, true),
+      shaftMat
+    );
+    lightShaft.position.set(sk.x, shaftH * 0.5 + 1.0, sk.z);
+    raftersGroup.add(lightShaft);
+  }
+
   // Build multi-tiered octagonal skylight bezels, bright glowing LED wells, linear light bars & starry space domes
   for (const sk of skylights) {
     const sg = new THREE.Group();
-    sg.position.set(sk.x, CEILING_Y, sk.z);
+    sg.position.set(sk.x, sk.y, sk.z);
 
     // 1. Thick chamfered octagonal gunmetal bezel ring framing the ceiling opening
     const outerFrameShape = new THREE.Shape();
@@ -913,11 +1305,12 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
 
     // 6. Soft cool bounce light beneath the skylight illuminating the surrounding coffered ceiling & ribs!
     const skLight = new THREE.PointLight(0xd8efff, sk.lightIntensity, sk.lightDist, 1.15);
-    skLight.position.set(sk.x, CEILING_Y - 1.55, sk.z);
+    skLight.position.set(sk.x, sk.y - 1.55, sk.z);
     raftersGroup.add(skLight);
   }
 
-  // Heavy transverse ribbed arch beams running across rooms & bridges (matching spaceship bulkhead ribs!)
+  // Heavy transverse ribbed arch beams running across Wing 1 & Wing 2 ceilings AND suspended steel weapon gantry
+  // trusses at y = CEILING_Y inside the soaring 22m Atrium (anchored by vertical hanger rods to the vaulted roof!)
   const ribSpacingCols = [2, 6, 9.5, 11.5, 13.8, 16, 19, 21.5, 23.5, 25.5, 28, 30.5, 32.5];
   const uniqueGantryCols = new Set([10, 11, 14, 17, 18, 21, 24, 25, 29, 32]);
   const allRibCols = new Set<number>(ribSpacingCols);
@@ -931,7 +1324,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
 
     // Split rib neatly around any skylight it would cross so no beam slices across the starry viewport
     const blockers = skylights
-      .filter((sk) => Math.abs(gx - sk.x) < sk.radius + 0.6)
+      .filter((sk) => Math.abs(gx - sk.x) < sk.radius + 0.6 && (!sk.inAtrium || !isGantry))
       .map((sk) => [sk.z - (sk.radius + 0.55), sk.z + (sk.radius + 0.55)] as [number, number])
       .sort((a, b) => a[0] - b[0]);
 
@@ -946,6 +1339,10 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     for (const [seg0, seg1] of segments) {
       const len = seg1 - seg0;
       const midZ = (seg0 + seg1) * 0.5;
+      // For Atrium non-gantry columns, keep the space wide open & soaring! Only build suspended trap gantries.
+      const midInAtrium = isAtriumWorld(gx, midZ);
+      if (midInAtrium && !isGantry) continue;
+
       const beamH = isGantry ? 0.64 : 0.46;
       const beamW = isGantry ? 0.92 : 0.62;
       const beamY = CEILING_Y - beamH * 0.5 + 0.04;
@@ -953,6 +1350,18 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
       beam.position.set(gx, beamY, midZ);
       raftersGroup.add(beam);
       ceilingSurfaces.push(beam);
+
+      // Add sleek vertical steel hanger rods suspending Atrium gantry beams from the 22m vaulted roof
+      if (midInAtrium && isGantry) {
+        const hangerH = ATRIUM_Y - CEILING_Y;
+        const step = Math.max(10, len * 0.38);
+        for (let hz = seg0 + 2.5; hz <= seg1 - 2.5; hz += step) {
+          if (!isAtriumWorld(gx, hz)) continue;
+          const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, hangerH, 8), darkIronMat);
+          rod.position.set(gx, CEILING_Y + hangerH * 0.5, hz);
+          raftersGroup.add(rod);
+        }
+      }
 
       // Subtle cool recessed light strip along underside of trap gantries
       if (isGantry) {
@@ -966,19 +1375,19 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     }
   }
 
-  // Secondary longitudinal ribs intersecting the transverse arches for true coffered depth
+  // Secondary longitudinal ribs intersecting the transverse arches for true coffered depth (low ceiling wings)
   for (const row of [2.5, 5.5, 11.5, 14.5]) {
     const [, gz] = gridToWorld(0, row);
     const xMin = -ARENA_WIDTH * 0.49;
-    const xMax = ARENA_WIDTH * 0.49;
+    const xMax = row < 8 ? gridEdgeX(23) : gridEdgeX(13);
     const blockers = skylights
-      .filter((sk) => Math.abs(gz - sk.z) < sk.radius + 0.5)
+      .filter((sk) => !sk.inAtrium && Math.abs(gz - sk.z) < sk.radius + 0.5)
       .map((sk) => [sk.x - (sk.radius + 0.55), sk.x + (sk.radius + 0.55)] as [number, number])
       .sort((a, b) => a[0] - b[0]);
 
     let cursor = xMin;
     for (const [b0, b1] of blockers) {
-      if (b0 > cursor + 0.8) {
+      if (b0 > cursor + 0.8 && b0 <= xMax) {
         const len = b0 - cursor;
         const rib = new THREE.Mesh(new THREE.BoxGeometry(len, 0.34, 0.48), ribMat);
         rib.position.set((cursor + b0) * 0.5, CEILING_Y - 0.14, gz);
@@ -997,7 +1406,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   }
 
   // Angled chamfered upper-wall haunches (coves), horizontal conduit pipes & cyan indicator nodes
-  // Creates the signature curved spaceship bulkhead transition seen on the left & right of the reference image!
+  // Low ceiling wings keep coves at CEILING_Y (10.65m); soaring Grand Aegis Atrium gets coves at ATRIUM_Y (22.0m)!
   const haunchW = TILE_SIZE + 0.08;
   const haunchRun = 1.05; // horizontal inset from wall top to ceiling
   const haunchRise = 1.75; // vertical span from y = 8.9 to y = 10.65
@@ -1014,6 +1423,8 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
       const z = CITADEL_MAP[r][c];
       if (z === 'void') continue;
       const [wx, wz] = gridToWorld(c, r);
+      const inAtrium = isAtriumTile(c, r);
+      const targetCeilY = inAtrium ? ATRIUM_Y : CEILING_Y;
 
       const wallEdges: Array<[number, number, number, number, number, number]> = [
         // [dc, dr, dirX (into room), dirZ (into room), rotY, offsetScale]
@@ -1023,13 +1434,13 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
         [1, 0, -1, 0, -Math.PI / 2, 1], // east wall -> faces -X
       ];
       for (const [dc, dr, inX, inZ, rotY] of wallEdges) {
-        if (isSolidFloor(c + dc, r + dr)) continue;
+        if (inAtrium ? isAtriumTile(c + dc, r + dr) : isSolidFloor(c + dc, r + dr)) continue;
 
         const hx = wx - inX * (TILE_SIZE * 0.50 - 0.55);
         const hz = wz - inZ * (TILE_SIZE * 0.50 - 0.55);
 
         const hg = new THREE.Group();
-        hg.position.set(hx, CEILING_Y - haunchRise * 0.48, hz);
+        hg.position.set(hx, targetCeilY - haunchRise * 0.48, hz);
         hg.rotation.y = rotY;
 
         // Positive X rotation tilts top (+Y) inward (+Z toward room) and bottom (-Y) flush into wall (-Z)
@@ -1057,11 +1468,238 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     }
   }
 
+  // ================== ANIMATED SLIDING BLAST BULKHEADS (WING 2 CRYO MED-BAY) ==================
+  let cryoUnlocked = false;
+  let cryoDoorOpen = 0; // 0 = sealed, 1 = fully open
+
+  interface BulkheadVisual {
+    leftLeaf: THREE.Group;
+    rightLeaf: THREE.Group;
+    halfWidth: number;
+    beaconMats: THREE.MeshBasicMaterial[];
+    light: THREE.PointLight;
+  }
+  const cryoBulkheads: BulkheadVisual[] = [];
+
+  for (const bh of CRYO_BULKHEAD_DOORS) {
+    const bhGroup = new THREE.Group();
+    bhGroup.position.set(bh.x, 0, bh.z);
+    bhGroup.rotation.y = bh.yaw;
+    group.add(bhGroup);
+
+    const doorH = 6.2;
+    const transomH = CEILING_Y - doorH + 0.1;
+    const halfW = bh.width * 0.5;
+    const beaconMats: THREE.MeshBasicMaterial[] = [];
+
+    // Floor hazard threshold strip marking the blast bulkhead seal line
+    const thresh = new THREE.Mesh(new THREE.BoxGeometry(bh.width + 0.4, 0.06, 1.35), hazardMat);
+    thresh.position.y = 0.03;
+    bhGroup.add(thresh);
+
+    // Armored upper lintel header & transom sealing solidly up to the 10.65m Wing ceiling!
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(bh.width + 1.2, 0.85, 1.15), darkIronMat);
+    lintel.position.y = doorH + 0.35;
+    bhGroup.add(lintel);
+
+    const transom = new THREE.Mesh(new THREE.BoxGeometry(bh.width + 0.9, transomH, 0.72), conduitFrameMat);
+    transom.position.y = doorH + transomH * 0.5;
+    bhGroup.add(transom);
+
+    // Heavy left & right armored jamb housings + lock beacons
+    for (const s of [-1, 1]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.95, CEILING_Y + 0.2, 1.25), darkIronMat);
+      jamb.position.set(s * (halfW + 0.35), CEILING_Y * 0.5, 0);
+      jamb.castShadow = true;
+      jamb.receiveShadow = true;
+      bhGroup.add(jamb);
+
+      for (const faceZ of [-0.66, 0.66]) {
+        const bMat = new THREE.MeshBasicMaterial({ color: 0xff4238 });
+        beaconMats.push(bMat);
+        const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.35, 0.14), bMat);
+        beacon.position.set(s * (halfW + 0.35), 3.4, faceZ);
+        bhGroup.add(beacon);
+      }
+    }
+
+    // Center overhead lock status bar (both sides)
+    for (const faceZ of [-0.62, 0.62]) {
+      const barMat = new THREE.MeshBasicMaterial({ color: 0xff4238 });
+      beaconMats.push(barMat);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(Math.min(bh.width * 0.48, 5.2), 0.26, 0.12), barMat);
+      bar.position.set(0, doorH + 0.35, faceZ);
+      bhGroup.add(bar);
+    }
+
+    // Telescoping two-leaf armored sliding blast doors (retract cleanly into jamb pockets with zero clipping!)
+    const makeLeaf = (side: -1 | 1): THREE.Group => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * halfW, 0, 0);
+
+      const leafW = halfW + 0.04;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(leafW, doorH, 0.62), conduitFrameMat);
+      body.position.set(-side * (leafW * 0.5), doorH * 0.5, 0);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      pivot.add(body);
+
+      const chevron = new THREE.Mesh(new THREE.BoxGeometry(leafW * 0.98, 0.72, 0.68), hazardMat);
+      chevron.position.set(-side * (leafW * 0.5), 1.55, 0);
+      pivot.add(chevron);
+
+      const upperBand = new THREE.Mesh(new THREE.BoxGeometry(leafW * 0.98, 0.52, 0.68), darkIronMat);
+      upperBand.position.set(-side * (leafW * 0.5), doorH - 0.75, 0);
+      pivot.add(upperBand);
+
+      // Leading edge glowing seal bar
+      const edgeMat = new THREE.MeshBasicMaterial({ color: 0xff7028 });
+      beaconMats.push(edgeMat);
+      const edgeBar = new THREE.Mesh(new THREE.BoxGeometry(0.16, doorH - 0.6, 0.72), edgeMat);
+      edgeBar.position.set(-side * (leafW - 0.08), doorH * 0.5, 0);
+      pivot.add(edgeBar);
+
+      // Vertical reinforcement ribs spaced cleanly along leaf
+      const ribCount = Math.max(2, Math.round(leafW / 2.8));
+      for (let i = 1; i < ribCount; i++) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.28, doorH - 0.3, 0.74), darkIronMat);
+        rib.position.set(-side * (leafW * (i / ribCount)), doorH * 0.5, 0);
+        pivot.add(rib);
+      }
+
+      return pivot;
+    };
+
+    const leftLeaf = makeLeaf(-1);
+    const rightLeaf = makeLeaf(1);
+    bhGroup.add(leftLeaf, rightLeaf);
+
+    const doorLight = new THREE.PointLight(0xff4238, 22, 18, 1.35);
+    doorLight.position.set(0, 3.6, 1.6);
+    bhGroup.add(doorLight);
+
+    cryoBulkheads.push({ leftLeaf, rightLeaf, halfWidth: halfW, beaconMats, light: doorLight });
+  }
+
+  function applyCryoBulkheadPose(openAmt: number): void {
+    // Ease smoothstep for heavy armored slide sensation
+    const s = openAmt * openAmt * (3 - 2 * openAmt);
+    const leafScale = Math.max(0.03, 1 - s * 0.94);
+    const lockedColor = new THREE.Color(0xff4238);
+    const openColor = new THREE.Color(0x46ffd4);
+    const tint = lockedColor.clone().lerp(openColor, s);
+
+    for (const bh of cryoBulkheads) {
+      bh.leftLeaf.scale.x = leafScale;
+      bh.rightLeaf.scale.x = leafScale;
+      bh.light.color.copy(tint);
+      bh.light.intensity = 16 + (1 - s) * 10;
+      for (const bm of bh.beaconMats) {
+        bm.color.copy(tint);
+      }
+    }
+
+    // Activate Cryo-Pod Spawn Breach Portal smoothly as Wing 2 opens
+    cryoPortalShaderMat.uniforms.uActive.value = s;
+    cryoPortalMesh.visible = s > 0.02;
+    cryoBreachLight.intensity = s * 46;
+  }
+
+  function setCryoWingUnlocked(unlocked: boolean, instant = false): void {
+    cryoUnlocked = unlocked;
+    if (instant) {
+      cryoDoorOpen = unlocked ? 1 : 0;
+      applyCryoBulkheadPose(cryoDoorOpen);
+    }
+  }
+  applyCryoBulkheadPose(0);
+
+  // ================== TEMPORARY EMERGENCY BLAST SHUTTER (EAST CROSSING SOUTH LANE) ==================
+  let shutterClosed = false;
+  let shutterProgress = 0; // 0 = open (raised), 1 = slammed shut
+  const shutterH = 5.4;
+
+  const shutterGroup = new THREE.Group();
+  shutterGroup.position.set(SHUTTER_DOOR_ANCHOR.x, 0, SHUTTER_DOOR_ANCHOR.z);
+  shutterGroup.rotation.y = SHUTTER_DOOR_ANCHOR.yaw;
+  group.add(shutterGroup);
+
+  // Overhead armored winch housing spanning the south lane
+  const shutterHousing = new THREE.Mesh(
+    new THREE.BoxGeometry(SHUTTER_DOOR_ANCHOR.width + 1.1, 1.35, 1.15),
+    darkIronMat
+  );
+  shutterHousing.position.y = shutterH + 0.65;
+  shutterHousing.castShadow = true;
+  shutterGroup.add(shutterHousing);
+
+  const shutterThresh = new THREE.Mesh(
+    new THREE.BoxGeometry(SHUTTER_DOOR_ANCHOR.width + 0.2, 0.05, 0.95),
+    hazardMat
+  );
+  shutterThresh.position.y = 0.025;
+  shutterGroup.add(shutterThresh);
+
+  for (const s of [-1, 1]) {
+    const guide = new THREE.Mesh(new THREE.BoxGeometry(0.45, shutterH + 1.2, 0.72), conduitFrameMat);
+    guide.position.set(s * (SHUTTER_DOOR_ANCHOR.width * 0.5 + 0.2), (shutterH + 1.2) * 0.5, 0);
+    guide.castShadow = true;
+    shutterGroup.add(guide);
+  }
+
+  // Sliding hazard-striped emergency shutter gate plate
+  const shutterPlate = new THREE.Group();
+  shutterPlate.position.y = shutterH + 0.1;
+  const shutterSlab = new THREE.Mesh(
+    new THREE.BoxGeometry(SHUTTER_DOOR_ANCHOR.width + 0.04, shutterH, 0.48),
+    conduitFrameMat
+  );
+  shutterSlab.position.y = shutterH * 0.5;
+  shutterSlab.castShadow = true;
+  shutterSlab.receiveShadow = true;
+  shutterPlate.add(shutterSlab);
+
+  for (const bandY of [1.0, 2.7, 4.4]) {
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(SHUTTER_DOOR_ANCHOR.width - 0.1, 0.58, 0.54),
+      hazardMat
+    );
+    stripe.position.y = bandY;
+    shutterPlate.add(stripe);
+  }
+  const shutterLedMat = new THREE.MeshBasicMaterial({ color: 0xff5a24 });
+  const shutterLed = new THREE.Mesh(
+    new THREE.BoxGeometry(SHUTTER_DOOR_ANCHOR.width * 0.86, 0.18, 0.56),
+    shutterLedMat
+  );
+  shutterLed.position.y = 0.28;
+  shutterPlate.add(shutterLed);
+  shutterGroup.add(shutterPlate);
+
+  // Rotating warning strobe beacon atop the emergency shutter housing
+  const shutterBeaconPivot = new THREE.Group();
+  shutterBeaconPivot.position.set(0, shutterH + 1.55, 0);
+  const strobeMat = new THREE.MeshBasicMaterial({ color: 0xff9d2e });
+  const strobeDome = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.46, 12), strobeMat);
+  shutterBeaconPivot.add(strobeDome);
+  const strobeArm = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.16, 0.18), strobeMat);
+  shutterBeaconPivot.add(strobeArm);
+  shutterGroup.add(shutterBeaconPivot);
+
+  const shutterLight = new THREE.PointLight(0xff5224, 0, 22, 1.3);
+  shutterLight.position.set(0, shutterH + 1.85, 0);
+  shutterGroup.add(shutterLight);
+
+  function setShutterClosed(closed: boolean): void {
+    shutterClosed = closed;
+  }
+
   // ================== FREE-PLACEMENT SURFACE HIGHLIGHTING ==================
   let activeSurfaceMode: 'none' | 'wall' | 'ceiling' | 'floor' = 'none';
 
   function isInsideSkylight(x: number, z: number, margin = 0.55): boolean {
     for (const sk of skylights) {
+      if (sk.inAtrium) continue;
       const dx = x - sk.x;
       const dz = z - sk.z;
       const r = sk.radius + margin;
@@ -1171,7 +1809,47 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
 
   function update(t: number, dt: number, shieldRatio: number, coreHpRatio: number): void {
     portalShaderMat.uniforms.uTime.value = t;
+    cryoPortalShaderMat.uniforms.uTime.value = t;
     spaceDomeMat.uniforms.uTime.value = t;
+
+    // Smoothly animate Cryo Wing blast bulkheads & breach portal activation
+    const targetOpen = cryoUnlocked ? 1 : 0;
+    if (Math.abs(cryoDoorOpen - targetOpen) > 0.001) {
+      const step = Math.min(1, dt * 1.45);
+      cryoDoorOpen += targetOpen > cryoDoorOpen ? Math.min(targetOpen - cryoDoorOpen, step) : Math.max(targetOpen - cryoDoorOpen, -step);
+      applyCryoBulkheadPose(cryoDoorOpen);
+    }
+
+    // Animate Emergency Blast Shutter slamming down fast / winching open smoothly
+    const targetShutter = shutterClosed ? 1 : 0;
+    if (Math.abs(shutterProgress - targetShutter) > 0.001) {
+      const speed = shutterClosed ? 4.2 : 1.65;
+      const step = dt * speed;
+      shutterProgress +=
+        targetShutter > shutterProgress
+          ? Math.min(targetShutter - shutterProgress, step)
+          : Math.max(targetShutter - shutterProgress, -step);
+    }
+    const shEase = shutterClosed
+      ? Math.min(1, shutterProgress * shutterProgress)
+      : shutterProgress * (2 - shutterProgress);
+    shutterPlate.position.y = (1 - shEase) * (shutterH + 0.1);
+    shutterPlate.visible = shutterProgress > 0.01;
+    const alertActive = shutterClosed || shutterProgress > 0.05;
+    shutterBeaconPivot.rotation.y = t * (alertActive ? 9.5 : 1.2);
+    const strobePulse = alertActive ? 0.55 + 0.45 * Math.sin(t * 14.0) : 0.28;
+    strobeMat.color.setHex(alertActive ? 0xff3b30 : 0xff9d2e);
+    shutterLedMat.color.setHex(alertActive ? 0xff3b30 : 0x48e0ff);
+    shutterLight.color.setHex(alertActive ? 0xff3b30 : 0xff9d2e);
+    shutterLight.intensity = alertActive ? 28 * strobePulse : 4;
+
+    // Gentle breathing sway on Atrium golden chandeliers
+    chandelierRings.forEach((ch, i) => {
+      ch.rotation.y = t * (0.08 + i * 0.02) * (i % 2 === 0 ? 1 : -1);
+    });
+    chandelierLights.forEach((l, i) => {
+      l.intensity = 90 + Math.sin(t * 1.9 + i * 1.7) * 8;
+    });
 
     coreRings[0].rotation.y = t * 1.15;
     coreRings[0].position.y = 3.4 + Math.sin(t * 2.2) * 0.24;
@@ -1232,9 +1910,11 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     propColliders,
     ceilingSurfaces,
     ceilingY: CEILING_Y,
+    atriumCeilingY: ATRIUM_Y,
     skylights: skylights.map((s) => ({ x: s.x, z: s.z, radius: s.radius })),
     portals,
     portalMeshes,
+    cryoPortalMeshes,
     coreRings,
     coreShieldMesh,
     coreLight,
@@ -1248,6 +1928,8 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
     steamPlumes,
     isInsideSkylight,
     setBuildSurfaceMode,
+    setCryoWingUnlocked,
+    setShutterClosed,
     update,
   };
 }
