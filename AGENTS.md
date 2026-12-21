@@ -24,6 +24,9 @@
 - Full interactive **Upgrade Tree** overlay (`U` / `Tab`) with live stat effects and a Showcase "Unlock All" toggle.
 - Tactical overview camera (`T`) and wave escalation controls (`Send Next Wave`, `Boss Showcase`, `All-Species Surge`).
 
+## Planning & Story Roadmap
+- See [planning/story_and_vertical_slice_plan.md](planning/story_and_vertical_slice_plan.md) for the approved storyline (**XENOCRYPT: *The Last Custodian*** — heartwarming & witty sci-fi tone aboard **USV *Aegis-IX***), the **M-08 "PATCH"** robot redesign, the **3-wing persistent expanding spaceship** vertical slice around the high-ceiling **Grand Aegis Atrium**, all **6 interactive tactical room props** (`KeyF`, keeping `KeyE` for upgrading towers), the **`SOLARIS` + `PATCH` radio comms** system, and the 5-milestone implementation/verification plan.
+
 ## Conventions & Architecture
 - Keep modules cleanly separated under `src/`:
   - `src/graphics/` — procedural PBR textures, normal maps, studio PMREM environment
