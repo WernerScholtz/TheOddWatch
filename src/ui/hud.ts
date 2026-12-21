@@ -178,17 +178,101 @@ function nodePosPercent(tier: number, col: number): { x: number; y: number } {
   return { x: xMap[col] ?? 50, y: yMap[tier] ?? 50 };
 }
 
+const FPS_STORAGE_KEY = 'xenocrypt.showFps';
+
 export class HudRenderer {
   private root: HTMLElement;
+  private contentEl: HTMLDivElement;
+  private fpsWrap: HTMLDivElement;
+  private fpsBtn: HTMLButtonElement;
+  private fpsNumEl: HTMLSpanElement;
+  private showFps = false;
+  private lastFps = -1;
+  private lastFpsTier = '';
   private engine: XenocryptEngine;
   private lastKey = '';
 
   constructor(root: HTMLElement, engine: XenocryptEngine) {
     this.root = root;
     this.engine = engine;
+    this.showFps = this.loadShowFps();
+
+    this.contentEl = document.createElement('div');
+    this.contentEl.className = 'hud-content';
+
+    this.fpsWrap = document.createElement('div');
+    this.fpsWrap.className = 'fps-corner interactive';
+    this.fpsBtn = document.createElement('button');
+    this.fpsBtn.type = 'button';
+    this.fpsBtn.className = 'fps-toggle';
+    this.fpsBtn.title = 'Toggle FPS counter [F3]';
+    this.fpsBtn.setAttribute('aria-pressed', String(this.showFps));
+    this.fpsBtn.innerHTML = `<span class="fps-dot" aria-hidden="true"></span><span class="fps-num">--</span><span class="fps-label">FPS</span>`;
+    this.fpsNumEl = this.fpsBtn.querySelector('.fps-num') as HTMLSpanElement;
+    this.fpsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleFps();
+    });
+    this.fpsWrap.appendChild(this.fpsBtn);
+
+    this.root.appendChild(this.contentEl);
+    this.root.appendChild(this.fpsWrap);
+
+    window.addEventListener('keydown', this.handleFpsKeyDown);
+    this.applyFpsToggleState();
+  }
+
+  private loadShowFps(): boolean {
+    try {
+      return window.localStorage.getItem(FPS_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  private saveShowFps(): void {
+    try {
+      window.localStorage.setItem(FPS_STORAGE_KEY, this.showFps ? '1' : '0');
+    } catch {
+      // Ignore storage failures in restricted contexts
+    }
+  }
+
+  private handleFpsKeyDown = (e: KeyboardEvent): void => {
+    if (e.code === 'F3' && !e.repeat) {
+      e.preventDefault();
+      this.toggleFps();
+    }
+  };
+
+  public toggleFps(): void {
+    this.showFps = !this.showFps;
+    this.saveShowFps();
+    this.applyFpsToggleState();
+  }
+
+  private applyFpsToggleState(): void {
+    this.fpsBtn.classList.toggle('is-on', this.showFps);
+    this.fpsBtn.setAttribute('aria-pressed', String(this.showFps));
+    this.fpsNumEl.hidden = !this.showFps;
+  }
+
+  private updateFpsDisplay(fps: number): void {
+    const rounded = Math.max(0, Math.round(fps));
+    if (rounded === this.lastFps) return;
+    this.lastFps = rounded;
+    this.fpsNumEl.textContent = String(rounded);
+    const tier = rounded >= 55 ? 'fps-good' : rounded >= 30 ? 'fps-warn' : 'fps-low';
+    if (tier !== this.lastFpsTier) {
+      if (this.lastFpsTier) this.fpsBtn.classList.remove(this.lastFpsTier);
+      this.fpsBtn.classList.add(tier);
+      this.lastFpsTier = tier;
+    }
   }
 
   public render(snap: HudSnapshot): void {
+    this.updateFpsDisplay(snap.fps);
+
     // Keep title screen DOM stable during the background demo skirmish so buttons never swap mid-click
     if (snap.mode === 'title') {
       const titleKey = JSON.stringify(['title', snap.totalUpgradeRanks, snap.maxUpgradeRanks]);
@@ -260,7 +344,7 @@ export class HudRenderer {
   }
 
   private renderTitle(snap: HudSnapshot): void {
-    this.root.innerHTML = `
+    this.contentEl.innerHTML = `
       <div class="title-screen">
         <div class="title-kicker">USV AEGIS-IX // XENOCRYPT: THE LAST CUSTODIAN</div>
         <h1 class="title-logo">XENOCRYPT</h1>
@@ -455,7 +539,7 @@ export class HudRenderer {
         })()
       : '';
 
-    this.root.innerHTML = `
+    this.contentEl.innerHTML = `
       ${snap.damageFlash > 0.12 ? `<div class="damage-flash" style="opacity:${snap.damageFlash}"></div>` : ''}
       ${!snap.tacticalCam ? `<div class="crosshair ${snap.selectedBuild ? 'build-mode' : ''}" style="${snap.selectedBuild ? `--xhair-color:${TOWERS.find((t) => t.type === snap.selectedBuild)?.accentColor ?? '#4effce'}` : ''}"></div><div class="hit-marker" style="${hitMarkerStyle}"></div>` : ''}
 
@@ -660,7 +744,7 @@ export class HudRenderer {
       `;
     }).join('');
 
-    this.root.innerHTML = `
+    this.contentEl.innerHTML = `
       <div class="modal-overlay">
         <div class="modal-header">
           <div>
@@ -722,7 +806,7 @@ export class HudRenderer {
       )
       .join('');
 
-    this.root.innerHTML = `
+    this.contentEl.innerHTML = `
       <div class="hud-top">
         <div class="stat-card interactive">
           <div>
@@ -767,7 +851,7 @@ export class HudRenderer {
   }
 
   private bindActions(): void {
-    this.root.querySelectorAll<HTMLElement>('[data-act]').forEach((el) => {
+    this.contentEl.querySelectorAll<HTMLElement>('[data-act]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         const act = el.dataset.act;
@@ -790,42 +874,42 @@ export class HudRenderer {
       };
     });
 
-    this.root.querySelectorAll<HTMLElement>('[data-weapon]').forEach((el) => {
+    this.contentEl.querySelectorAll<HTMLElement>('[data-weapon]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         this.engine.selectWeapon(el.dataset.weapon as typeof WEAPONS[number]['id']);
       };
     });
 
-    this.root.querySelectorAll<HTMLElement>('[data-build]').forEach((el) => {
+    this.contentEl.querySelectorAll<HTMLElement>('[data-build]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         this.engine.selectBuild(el.dataset.build as typeof TOWERS[number]['type']);
       };
     });
 
-    this.root.querySelectorAll<HTMLElement>('[data-upgrade]').forEach((el) => {
+    this.contentEl.querySelectorAll<HTMLElement>('[data-upgrade]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         this.engine.purchaseUpgrade(el.dataset.upgrade!);
       };
     });
 
-    this.root.querySelectorAll<HTMLElement>('[data-species]').forEach((el) => {
+    this.contentEl.querySelectorAll<HTMLElement>('[data-species]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         this.engine.setLabSpecies(el.dataset.species as typeof ALIEN_SPECIES_ORDER[number]);
       };
     });
 
-    this.root.querySelectorAll<HTMLElement>('[data-anim]').forEach((el) => {
+    this.contentEl.querySelectorAll<HTMLElement>('[data-anim]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         this.engine.setLabAnim(el.dataset.anim as AlienAnimState);
       };
     });
 
-    this.root.querySelectorAll<HTMLElement>('[data-light]').forEach((el) => {
+    this.contentEl.querySelectorAll<HTMLElement>('[data-light]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         this.engine.setLabLighting(el.dataset.light as 'biolab' | 'dungeon' | 'noir');
