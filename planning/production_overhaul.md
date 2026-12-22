@@ -21,7 +21,7 @@ feeling of a few survivors behind automatic guns while something comes down the 
 | Sentries | `entities/sentryKit.ts`, `game/engine.ts` | 250-round magazines, LED counters, laser sights, `F` swaps the magazine |
 | Launch traps and combos | `game/launchTraps.ts`, `game/combos.ts` | Mag plate, bulkhead ram, sealant, charges, grenade; pits kill; mixed kills pay scrap |
 | Strains | `game/strains.ts` | Volatile Drone, Ghost Stalker, Alpha |
-| Cutscenes | `game/cinematics.ts`, `world/exteriorSet.ts`, `ui/cinemaHud.ts` | `Space` skips; the game is held or slowed per shot |
+| Cutscenes | `game/cinematics.ts`, `world/exteriorSet.ts` (sky, planet, sun), `world/arkShip.ts` (the ship), `ui/cinemaHud.ts` | `Space` skips; the game is held or slowed per shot |
 | Music | `audio/music.ts` | Synthesised, step-sequenced, follows wave intensity |
 | HUD | `ui/playHud.ts`, `ui/tracker.ts`, `ui/minimap.ts`, `graphics/iconStudio.ts` | Icons are photographs of the real 3D rigs, taken at start-up |
 | Menus | `ui/deckPlan.ts`, `ui/menus.ts`, `ui/settingsMarkup.ts`, `ui/menus.css` | Title, ship map, upgrade tree, lab, settings, pause |

@@ -27,11 +27,12 @@
 ## How it plays now
 - See [planning/production_overhaul.md](planning/production_overhaul.md) for the full map of systems, interface rules and balance targets.
 - **Sentries** hold 250 rounds, show them on an LED counter, and reload themselves; standing next to one and pressing `F` swaps the magazine at once. `F` also uses room props.
-- **Keys**: `Q` or right mouse throws a grenade, `E` upgrades, `Y` sells, `G` starts the wave, `M` map, `U`/`Tab` upgrades, `Space` skips a cutscene. All of them are rebindable except `Space` in cutscenes.
+- **Keys**: `Q` or right mouse throws a grenade, `E` upgrades, `Y` turns sell mode on and off (aim at a defense and click to sell it), `G` starts the wave, `M` map, `U`/`Tab` upgrades, `Space` skips a cutscene. All of them are rebindable except `Space` in cutscenes.
 - **Launch traps** throw aliens into walls and pits. Mixed kills (`src/game/combos.ts`) pay bonus scrap.
 - **Strains** (`src/game/strains.ts`): Volatile Drone, Ghost Stalker, Alpha. **Difficulty** (`src/game/difficulty.ts`): Cadet, Custodian, Nightmare. **Endless** opens in any held sector.
 - The first wave of a sector waits for the player. Losing costs the wave, not the run (`retryWave`).
 - **Cutscenes** are shot lists in `src/game/cinematics.ts` played by `Director`; captions are drawn by `src/ui/cinemaHud.ts`.
+- **The ship from outside** (`src/world/arkShip.ts`) is lofted from smooth curves with `HullBuilder` (`src/world/hullSurface.ts`): surfaces, bevelled plates and turned parts. Do not build it from stacked boxes. Plate seams and portholes are drawn in the hull shader.
 - **Music** (`src/audio/music.ts`) is synthesised and follows `updateSoundscape` in the engine.
 - **Icons** are photographed from the real 3D rigs at start-up (`src/graphics/iconStudio.ts`), so a changed model updates its own icon.
 

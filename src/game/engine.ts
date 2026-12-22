@@ -5778,7 +5778,7 @@ export class XenocryptEngine {
 
         if (sector.isFinale) {
           this.victory = true;
-          this.exterior ??= new ExteriorSet(this.tex, this.studioEnv?.texture ?? null);
+          this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
           this.director.play(
             finaleScene(this.cineHost, () => {
               this.releaseInputForEndScreen();
@@ -8353,7 +8353,7 @@ export class XenocryptEngine {
   }
 
   private playIntro(): void {
-    this.exterior ??= new ExteriorSet(this.tex, this.studioEnv?.texture ?? null);
+    this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
     const { breach, into } = this.traceSwarmRoute();
     let crawlers: AlienEntity[] = [];
     this.radio.clear();

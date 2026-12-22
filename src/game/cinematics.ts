@@ -207,7 +207,8 @@ export function introScene(host: CineHost, s: IntroStage): Cutscene {
         set: 'exterior',
         fadeOut: 0.9,
         enter: () => host.sting('title'),
-        cam: (k) => ({ pos: mix(V(60, 74, 128), V(-70, 66, 120), k), look: mix(V(-10, 0, 0), V(-110, -4, 0), k), fov: 46 }),
+        // Under the shaded belly, so the title reads against dark hull
+        cam: (k) => ({ pos: mix(V(258, -50, 56), V(186, -60, 86), k), look: mix(V(66, 11, 0), V(46, 5, 0), k), fov: 50 }),
         caption: { kind: 'title', title: 'XENOCRYPT', kicker: 'The Last Custodian' },
       },
       {
