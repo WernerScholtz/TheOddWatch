@@ -64,7 +64,7 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 0 #0b0d0e;
   font-weight: 600;
   white-space: nowrap;
-  transition: background 0.12s;
+  transition: background 0.12s ease-out;
 }
 .menu .mbtn:hover:not(:disabled),
 .lb .mbtn:hover {
@@ -164,7 +164,7 @@
   color: #cfd3ce;
   font: 700 33px/1.1 var(--font-display);
   text-align: left;
-  transition: color 0.1s, transform 0.14s;
+  transition: color 0.1s ease-out, transform 0.14s ease-out;
 }
 .tt-menu button::before {
   content: '';
@@ -175,7 +175,7 @@
   width: 6px;
   background: var(--amber);
   transform: scaleY(0);
-  transition: transform 0.14s;
+  transition: transform 0.14s ease-out;
 }
 .tt-menu button:hover,
 .tt-menu button:focus-visible {
@@ -215,7 +215,7 @@
   padding: 13px 18px 14px;
   border-top: 1px solid var(--rule);
   text-align: left;
-  transition: background 0.12s;
+  transition: background 0.12s ease-out;
 }
 .tt-pick b {
   color: var(--c);
@@ -369,7 +369,7 @@
   box-shadow: inset 0 0 0 1px #59605f;
   line-height: 1.15 !important;
   transform: translate(-50%, -50%);
-  transition: box-shadow 0.12s, filter 0.12s;
+  transition: box-shadow 0.12s ease-out, filter 0.12s ease-out;
 }
 .dp-room:hover {
   filter: brightness(1.25);
@@ -642,7 +642,7 @@
   border-radius: 5px;
   background: #1b2021;
   box-shadow: inset 0 0 0 2px #535a5a, 0 0 0 6px #0f1213;
-  transition: transform 0.12s;
+  transition: transform 0.12s ease-out;
 }
 .ut-node:hover .ut-plate {
   transform: scale(1.08);
@@ -881,7 +881,47 @@
 }
 .st-row p {
   color: var(--dim);
-  font-size: 17px;
+  font-size: 16px;
+}
+.st-speed {
+  position: relative;
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: -3px;
+  color: var(--dim);
+  cursor: help;
+}
+.st-speed svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.st-speed > span {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 8px);
+  z-index: 2;
+  padding: 4px 10px 5px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: #0b0d0e;
+  color: #fff;
+  font-size: 15px;
+  white-space: nowrap;
+  transform: translateY(-50%);
+  visibility: hidden;
+}
+.st-speed:hover,
+.st-speed:focus-visible {
+  color: var(--amber);
+}
+.st-speed:hover > span,
+.st-speed:focus-visible > span {
+  visibility: visible;
 }
 .st-ctl {
   display: flex;
@@ -966,6 +1006,7 @@
 .st-fixed {
   margin: 12px 0;
   color: var(--dim);
+  font-size: 16px;
 }
 
 /* ---------- Specimen lab ---------- */

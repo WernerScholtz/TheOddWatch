@@ -26,6 +26,7 @@ import {
   type GraphicsPreset,
   type KeyBindAction,
   type ShadowQuality,
+  type RenderResolution,
 } from '../game/settings';
 import type { XenocryptEngine } from '../game/engine';
 
@@ -225,7 +226,7 @@ export class HudRenderer {
         snap.settings.mouse.pointerLockOnClick,
         snap.settings.mouse.scrollWeaponSwap,
         snap.settings.graphics.preset,
-        snap.settings.graphics.pixelRatioScale,
+        snap.settings.graphics.resolution,
         snap.settings.graphics.shadows,
         snap.settings.graphics.bloom,
         snap.settings.graphics.fog,
@@ -322,7 +323,7 @@ export class HudRenderer {
         snap.settings.mouse.pointerLockOnClick,
         snap.settings.mouse.scrollWeaponSwap,
         snap.settings.graphics.preset,
-        snap.settings.graphics.pixelRatioScale,
+        snap.settings.graphics.resolution,
         snap.settings.graphics.shadows,
         snap.settings.graphics.bloom,
         snap.settings.graphics.fog,
@@ -728,11 +729,11 @@ export class HudRenderer {
       };
     });
 
-    this.contentEl.querySelectorAll<HTMLElement>('[data-scale]').forEach((el) => {
+    this.contentEl.querySelectorAll<HTMLElement>('[data-resolution]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
         this.engine.playUiClick();
-        this.engine.updateSettings({ graphics: { pixelRatioScale: Number(el.dataset.scale) } });
+        this.engine.updateSettings({ graphics: { resolution: el.dataset.resolution as RenderResolution } });
       };
     });
 
@@ -762,7 +763,7 @@ export class HudRenderer {
 
   /** Menus opened from the title show the saved run, not the backdrop skirmish */
   private loadSavedRun(): void {
-    if (this.currentSnap?.mode === 'title' && this.currentSnap.savedGame) this.engine.continueSavedGame();
+    if (this.currentSnap?.mode === 'title' && this.currentSnap.savedGame) this.engine.previewSavedRun();
   }
 
   private bindActions(): void {

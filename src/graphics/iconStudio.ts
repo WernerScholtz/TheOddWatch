@@ -58,11 +58,13 @@ export function photographArsenal(tex: TextureLibrary): void {
   scene.add(key, rim, new THREE.HemisphereLight(0x9fb4c4, 0x2a2420, 1.1));
   const cam = new THREE.PerspectiveCamera(24, 1, 0.05, 80);
 
+  // Kept until the last shot: dropping them in between makes the browser compile the same shaders again every time
+  const mats = new Set<THREE.Material>();
+
   const shoot = (id: string, subject: THREE.Object3D): void => {
     scene.add(subject);
     subject.updateMatrixWorld(true);
     const box = new THREE.Box3();
-    const mats = new Set<THREE.Material>();
     subject.traverse((o) => {
       if (o instanceof THREE.Light) o.visible = false;
       const m = o as THREE.Mesh;
@@ -99,7 +101,6 @@ export function photographArsenal(tex: TextureLibrary): void {
       ICONS.set(id, canvas.toDataURL('image/png'));
     }
     scene.remove(subject);
-    mats.forEach((m) => m.dispose());
   };
 
   const jobs: Array<() => void> = [
@@ -133,6 +134,7 @@ export function photographArsenal(tex: TextureLibrary): void {
       return;
     }
     listeners.forEach((fn) => fn());
+    mats.forEach((m) => m.dispose());
     env.dispose();
     renderer.dispose();
     renderer.forceContextLoss();

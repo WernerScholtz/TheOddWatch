@@ -23,6 +23,7 @@ import type {
 } from '../types';
 import {
   ALIEN_SPECIES,
+  ALIEN_SPECIES_ORDER,
   CRYO_SPAWN_TILES,
   SPAWN_TILES,
   TILE_SIZE,
@@ -72,6 +73,7 @@ import {
   type GameSettings,
   type GraphicsPreset,
   type KeyBindAction,
+  renderPixelRatio,
 } from './settings';
 import { createTextureLibrary, type TextureLibrary } from '../graphics/textures';
 import { createDungeonEnvironment } from '../graphics/env';
@@ -213,6 +215,14 @@ export class XenocryptEngine {
   private autoSaveTimer = 0;
   private static readonly AUTO_SAVE_INTERVAL_SEC = 5;
   private savedGameSummary: SavedGameSummary | null = null;
+  /** Saved run whose progress is showing in the menus while its sector is still not loaded */
+  private pendingRun: SaveGameData | null = null;
+  /** The atrium and its skirmish are exactly as the title built them, so going back there costs nothing */
+  private titleWorldReady = false;
+  /** Until when the 3D scene is still drawn while the game is paused */
+  private backdropRedrawUntil = 0;
+  /** Pixel ratio of the scene behind the deck plan, upgrades and settings, where a panel all but hides it */
+  private static readonly MENU_PIXEL_RATIO = 0.5;
   private showcaseAllSectorsUnlocked = false;
   private lastClearReport: SectorClearReport | null = null;
   private sectorStartElapsed = 0;
@@ -784,8 +794,11 @@ export class XenocryptEngine {
     if (existingSave) this.savedGameSummary = buildSaveSummary(existingSave);
     this.resetShowcaseLayout();
     this.spawnDemoSkirmish();
+    this.titleWorldReady = true;
+    this.compileBackdrop();
     this.bindEvents();
     photographArsenal(this.tex);
+    this.warmLab();
 
     (window as unknown as Record<string, unknown>).__XENOCRYPT = {
       engine: this,
@@ -1097,6 +1110,23 @@ export class XenocryptEngine {
 
   private saveGame(): void {
     if (!this.hasActiveRun || this.gameOver) return;
+    if (this.pendingRun) {
+      // Only what the menus can change; the sector itself was never loaded
+      this.pendingRun = {
+        ...this.pendingRun,
+        savedAt: Date.now(),
+        unlockedSectors: Array.from(this.unlockedSectors),
+        showcaseAllSectorsUnlocked: this.showcaseAllSectorsUnlocked,
+        scrap: this.scrap,
+        coreShield: this.coreShield,
+        doubleJumpUnlocked: this.doubleJumpUnlocked,
+        unlockedWeapons: Array.from(this.unlockedWeapons),
+        unlockedTowers: Array.from(this.unlockedTowers),
+        upgradeRanks: { ...this.upgrades.ranks },
+      };
+      this.commitSave(this.pendingRun);
+      return;
+    }
     if (this.mode === 'play') {
       this.saveActiveSectorTowers();
     }
@@ -1195,16 +1225,17 @@ export class XenocryptEngine {
       savedSectorTowers,
     };
 
+    this.commitSave(data);
+  }
+
+  private commitSave(data: SaveGameData): void {
     this.lastSave = data;
     writeSaveGame(data);
     this.savedGameSummary = buildSaveSummary(data);
   }
 
-  private restoreFromSave(data: SaveGameData): void {
-    this.gameOver = false;
-    this.victory = false;
-    this.paused = false;
-    this.sound.setPaused(false);
+  /** Everything the menus show about a run: no sector, towers or aliens */
+  private restoreProgress(data: SaveGameData): void {
     this.unlockedSectors = new Set<SectorId>(data.unlockedSectors);
     this.unlockedSectors.add('airlock');
     this.clearedSectors = new Set<SectorId>(data.clearedSectors);
@@ -1247,12 +1278,6 @@ export class XenocryptEngine {
     this.doubleJumpUnlocked = Boolean(data.doubleJumpUnlocked);
     this.airJumpAvailable = this.doubleJumpUnlocked;
 
-    this.loadSectorWorld(data.activeSectorId, {
-      savePrevious: false,
-      restoreTowers: true,
-      unlockGear: false,
-    });
-
     this.difficulty = data.difficulty && data.difficulty in DIFFICULTY_MAP ? data.difficulty : 'custodian';
     this.endless = Boolean(data.endless);
     this.seenIntros = new Set(data.seen ?? []);
@@ -1263,6 +1288,21 @@ export class XenocryptEngine {
     this.sectorScrapEarned = Math.max(0, data.sectorScrapEarned ?? 0);
     this.sectorKills = Math.max(0, Math.round(data.sectorKills ?? 0));
     this.sectorStartElapsed = this.elapsed - Math.max(0, data.sectorElapsedSec ?? 0);
+  }
+
+  private restoreFromSave(data: SaveGameData): void {
+    this.pendingRun = null;
+    this.gameOver = false;
+    this.victory = false;
+    this.paused = false;
+    this.sound.setPaused(false);
+    this.restoreProgress(data);
+    this.loadSectorWorld(data.activeSectorId, {
+      savePrevious: false,
+      restoreTowers: true,
+      unlockGear: false,
+    });
+
     this.coreHp = Math.max(1, Math.min(this.coreMaxHp, data.coreHp));
     this.coreShield = Math.max(0, Math.min(this.mods.coreMaxShield, data.coreShield ?? 0));
 
@@ -1318,6 +1358,7 @@ export class XenocryptEngine {
 
     if (data.mode === 'play' && this.waveActive) {
       this.paused = true;
+      this.redrawBackdrop();
       this.sound.setPaused(true);
       this.showBanner(
         `${this.activeSector.shortName}, wave ${this.activeSectorWave}`,
@@ -1339,6 +1380,16 @@ export class XenocryptEngine {
     }
     this.restoreFromSave(saved);
     this.emitHud();
+  }
+
+  /** Shows the saved run in the menus straight away; its sector loads only once the player goes back in */
+  public previewSavedRun(): void {
+    const saved = loadSaveGame();
+    if (!saved) return;
+    this.restoreProgress(saved);
+    this.coreShield = Math.max(0, Math.min(this.mods.coreMaxShield, saved.coreShield ?? 0));
+    this.pendingRun = saved;
+    this.hasActiveRun = true;
   }
 
   private clearActiveCombatEntities(): void {
@@ -1385,6 +1436,8 @@ export class XenocryptEngine {
     const unlockGear = opts?.unlockGear ?? true;
     const nextSector = SECTOR_MAP[sectorId] ?? SECTOR_MAP.airlock;
     this.sectorHeldTimer = 0;
+    this.pendingRun = null;
+    this.titleWorldReady = false;
 
     if (savePrev && this.mode === 'play') {
       this.saveActiveSectorTowers();
@@ -1544,7 +1597,7 @@ export class XenocryptEngine {
         bestWavesCleared: this.sectorBestWaves.get(s.id) ?? 0,
         unlocked: this.isSectorUnlocked(s.id),
         cleared: this.clearedSectors.has(s.id),
-        isCurrent: s.id === this.activeSector.id,
+        isCurrent: s.id === (this.pendingRun?.activeSectorId ?? this.activeSector.id),
         isRecommendedNext: s.id === recNext,
         isFinale: s.isFinale,
         savedTowers: savedCount,
@@ -2261,6 +2314,7 @@ export class XenocryptEngine {
     }
     if (this.mode !== 'play' || this.paused || this.gameOver || this.victory) return;
     this.paused = true;
+    this.redrawBackdrop();
     this.keyCaptureActive = false;
     this.lastPauseToggleTime = performance.now();
     this.leftMouseDown = false;
@@ -2302,6 +2356,7 @@ export class XenocryptEngine {
       this.saveGame();
     }
     this.hasActiveRun = false;
+    this.pendingRun = null;
     this.paused = false;
     this.keyCaptureActive = false;
     this.lastPauseToggleTime = performance.now();
@@ -2325,11 +2380,26 @@ export class XenocryptEngine {
     this.lastPrepBeepSec = 0;
     this.spawnQueue = [];
     this.waveClock = 0;
+    this.radio.reset();
+    this.lastRadioId = null;
+    this.resetWeaponUnlocks();
+    this.resetTowerUnlocks();
+    this.doubleJumpUnlocked = false;
+    this.airJumpAvailable = false;
+    this.playerGrounded = true;
+    this.coyoteTimer = 0;
+    this.mods = this.upgrades.computeModifiers();
+    const rebuild = !this.titleWorldReady;
+    if (rebuild) this.rebuildTitleWorld();
+    this.setMode('title');
+    if (rebuild) this.compileBackdrop();
+  }
+
+  /** After a sector has been played: a fresh atrium with the title's skirmish in it */
+  private rebuildTitleWorld(): void {
     this.clearAliens();
     this.resetShowcaseLayout();
     this.shipProps.reset();
-    this.radio.reset();
-    this.lastRadioId = null;
     this.shutterActiveTimer = 0;
     this.airlockVentTimer = 0;
     this.cargoDropActive = false;
@@ -2340,16 +2410,10 @@ export class XenocryptEngine {
     this.turretOverchargeTimer = 0;
     this.dungeon.setShutterClosed(false);
     this.pathfinder.setShutterClosed(false);
-    this.resetWeaponUnlocks();
-    this.resetTowerUnlocks();
-    this.doubleJumpUnlocked = false;
-    this.airJumpAvailable = false;
-    this.playerGrounded = true;
-    this.coyoteTimer = 0;
     this.applyCryoWingState(false, true, true);
     this.loadSectorWorld('atrium', { savePrevious: false, restoreTowers: false, unlockGear: false });
     this.spawnDemoSkirmish();
-    this.setMode('title');
+    this.titleWorldReady = true;
   }
 
   public updateSettings(patch: {
@@ -2373,7 +2437,7 @@ export class XenocryptEngine {
       // If user manually tweaks individual knobs without specifying preset, mark as custom
       if (
         patch.graphics.preset === undefined &&
-        (patch.graphics.pixelRatioScale !== undefined ||
+        (patch.graphics.resolution !== undefined ||
           patch.graphics.shadows !== undefined ||
           patch.graphics.bloom !== undefined ||
           patch.graphics.fog !== undefined)
@@ -2454,11 +2518,11 @@ export class XenocryptEngine {
   private applySettingsToEngine(prev?: GameSettings, resizeIfNeeded = true): void {
     const s = this.settings;
     this.sound.setVolumes(s.sound);
+    this.redrawBackdrop();
 
-    const targetRatio = Math.min(s.graphics.pixelRatioScale, 2);
-    const ratioChanged = !prev || Math.abs(prev.graphics.pixelRatioScale - s.graphics.pixelRatioScale) > 0.01;
+    const ratioChanged = !prev || prev.graphics.resolution !== s.graphics.resolution;
     if (ratioChanged) {
-      this.renderer.setPixelRatio(targetRatio);
+      this.renderer.setPixelRatio(this.scenePixelRatio());
       if (resizeIfNeeded) this.handleResize();
     }
 
@@ -2510,10 +2574,90 @@ export class XenocryptEngine {
     }
   }
 
+  /** Swaps the dungeon and the specimen lab, with the lights and haze that belong to each */
+  private dressScene(relight: boolean): void {
+    const inLab = this.mode === 'lab';
+    this.scene.fog = inLab || !this.settings.graphics.fog ? null : this.dungeonFog;
+    this.lab.setActive(inLab);
+    if (relight) this.applySectorMood();
+    this.dungeon.group.visible = !inLab;
+    this.playerRig.root.visible = !inLab;
+    this.gameplayGroup.visible = !inLab;
+    if (this.keyDirLight) {
+      this.keyDirLight.castShadow = !inLab && this.settings.graphics.shadows !== 'off';
+    }
+  }
+
+  /** Has the driver compile what the title camera has yet to pan past, so it never stops a menu */
+  private compileBackdrop(): void {
+    // Shaders differ between the screen and the composer's target
+    this.renderer.setRenderTarget(this.composer?.renderTarget1 ?? null);
+    this.renderer.compile(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
+  }
+
+  /**
+   * The lab has its own lights, so every material in it needs a shader the dungeon never uses.
+   * Compile those in the background from the title, then draw each specimen once off screen,
+   * so neither opening the lab nor switching specimen waits for the graphics driver.
+   */
+  private warmLab(): void {
+    // Same format as the composer's target: shaders and GPU pipelines are specific to it
+    const target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 });
+    const cam = new THREE.PerspectiveCamera(60, 1, 0.25, 100);
+    cam.position.copy(this.lab.origin).add(new THREE.Vector3(0, 6, 16));
+    cam.lookAt(this.lab.origin.x, this.lab.origin.y + 2, this.lab.origin.z);
+    cam.updateMatrixWorld();
+
+    const insideLab = (work: () => void): void => {
+      const mode = this.mode;
+      this.mode = 'lab';
+      this.dressScene(true);
+      this.renderer.setRenderTarget(target);
+      work();
+      this.renderer.setRenderTarget(null);
+      this.mode = mode;
+      this.dressScene(true);
+    };
+
+    const waiting = [...ALIEN_SPECIES_ORDER];
+    const drawNext = (): void => {
+      // Already in the lab, or busy playing: whatever is left can load when it is needed
+      const species = this.mode === 'title' || this.mode === 'staging' || this.mode === 'upgrades' ? waiting.shift() : undefined;
+      if (!species) {
+        target.dispose();
+        return;
+      }
+      insideLab(() => this.lab.withOnly(species, () => this.renderer.render(this.scene, cam)));
+      window.setTimeout(drawNext, 60);
+    };
+
+    let compiled: Promise<unknown> = Promise.resolve();
+    insideLab(() => {
+      // `compile` counts the lights of both arguments, so the lab must not be in the scene as well
+      this.scene.remove(this.lab.group);
+      compiled = this.renderer.compileAsync(this.lab.group, cam, this.scene);
+      this.scene.add(this.lab.group);
+    });
+    void compiled.then(drawNext);
+  }
+
   public setMode(newMode: GameMode): void {
     this.sound.unlock();
+    if (newMode === 'play') {
+      this.titleWorldReady = false;
+      if (this.pendingRun) {
+        this.restoreFromSave({ ...this.pendingRun, mode: 'play' });
+        this.paused = false;
+        this.sound.setPaused(false);
+        this.emitHud();
+        return;
+      }
+    }
     const prevMode = this.mode;
+    const wasCovered = this.menuCoversScene();
     this.mode = newMode;
+    if (this.menuCoversScene() !== wasCovered) this.handleResize();
     if (newMode !== 'play') {
       this.sectorHeldTimer = 0;
       this.paused = false;
@@ -2521,16 +2665,7 @@ export class XenocryptEngine {
       this.sound.setPaused(false);
       this.exitPointerLockSafely();
     }
-    this.scene.fog = newMode === 'lab' || !this.settings.graphics.fog ? null : this.dungeonFog;
-    this.lab.setActive(newMode === 'lab');
-    if ((newMode === 'lab') !== (prevMode === 'lab')) this.applySectorMood();
-    const inLab = newMode === 'lab';
-    this.dungeon.group.visible = !inLab;
-    this.playerRig.root.visible = !inLab;
-    this.gameplayGroup.visible = !inLab;
-    if (this.keyDirLight) {
-      this.keyDirLight.castShadow = !inLab && this.settings.graphics.shadows !== 'off';
-    }
+    this.dressScene((newMode === 'lab') !== (prevMode === 'lab'));
     this.sound.setSceneMix(newMode);
     if (newMode === 'play') {
       this.leftMouseDown = false;
@@ -3646,6 +3781,9 @@ export class XenocryptEngine {
   private handleResize = (): void => {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
+    this.redrawBackdrop();
+    // The window may have moved to a display with a different pixel density
+    this.renderer.setPixelRatio(this.scenePixelRatio());
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
@@ -4539,7 +4677,26 @@ export class XenocryptEngine {
     this.tickHudEmit(dt);
   };
 
+  /** The deck plan, upgrades and settings panel is over the scene */
+  private menuCoversScene(): boolean {
+    return this.mode === 'staging' || this.mode === 'upgrades';
+  }
+
+  // The scene and the menu share the GPU: drawn at full size behind a menu, the scene makes hover
+  // highlights trail the cursor
+  private scenePixelRatio(): number {
+    const chosen = renderPixelRatio(this.settings.graphics.resolution, window.devicePixelRatio);
+    return this.menuCoversScene() ? Math.min(chosen, XenocryptEngine.MENU_PIXEL_RATIO) : chosen;
+  }
+
+  /** Call when something behind the pause menu has changed, so the canvas catches up */
+  private redrawBackdrop(): void {
+    this.backdropRedrawUntil = performance.now() + 300;
+  }
+
   private renderFrame(): void {
+    // Nothing moves while paused, so the last frame can stay on the canvas
+    if (this.paused && performance.now() > this.backdropRedrawUntil) return;
     if (this.debugCam) {
       this.camera.position.copy(this.debugCam.pos);
       this.camera.lookAt(this.debugCam.look);
@@ -9927,7 +10084,7 @@ export class XenocryptEngine {
       nearbyProp,
       patchMood: this.patchMood,
       shutterClosed: this.shutterActiveTimer > 0,
-      sectorId: this.activeSector.id,
+      sectorId: this.pendingRun?.activeSectorId ?? this.activeSector.id,
       sectorIndex: this.activeSector.index,
       totalSectors: SECTORS.length,
       sectorName: this.activeSector.name,

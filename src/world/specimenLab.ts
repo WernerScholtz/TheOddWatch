@@ -139,6 +139,13 @@ export class SpecimenLab {
     this.orbitPitch = species === 'matriarch' ? 0.16 : 0.2;
   }
 
+  /** Runs `work` with just one specimen on the turntable, then puts the current one back */
+  public withOnly(species: AlienSpeciesId, work: () => void): void {
+    for (const [sp, rig] of this.rigs) rig.root.visible = sp === species;
+    work();
+    for (const [sp, rig] of this.rigs) rig.root.visible = sp === this.activeSpecies;
+  }
+
   public setAnimState(state: AlienAnimState): void {
     this.animState = state;
     const rig = this.rigs.get(this.activeSpecies);

@@ -1,4 +1,5 @@
 export type GraphicsPreset = 'low' | 'medium' | 'high' | 'ultra' | 'custom';
+export type RenderResolution = 'performance' | 'balanced' | 'quality' | 'native' | 'supersampled';
 export type ShadowQuality = 'off' | 'standard' | 'high';
 export type AimConvergenceMode = 'dynamic' | 'world' | 'clamped';
 
@@ -36,7 +37,7 @@ export interface MouseSettings {
 
 export interface GraphicsSettings {
   preset: GraphicsPreset;
-  pixelRatioScale: number; // 0.5, 0.75, 1.0, 1.5, 2.0 (capped to device DPR or up to 2)
+  resolution: RenderResolution;
   shadows: ShadowQuality;
   bloom: boolean;
   bloomStrength: number; // 0..0.8
@@ -105,33 +106,61 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   lockAim: 'KeyL',
 };
 
+/** `scale` is the rendered width and height as a share of what the display can show */
+export const RESOLUTION_STEPS: { id: RenderResolution; label: string; scale: number }[] = [
+  { id: 'performance', label: 'Performance', scale: 0.5 },
+  { id: 'balanced', label: 'Balanced', scale: 0.7 },
+  { id: 'quality', label: 'Quality', scale: 0.85 },
+  { id: 'native', label: 'Native', scale: 1 },
+  { id: 'supersampled', label: 'Supersampled', scale: 1.5 },
+];
+
+/** More rendered pixels per CSS pixel than this costs far more than it shows */
+const MAX_PIXEL_RATIO = 2;
+
+/** Supersampling is only worth offering on displays with room left under the cap */
+export function resolutionSteps(devicePixelRatio: number): typeof RESOLUTION_STEPS {
+  return RESOLUTION_STEPS.filter((s) => s.id !== 'supersampled' || devicePixelRatio < 1.5);
+}
+
+export function renderPixelRatio(resolution: RenderResolution, devicePixelRatio: number): number {
+  const native = Math.min(devicePixelRatio || 1, MAX_PIXEL_RATIO);
+  const scale = RESOLUTION_STEPS.find((s) => s.id === resolution)?.scale ?? 1;
+  return Math.min(native * scale, MAX_PIXEL_RATIO);
+}
+
+/** On a dense (Retina) display, half of native already matches a standard display's pixel count */
+const DENSE_DISPLAY = window.devicePixelRatio >= 1.5;
+const EVERYDAY_RESOLUTION: RenderResolution = DENSE_DISPLAY ? 'performance' : 'native';
+const HIGH_RESOLUTION: RenderResolution = DENSE_DISPLAY ? 'balanced' : 'native';
+
 export const GRAPHICS_PRESETS: Record<
   Exclude<GraphicsPreset, 'custom'>,
   Omit<GraphicsSettings, 'preset' | 'showFps' | 'fov' | 'exposure'>
 > = {
   low: {
-    pixelRatioScale: 0.75,
+    resolution: DENSE_DISPLAY ? 'performance' : 'balanced',
     shadows: 'off',
     bloom: false,
     bloomStrength: 0,
     fog: false,
   },
   medium: {
-    pixelRatioScale: 1.0,
+    resolution: EVERYDAY_RESOLUTION,
     shadows: 'standard',
     bloom: true,
     bloomStrength: 0.16,
     fog: true,
   },
   high: {
-    pixelRatioScale: 1.0,
+    resolution: HIGH_RESOLUTION,
     shadows: 'high',
     bloom: true,
     bloomStrength: 0.22,
     fog: true,
   },
   ultra: {
-    pixelRatioScale: 2.0,
+    resolution: 'native',
     shadows: 'high',
     bloom: true,
     bloomStrength: 0.3,
@@ -154,7 +183,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   keyboard: { ...DEFAULT_KEY_BINDINGS },
   graphics: {
     preset: 'high',
-    pixelRatioScale: 1.0,
+    resolution: HIGH_RESOLUTION,
     shadows: 'high',
     bloom: true,
     bloomStrength: 0.22,
@@ -247,9 +276,8 @@ export function loadSettings(): GameSettings {
       if (g.preset === 'low' || g.preset === 'medium' || g.preset === 'high' || g.preset === 'ultra' || g.preset === 'custom') {
         base.graphics.preset = g.preset;
       }
-      if (typeof g.pixelRatioScale === 'number') {
-        base.graphics.pixelRatioScale = clamp(g.pixelRatioScale, 0.5, 2.0);
-      }
+      const step = RESOLUTION_STEPS.find((s) => s.id === g.resolution);
+      if (step) base.graphics.resolution = step.id;
       if (g.shadows === 'off' || g.shadows === 'standard' || g.shadows === 'high') {
         base.graphics.shadows = g.shadows;
       }

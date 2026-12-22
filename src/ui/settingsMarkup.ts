@@ -1,6 +1,6 @@
 import type { HudSnapshot } from '../types';
 import { TOWERS, WEAPONS } from '../game/data';
-import { KEY_BIND_LIST, formatKeyCode, type KeyBindAction } from '../game/settings';
+import { KEY_BIND_LIST, formatKeyCode, type KeyBindAction, renderPixelRatio, resolutionSteps, type RenderResolution } from '../game/settings';
 
 export type SettingsTab = 'sound' | 'controls' | 'graphics' | 'gameplay';
 
@@ -17,8 +17,12 @@ const TABS: Array<[SettingsTab, string]> = [
   ['gameplay', 'Camera and cheats'],
 ];
 
-const row = (label: string, note: string, control: string, off = false): string =>
-  `<div class="st-row${off ? ' off' : ''}"><div><b>${label}</b><p>${note}</p></div><div class="st-ctl">${control}</div></div>`;
+/** A gauge beside a setting's name that says, on hover or focus, what it costs */
+const speedHint = (text: string): string =>
+  `<span class="st-speed" tabindex="0" aria-label="${text}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15a8 8 0 1 1 14 0M10 12l4-4"/></svg><span aria-hidden="true">${text}</span></span>`;
+
+const row = (label: string, note: string, control: string, off = false, speed = ''): string =>
+  `<div class="st-row${off ? ' off' : ''}"><div><b>${label}</b>${speed ? speedHint(speed) : ''}<p>${note}</p></div><div class="st-ctl">${control}</div></div>`;
 
 const slider = (key: string, min: number, max: number, step: number, value: number, shown: string, disabled = false): string =>
   `<input type="range" min="${min}" max="${max}" step="${step}" value="${Math.round(value)}" data-range="${key}"${disabled ? ' disabled' : ''}><output data-val="${key}">${shown}</output>`;
@@ -67,18 +71,34 @@ function controls(snap: HudSnapshot, view: SettingsView): string {
   );
 }
 
+/** Named steps, with the pixel counts they work out to in this window */
+function resolution(current: RenderResolution): string {
+  const dpr = window.devicePixelRatio || 1;
+  const steps = resolutionSteps(dpr);
+  // A step this display does not offer renders the same as native
+  const shown = steps.some((s) => s.id === current) ? current : 'native';
+  const size = (ratio: number): string => `${Math.floor(window.innerWidth * ratio)} × ${Math.floor(window.innerHeight * ratio)}`;
+  return row(
+    'Resolution',
+    `Renders at ${size(renderPixelRatio(shown, dpr))}, shown at ${size(dpr)}.`,
+    pick('resolution', steps.map((s): [RenderResolution, string] => [s.id, s.label]), shown),
+    false,
+    'Higher is slower'
+  );
+}
+
 function graphics(snap: HudSnapshot, view: SettingsView): string {
   const g = snap.settings.graphics;
   return (
-    row('Quality', 'Start here if the game runs slowly.', pick('preset', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], g.preset)) +
-    row('Resolution', 'The biggest single effect on frame rate.', pick('scale', [[0.5, '50%'], [0.75, '75%'], [1, '100%'], [1.5, '150%'], [2, '200%']], g.pixelRatioScale)) +
-    row('Shadows', 'Cast by you, the aliens and your traps.', pick('shadow', [['off', 'Off'], ['standard', 'Standard'], ['high', 'High']], g.shadows)) +
-    row('Brightness', 'Raise it if the corridors are too dark to read.', slider('exposure', 80, 170, 2, g.exposure * 100, g.exposure.toFixed(2))) +
-    row('Field of view', 'Wider shows more of the room.', slider('fov', 50, 85, 1, g.fov, `${Math.round(g.fov)}°`)) +
-    row('Glow and film look', 'Light bloom, grain and colour grading.', toggle('data-toggle="bloom"', g.bloom, 'Glow and film look')) +
-    row('Glow strength', 'How far bright things bleed into the dark.', slider('bloomStrength', 0, 80, 2, g.bloomStrength * 100, pct(g.bloomStrength), !g.bloom), !g.bloom) +
-    row('Haze', 'Thickens the air with distance.', toggle('data-toggle="fog"', g.fog, 'Haze')) +
-    row('Frame rate counter', 'Top right corner. F3 does the same.', toggle('data-toggle="showFps"', view.showFps, 'Frame rate counter'))
+    row('Quality', 'Start here if the game runs slowly.', pick('preset', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], g.preset), false, 'Higher is slower') +
+    resolution(g.resolution) +
+    row('Shadows', 'Cast by you, the aliens and your traps.', pick('shadow', [['off', 'Off'], ['standard', 'Standard'], ['high', 'High']], g.shadows), false, 'Higher is slower') +
+    row('Brightness', 'Raise it if the corridors are too dark to read.', slider('exposure', 80, 170, 2, g.exposure * 100, g.exposure.toFixed(2)), false, 'No effect on speed') +
+    row('Field of view', 'Wider shows more of the room.', slider('fov', 50, 85, 1, g.fov, `${Math.round(g.fov)}°`), false, 'Wider is slightly slower') +
+    row('Glow and film look', 'Light bloom, grain and colour grading.', toggle('data-toggle="bloom"', g.bloom, 'Glow and film look'), false, 'On is slower') +
+    row('Glow strength', 'How far bright things bleed into the dark.', slider('bloomStrength', 0, 80, 2, g.bloomStrength * 100, pct(g.bloomStrength), !g.bloom), !g.bloom, 'No effect on speed') +
+    row('Haze', 'Thickens the air with distance.', toggle('data-toggle="fog"', g.fog, 'Haze'), false, 'No effect on speed') +
+    row('Frame rate counter', 'Top right corner. F3 does the same.', toggle('data-toggle="showFps"', view.showFps, 'Frame rate counter'), false, 'No effect on speed')
   );
 }
 
