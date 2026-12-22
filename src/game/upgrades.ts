@@ -9,6 +9,13 @@ export function getUpgradeNodeCost(node: UpgradeNodeDef, currentRank = 0): numbe
   return Math.round((node.cost * TIER_COST[node.tier] * Math.pow(1.68, r)) / 5) * 5;
 }
 
+/** Modifiers with a single upgrade installed, for showing what its ranks add up to */
+export function modifiersFor(id: string, rank: number): ComputedModifiers {
+  const alone = new UpgradeState();
+  alone.ranks[id] = rank;
+  return alone.computeModifiers();
+}
+
 export class UpgradeState {
   public ranks: Record<string, number> = {};
 

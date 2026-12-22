@@ -1,9 +1,9 @@
-import type { AlienAnimState, HudSnapshot, UpgradeBranch, UpgradeNodeDef } from '../types';
+import type { AlienAnimState, ComputedModifiers, HudSnapshot, UpgradeBranch, UpgradeNodeDef } from '../types';
 import { ALIEN_SPECIES, ALIEN_SPECIES_ORDER, UPGRADE_TREE, WEAPONS } from '../game/data';
 import { SECTORS } from '../game/sectors';
 import { PATCH_FIELD_NOTES } from '../game/story';
 import { STRAINS } from '../game/strains';
-import type { UpgradeState } from '../game/upgrades';
+import { modifiersFor, type UpgradeState } from '../game/upgrades';
 import { iconImg } from './playHud';
 import { renderPatchPortrait } from './portraits';
 
@@ -44,7 +44,59 @@ const GLYPHS: Record<string, string> = {
 const glyph = (id: string): string => `<svg class="ut-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="${GLYPHS[id] ?? GLYPHS.core}"/></svg>`;
 
 const COL_X = [22, 50, 78];
-const TIER_Y = [8, 29.5, 51, 66, 85];
+const TIER_Y = [7, 29, 51, 70, 90];
+
+type Stat = [label: string, value: (m: ComputedModifiers) => string];
+
+const more = (mult: number): string => `+${Math.round((mult - 1) * 100)}%`;
+const less = (mult: number): string => `${mult < 1 ? '−' : ''}${Math.round((1 - mult) * 100)}%`;
+const share = (part: number): string => `${Math.round(part * 100)}%`;
+const secs = (s: number): string => `+${s.toFixed(1)} s`;
+
+/** What each upgrade changes, read off the modifiers the game itself fights with */
+const NODE_STATS: Record<string, Stat[]> = {
+  ars_base: [['Weapon damage', (m) => more(m.weaponDamageMult)], ['Fire rate', (m) => more(m.weaponFireRateMult)]],
+  ars_pierce: [['Extra aliens pierced', (m) => `+${m.pierceBonus}`]],
+  ars_crit: [['Critical chance', (m) => share(m.critChance)], ['Critical damage', (m) => share(m.critMult)]],
+  ars_thermal: [['Weapon damage', (m) => more(m.weaponDamageMult)], ['Laser width', (m) => more(m.laserWidthMult)]],
+  ars_blast: [['Blast radius', (m) => more(m.aoeMult)], ['Vortex pull', (m) => more(m.singularityPullMult)]],
+  ars_apex: [['Weapon damage', (m) => more(m.weaponDamageMult)], ['Fire rate', (m) => more(m.weaponFireRateMult)]],
+  fort_base: [
+    ['Defense damage', (m) => more(m.towerDamageMult)],
+    ['Barricade strength', (m) => more(m.barricadeHpMult)],
+    ['Tier 2 defenses', (m) => (m.maxTowerTier >= 2 ? 'Open' : 'Locked')],
+  ],
+  fort_arc: [['Extra arc targets', (m) => `+${m.arcChainBonus}`], ['Stun time', (m) => secs(m.arcStunBonus)]],
+  fort_cryo: [['Slow strength', (m) => `+${share(m.cryoSlowBonus)}`], ['Chill time', (m) => secs(m.cryoDurationBonus)]],
+  fort_spikes: [
+    ['Spike and crusher wait', (m) => less(m.spikeCooldownMult)],
+    ['Barricade thorns', (m) => `${m.barricadeThorns}`],
+    ['Barricade strength', (m) => more(m.barricadeHpMult)],
+  ],
+  fort_range: [['Defense range', (m) => more(m.towerRangeMult)], ['Defense fire rate', (m) => more(m.towerFireRateMult)]],
+  fort_rotary: [['Sentry barrels', (m) => `${m.sentryBarrelCount}`], ['Sentry fire rate', (m) => more(m.sentryFireRateMult)]],
+  fort_apex: [['Defense damage', (m) => more(m.towerDamageMult)], ['Tier 3 defenses', (m) => (m.maxTowerTier >= 3 ? 'Open' : 'Locked')]],
+  cmd_base: [['Scrap per kill', (m) => more(m.scrapMult)], ['Scrap a second', (m) => `+${m.passiveScrapPerSec}`]],
+  cmd_aegis: [['Core shield', (m) => `${m.coreMaxShield}`], ['Recharge a second', (m) => `${m.coreRegenPerSec}`]],
+  cmd_exo: [['Move speed', (m) => more(m.playerMoveSpeedMult)], ['Dash wait', (m) => less(m.playerDashCooldownMult)]],
+  cmd_discount: [['Build and upgrade costs', (m) => less(1 - m.buildDiscount)]],
+  cmd_combo: [['Your hits on held aliens', (m) => more(m.weakpointStunBonus)], ['Defense hits on held aliens', (m) => more(m.thermalShockMult)]],
+  cmd_apex: [
+    ['Your hits on held aliens', (m) => more(m.weakpointStunBonus)],
+    ['Defense hits on held aliens', (m) => more(m.thermalShockMult)],
+    ['Scrap per kill', (m) => more(m.scrapMult)],
+  ],
+};
+
+/** Running total of one upgrade's ranks, beside what the next rank would make it */
+function statTable(node: UpgradeNodeDef, rank: number): string {
+  const now = modifiersFor(node.id, rank);
+  const next = rank < node.maxRank ? modifiersFor(node.id, rank + 1) : null;
+  const rows = (NODE_STATS[node.id] ?? [])
+    .map(([label, value]) => `<tr><th scope="row">${label}</th><td>${value(now)}</td>${next ? `<td>${value(next)}</td>` : ''}</tr>`)
+    .join('');
+  return `<table class="ut-stats"><thead><tr><td></td><th scope="col">Now</th>${next ? '<th scope="col">Next rank</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>`;
+}
 
 export function nodeDetailMarkup(node: UpgradeNodeDef, upgrades: UpgradeState, scrap: number): string {
   const rank = upgrades.getRank(node.id);
@@ -64,6 +116,7 @@ export function nodeDetailMarkup(node: UpgradeNodeDef, upgrades: UpgradeState, s
     <h2>${esc(node.name)}</h2>
     <p class="ut-rank">Rank ${rank} of ${node.maxRank}</p>
     <p class="ut-what">${esc(node.shortDesc)}</p>
+    ${statTable(node, rank)}
     <p class="ut-why">${esc(node.detail)}</p>
     ${foot}`;
 }
@@ -86,10 +139,12 @@ export function upgradeTreeMarkup(snap: HudSnapshot, upgrades: UpgradeState, sel
       .map((n) => {
         const rank = upgrades.getRank(n.id);
         const state = rank >= n.maxRank ? 'max' : upgrades.canPurchase(n, snap.scrap) ? 'can' : upgrades.isUnlocked(n) ? 'poor' : 'shut';
-        const pips = Array.from({ length: n.maxRank }, (_, i) => `<i class="${i < rank ? 'on' : ''}"></i>`).join('');
-        const foot = state === 'max' ? 'Installed' : num(upgrades.getNodeCost(n, rank));
+        // Rank pips run down the left of the plate, then the right, leaving the wires clear above and below
+        const pips = Array.from({ length: n.maxRank }, (_, i) => `<i class="${i < rank ? 'on' : ''}"></i>`);
+        const half = Math.ceil(n.maxRank / 2);
+        const ranks = n.maxRank > 1 ? `<span class="ut-pips"><span>${pips.slice(0, half).join('')}</span><span>${pips.slice(half).join('')}</span></span>` : '';
         return `<button class="ut-node ${state}${n.tier === 4 ? ' cap' : ''}${n.id === selected ? ' sel' : ''}" style="left:${COL_X[n.col]}%;top:${TIER_Y[n.tier]}%" data-upgrade="${n.id}" data-node="${n.id}" aria-label="${esc(n.name)}, rank ${rank} of ${n.maxRank}">
-          <span class="ut-plate">${glyph(n.icon)}</span><span class="ut-pips">${pips}</span><b>${esc(n.name)}</b><small>${foot}</small></button>`;
+          <span class="ut-plate">${glyph(n.icon)}</span>${ranks}</button>`;
       })
       .join('');
     const got = nodes.reduce((s, n) => s + upgrades.getRank(n.id), 0);
