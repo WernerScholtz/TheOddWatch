@@ -342,7 +342,7 @@ export class PlayHud {
     skill('skDash', s.dashReady);
     skill('skJump', s.doubleJumpUnlocked ? (s.doubleJumpReady ? 1 : 0.35) : 0);
     this.set('jumpLock', s.doubleJumpUnlocked ? '1' : '', (v) => (this.el('skJump').style.display = v ? '' : 'none'));
-    const st = s.playerCorroding ? 'Corroding' : s.playerSlowRemaining > 0 && s.playerSlowPct > 0 ? `Slowed ${s.playerSlowPct}%` : s.playerBoostActive ? 'Boosted' : '';
+    const st = s.playerCorroding ? 'Corroding' : s.playerSlowRemaining > 0 && s.playerSlowPct > 0 ? `Slowed ${s.playerSlowPct}%` : '';
     this.text('status', st);
   }
 

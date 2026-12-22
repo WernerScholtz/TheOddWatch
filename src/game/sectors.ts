@@ -31,17 +31,6 @@ export interface SectorWaveDef {
   entries: SectorWaveEntry[];
 }
 
-export interface BoostPadAnchor {
-  id: string;
-  col: number;
-  row: number;
-  dirX: number; // normalized boost launch direction
-  dirZ: number;
-  speed: number; // target horizontal boost velocity (m/s)
-  color: string;
-  label?: string;
-}
-
 export interface WindowWallSpan {
   id: string;
   side: 'north' | 'south' | 'east' | 'west';
@@ -130,7 +119,6 @@ export interface SectorDef {
   pillars: Array<[number, number]>;
   skylights: Array<{ col: number; row: number; radius: number }>;
   windowWalls: WindowWallSpan[];
-  boostPads: BoostPadAnchor[];
   props: SectorPropPlacement[];
   waves: SectorWaveDef[];
   walkableTiles: number;
@@ -196,14 +184,12 @@ type PlannedFields =
   | 'playerStartYaw'
   | 'skylights'
   | 'windowWalls'
-  | 'boostPads'
   | 'props'
   | 'walkableTiles'
   | 'walkableSqm'
   | 'bboxSqm';
 
 interface SectorBase extends Omit<SectorDef, PlannedFields> {
-  boostPads: Array<Omit<BoostPadAnchor, 'col' | 'row' | 'dirX' | 'dirZ'>>;
   props: Array<Omit<SectorPropPlacement, 'col' | 'row' | 'targetCol' | 'targetRow'>>;
 }
 
@@ -235,11 +221,6 @@ function finalizeSector(base: SectorBase): SectorDef {
       windowTopY: Math.min(w.topY, base.ceilingHeight - 1.2),
       isPanoramicHero: w.hero,
     })),
-    boostPads: base.boostPads.map((b, i) => {
-      const [col, row, deg] = plan.boostPads[i];
-      const a = (deg * Math.PI) / 180;
-      return { ...b, col, row, dirX: Math.cos(a), dirZ: Math.sin(a) };
-    }),
     props: base.props.map((p) => {
       const { at, target } = plan.props[p.id];
       return { ...p, col: at[0], row: at[1], targetCol: target[0], targetRow: target[1] };
@@ -294,12 +275,6 @@ export const SECTORS: SectorDef[] = [
         fogDensity: 0.0028,
         spacePalette: 'amber_dust',
       },
-      boostPads: [
-        { id: 'al_bp_1', speed: 34, color: '#ffaa3b' },
-        { id: 'al_bp_2', speed: 34, color: '#56e8ff' },
-        { id: 'al_bp_3', speed: 32, color: '#ffaa3b' },
-        { id: 'al_bp_4', speed: 32, color: '#ffaa3b' },
-      ],
       props: [
         {
           id: 'al_vent',
@@ -428,12 +403,6 @@ export const SECTORS: SectorDef[] = [
         fogDensity: 0.0026,
         spacePalette: 'cryo_cyan',
       },
-      boostPads: [
-        { id: 'cr_bp_1', speed: 34, color: '#62ebff' },
-        { id: 'cr_bp_2', speed: 34, color: '#62ebff' },
-        { id: 'cr_bp_3', speed: 32, color: '#a8f8ff' },
-        { id: 'cr_bp_4', speed: 32, color: '#a8f8ff' },
-      ],
       props: [
         {
           id: 'cr_valve',
@@ -567,12 +536,6 @@ export const SECTORS: SectorDef[] = [
         fogDensity: 0.0028,
         spacePalette: 'amber_dust',
       },
-      boostPads: [
-        { id: 'sm_bp_1', speed: 35, color: '#ff7224' },
-        { id: 'sm_bp_2', speed: 35, color: '#ffbe54' },
-        { id: 'sm_bp_3', speed: 32, color: '#ff7224' },
-        { id: 'sm_bp_4', speed: 32, color: '#ff7224' },
-      ],
       props: [
         {
           id: 'sm_drop',
@@ -706,12 +669,6 @@ export const SECTORS: SectorDef[] = [
         fogDensity: 0.0022,
         spacePalette: 'bio_emerald',
       },
-      boostPads: [
-        { id: 'hy_bp_1', speed: 36, color: '#4effb0' },
-        { id: 'hy_bp_2', speed: 36, color: '#4effb0' },
-        { id: 'hy_bp_3', speed: 34, color: '#78f4ff' },
-        { id: 'hy_bp_4', speed: 34, color: '#78f4ff' },
-      ],
       props: [
         {
           id: 'hy_cryo',
@@ -855,12 +812,6 @@ export const SECTORS: SectorDef[] = [
         fogDensity: 0.0024,
         spacePalette: 'violet_void',
       },
-      boostPads: [
-        { id: 'cm_bp_1', speed: 36, color: '#ff70d6' },
-        { id: 'cm_bp_2', speed: 36, color: '#5ae2ff' },
-        { id: 'cm_bp_3', speed: 34, color: '#ff70d6' },
-        { id: 'cm_bp_4', speed: 34, color: '#ff70d6' },
-      ],
       props: [
         {
           id: 'cm_decoy',
@@ -1003,12 +954,6 @@ export const SECTORS: SectorDef[] = [
         fogDensity: 0.0018,
         spacePalette: 'nebula_blue',
       },
-      boostPads: [
-        { id: 'br_bp_1', speed: 38, color: '#56e8ff' },
-        { id: 'br_bp_2', speed: 38, color: '#ffd178' },
-        { id: 'br_bp_3', speed: 35, color: '#56e8ff' },
-        { id: 'br_bp_4', speed: 35, color: '#56e8ff' },
-      ],
       props: [
         {
           id: 'br_shutter',
@@ -1151,12 +1096,6 @@ export const SECTORS: SectorDef[] = [
         fogDensity: 0.0022,
         spacePalette: 'violet_void',
       },
-      boostPads: [
-        { id: 'xc_bp_1', speed: 40, color: '#d05bff' },
-        { id: 'xc_bp_2', speed: 40, color: '#d05bff' },
-        { id: 'xc_bp_3', speed: 38, color: '#56e8ff' },
-        { id: 'xc_bp_4', speed: 38, color: '#56e8ff' },
-      ],
       props: [
         {
           id: 'xc_vent',
@@ -1300,17 +1239,6 @@ export const SECTORS: SectorDef[] = [
         spacePalette: 'starlight_gold',
       },
       // COLOSSAL 38m-tall panoramic space windows wrapping ALL FOUR sides of the 50m atrium!
-      // Outer expressway ring of Mag-Lev Boost Pads so Patch rockets around all 4 flanks!
-      boostPads: [
-        { id: 'at_bp_nw', speed: 44, color: '#ffd166' },
-        { id: 'at_bp_ne', speed: 44, color: '#56e8ff' },
-        { id: 'at_bp_se', speed: 44, color: '#ffd166' },
-        { id: 'at_bp_sw', speed: 44, color: '#56e8ff' },
-        { id: 'at_bp_w', speed: 42, color: '#ffd166' },
-        { id: 'at_bp_e', speed: 42, color: '#ffd166' },
-        { id: 'at_bp_n', speed: 42, color: '#56e8ff' },
-        { id: 'at_bp_s', speed: 42, color: '#56e8ff' },
-      ],
       props: [
         {
           id: 'at_repair',

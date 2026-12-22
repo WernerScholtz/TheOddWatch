@@ -442,7 +442,6 @@ export interface HudSnapshot {
   clearedSectors?: SectorId[];
   lastClearReport?: SectorClearReport | null;
   showcaseAllSectorsUnlocked?: boolean;
-  playerBoostActive?: boolean;
   sectorInteractiveProps?: Array<{ id: string; label: string; ready: boolean; cooldownRemaining: number }>;
   coreDamageFlash?: number;
   savedGame?: SavedGameSummary | null;

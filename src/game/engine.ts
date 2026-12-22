@@ -231,9 +231,6 @@ export class XenocryptEngine {
   private activeWaveHpScale = 1;
   private activeWaveSpeedScale = 1;
   private activeWaveBountyScale = 1;
-  private playerBoostTimer = 0;
-  private playerBoostCooldown = 0;
-  private playerBoostVel = new THREE.Vector3();
   private coreDamageFlash = 0;
   /** Seconds left on the minimap's portal-breach warning */
   private coreBreachTimer = 0;
@@ -1497,8 +1494,6 @@ export class XenocryptEngine {
     this.playerGrounded = true;
     this.airJumpAvailable = false;
     this.coyoteTimer = 0;
-    this.playerBoostTimer = 0;
-    this.playerBoostCooldown = 0;
     this.camYaw = nextSector.playerStartYaw;
     this.playerYaw = -nextSector.playerStartYaw;
     this.camPitch = THREE.MathUtils.clamp(
@@ -5007,12 +5002,7 @@ export class XenocryptEngine {
     this.camera.lookAt(lx, ly, lz);
 
     const baseFov = this.settings.graphics.fov;
-    const targetFov =
-      this.playerBoostTimer > 0
-        ? Math.min(102, baseFov + 14)
-        : this.dashTimer > 0
-        ? Math.min(98, baseFov + 10)
-        : baseFov;
+    const targetFov = this.dashTimer > 0 ? Math.min(98, baseFov + 10) : baseFov;
     this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 9));
     this.camera.updateProjectionMatrix();
   }
@@ -5111,36 +5101,7 @@ export class XenocryptEngine {
     let nextX = this.playerPos.x;
     let nextZ = this.playerPos.z;
 
-    // Trigger Mag-Lev Boost Pads across colossal 230m-282m sector halls!
-    this.playerBoostCooldown = Math.max(0, this.playerBoostCooldown - dt);
-    if (this.playerBoostTimer > 0) this.playerBoostTimer = Math.max(0, this.playerBoostTimer - dt);
-    if (this.playerBoostCooldown <= 0 && this.sectorDungeon) {
-      for (let i = 0; i < this.sectorDungeon.boostPads.length; i++) {
-        const pad = this.sectorDungeon.boostPads[i];
-        const padY = this.groundY(pad.x, pad.z);
-        if (
-          Math.abs(this.playerPos.y - padY) < 1.5 &&
-          Math.hypot(this.playerPos.x - pad.x, this.playerPos.z - pad.z) <= pad.radius
-        ) {
-          this.playerBoostTimer = 0.78;
-          this.playerBoostCooldown = 0.9;
-          this.playerBoostVel.set(pad.dirX * pad.speed, 0, pad.dirZ * pad.speed);
-          this.sound.playBoostPad();
-          this.spawnBurst(pad.x, padY + 0.35, pad.z, 12, pad.color, 9);
-          break;
-        }
-      }
-    }
-
-    if (this.playerBoostTimer > 0) {
-      nextX += this.playerBoostVel.x * dt;
-      nextZ += this.playerBoostVel.z * dt;
-      if (moving) {
-        move.normalize();
-        nextX += move.x * speed * 0.4 * dt;
-        nextZ += move.z * speed * 0.4 * dt;
-      }
-    } else if (this.dashTimer > 0) {
+    if (this.dashTimer > 0) {
       this.dashTimer -= dt;
       nextX += this.dashDir.x * dashSpeed * dt;
       nextZ += this.dashDir.z * dashSpeed * dt;
@@ -5160,7 +5121,7 @@ export class XenocryptEngine {
     const fromZ = this.playerPos.z;
     this.movePlayerOnTerrain(nextX, nextZ);
     this.settlePlayerHeight(dt);
-    if (this.playerGrounded && this.dashTimer <= 0 && this.playerBoostTimer <= 0) {
+    if (this.playerGrounded && this.dashTimer <= 0) {
       this.stepDistance += Math.hypot(this.playerPos.x - fromX, this.playerPos.z - fromZ);
       if (this.stepDistance > 3.3) {
         this.stepDistance = 0;
@@ -5266,7 +5227,7 @@ export class XenocryptEngine {
     }
   }
 
-  /** Walks in short strides so a dash or boost can never skip through a wall, ledge or rail */
+  /** Walks in short strides so a dash can never skip through a wall, ledge or rail */
   private movePlayerOnTerrain(targetX: number, targetZ: number): void {
     const totalX = targetX - this.playerPos.x;
     const totalZ = targetZ - this.playerPos.z;
@@ -10103,7 +10064,6 @@ export class XenocryptEngine {
       clearedSectors: Array.from(this.clearedSectors),
       lastClearReport: this.lastClearReport,
       showcaseAllSectorsUnlocked: this.showcaseAllSectorsUnlocked,
-      playerBoostActive: this.playerBoostTimer > 0,
       coreDamageFlash: this.coreDamageFlash,
       minimap: this.mode === 'play' ? this.buildMinimapSnapshot() : undefined,
       savedGame: this.savedGameSummary,

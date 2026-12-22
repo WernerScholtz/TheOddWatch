@@ -42,8 +42,6 @@ export interface SectorPlan {
     topY: number;
     hero?: boolean;
   }>;
-  /** [col, row, headingDegrees] in the order the sector lists its boost pads; 0 = east, 90 = south */
-  boostPads: Array<[number, number, number]>;
   /** Console position and effect target, keyed by prop id */
   props: Record<string, { at: Pt; target: Pt }>;
   /** Themed set pieces standing on the deck */
@@ -128,7 +126,6 @@ function airlock(): SectorPlan {
       { side: 'north', start: 29, end: 56, edge: 6, depth: 4, bottomY: 4, topY: 13.5 },
       { side: 'south', start: 49, end: 60, edge: 44, depth: 4, bottomY: 4, topY: 13.5 },
     ],
-    boostPads: [[54.6, 26.5, 180], [18, 26.5, 0], [32, 9.2, 0], [54, 43, 180]],
     props: {
       al_vent: { at: [14.6, 30.4], target: [12.6, 26.5] },
       al_cargo: { at: [42.6, 30.6], target: [32.4, 27] },
@@ -217,7 +214,6 @@ function cryo(): SectorPlan {
       { side: 'north', start: 20, end: 45, edge: 4, depth: 7, bottomY: 4, topY: 15 },
       { side: 'south', start: 57, end: 66, edge: 34, depth: 3, bottomY: 4.2, topY: 15 },
     ],
-    boostPads: [[53, 26.5, 180], [16, 26.5, 0], [32, 8.1, 0], [32, 45, 180]],
     props: {
       cr_valve: { at: [34.6, 24.6], target: [32, 26.5] },
       cr_decoy: { at: [22.8, 22.6], target: [18, 26.5] },
@@ -303,7 +299,6 @@ function smelter(): SectorPlan {
       { side: 'north', start: 38, end: 58, edge: 7, depth: 4, bottomY: 4.4, topY: 18 },
       { side: 'south', start: 9, end: 20, edge: 46, depth: 4, bottomY: 2.4, topY: 16 },
     ],
-    boostPads: [[47.6, 28.8, 180], [18, 27, 0], [45.6, 9.8, 0], [31, 41.6, 0]],
     props: {
       sm_drop: { at: [41.6, 24.8], target: [37, 26.5] },
       sm_shutter: { at: [44, 41.6], target: [38, 42.8] },
@@ -395,7 +390,6 @@ function hydroponics(): SectorPlan {
       { side: 'north', start: 11, end: 29, edge: 9, depth: 5, bottomY: 1.6, topY: 22, hero: true },
       { side: 'south', start: 11, end: 29, edge: 44, depth: 5, bottomY: 1.6, topY: 22, hero: true },
     ],
-    boostPads: [[50.4, 22.8, 180], [12.4, 27, 0], [36, 12.6, 0], [31.6, 41.6, 180]],
     props: {
       hy_cryo: { at: [27.4, 24], target: [29, 22] },
       hy_decoy: { at: [37.4, 16.6], target: [34, 15] },
@@ -484,7 +478,6 @@ function commons(): SectorPlan {
       { side: 'south', start: 56, end: 66, edge: 35, depth: 4, bottomY: 4.2, topY: 15.5 },
       { side: 'north', start: 10, end: 20, edge: 6, depth: 4, bottomY: 2, topY: 14 },
     ],
-    boostPads: [[45.8, 29.6, 180], [16, 26.5, 0], [52.6, 9, 0], [40, 45.2, 0]],
     props: {
       cm_decoy: { at: [38.6, 23], target: [35, 22] },
       cm_drop: { at: [22.6, 24.4], target: [18, 26.5] },
@@ -569,7 +562,6 @@ function bridge(): SectorPlan {
       { side: 'north', start: 50, end: 67, edge: 15, depth: 7, bottomY: -0.6, topY: 20.5, hero: true },
       { side: 'south', start: 50, end: 67, edge: 38, depth: 7, bottomY: -0.6, topY: 20.5, hero: true },
     ],
-    boostPads: [[48.6, 22.6, 180], [15.6, 20, 100], [30, 16.8, 118], [30, 36.2, 242]],
     props: {
       br_shutter: { at: [28.6, 22.4], target: [26.8, 21] },
       br_cryo: { at: [48.6, 30.8], target: [47, 26.5] },
@@ -659,7 +651,6 @@ function xenocrypt(): SectorPlan {
       { side: 'south', start: 55, end: 66, edge: 47, depth: 5, bottomY: 6.4, topY: 25, hero: true },
       { side: 'north', start: 2, end: 14, edge: 9, depth: 5, bottomY: 6.4, topY: 25, hero: true },
     ],
-    boostPads: [[33.4, 9.2, 0], [33, 43.6, 180], [52.8, 28.6, 270], [17.8, 24, 90]],
     props: {
       xc_vent: { at: [24.2, 23.4], target: [18.2, 27.4] },
       xc_decoy: { at: [44.6, 19.8], target: [46.6, 27.5] },
@@ -753,10 +744,6 @@ function atrium(): SectorPlan {
       { side: 'south', start: 53, end: 81, edge: 62, depth: 9, bottomY: 6.6, topY: 42, hero: true },
       { side: 'west', start: 28, end: 43, edge: 2, depth: 5, bottomY: 9.8, topY: 42, hero: true },
       { side: 'east', start: 28, end: 43, edge: 85, depth: 5, bottomY: 9.8, topY: 42, hero: true },
-    ],
-    boostPads: [
-      ...around(cx, cy, 28.6, 225, 315, 45, 135).map(([c, r], i): [number, number, number] => [c, r, 315 + i * 90]),
-      [32.6, 35.5, 180], [54.4, 35.5, 0], [43.5, 24.6, 270], [43.5, 46.4, 90],
     ],
     props: {
       at_repair: { at: [46.6, 39.4], target: [43.5, 35.5] },

@@ -22,21 +22,9 @@ import { type BreachSite, buildHiveBreaches } from './hiveBreach';
 import { buildSectorDressing } from './sectorDressing';
 import { buildSectorLamps } from './sectorLamps';
 
-export interface SectorBoostPadRuntime {
-  id: string;
-  x: number;
-  z: number;
-  radius: number;
-  dirX: number;
-  dirZ: number;
-  speed: number;
-  color: string;
-}
-
 export interface SectorDungeonVisuals extends DungeonVisuals {
   sector: SectorDef;
   spaceExterior: SpaceExteriorSystem;
-  boostPads: SectorBoostPadRuntime[];
   /** Wall points that leak steam */
   steamVents: Array<{ x: number; y: number; z: number; nx: number; nz: number }>;
   /** Alert level (0 calm .. 1 red alert) and how busy the breaches are (0..1) */
@@ -571,68 +559,6 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     });
   }
 
-  // ================== ANIMATED MAG-LEV BOOST PADS ==================
-  const boostPads: SectorBoostPadRuntime[] = [];
-  const boostUniformsList: Array<{ uTime: { value: number } }> = [];
-  for (const bp of sector.boostPads) {
-    const [bx, bz] = sectorGridToWorld(sector, bp.col, bp.row);
-    // The chevrons run towards +V, which this plane lays down along -Z
-    const yaw = Math.atan2(-bp.dirX, -bp.dirZ);
-    const uniforms = {
-      uTime: { value: 0 },
-      uColor: { value: new THREE.Color(bp.color) },
-    };
-    boostUniformsList.push(uniforms);
-
-    const padMat = trackMat(
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        uniforms,
-        vertexShader: `
-          varying vec2 vUv;
-          void main() {
-            vUv = uv;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }
-        `,
-        fragmentShader: `
-          uniform float uTime;
-          uniform vec3 uColor;
-          varying vec2 vUv;
-          void main() {
-            float side = abs(vUv.x * 2.0 - 1.0);
-            float ends = smoothstep(0.0, 0.16, vUv.y) * smoothstep(1.0, 0.84, vUv.y);
-            float cy = fract(vUv.y * 4.0 - uTime * 1.9 - side * 0.55);
-            float chevron = smoothstep(0.0, 0.1, cy) * smoothstep(0.34, 0.12, cy) * smoothstep(0.78, 0.6, side);
-            float travel = 0.35 + 0.65 * smoothstep(0.0, 1.0, fract(vUv.y - uTime * 0.48));
-            float rail = smoothstep(0.045, 0.0, abs(side - 0.9));
-            float a = (chevron * 0.5 * travel + rail * 0.6 + 0.03 * (1.0 - side)) * ends;
-            gl_FragColor = vec4(uColor, a);
-          }
-        `,
-      })
-    );
-    const padPlane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(T * 1.15, T * 2.4)), padMat);
-    padPlane.rotation.x = -Math.PI * 0.5;
-    padPlane.rotation.z = yaw;
-    padPlane.position.set(bx, deckY(bx, bz) + 0.045, bz);
-    group.add(padPlane);
-
-    boostPads.push({
-      id: bp.id,
-      x: bx,
-      z: bz,
-      radius: T * 1.05,
-      dirX: bp.dirX,
-      dirZ: bp.dirZ,
-      speed: bp.speed,
-      color: bp.color,
-    });
-  }
-
   // ================== HIVE BREACHES ==================
   const mood = SECTOR_MOODS[sector.id];
   const spawnClusters = clusterSpawnTiles(sector.spawnTiles, 4.5);
@@ -817,47 +743,6 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   spores.frustumCulled = false;
   group.add(spores);
 
-  // Subtle ambient steam plumes
-  const steamPlumes: DungeonVisuals['steamPlumes'] = [];
-  const steamMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: pal.lightSecondary,
-      map: tex.particleSoft,
-      transparent: true,
-      opacity: 0.11,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    })
-  );
-  // Turned to the camera on the GPU and faded out as the camera gets close or the card meets the
-  // deck: seen edge-on or from inside, a flat card shows up as a wall of colour with a hard edge.
-  steamMat.customProgramCacheKey = () => 'xenocrypt-steam-plume';
-  steamMat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vSteamFade;')
-      .replace(
-        '#include <project_vertex>',
-        `vec2 cardScale = vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz));
-        vec4 mvPosition = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        vSteamFade = smoothstep(7.0, 15.0, -mvPosition.z) * smoothstep(0.34, 0.72, uv.y);
-        mvPosition.xy += transformed.xy * cardScale;
-        gl_Position = projectionMatrix * mvPosition;`
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vSteamFade;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vSteamFade;');
-  };
-  const plumeGeo = trackGeo(new THREE.PlaneGeometry(6.2, 6.2));
-  for (let i = 0; i < Math.min(4, sector.boostPads.length); i++) {
-    const bp = sector.boostPads[i];
-    const [px, pz] = sectorGridToWorld(sector, bp.col, bp.row);
-    const plume = new THREE.Mesh(plumeGeo, steamMat);
-    const plumeY = deckY(px, pz);
-    plume.position.set(px, plumeY + 1.2, pz);
-    group.add(plume);
-    steamPlumes.push({ mesh: plume, phase: i * 0.25, baseX: px, baseY: plumeY + 0.5, baseZ: pz });
-  }
-
   // ================== BUILD HOVER GHOST PREVIEW ==================
   const buildGhost = new THREE.Group();
   buildGhost.visible = false;
@@ -926,7 +811,6 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     lamps.update(t, safeDt, alertLevel);
     breaches.update(t, safeDt, breachActivity);
     for (const sm of shaftMats) sm.uniforms.uTime.value = t;
-    for (const bu of boostUniformsList) bu.uTime.value = t;
     for (const fn of animatedSignatures) fn(t);
     architecture.update(t);
 
@@ -937,12 +821,6 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     core.update(t, shieldRatio, coreHpRatio);
 
     sporeUniforms.uTime.value = t;
-
-    for (const sp of steamPlumes) {
-      const u = (t * 0.2 + sp.phase) % 1;
-      sp.mesh.position.y = sp.baseY + u * 5.2;
-      sp.mesh.scale.setScalar(0.6 + u * 0.95);
-    }
 
     for (const h of droneHatches) {
       const target = h.openTarget ? 1 : 0;
@@ -987,7 +865,6 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   return {
     sector,
     spaceExterior,
-    boostPads,
     steamVents: dressing.vents,
     setAlert: (alert, activity) => {
       alertLevel = alert;
@@ -1017,7 +894,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     buildGhostWire,
     buildGhostMat,
     buildRangeRing,
-    steamPlumes,
+    steamPlumes: [],
     isInsideSkylight,
     setBuildSurfaceMode,
     setCryoWingUnlocked: () => {},

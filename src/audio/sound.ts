@@ -1998,15 +1998,6 @@ export class SoundEngine {
     }
   }
 
-  public playBoostPad(): void {
-    if (!this.canPlay('boost_pad', 220, true)) return;
-    const out = this.createVoiceOutput(this.getSpatial(undefined, 0.25), 0.72, { ui: true });
-    if (!out) return;
-    this.oscAt(out.in, 0.0, 180, 620, 0.32, 'triangle', 0.14, 0.015, 2200);
-    this.oscAt(out.in, 0.04, 320, 980, 0.28, 'sine', 0.1, 0.02);
-    this.noiseAt(out.in, 'pink', 0.0, 0.42, 400, 2600, 2.0, 'bandpass', 0.16, 0.02);
-  }
-
   public playSectorDeploy(): void {
     if (!this.canPlay('sector_deploy', 350, true)) return;
     const out = this.createVoiceOutput(this.getSpatial(undefined, 0.2), 1.4, { ui: true });
