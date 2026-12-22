@@ -47,6 +47,7 @@ import {
 import { UpgradeState } from './upgrades';
 import {
   RadioQueueController,
+  SECTOR_DEBRIEF,
   STARTING_TOWERS,
   getStoryActForWave,
 } from './story';
@@ -404,6 +405,8 @@ export class XenocryptEngine {
   private introCooldown = 0;
   /** Real seconds of slow motion left after a decisive kill */
   private slowMo = 0;
+  /** Seconds left before a held sector hands over to the deck plan */
+  private sectorHeldTimer = 0;
   private endlessBest = new Map<SectorId, number>();
   private playerMaxHp = 150;
   private playerSlowAmount = 0;
@@ -1317,13 +1320,13 @@ export class XenocryptEngine {
       this.paused = true;
       this.sound.setPaused(true);
       this.showBanner(
-        `GAME RESTORED — ${this.activeSector.shortName.toUpperCase()} WAVE ${this.activeSectorWave}`,
+        `${this.activeSector.shortName}, wave ${this.activeSectorWave}`,
         '#4effc6'
       );
     } else if (data.mode === 'play') {
-      this.showBanner(`GAME RESTORED — ${this.activeSector.shortName.toUpperCase()}`, '#4effc6');
+      this.showBanner(this.activeSector.shortName, '#4effc6');
     } else {
-      this.showBanner('GAME RESTORED', '#4effc6');
+      this.showBanner('Welcome back', '#4effc6');
     }
   }
 
@@ -1588,7 +1591,7 @@ export class XenocryptEngine {
     const def = SECTOR_MAP[sectorId];
     if (!def) return;
     if (!this.isSectorUnlocked(sectorId)) {
-      this.showBanner(`CLEAR ${def.requiresSectors.map((r) => SECTOR_MAP[r].shortName.toUpperCase()).join(' & ')} FIRST`, '#ff5c72');
+      this.showBanner(`Hold ${def.requiresSectors.map((r) => SECTOR_MAP[r].shortName).join(' and ')} first`, '#ff5c72');
       this.emitHud();
       return;
     }
@@ -1624,7 +1627,7 @@ export class XenocryptEngine {
     this.seenIntros.add(`sector:${sectorId}`);
     if (!firstVisit) this.radio.enqueueOnce(`sector_${sectorId}_intro`, { replace: true });
     this.showBanner(
-      `SECTOR ${def.index + 1}/8: ${def.name.toUpperCase()} • ${def.waves.length} WAVES`,
+      def.name,
       def.accentColor
     );
     if (firstVisit) this.playArrival();
@@ -2293,6 +2296,7 @@ export class XenocryptEngine {
     this.director.abort();
     this.cineAlarm = false;
     this.slowMo = 0;
+    this.sectorHeldTimer = 0;
     if (this.hasActiveRun && !this.gameOver) {
       this.saveGame();
     }
@@ -2608,6 +2612,7 @@ export class XenocryptEngine {
   }
 
   public startWave(waveNum?: number): void {
+    if (this.sectorHeldTimer > 0) return;
     this.sound.unlock();
     this.saveGame();
     this.waveCheckpoint = this.hasActiveRun ? this.lastSave : null;
@@ -2622,7 +2627,7 @@ export class XenocryptEngine {
     /** Endless: every pass through the sector's waves comes back harder */
     const over = Math.max(0, this.activeSectorWave - sectorWaves.length);
     const swarm = DIFFICULTY_MAP[this.difficulty].count * (1 + over * 0.05);
-    this.activeWaveHpScale = (def.hpScale ?? 1) * (1 + over * 0.13);
+    this.activeWaveHpScale = over > 0 ? Math.max(...sectorWaves.map((w) => w.hpScale ?? 1)) * (1 + over * 0.09) : (def.hpScale ?? 1);
     this.activeWaveSpeedScale = def.speedScale ?? 1;
     this.activeWaveBountyScale = def.bountyScale ?? 1;
 
@@ -2651,7 +2656,7 @@ export class XenocryptEngine {
         ? '#d05bff'
         : this.activeSector.accentColor;
     this.showBanner(
-      `${this.activeSector.shortName.toUpperCase()} • WAVE ${this.activeSectorWave}${this.endless ? '' : `/${sectorWaves.length}`}: ${def.title.toUpperCase()}`,
+      over > 0 ? `Wave ${this.activeSectorWave}` : `Wave ${this.activeSectorWave}: ${def.title}`,
       bannerColor
     );
     if (this.activeSector.id === 'atrium' && def.number === sectorWaves.length) {
@@ -2659,6 +2664,8 @@ export class XenocryptEngine {
     } else if (def.entries.some((e) => e.species === 'matriarch')) {
       this.unlockWeapon('singularity', { silent: true });
       this.radio.enqueueOnce('boss_spawn', { replace: true });
+    } else {
+      this.radio.enqueueOnce(`sector_${this.activeSector.id}_w${this.activeSectorWave}`);
     }
     this.saveGame();
     this.emitHud();
@@ -2678,7 +2685,7 @@ export class XenocryptEngine {
     });
     this.waveActive = true;
     this.sound.playWaveHorn();
-    this.showBanner('ALL-SPECIES SURGE — ACTIVE BREACHES', '#c850ff');
+    this.showBanner('All species at once', '#c850ff');
     this.emitHud();
   }
 
@@ -2697,8 +2704,8 @@ export class XenocryptEngine {
     this.sound.playWaveHorn();
     this.showBanner(
       unlockedNova
-        ? 'APEX DETECTED: BROOD MATRIARCH • NOVA LAUNCHER UNLOCKED!'
-        : 'APEX DETECTED: BROOD MATRIARCH',
+        ? 'Brood Matriarch. Nova launcher unlocked'
+        : 'Brood Matriarch',
       '#d65aff'
     );
     this.radio.enqueueOnce('boss_spawn', { replace: true });
@@ -2718,7 +2725,7 @@ export class XenocryptEngine {
       this.applyCryoWingState(true, false, silent);
     } else if (!silent) {
       this.sound.playUpgrade();
-      this.showBanner('ALL MAP WINGS ALREADY UNLOCKED', '#ffd166');
+      this.showBanner('Everything is already open', '#ffd166');
     }
     if (!silent) this.emitHud();
   }
@@ -2736,7 +2743,7 @@ export class XenocryptEngine {
     this.scrap = Math.max(this.scrap, 3000);
     this.sound.playBulkheadUnlock();
     this.sound.playUpgrade();
-    this.showBanner('ALL UNLOCKS OVERRIDDEN: MAP, WEAPONS, DEFENSES & UPGRADES', '#ffd166');
+    this.showBanner('Everything unlocked', '#ffd166');
     this.saveGame();
     this.emitHud();
   }
@@ -2747,7 +2754,7 @@ export class XenocryptEngine {
     this.airJumpAvailable = true;
     if (!opts?.silent) {
       this.sound.playUpgrade();
-      this.showBanner('UNLOCKED: THRUSTER DOUBLE JUMP (SPACE ×2)', '#56f2ff');
+      this.showBanner('Double jump unlocked', '#56f2ff');
     }
     return true;
   }
@@ -2784,15 +2791,15 @@ export class XenocryptEngine {
         if (unlockedWallBlades) unlockedGear.push('WALL BLADES');
         this.showBanner(
           unlockedGear.length > 0
-            ? `WING 2: CRYO MED-BAY • ${unlockedGear.join(' + ')} UNLOCKED!`
-            : 'WING 2 UNLOCKED: CRYO FOUNDRY & MED-BAY',
+            ? `Med-bay open. New: ${unlockedGear.join(', ')}`
+            : 'Med-bay open',
           '#66f0ff'
         );
         this.radio.enqueueOnce('cryo_unlock', { replace: true });
         this.recoilShake = Math.max(this.recoilShake, 0.35);
       } else {
         this.sound.playShutterSlam();
-        this.showBanner('CRYO BULKHEADS SEALED', '#ffaa3b');
+        this.showBanner('Med-bay sealed', '#ffaa3b');
       }
     }
   }
@@ -2812,7 +2819,7 @@ export class XenocryptEngine {
       this.sound.playAirlockVent();
       this.sound.playPatchChirp('curious');
       this.spawnShockwave(tx, ty + 0.35, tz, 8.5, '#ff6b4a', 0.55);
-      this.showBanner('AIRLOCK DECOMPRESSION — SUCTION ACTIVE!', '#ff6b4a');
+      this.showBanner('Airlock open', '#ff6b4a');
       this.radio.enqueue('prop_airlock_vent', { replace: true });
     } else if (prop.kind === 'cargo_drop') {
       const cargo = this.shipProps.getCargoDropState();
@@ -2822,7 +2829,7 @@ export class XenocryptEngine {
       this.cargoDropPrevBottomY = cargo.bottomY;
       this.sound.playCargoSnap();
       this.sound.playPatchChirp('happy');
-      this.showBanner('CARGO DROP RELEASED!', '#ffaa3b');
+      this.showBanner('Freight released', '#ffaa3b');
       this.radio.enqueue('prop_cargo_drop', { replace: true });
     } else if (prop.kind === 'cryo_valve') {
       this.cryoValveTimer = prop.activeDuration;
@@ -2835,10 +2842,10 @@ export class XenocryptEngine {
         this.sound.playUpgrade();
         this.playerRig.triggerHappyBounce?.();
         this.patchHappyTimer = 1.6;
-        this.showBanner('LIQUID-N2 RUPTURED • CRYO-VEX FROST CANNON UNLOCKED!', '#66f0ff');
+        this.showBanner('Coolant burst. Frost cannon unlocked', '#66f0ff');
         this.radio.enqueueOnce('unlock_cryo_cannon', { replace: true });
       } else {
-        this.showBanner('LIQUID-N2 LINE RUPTURED — FLASH FREEZE!', '#66f0ff');
+        this.showBanner('Coolant burst', '#66f0ff');
         this.radio.enqueue('prop_cryo_valve', { replace: true });
       }
     } else if (prop.kind === 'holo_decoy') {
@@ -2848,7 +2855,7 @@ export class XenocryptEngine {
       this.sound.playHoloDecoy();
       this.sound.playPatchChirp('happy');
       this.spawnShockwave(tx, ty + 0.35, tz, 6.2, '#56e8ff', 0.5);
-      this.showBanner('DECOY ACTIVE: FREE COFFEE IN SECTOR B!', '#56e8ff');
+      this.showBanner('Free coffee', '#56e8ff');
       this.radio.enqueue('prop_holo_decoy', { replace: true });
     } else if (prop.kind === 'blast_shutter') {
       this.shutterActiveTimer = prop.activeDuration;
@@ -2857,7 +2864,7 @@ export class XenocryptEngine {
       this.sound.playShutterSlam();
       this.sound.playPatchChirp('alert');
       this.recoilShake = Math.max(this.recoilShake, 0.4);
-      this.showBanner('SOUTH GATE SHUTTER SEALED (14s)', '#ff4f5e');
+      this.showBanner('Gate shut for 14 seconds', '#ff4f5e');
       this.radio.enqueue('prop_blast_shutter', { replace: true });
     } else if (prop.kind === 'repair_terminal') {
       this.turretOverchargeTimer = prop.activeDuration;
@@ -2875,7 +2882,7 @@ export class XenocryptEngine {
       this.patchHappyTimer = 1.6;
       this.spawnShockwave(tx, ty + 0.35, tz, 11.5, '#ffd166', 0.65);
       this.spawnBurst(tx, ty + 1.3, tz, 18, '#ffd166', 8);
-      this.showBanner('AEGIS OVERCHARGE — REPAIRED & +35% ROF!', '#ffd166');
+      this.showBanner('Overcharge: repaired, guns 35% faster', '#ffd166');
       this.radio.enqueue('prop_repair_terminal', { replace: true });
     }
 
@@ -2976,7 +2983,7 @@ export class XenocryptEngine {
       });
       this.spawnBurst(cargo.centerX, cargo.floorY + 0.8, cargo.centerZ, 22, '#ffaa3b', 11);
       this.recoilShake = Math.max(this.recoilShake, 0.55);
-      this.showBanner('CARGO DROP IMPACT!', '#ffaa3b');
+      
 
       // Radial shockwave pushes & damages nearby grounded enemies WITHOUT squashing them
       for (const a of this.aliens) {
@@ -3036,7 +3043,7 @@ export class XenocryptEngine {
       this.patchHappyTimer = 1.6;
       if (options?.banner !== false) {
         const spec = WEAPON_MAP[id];
-        this.showBanner(`NEW WEAPON UNLOCKED: ${spec.name.toUpperCase()} [${spec.index}]`, spec.color);
+        this.showBanner(`New weapon: ${spec.name}`, spec.color);
       }
     }
     return true;
@@ -3055,7 +3062,7 @@ export class XenocryptEngine {
     if (!silent) {
       this.sound.playUpgrade();
       this.showBanner(
-        added ? 'ALL 6 WEAPONS UNLOCKED (SHOWCASE OVERRIDE)' : 'ALL WEAPONS ALREADY UNLOCKED',
+        added ? 'All weapons unlocked' : 'You already have every weapon',
         '#ffd166'
       );
       this.saveGame();
@@ -3084,7 +3091,7 @@ export class XenocryptEngine {
       this.patchHappyTimer = 1.6;
       if (options?.banner !== false) {
         const spec = TOWER_MAP[type];
-        this.showBanner(`NEW DEFENSE UNLOCKED: ${spec.name.toUpperCase()} [${spec.slotKey}]`, spec.accentColor);
+        this.showBanner(`New trap: ${spec.name}`, spec.accentColor);
       }
     }
     return true;
@@ -3103,7 +3110,7 @@ export class XenocryptEngine {
     if (!silent) {
       this.sound.playUpgrade();
       this.showBanner(
-        added ? 'ALL 10 DEFENSES UNLOCKED (SHOWCASE OVERRIDE)' : 'ALL DEFENSES ALREADY UNLOCKED',
+        added ? 'All traps unlocked' : 'You already have every trap',
         '#ffd166'
       );
       this.saveGame();
@@ -3115,7 +3122,7 @@ export class XenocryptEngine {
     if (!this.unlockedWeapons.has(id)) {
       const spec = WEAPON_MAP[id];
       this.sound.playError();
-      this.showBanner(`LOCKED — ${spec.name.toUpperCase()} (${spec.unlockEventLabel.toUpperCase()})`, '#ffaa3b');
+      this.showBanner(`${spec.name} is still locked`, '#ffaa3b');
       this.emitHud();
       return;
     }
@@ -3147,7 +3154,7 @@ export class XenocryptEngine {
     if (type !== null && !this.unlockedTowers.has(type)) {
       const spec = TOWER_MAP[type];
       this.sound.playError();
-      this.showBanner(`LOCKED — ${spec.name.toUpperCase()} (${spec.unlockEventLabel.toUpperCase()})`, '#ffaa3b');
+      this.showBanner(`${spec.name} is still locked`, '#ffaa3b');
       this.emitHud();
       return;
     }
@@ -3235,7 +3242,7 @@ export class XenocryptEngine {
     this.scrap -= res.cost;
     this.recomputeModifiers();
     this.sound.playUpgrade();
-    this.showBanner('UPGRADE INSTALLED', '#4effc6');
+    this.showBanner('Upgrade installed', '#4effc6');
     this.saveGame();
     this.emitHud();
     return true;
@@ -3250,7 +3257,7 @@ export class XenocryptEngine {
     this.recomputeModifiers();
     this.scrap = Math.max(this.scrap, 3000);
     this.sound.playUpgrade();
-    this.showBanner('ALL SHOWCASE UPGRADES, WEAPONS & DEFENSES UNLOCKED', '#ffd166');
+    this.showBanner('Everything unlocked', '#ffd166');
     this.saveGame();
     this.emitHud();
   }
@@ -3325,7 +3332,7 @@ export class XenocryptEngine {
     if (!tw || tw.tier >= 3) return false;
     const nextTier = (tw.tier + 1) as 2 | 3;
     if (nextTier > this.mods.maxTowerTier) {
-      this.showBanner(`UNLOCK TIER ${nextTier} IN FORTRESS TREE`, '#ff6b7a');
+      this.showBanner(nextTier === 3 ? 'Tier 3 needs Bastion Overdrive' : 'Tier 2 needs Reinforced Foundations', '#ff6b7a');
       this.sound.playError();
       return false;
     }
@@ -3333,7 +3340,7 @@ export class XenocryptEngine {
     const baseCost = spec.upgradeCosts[tw.tier - 1];
     const cost = Math.round(baseCost * (1 - this.mods.buildDiscount));
     if (this.scrap < cost) {
-      this.showBanner('INSUFFICIENT SCRAP', '#ff6b7a');
+      this.showBanner('Not enough scrap', '#ff6b7a');
       this.sound.playError();
       return false;
     }
@@ -3393,7 +3400,7 @@ export class XenocryptEngine {
       crit: true,
     });
     this.sound.playSalvage();
-    this.showBanner(`REMOVED ${TOWER_MAP[tw.type].name.toUpperCase()} (+${val} SCRAP)`, '#7dffb3');
+    this.showBanner(`Sold for ${val} scrap`, '#7dffb3');
     this.saveGame();
     this.emitHud();
     return true;
@@ -4296,7 +4303,7 @@ export class XenocryptEngine {
           ? 'AIM AT ANY WALL OR PILLAR'
           : spec.mount === 'ceiling'
           ? 'AIM AT A CEILING, GANTRY OR TUNNEL ROOF'
-          : 'AIM AT FLOOR SURFACE');
+          : 'Aim at the floor');
       this.buildValid = false;
       this.sound.playError();
       this.emitHud();
@@ -4330,9 +4337,9 @@ export class XenocryptEngine {
     );
     this.sound.playBuild();
     if (preview.sealsPaths) {
-      this.showBanner('ALL PATHS SEALED — ALIENS BREACHING BARRICADES', '#ffb84d');
+      this.showBanner('No way through. They will chew the barricades', '#ffb84d');
     } else if (preview.sealsLarge) {
-      this.showBanner('NARROW GAP — LARGE ALIENS REROUTING / BREACHING', '#ffd166');
+      this.showBanner('That gap is too narrow for the big ones', '#ffd166');
     }
     this.selectedTowerId = tw.id;
     this.currentBuildPreview = null;
@@ -4373,6 +4380,10 @@ export class XenocryptEngine {
     }
 
     this.slowMo = Math.max(0, this.slowMo - dt);
+    if (this.sectorHeldTimer > 0 && this.mode === 'play') {
+      this.sectorHeldTimer -= dt;
+      if (this.sectorHeldTimer <= 0) this.openStagingMenu();
+    }
     this.introCooldown = Math.max(0, this.introCooldown - dt);
     const simScale = this.mode === 'upgrades' ? 0.08 : this.director.active ? this.director.simScale : this.slowMo > 0 ? 0.24 : 1.0;
     const sdt = dt * simScale;
@@ -4398,7 +4409,7 @@ export class XenocryptEngine {
       if (this.shutterActiveTimer <= 0) {
         this.dungeon.setShutterClosed(false);
         this.pathfinder.setShutterClosed(false);
-        this.showBanner('SOUTH GATE SHUTTER REOPENED', '#56e8ff');
+        this.showBanner('Gate open again', '#56e8ff');
       }
     }
     if (this.patchHappyTimer > 0) this.patchHappyTimer = Math.max(0, this.patchHappyTimer - dt);
@@ -5514,7 +5525,7 @@ export class XenocryptEngine {
     if (!hit) {
       this.currentBuildPreview = null;
       this.buildValid = false;
-      this.buildWarning = 'AIM AT FLOOR SURFACE';
+      this.buildWarning = 'Aim at the floor';
       this.hideBuildPreviews();
       return;
     }
@@ -5573,7 +5584,7 @@ export class XenocryptEngine {
       if (this.endless) this.endlessBest.set(sector.id, Math.max(this.endlessBest.get(sector.id) ?? 0, this.activeSectorWave));
       if (this.endless || this.activeSectorWave < sectorWaves.length) {
         this.showBanner(
-          `${sector.shortName.toUpperCase()} WAVE ${this.activeSectorWave} CLEARED! +${bonus} SCRAP`,
+          `Wave ${this.activeSectorWave} held. +${bonus} scrap`,
           '#7dffb3'
         );
         this.sound.playPatchChirp('happy');
@@ -5584,7 +5595,7 @@ export class XenocryptEngine {
         if (this.activeSectorWave === 1 && !this.doubleJumpUnlocked) {
           this.unlockDoubleJump({ silent: true });
           this.sound.playUpgrade();
-          this.showBanner(`WAVE 1 CLEARED! +${bonus} SCRAP • DOUBLE JUMP UNLOCKED!`, '#56f2ff');
+          this.showBanner(`Wave 1 held. +${bonus} scrap. Double jump unlocked`, '#56f2ff');
         }
         if (sector.id === 'airlock' && this.activeSectorWave === 2) this.unlockTower('mag_plate', { banner: true });
         this.activeSectorWave++;
@@ -5638,13 +5649,8 @@ export class XenocryptEngine {
           grade,
           unlockedWeapons: unlockedW,
           unlockedTowers: unlockedT,
-          debriefSpeaker: sector.index % 2 === 0 ? 'patch' : 'solaris',
-          debriefText:
-            sector.id === 'atrium'
-              ? 'All forty thousand sleepers are safe. Look out at those quiet stars, Patch — we brought them home!'
-              : nextDef
-              ? `Clean sweep! ${nextDef.name} is unlocked on your deckplan. Spend your Scrap, tune settings, and deploy when ready.`
-              : 'All decks holding steady! Inspect the deckplan to replay or defend any sector.',
+          debriefSpeaker: SECTOR_DEBRIEF[sector.id][0],
+          debriefText: SECTOR_DEBRIEF[sector.id][1],
         };
 
         this.cleanupSwarm.deploy();
@@ -5664,12 +5670,9 @@ export class XenocryptEngine {
             })
           );
         } else {
-          this.radio.enqueue('sector_cleared_staging', { replace: true });
-          this.showBanner(
-            `${sector.shortName.toUpperCase()} SECURED (${grade})! +${sector.clearBonusScrap}◆ • OPENING STAGING MENU`,
-            '#ffd166'
-          );
-          this.setMode('staging');
+          // A breath with the smoke still hanging before the report comes up
+          this.sectorHeldTimer = 3.6;
+          this.showBanner(`${sector.shortName} is ours`, '#ffb45a');
         }
       }
       this.saveGame();
@@ -7479,7 +7482,7 @@ export class XenocryptEngine {
       this.spawnBurst(tw.pos.x, tw.pos.y + 1.3, tw.pos.z, 22, '#ff9d42', 11);
       this.sound.playTowerDestroy(tw.pos);
       this.recoilShake = Math.max(this.recoilShake, 0.65);
-      this.showBanner(`${TOWER_MAP[tw.type].name.toUpperCase()} BREACHED!`, '#ff5c72');
+      this.showBanner(`${TOWER_MAP[tw.type].name} destroyed`, '#ff5c72');
       this.syncPathfinder();
       this.emitHud();
     } else if (attacker && tw.type === 'barricade' && tw.tier >= 2 && this.mods.barricadeThorns > 0) {
@@ -9759,7 +9762,7 @@ export class XenocryptEngine {
   }
 
   private getCurrentPlayerZone(): string {
-    return `${this.activeSector.shortName.toUpperCase()} (${this.activeSector.ceilingHeight}m)`;
+    return this.activeSector.shortName;
   }
 
   /** Motion tracker contacts, relative to the way PATCH faces: x right, z ahead, in metres */
@@ -9833,7 +9836,7 @@ export class XenocryptEngine {
       endless: this.endless,
       endlessBest: this.endlessBest.get(this.activeSector.id) ?? 0,
       difficulty: this.difficulty,
-      waveActive: this.waveActive,
+      waveActive: this.waveActive || this.sectorHeldTimer > 0,
       wavePrepRemaining: this.wavePrepRemaining,
       wavePrepDuration: this.wavePrepDuration,
       enemiesAlive: this.aliens.filter((a) => !a.dead).length,
@@ -9879,6 +9882,7 @@ export class XenocryptEngine {
       tacticalCam: this.tacticalCam,
       pointerLocked: this.pointerLocked,
       paused: this.paused,
+      runActive: this.hasActiveRun,
       muted: this.sound.muted,
       settings: this.paused ? cloneSettings(this.settings) : this.settings,
       bossInfo: boss

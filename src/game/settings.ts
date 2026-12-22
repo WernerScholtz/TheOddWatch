@@ -70,21 +70,21 @@ export interface KeyBindMeta {
 }
 
 export const KEY_BIND_LIST: KeyBindMeta[] = [
-  { action: 'moveForward', label: 'Move Forward', group: 'Movement' },
-  { action: 'moveBack', label: 'Move Backward', group: 'Movement' },
-  { action: 'moveLeft', label: 'Strafe Left', group: 'Movement' },
-  { action: 'moveRight', label: 'Strafe Right', group: 'Movement' },
-  { action: 'jump', label: 'Jump / Double Jump', group: 'Movement' },
-  { action: 'dash', label: 'Thruster Dash', group: 'Movement' },
-  { action: 'grenade', label: 'Throw Grenade (or right mouse)', group: 'Combat & Build' },
-  { action: 'interact', label: 'Rearm Sentry / Use Prop', group: 'Combat & Build' },
-  { action: 'upgrade', label: 'Upgrade Defense', group: 'Combat & Build' },
-  { action: 'salvage', label: 'Sell Defense', group: 'Combat & Build' },
-  { action: 'rotate', label: 'Rotate Defense', group: 'Combat & Build' },
-  { action: 'sendWave', label: 'Start Next Wave', group: 'Combat & Build' },
-  { action: 'tacticalCam', label: 'Large Map', group: 'Interface' },
-  { action: 'upgradeTree', label: 'Upgrade Tree', group: 'Interface' },
-  { action: 'lockAim', label: 'Capture Mouse', group: 'Interface' },
+  { action: 'moveForward', label: 'Move forward', group: 'Movement' },
+  { action: 'moveBack', label: 'Move backward', group: 'Movement' },
+  { action: 'moveLeft', label: 'Strafe left', group: 'Movement' },
+  { action: 'moveRight', label: 'Strafe right', group: 'Movement' },
+  { action: 'jump', label: 'Jump / double jump', group: 'Movement' },
+  { action: 'dash', label: 'Thruster dash', group: 'Movement' },
+  { action: 'grenade', label: 'Throw grenade (or right mouse)', group: 'Combat & Build' },
+  { action: 'interact', label: 'Rearm sentry / use prop', group: 'Combat & Build' },
+  { action: 'upgrade', label: 'Upgrade defense', group: 'Combat & Build' },
+  { action: 'salvage', label: 'Sell defense', group: 'Combat & Build' },
+  { action: 'rotate', label: 'Rotate defense', group: 'Combat & Build' },
+  { action: 'sendWave', label: 'Start next wave', group: 'Combat & Build' },
+  { action: 'tacticalCam', label: 'Large map', group: 'Interface' },
+  { action: 'upgradeTree', label: 'Upgrade tree', group: 'Interface' },
+  { action: 'lockAim', label: 'Capture mouse', group: 'Interface' },
 ];
 
 export const DEFAULT_KEY_BINDINGS: KeyBindings = {

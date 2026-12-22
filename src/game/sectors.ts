@@ -438,7 +438,7 @@ export const SECTORS: SectorDef[] = [
         {
           id: 'cr_valve',
           kind: 'cryo_valve',
-          label: 'BURST N2 VALVE',
+          label: 'BURST COOLANT VALVE',
           description: 'Floods the central Med-Bay with liquid-nitrogen mist, flash-freezing swarms.',
           effectRadius: 20,
           cooldown: 16,
@@ -1385,7 +1385,7 @@ export const SECTORS: SectorDef[] = [
           ],
         },
         {
-          title: 'APEX FINALE: Quiet Stars',
+          title: 'Quiet Stars',
           hpScale: 5.2,
           bountyScale: 1.6,
           entries: [

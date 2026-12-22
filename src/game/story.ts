@@ -1,4 +1,4 @@
-import type { AlienSpeciesId, PatchMood, RadioMessage, TowerType, WeaponId, WingId } from '../types';
+import type { AlienSpeciesId, PatchMood, RadioMessage, SectorId, TowerType, WeaponId, WingId } from '../types';
 
 export interface StoryActDef {
   act: number;
@@ -62,486 +62,159 @@ export function getStoryUnlockedTowersForWave(wave: number): TowerType[] {
   return unlocked;
 }
 
-export const STORY_BEATS: Record<string, RadioMessage[]> = {
-  intro: [
-    {
-      id: 'intro_patch_1',
-      speaker: 'patch',
-      mood: 'hit',
-      text: 'Alert! Unidentified wet footsteps on Deck 1. I JUST waxed that airlock grating.',
-      duration: 4.4,
-    },
-    {
-      id: 'intro_solaris_1',
-      speaker: 'solaris',
-      text: 'Morning, M-08! Hull breach confirmed. Under Maritime Salvage Clause 9, I am authorizing improvised defensive welding.',
-      duration: 5.2,
-    },
-    {
-      id: 'intro_patch_2',
-      speaker: 'patch',
-      mood: 'combat',
-      text: 'Authorization accepted. Setting mop to "stun." Nobody wakes the sleepers on my shift.',
-      duration: 4.3,
-    },
-  ],
+type Line = ['patch', string, PatchMood] | ['solaris', string];
 
-  wave_1_start: [
-    {
-      id: 'w1_start_solaris',
-      speaker: 'solaris',
-      text: 'Skitter Drones spilling through the Cargo Airlock. Funnel them past the Atrium killbox — and try not to scuff the chandeliers.',
-      duration: 4.6,
-    },
-    {
-      id: 'w1_start_patch',
-      speaker: 'patch',
-      mood: 'build',
-      text: 'Barricades down, sentry humming. Note to self: invoice the swarm for carpet cleaning.',
-      duration: 4.0,
-    },
-  ],
-
-  wave_1_clear: [
-    {
-      id: 'w1_clear_patch',
-      speaker: 'patch',
-      mood: 'happy',
-      text: 'Airlock swept! Only three minor acid puddles and one moderately traumatized pallet jack.',
-      duration: 4.2,
-    },
-    {
-      id: 'w1_clear_solaris',
-      speaker: 'solaris',
-      text: 'Gold star, Patch. I unlocked your thruster double-jump — go hop onto the conduit decks! Oh, and my hull sensors just twitched on the North Cryo wall.',
-      duration: 4.8,
-    },
-  ],
-
-  cryo_unlock: [
-    {
-      id: 'cryo_unlock_solaris_1',
-      speaker: 'solaris',
-      text: 'Warning: Cryo Med-Bay bulkheads unsealing! A cracked pod is leaking hostiles right beside 40,000 very loud roommates.',
-      duration: 5.2,
-    },
-    {
-      id: 'cryo_unlock_patch_1',
-      speaker: 'patch',
-      mood: 'hit',
-      text: 'They are flanking past the sleeping pods?! Oh no. Not the quiet zone.',
-      duration: 4.0,
-    },
-    {
-      id: 'cryo_unlock_solaris_2',
-      speaker: 'solaris',
-      text: 'Xeno Stalkers inbound. Good news: I just voided your warranty to unlock the Breach Shotgun, Cryo Slow Vent, and Wall Sawblades. Happy cleaning!',
-      duration: 5.4,
-    },
-  ],
-
-  wave_2_start: [
-    {
-      id: 'w2_start_solaris',
-      speaker: 'solaris',
-      text: 'Multi-lane contacts detected. Keep an eye on the Atrium choke points — and remember your existing Airlock traps are still live.',
-      duration: 4.6,
-    },
-    {
-      id: 'w2_start_patch',
-      speaker: 'patch',
-      mood: 'combat',
-      text: 'Two wings, zero coffee, one tiny custodian. Let us sweep.',
-      duration: 3.8,
-    },
-  ],
-
-  wave_2_clear: [
-    {
-      id: 'w2_clear_solaris',
-      speaker: 'solaris',
-      text: 'Airlock and Med-Bay are holding! I siphoned spare smelter power onto your rig — ARC-9 Plasma Rifle, Arc Stun Pylon, and Wall Incinerator unlocked.',
-      duration: 5.0,
-    },
-    {
-      id: 'w2_clear_patch',
-      speaker: 'patch',
-      mood: 'happy',
-      text: 'Ooh, glowing green! Totally OSHA-compliant... probably.',
-      duration: 3.9,
-    },
-  ],
-
-  wave_3_start: [
-    {
-      id: 'w3_start_solaris',
-      speaker: 'solaris',
-      text: 'Act III escalation: heavy bio-signatures converging across both decks. Something beneath the keel is humming back at the Core.',
-      duration: 4.8,
-    },
-    {
-      id: 'w3_start_patch',
-      mood: 'combat',
-      speaker: 'patch',
-      text: 'Well, that sounds deeply ominous. Turning the voltage up to "sparkly."',
-      duration: 3.9,
-    },
-  ],
-
-  wave_3_clear: [
-    {
-      id: 'w3_clear_solaris',
-      speaker: 'solaris',
-      text: 'Juggernauts down! Dense columns forming next wave — overriding overhead gantry interlocks. HELION Tri-Beam Laser and Ceiling Beam Gimbal unlocked!',
-      duration: 5.2,
-    },
-    {
-      id: 'w3_clear_patch',
-      speaker: 'patch',
-      mood: 'combat',
-      text: 'A piercing thermal lance? Finally, something for the REALLY stubborn stains.',
-      duration: 4.0,
-    },
-  ],
-
-  wave_4_start: [
-    {
-      id: 'w4_start_solaris',
-      speaker: 'solaris',
-      text: 'Abyssal convergence detected across every lane. Line up the swarm and slice right through them with that Tri-Beam!',
-      duration: 4.6,
-    },
-  ],
-
-  wave_4_clear: [
-    {
-      id: 'w4_clear_solaris',
-      speaker: 'solaris',
-      text: 'Wave 4 cleared! Emergency prep complete — CRYO-VEX Frost Cannon, Rail Obelisk, and Ceiling Hydraulic Crusher are online.',
-      duration: 5.0,
-    },
-    {
-      id: 'w4_clear_patch',
-      speaker: 'patch',
-      mood: 'happy',
-      text: 'Sub-zero mop duty engaged. Freeze first, sweep later.',
-      duration: 3.8,
-    },
-  ],
-
-  unlock_cryo_cannon: [
-    {
-      id: 'unlock_cryo_solaris',
-      speaker: 'solaris',
-      text: 'Brilliant improvisation! I just tapped that ruptured N2 coolant line to fabricate your CRYO-VEX Frost Cannon!',
-      duration: 5.2,
-    },
-    {
-      id: 'unlock_cryo_patch',
-      speaker: 'patch',
-      mood: 'happy',
-      text: 'Coolant spill turned into crowd control! Put that on my performance review.',
-      duration: 4.1,
-    },
-  ],
-
-  boss_spawn: [
-    {
-      id: 'boss_solaris',
-      speaker: 'solaris',
-      text: 'CRITICAL: Apex signature rising! Brood Matriarch inbound — breaking emergency glass for the NOVA Singularity Launcher!',
-      duration: 5.4,
-    },
-    {
-      id: 'boss_patch',
-      speaker: 'patch',
-      mood: 'combat',
-      text: 'That is NOT a regulation stowaway. Aim for the glowing weak-spots — I am not repainting the Atrium twice!',
-      duration: 4.6,
-    },
-  ],
-
-  prop_airlock_vent: [
-    {
-      id: 'prop_vent_1',
-      speaker: 'patch',
-      mood: 'happy',
-      text: 'Emergency vacuum engaged! Free lint-roller service for everyone near the breach.',
-      duration: 3.6,
-    },
-  ],
-
-  prop_cargo_drop: [
-    {
-      id: 'prop_cargo_1',
-      speaker: 'solaris',
-      text: 'Freight crate released. Please log that impact as "express gravity delivery."',
-      duration: 3.5,
-    },
-  ],
-
-  prop_cryo_valve: [
-    {
-      id: 'prop_cryo_1',
-      speaker: 'patch',
-      mood: 'build',
-      text: 'Bursting N2 valve! Chilling the Med-Bay to "please wear two sweaters."',
-      duration: 3.6,
-    },
-  ],
-
-  prop_holo_decoy: [
-    {
-      id: 'prop_decoy_1',
-      speaker: 'solaris',
-      text: 'Broadcasting "Free Coffee in Sector B." Somehow it works on apex predators too.',
-      duration: 3.8,
-    },
-  ],
-
-  prop_blast_shutter: [
-    {
-      id: 'prop_shutter_1',
-      speaker: 'patch',
-      mood: 'combat',
-      text: 'South lane sealed! Redirecting traffic directly into my nicest sawblades.',
-      duration: 3.5,
-    },
-  ],
-
-  prop_repair_terminal: [
-    {
-      id: 'prop_repair_1',
-      speaker: 'patch',
-      mood: 'happy',
-      text: 'Aegis overcharge online! Chassis patched, turrets caffeinated.',
-      duration: 3.5,
-    },
-  ],
-
-  sentry_dry: [
-    {
-      id: 'sentry_dry_solaris',
-      speaker: 'solaris',
-      text: 'A sentry just ran dry! It will feed itself in a few seconds, or stand next to it and slap a magazine in by hand.',
-      duration: 5.2,
-    },
-  ],
-
-  patch_down: [
-    {
-      id: 'patch_down_solaris',
-      speaker: 'solaris',
-      text: 'PATCH? PATCH! Hold on, I am printing you a new chassis at the core.',
-      duration: 3.6,
-    },
-    {
-      id: 'patch_down_patch',
-      speaker: 'patch',
-      mood: 'hit',
-      text: 'Reboot complete. That was my favourite arm.',
-      duration: 3.2,
-    },
-  ],
-
-  victory: [
-    {
-      id: 'victory_solaris',
-      speaker: 'solaris',
-      text: 'All breaches stabilized and every sleeper vitals check is green. You just saved 40,000 lives, little guy.',
-      duration: 5.0,
-    },
-    {
-      id: 'victory_patch',
-      speaker: 'patch',
-      mood: 'happy',
-      text: 'Mission complete! Requesting one celebratory sticker and a fresh bucket of floor polish.',
-      duration: 4.5,
-    },
-  ],
-
-  defeat: [
-    {
-      id: 'defeat_solaris',
-      speaker: 'solaris',
-      text: 'Aegis Core offline — emergency shutters dropping! Hang tight, Patch, rerouting backup power for another sweep.',
-      duration: 4.8,
-    },
-    {
-      id: 'defeat_patch',
-      speaker: 'patch',
-      mood: 'hit',
-      text: 'Lens cracked. Dignity bruised. Mop still functional. Re-deploying!',
-      duration: 4.2,
-    },
-  ],
-
-  // ===================== 8-SECTOR COLOSSAL ARK CAMPAIGN BEATS =====================
+/** Radio talk by beat. Time on air follows the length of the line. */
+const LINES: Record<string, Line[]> = {
+  // ----- Cargo Airlock -----
   sector_airlock_intro: [
-    {
-      id: 'sec_al_1',
-      speaker: 'solaris',
-      text: 'Sector 1 of 8: Cargo Airlock & Docking Bay — over 230 meters long! Use the glowing Mag-Lev boost pads to sprint between lanes.',
-      duration: 5.0,
-    },
-    {
-      id: 'sec_al_2',
-      speaker: 'patch',
-      mood: 'combat',
-      text: 'Five waves to lock down the bay. Oh, and if you look out the north windows... I think something outside is waving at us with claws.',
-      duration: 4.8,
-    },
+    ['solaris', 'They are coming in by the freight doors, straight for the core. You have sentries, spikes and a very good mop.'],
+    ['patch', 'Sentries first. Then spikes where they have to walk. Then, if anyone is left, the mop.', 'build'],
   ],
+  sector_airlock_w2: [['solaris', 'Two doors open this time. Sentries run dry quickly, so stay close enough to feed them.']],
+  sector_airlock_w3: [
+    ['solaris', 'Odd. They walked past the food stores, the reactor and two unlocked escape pods.'],
+    ['patch', 'Maybe they are lost. Should I put up a sign?', 'idle'],
+  ],
+  sector_airlock_w5: [['solaris', 'That is the last of them on this deck, all at once. Hold the core and the bay is yours.']],
+
+  // ----- Cryo Med-Bay -----
   sector_cryo_intro: [
-    {
-      id: 'sec_cr_1',
-      speaker: 'solaris',
-      text: 'Sector 2: Cryo Foundry & Med-Bay. Breach Shotgun, Cryo Slow Vent, and Wall Sawblades online — protect the 40,000 sleepers!',
-      duration: 5.2,
-    },
-    {
-      id: 'sec_cr_2',
-      speaker: 'patch',
-      mood: 'build',
-      text: 'Copy that! Setting decoy coffee beacons to "extra decaf" so nobody wakes up grumpy.',
-      duration: 4.4,
-    },
+    ['solaris', 'The med-bay. Forty thousand people are asleep behind that glass. There is a shotgun in the crash locker.'],
+    ['patch', 'I will use it quietly.', 'build'],
   ],
+  sector_cryo_w2: [['solaris', 'Slowed aliens take more hits from everything. Frost first, sentries behind it.']],
+  sector_cryo_w3: [
+    ['patch', 'They are not touching the pods. They stop, they listen, they move on.', 'hit'],
+    ['solaris', 'Listen to what, Patch? The only thing playing in there is the lullaby I send the sleepers.'],
+  ],
+  sector_cryo_w5: [['solaris', 'Biggest push yet. If you have been saving scrap, stop saving it.']],
+
+  // ----- Magma Smelter -----
   sector_smelter_intro: [
-    {
-      id: 'sec_sm_1',
-      speaker: 'solaris',
-      text: 'Sector 3: Magma Smelter & Furnace Vault. Bile Spitters love acid baths here — deploying ARC-9 Plasma Rifle, Arc Pylons, and Wall Incinerators.',
-      duration: 5.2,
-    },
-    {
-      id: 'sec_sm_2',
-      speaker: 'patch',
-      mood: 'combat',
-      text: 'Smells like burnt chitin and over-toasted steel. Dropping molten slag ingots in 3... 2...',
-      duration: 4.2,
-    },
+    ['solaris', 'The smelter. Something down here spits acid over your barricades, so shoot the ones that stand still.'],
+    ['patch', 'Lava on the left, acid on the right, and a wet floor sign in the middle. We are compliant.', 'combat'],
   ],
+  sector_smelter_w2: [['solaris', 'A launch plate next to the slag does most of your work for you. I am only saying.']],
+  sector_smelter_w3: [
+    ['solaris', 'I turned the lullaby down for one minute. Every alien on the ship stopped walking.'],
+    ['patch', 'So they like the song. I like the song. This is awkward.', 'idle'],
+  ],
+  sector_smelter_w5: [['patch', 'It is so loud in here that I cannot hear myself mop.', 'combat']],
+
+  // ----- Hydroponics -----
   sector_hydroponics_intro: [
-    {
-      id: 'sec_hy_1',
-      speaker: 'solaris',
-      text: 'Sector 4: Bio-Hydroponics Conservatory — 28-meter glass dome! Mind-Squids are drifting past the nebula glass. Tri-Beam Laser & Ceiling Gimbals online!',
-      duration: 5.4,
-    },
-    {
-      id: 'sec_hy_2',
-      speaker: 'patch',
-      mood: 'happy',
-      text: 'I watered those palms TWICE this week! Nobody tracks alien slime across my botanical floor.',
-      duration: 4.4,
-    },
+    ['solaris', 'Hydroponics. The Mind-Squids float, so nothing on the floor will touch them. Use the ceiling.'],
+    ['patch', 'I watered those palms this morning. Nobody bleeds on the palms.', 'combat'],
   ],
+  sector_hydroponics_w3: [
+    ['solaris', 'Found it. The lullaby matches a signal from under our own keel. From a deck that is not on my plans.'],
+    ['patch', 'You are the ship. How do you lose a deck?', 'hit'],
+    ['solaris', 'Somebody made me forget it.'],
+  ],
+  sector_hydroponics_w5: [['solaris', 'They are nesting in the canopy now. Look up more than you want to.']],
+
+  // ----- Crew Commons -----
   sector_commons_intro: [
-    {
-      id: 'sec_cm_1',
-      speaker: 'solaris',
-      text: 'Sector 5: Crew Commons & Transit Plaza. Heavy Juggernaut columns inbound — Frost Cannon & Ceiling Hydraulic Crushers cleared for deployment.',
-      duration: 5.2,
-    },
-    {
-      id: 'sec_cm_2',
-      speaker: 'patch',
-      mood: 'combat',
-      text: 'The monorail sign still says "On Time." I intend to keep it that way.',
-      duration: 4.2,
-    },
+    ['solaris', 'Crew commons. Juggernauts are coming up the promenade. Small arms will only annoy them, so aim for the vents on their backs.'],
+    ['patch', 'The tram sign still says on time. I intend to keep it honest.', 'combat'],
   ],
+  sector_commons_w3: [
+    ['patch', 'Solaris, when does the crew wake up?', 'idle'],
+    ['solaris', 'When we arrive. Earth has not answered in eleven years, Patch. We may be all there is to arrive.'],
+  ],
+  sector_commons_w5: [['patch', 'If they scratch the jukebox I am going to be unprofessional.', 'combat']],
+
+  // ----- Command Bridge -----
   sector_bridge_intro: [
-    {
-      id: 'sec_br_1',
-      speaker: 'solaris',
-      text: 'Sector 6: Starlight Command Bridge. Enjoy the panoramic star-bow view — then seal it with Rail Obelisks before the glass gives way!',
-      duration: 5.2,
-    },
-    {
-      id: 'sec_br_2',
-      speaker: 'patch',
-      mood: 'hit',
-      text: 'Are those Cephalid squids literally suction-cupped to the captain window? Rude!',
-      duration: 4.2,
-    },
+    ['solaris', 'The bridge. Long lines of sight, thin glass, nowhere to hide. Rail obelisks were made for this room.'],
+    ['patch', 'There is a squid stuck to the captain\'s window. It is waving. I am not waving back.', 'hit'],
   ],
+  sector_bridge_w3: [
+    ['solaris', 'I have the captain\'s log. The company loaded an egg under the keel before launch. Project Xenocrypt.'],
+    ['patch', 'They packed an egg. On a ship full of people.', 'hit'],
+    ['solaris', 'And I have been singing to it for two hundred years.'],
+  ],
+  sector_bridge_w5: [['solaris', 'All of them, both flanks. If the glass goes, hold on to something heavy.']],
+
+  // ----- Xenocrypt Vault -----
   sector_xenocrypt_intro: [
-    {
-      id: 'sec_xc_1',
-      speaker: 'solaris',
-      text: 'Sector 7: Sub-Deck Xenocrypt. This is it — the corporate vault housing the Star-Egg. Breaking glass on the NOVA Singularity Launcher!',
-      duration: 5.4,
-    },
-    {
-      id: 'sec_xc_2',
-      speaker: 'patch',
-      mood: 'combat',
-      text: 'All these years, the Core lullaby was calling them home. Hold the Warp Ring — then finish it in the Grand Starlight Atrium!',
-      duration: 4.8,
-    },
+    ['solaris', 'So this is the deck I forgot. The egg is behind that door, and its mother wants it back.'],
+    ['patch', 'Can we not just give it to her?', 'idle'],
+    ['solaris', 'It hatched, Patch. Take the launcher.'],
   ],
+  sector_xenocrypt_w3: [['patch', 'I mopped above this room for two hundred years. I thought the humming was the fridge.', 'idle']],
+  sector_xenocrypt_w5: [['solaris', 'She is calling the whole hive up through the core. After this, there is only the atrium.']],
+
+  // ----- Starlight Atrium -----
   sector_atrium_intro: [
-    {
-      id: 'sec_at_1',
-      speaker: 'solaris',
-      text: 'GRAND FINALE — The Grand Starlight Atrium. Fifty meters of vaulted glass, open galaxies outside, and all four wing flanks breaching at once!',
-      duration: 5.8,
-    },
-    {
-      id: 'sec_at_2',
-      speaker: 'patch',
-      mood: 'combat',
-      text: 'Seven waves. Forty thousand dreaming neighbors. Every weapon online. Look up at those stars, Solaris — let us bring this ship home.',
-      duration: 5.4,
-    },
+    ['solaris', 'The atrium. Everything they have is coming, from four sides. Everything we have is behind you.'],
+    ['patch', 'Forty thousand neighbours, seven waves, one mop. Good odds.', 'combat'],
   ],
+  sector_atrium_w3: [['solaris', 'I could stop the song. They would leave. But the sleepers need it to dream, so I will keep singing.']],
+  sector_atrium_w5: [['patch', 'Sing louder, Solaris. I will handle the audience.', 'combat']],
   sector_atrium_finale_wave7: [
-    {
-      id: 'sec_at_w7_1',
-      speaker: 'solaris',
-      text: 'FINAL WAVE — THREE Apex Matriarchs converging under the Starlight Dome! Dump every turret, trap, overdrive, and singularity orb you have!',
-      duration: 5.6,
-    },
-    {
-      id: 'sec_at_w7_2',
-      speaker: 'patch',
-      mood: 'combat',
-      text: 'Maximum mop overdrive! For the sleepers!',
-      duration: 3.8,
-    },
+    ['solaris', 'Three matriarchs. This is the last of them, I promise. Use everything.'],
+    ['patch', 'For the sleepers. And for the floors.', 'combat'],
   ],
-  sector_cleared_staging: [
-    {
-      id: 'sec_clr_1',
-      speaker: 'patch',
-      mood: 'happy',
-      text: 'Sector clear! Checking the holographic deckplan — upgrades first, coffee second, next breach third.',
-      duration: 4.6,
-    },
-    {
-      id: 'sec_clr_2',
-      speaker: 'solaris',
-      text: 'Take a breather in the Staging Console, Patch. Spend your Scrap, tune your controls, and pick our next wing whenever you are ready.',
-      duration: 4.8,
-    },
+
+  // ----- Things that happen -----
+  cryo_unlock: [['solaris', 'The med-bay doors are opening. Expect company from that side too.']],
+  unlock_cryo_cannon: [
+    ['solaris', 'That burst line had enough coolant left to charge a frost cannon. It is yours.'],
+    ['patch', 'Freeze first, sweep later.', 'happy'],
+  ],
+  boss_spawn: [
+    ['solaris', 'A Brood Matriarch. Break the glass on the launcher and aim for whatever glows.'],
+    ['patch', 'That is not a regulation stowaway.', 'hit'],
+  ],
+  prop_airlock_vent: [['patch', 'Opening a window. Everyone near the hole, thank you for visiting.', 'happy']],
+  prop_cargo_drop: [['solaris', 'Freight released. I will log it as delivered.']],
+  prop_cryo_valve: [['patch', 'Coolant line open. Anyone without a jumper is in trouble.', 'build']],
+  prop_holo_decoy: [['solaris', 'I am broadcasting free coffee. It works on everybody.']],
+  prop_blast_shutter: [['patch', 'Gate shut. This way please, past the sawblades.', 'combat']],
+  prop_repair_terminal: [['patch', 'Fresh parts for me, fresh power for the guns.', 'happy']],
+  sentry_dry: [['solaris', 'A sentry ran dry. It reloads itself in a few seconds, or you can walk over and slap a magazine in.']],
+  patch_down: [
+    ['solaris', 'Patch? Patch! Hold on, I am printing you a new chassis at the core.'],
+    ['patch', 'I am back. That was my favourite arm.', 'hit'],
+  ],
+  victory: [
+    ['solaris', 'Every breach is sealed and every sleeper is still dreaming. Thank you, little one.'],
+    ['patch', 'I would like one sticker, please. And a new mop.', 'happy'],
+  ],
+  defeat: [
+    ['solaris', 'Backup power is holding. We can still take this deck back.'],
+    ['patch', 'My lens is cracked. The mop is fine. Again.', 'hit'],
   ],
 };
 
+export const STORY_BEATS: Record<string, RadioMessage[]> = Object.fromEntries(
+  Object.entries(LINES).map(([id, lines]) => [
+    id,
+    lines.map(([speaker, text, mood], i) => ({ id: `${id}_${i}`, speaker, text, mood, duration: 1.7 + text.length * 0.052 })),
+  ])
+);
+
+/** What Solaris or Patch says on the deck plan once a sector is held */
+export const SECTOR_DEBRIEF: Record<SectorId, ['patch' | 'solaris', string]> = {
+  airlock: ['patch', 'Bay is clean. Three acid puddles and one very upset forklift.'],
+  cryo: ['solaris', 'Nobody woke up. One of them smiled.'],
+  smelter: ['patch', 'I have been told I am not allowed to keep the lava.'],
+  hydroponics: ['solaris', 'The palms are fine, Patch. I counted them for you.'],
+  commons: ['patch', 'The jukebox works. The tram is on time. I am very proud.'],
+  bridge: ['solaris', 'The glass held. So did you.'],
+  xenocrypt: ['patch', 'It was not the fridge.'],
+  atrium: ['solaris', 'Nothing is knocking any more. I checked twice, and then I checked again.'],
+};
+
 export const PATCH_FIELD_NOTES: Record<AlienSpeciesId, string> = {
-  drone:
-    'Eight twitchy legs and ZERO respect for "Wet Floor" signs. Skips straight into vents and leaves scuff marks on polished steel. Vacuum suction works wonders.',
-  stalker:
-    'Tall, shiny obsidian dome — looks nice until it tries to peel open the Cryo Med-Bay like a sardine can. Flanks through shadows. Recommend Breach Shotgun.',
-  squid:
-    'Floats RIGHT over my barricades! Rude. Six slippery tentacles dripping glowing mystery goo directly onto the Atrium skylights. Zap with Arc Pylons before it settles.',
-  spitter:
-    'Do NOT let this one sneeze on the bulkhead. Bright green mortar blobs dissolve floor wax in 0.4 seconds and void every plating warranty on Deck 3.',
-  juggernaut:
-    'Absolute unit with siege horns and a terrible attitude. Shrugs off small arms — wait for it to overheat, crack those glowing vents, and drop a cargo crate on its head.',
-  matriarch:
-    'Technically classified as "Apex Bio-Threat." Personally classified as "Needs a Bigger Mop." Seems weirdly drawn to the Aegis Core lullaby. Bring EVERYTHING.',
+  drone: 'Eight legs and no respect for wet floor signs. Comes out of the vents in dozens. Spikes, spikes, spikes.',
+  stalker: 'Looks shiny and elegant until it opens a second mouth. It will go round your guns if you let it. Shotgun, up close.',
+  squid: 'Floats right over my barricades, which is cheating. Drips on the skylights. Beams and arc pylons bring it down.',
+  spitter: 'Do not let this one sneeze on the bulkhead. It stands at the back and dissolves things I just polished. Shoot it first.',
+  juggernaut: 'Wide. Cross. Bullets bounce off the front. Get behind it, hit the glowing vents, and drop something heavy on it.',
+  matriarch: 'Somebody\'s mother. I tried to be polite. Needs every trap you have and a much bigger mop.',
 };
 
 export class RadioQueueController {

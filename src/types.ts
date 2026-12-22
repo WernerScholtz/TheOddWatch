@@ -386,6 +386,8 @@ export interface HudSnapshot {
   tacticalCam: boolean;
   pointerLocked: boolean;
   paused: boolean;
+  /** False on the title screen and in menus opened from it */
+  runActive: boolean;
   muted: boolean;
   settings: GameSettings;
   bossInfo: {
