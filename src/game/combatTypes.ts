@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AlienAnimState, AlienSpeciesId, MountKind, TowerType, WeaponId } from '../types';
+import type { AlienAnimState, AlienSpeciesId, AlienStrain, MountKind, TowerType, WeaponId } from '../types';
 import type { AlienVisualRig } from '../entities/aliens';
 import type { TowerVisualRig } from '../entities/towers';
 import type { AmmoCounter } from '../entities/sentryKit';
@@ -43,6 +43,14 @@ export interface HitImpulseInfo {
 export interface AlienEntity {
   id: number;
   species: AlienSpeciesId;
+  strain: AlienStrain | null;
+  /** Ghosts: seconds of visibility left, current opacity and the materials that fade */
+  revealTimer: number;
+  opacity: number;
+  fadeMats: THREE.Material[];
+  /** Seconds since anything hurt it */
+  sinceHit: number;
+  age: number;
   rig: AlienVisualRig;
   hp: number;
   maxHp: number;
@@ -337,5 +345,6 @@ export interface FloatingText {
 
 export interface SpawnQueueItem {
   species: AlienSpeciesId;
+  strain?: AlienStrain | null;
   spawnAt: number;
 }

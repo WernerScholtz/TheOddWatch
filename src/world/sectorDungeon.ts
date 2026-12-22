@@ -92,7 +92,7 @@ function composeMat(
   return m;
 }
 
-function clusterSpawnTiles(tiles: Array<[number, number]>, maxDist = 4.5): Array<{ col: number; row: number }> {
+export function clusterSpawnTiles(tiles: Array<[number, number]>, maxDist = 4.5): Array<{ col: number; row: number }> {
   const clusters: Array<{ sumC: number; sumR: number; n: number }> = [];
   for (const [c, r] of tiles) {
     let found = clusters.find((cl) => Math.hypot(cl.sumC / cl.n - c, cl.sumR / cl.n - r) <= maxDist);

@@ -1,0 +1,227 @@
+/* ============ CUTSCENES ============ */
+.cinema {
+  --cine-color: #ffb25e;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.hud-content.cinematic {
+  display: none;
+}
+
+.cinema-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 11vh;
+  background: #000;
+  transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.cinema-bar.top {
+  top: 0;
+  transform: translateY(-101%);
+}
+.cinema-bar.bottom {
+  bottom: 0;
+  transform: translateY(101%);
+}
+.cinema.on .cinema-bar {
+  transform: none;
+}
+
+.cinema-stage {
+  position: absolute;
+  inset: 11vh 0;
+}
+
+.cinema-skip {
+  position: absolute;
+  right: 3vw;
+  bottom: 3.6vh;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: rgba(226, 232, 235, 0.6);
+  font: 500 15px var(--font-ui);
+  cursor: pointer;
+}
+.cinema.on .cinema-skip {
+  display: flex;
+  animation: cine-in 0.6s 1.2s both;
+}
+.cinema-skip:hover {
+  color: #fff;
+}
+.cinema-skip kbd,
+.key {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 7px 2px;
+  border: 1px solid rgba(226, 232, 235, 0.4);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: rgba(10, 13, 15, 0.7);
+  color: #e6ebee;
+  font: 600 12px/1.35 var(--font-ui);
+  text-align: center;
+}
+
+.cine-cap {
+  position: absolute;
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.9);
+}
+
+/* Typed ship's log over deep space */
+.cine-crawl {
+  left: 5vw;
+  bottom: 5vh;
+  color: #b9f7c6;
+  font: 500 clamp(15px, 1.35vw, 22px) / 1.6 var(--font-mono);
+  text-shadow: 0 0 12px rgba(80, 255, 140, 0.35);
+}
+.cine-crawl > div {
+  min-height: 1.6em;
+}
+.cine-crawl .typing::after {
+  content: '';
+  display: inline-block;
+  width: 0.6em;
+  height: 1.05em;
+  margin-left: 0.15em;
+  background: #b9f7c6;
+  vertical-align: -0.15em;
+}
+
+.cine-title {
+  font: 700 clamp(40px, 5.6vw, 92px) / 0.95 var(--font-display);
+  letter-spacing: 0.01em;
+}
+.cine-kicker {
+  margin-bottom: 8px;
+  color: var(--cine-color);
+  font: 600 clamp(15px, 1.3vw, 21px) var(--font-ui);
+}
+.cine-sub {
+  max-width: 34ch;
+  margin-top: 8px;
+  color: #dfe5e8;
+  font: 500 clamp(16px, 1.35vw, 22px) / 1.35 var(--font-ui);
+  animation: cine-in 0.5s calc(0.35s + var(--i) * 0.35s) both;
+}
+
+/* Logo: letters drift in out of order and lock */
+.cine-cap.cine-title {
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0;
+}
+.cine-logo {
+  display: flex;
+  gap: 0.34em;
+  font: 700 clamp(48px, 7.4vw, 128px) / 1 var(--font-display);
+  color: #f3f6f4;
+}
+.cine-logo span {
+  animation: cine-letter 2.6s calc(0.25s + (var(--i) * 7 - 27) * (var(--i) * 7 - 27) * 0.0011s) cubic-bezier(0.2, 0.7, 0.1, 1) both;
+}
+.cine-cap.cine-title .cine-kicker {
+  margin-top: 22px;
+  color: #ffb25e;
+  font-size: clamp(18px, 1.8vw, 30px);
+  animation: cine-in 1.4s 2.9s both;
+}
+
+.cine-place {
+  left: 5vw;
+  bottom: 7vh;
+  animation: cine-slide 0.7s cubic-bezier(0.15, 0.8, 0.2, 1) both;
+}
+
+.cine-species {
+  right: 5vw;
+  bottom: 9vh;
+  width: min(38vw, 620px);
+  padding-left: 22px;
+  border-left: 3px solid var(--cine-color);
+  animation: cine-slide-r 0.45s cubic-bezier(0.1, 0.9, 0.2, 1) both;
+}
+.cine-species .cine-title {
+  margin: 4px 0 12px;
+  font-size: clamp(38px, 4.8vw, 80px);
+}
+.cine-species .cine-sub {
+  max-width: 42ch;
+}
+.cine-species .cine-sub:last-child {
+  color: #fff;
+  font-weight: 700;
+}
+
+.cine-line {
+  left: 50%;
+  bottom: -7.4vh;
+  width: max-content;
+  max-width: 72vw;
+  transform: translateX(-50%);
+  font: 500 clamp(18px, 1.7vw, 28px) / 1.35 var(--font-ui);
+  text-align: center;
+  animation: cine-fade 0.35s 0.25s both;
+}
+.cine-who {
+  margin-right: 0.6em;
+  font-weight: 700;
+}
+.by-solaris .cine-who {
+  color: #ffc46b;
+}
+.by-patch .cine-who {
+  color: #7fe3ee;
+}
+
+@keyframes cine-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes cine-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes cine-slide {
+  from {
+    opacity: 0;
+    transform: translateX(-30px);
+  }
+}
+@keyframes cine-slide-r {
+  from {
+    opacity: 0;
+    transform: translateX(60px);
+  }
+}
+@keyframes cine-letter {
+  from {
+    opacity: 0;
+    filter: blur(14px);
+    transform: scale(1.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cinema *,
+  .cinema-bar {
+    animation-duration: 0.01s !important;
+    animation-delay: 0s !important;
+    transition: none !important;
+  }
+}

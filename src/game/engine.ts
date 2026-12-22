@@ -5,6 +5,8 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import type {
   AlienAnimState,
   AlienSpeciesId,
+  AlienStrain,
+  DifficultyId,
   BuildPlacementPreview,
   ComputedModifiers,
   GameMode,
@@ -121,12 +123,16 @@ import {
 } from './combatTypes';
 import type { DungeonVisuals } from '../world/dungeon';
 import { markHit, scoreKill, streakAt, type ComboAward } from './combos';
+import { Director, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost } from './cinematics';
+import { ExteriorSet } from '../world/exteriorSet';
+import { DIFFICULTY_MAP } from './difficulty';
+import { STRAINS, strainForSpawn, styleStrain } from './strains';
 import { LaunchTraps } from './launchTraps';
 import { AmmoCounter, CasingPool, LaserSights } from '../entities/sentryKit';
 import { CinematicPass } from '../graphics/cinematicPass';
 import { installSectorLighting, sectorLight } from '../graphics/sectorLight';
 import { SECTOR_MOODS } from '../graphics/sectorMoods';
-import { buildSectorDungeon, type SectorDungeonVisuals } from '../world/sectorDungeon';
+import { buildSectorDungeon, clusterSpawnTiles, type SectorDungeonVisuals } from '../world/sectorDungeon';
 import type { ShipPropsSystem } from '../world/props';
 import { createSectorProps, type SectorShipPropsSystem } from '../world/sectorProps';
 import { SpecimenLab } from '../world/specimenLab';
@@ -143,8 +149,19 @@ import { createTowerRig, disposeTowerRig } from '../entities/towers';
 import { isLaunchTrap } from '../entities/trapRigs';
 import { createPlayerRig, type PlayerVisualRig } from '../entities/player';
 
+const SPECIES_TAGLINES: Record<AlienSpeciesId, string> = {
+  drone: 'Eight legs, no brakes. One is a nuisance. Forty are a flood.',
+  stalker: 'Tall, quiet and patient. It goes around your killbox if you let it.',
+  squid: 'It floats over barricades and spits slime that gums up your joints.',
+  spitter: 'Lobs acid at your guns from across the room. Do not let it settle in.',
+  juggernaut: 'A siege engine with a pulse. Small arms only annoy it.',
+  matriarch: 'She laid every egg on this ship. She would like a word.',
+};
+
 /** From higher up, aliens walk out from under the slab before it lands */
 const CRUSHER_MAX_DROP = 13;
+
+const OVERLAY_FONT = "'DIN Condensed', 'Bahnschrift Condensed', 'Bahnschrift', 'Arial Narrow', sans-serif";
 
 export class XenocryptEngine {
   private canvas: HTMLCanvasElement;
@@ -365,6 +382,19 @@ export class XenocryptEngine {
   private readonly casings = new CasingPool((x, y, z) => this.sound.playCasing({ x, y, z }));
   private comboFeed: Array<{ id: number; award: ComboAward; until: number }> = [];
   private comboFeedId = 0;
+  private difficulty: DifficultyId = 'custodian';
+  private endless = false;
+  private director!: Director;
+  private cineHost!: CineHost;
+  private exterior: ExteriorSet | null = null;
+  private renderPass: RenderPass | null = null;
+  private cinePower = 1;
+  private cineAlarm = false;
+  private seenIntros = new Set<string>();
+  private introCooldown = 0;
+  /** Real seconds of slow motion left after a decisive kill */
+  private slowMo = 0;
+  private endlessBest = new Map<SectorId, number>();
   private playerMaxHp = 150;
   private playerSlowAmount = 0;
   private playerSlowTimer = 0;
@@ -558,6 +588,8 @@ export class XenocryptEngine {
     this.scene.add(this.gameplayGroup);
     this.scene.add(this.laserSights.group, this.casings.mesh);
     this.launchTraps = this.createLaunchTraps();
+    this.cineHost = this.createCineHost();
+    this.director = new Director(this.cineHost);
 
     this.cleanupSwarm = new CleanupDroneSwarm(this.dungeon.droneHatches, {
       onCorpseLifted: (corpse) => {
@@ -735,12 +767,10 @@ export class XenocryptEngine {
     this.lightPool.captureLights(this.dungeon.group, { excludeRoot: this.lab.group });
     this.cleanupSwarm.setHatches(this.dungeon.droneHatches);
     const existingSave = loadSaveGame();
-    if (existingSave) {
-      this.restoreFromSave(existingSave);
-    } else {
-      this.resetShowcaseLayout();
-      this.spawnDemoSkirmish();
-    }
+    // Always open on the title: audio needs a click anyway, and "Continue" is one press away
+    if (existingSave) this.savedGameSummary = buildSaveSummary(existingSave);
+    this.resetShowcaseLayout();
+    this.spawnDemoSkirmish();
     this.bindEvents();
 
     (window as unknown as Record<string, unknown>).__XENOCRYPT = {
@@ -987,7 +1017,8 @@ export class XenocryptEngine {
       const composer = new EffectComposer(this.renderer, target);
       composer.setPixelRatio(this.renderer.getPixelRatio());
       composer.setSize(size.x, size.y);
-      composer.addPass(new RenderPass(this.scene, this.camera));
+      this.renderPass = new RenderPass(this.scene, this.camera);
+      composer.addPass(this.renderPass);
       // Bloom is a wide Gaussian blur; half-resolution cuts all 11 blur passes by 4x pixels with identical look
       const bloom = new UnrealBloomPass(
         new THREE.Vector2(Math.max(1, Math.floor(size.x * 0.5)), Math.max(1, Math.floor(size.y * 0.5))),
@@ -1093,6 +1124,7 @@ export class XenocryptEngine {
           slowTimer: a.slowTimer,
           stunTimer: a.stunTimer,
           burnTimer: a.burnTimer,
+          strain: a.strain,
         });
       }
     }
@@ -1115,6 +1147,10 @@ export class XenocryptEngine {
       sectorBestWaves,
       showcaseAllSectorsUnlocked: this.showcaseAllSectorsUnlocked,
       lastClearReport: this.lastClearReport,
+      difficulty: this.difficulty,
+      endless: this.endless,
+      seen: Array.from(this.seenIntros),
+      endlessBest: Object.fromEntries(this.endlessBest) as Partial<Record<SectorId, number>>,
       scrap: this.scrap,
       kills: this.kills,
       score: this.score,
@@ -1130,7 +1166,7 @@ export class XenocryptEngine {
       activeWaveHpScale: this.activeWaveHpScale,
       activeWaveSpeedScale: this.activeWaveSpeedScale,
       activeWaveBountyScale: this.activeWaveBountyScale,
-      spawnQueue: this.waveActive ? this.spawnQueue.map((item) => ({ species: item.species, spawnAt: item.spawnAt })) : [],
+      spawnQueue: this.waveActive ? this.spawnQueue.map((item) => ({ ...item })) : [],
       aliens,
       playerPos: [this.playerPos.x, this.playerPos.y, this.playerPos.z],
       playerYaw: this.playerYaw,
@@ -1202,6 +1238,10 @@ export class XenocryptEngine {
       unlockGear: false,
     });
 
+    this.difficulty = data.difficulty && data.difficulty in DIFFICULTY_MAP ? data.difficulty : 'custodian';
+    this.endless = Boolean(data.endless);
+    this.seenIntros = new Set(data.seen ?? []);
+    this.endlessBest = new Map(Object.entries(data.endlessBest ?? {}) as Array<[SectorId, number]>);
     this.scrap = Math.max(0, data.scrap);
     this.kills = Math.max(0, Math.round(data.kills));
     this.score = Math.max(0, data.score);
@@ -1211,7 +1251,7 @@ export class XenocryptEngine {
     this.coreHp = Math.max(1, Math.min(this.coreMaxHp, data.coreHp));
     this.coreShield = Math.max(0, Math.min(this.mods.coreMaxShield, data.coreShield ?? 0));
 
-    const maxWaves = this.activeSector.waves.length;
+    const maxWaves = this.endless ? 9999 : this.activeSector.waves.length;
     this.activeSectorWave = Math.max(1, Math.min(maxWaves, Math.round(data.activeSectorWave)));
     this.wave = this.activeSectorWave;
     this.waveActive = Boolean(data.waveActive);
@@ -1223,7 +1263,7 @@ export class XenocryptEngine {
     this.activeWaveSpeedScale = data.activeWaveSpeedScale > 0 ? data.activeWaveSpeedScale : 1;
     this.activeWaveBountyScale = data.activeWaveBountyScale > 0 ? data.activeWaveBountyScale : 1;
     this.spawnQueue = this.waveActive
-      ? data.spawnQueue.map((item) => ({ species: item.species, spawnAt: item.spawnAt }))
+      ? data.spawnQueue.map((item) => ({ ...item }))
       : [];
 
     this.playerPos.set(data.playerPos[0], data.playerPos[1], data.playerPos[2]);
@@ -1237,7 +1277,7 @@ export class XenocryptEngine {
 
     if (this.waveActive) {
       for (const al of data.aliens) {
-        const entity = this.spawnAlien(al.species, al.x, al.z);
+        const entity = this.spawnAlien(al.species, al.x, al.z, al.strain ?? null);
         entity.pos.y = al.y;
         entity.maxHp = Math.max(1, al.maxHp || entity.maxHp);
         entity.hp = Math.max(1, Math.min(entity.maxHp, al.hp));
@@ -1531,7 +1571,7 @@ export class XenocryptEngine {
     this.emitHud();
   }
 
-  public deployToSector(sectorId: SectorId): void {
+  public deployToSector(sectorId: SectorId, endless = false): void {
     this.sound.unlock();
     const def = SECTOR_MAP[sectorId];
     if (!def) return;
@@ -1564,15 +1604,18 @@ export class XenocryptEngine {
       this.lastClearReport = null;
     }
 
+    this.endless = endless;
     this.sound.playSectorDeploy();
     this.hasActiveRun = true;
     this.setMode('play');
-    const introKey = `sector_${sectorId}_intro`;
-    this.radio.enqueueOnce(introKey, { replace: true });
+    const firstVisit = switchingSector && !this.seenIntros.has(`sector:${sectorId}`);
+    this.seenIntros.add(`sector:${sectorId}`);
+    if (!firstVisit) this.radio.enqueueOnce(`sector_${sectorId}_intro`, { replace: true });
     this.showBanner(
       `SECTOR ${def.index + 1}/8: ${def.name.toUpperCase()} • ${def.waves.length} WAVES`,
       def.accentColor
     );
+    if (firstVisit) this.playArrival();
     this.saveGame();
     this.emitHud();
   }
@@ -1898,9 +1941,11 @@ export class XenocryptEngine {
     }
   }
 
-  public spawnAlien(species: AlienSpeciesId, customX?: number, customZ?: number): AlienEntity {
+  public spawnAlien(species: AlienSpeciesId, customX?: number, customZ?: number, strain: AlienStrain | null = null): AlienEntity {
     const spec = ALIEN_SPECIES[species];
     const rig = createAlienRig(species, this.tex);
+    const strainDef = strain ? STRAINS[strain] : null;
+    const fadeMats = strain ? styleStrain(rig, strain) : [];
     const pool = this.activeSector.spawnTiles;
     const spawnPair = pool[Math.floor(Math.random() * pool.length)];
     const [sx, sz] = this.sGridToWorld(spawnPair[0], spawnPair[1]);
@@ -1911,19 +1956,26 @@ export class XenocryptEngine {
     rig.root.position.set(x, y, z);
     this.gameplayGroup.add(rig.root);
 
-    const maxHp = Math.round(spec.hp * this.activeWaveHpScale);
+    const inPlay = this.mode === 'play';
+    const maxHp = Math.round(spec.hp * this.activeWaveHpScale * (strainDef?.hp ?? 1) * (inPlay ? DIFFICULTY_MAP[this.difficulty].hp : 1));
 
     const entity: AlienEntity = {
       id: this.nextEntityId++,
       species,
+      strain,
+      revealTimer: strain === 'ghost' ? 0.8 : 0,
+      opacity: 1,
+      fadeMats: strain === 'ghost' ? fadeMats : [],
+      sinceHit: 0,
+      age: 0,
       rig,
       hp: maxHp,
       maxHp,
       pos: new THREE.Vector3(x, y, z),
       vel: new THREE.Vector3(),
       yaw: Math.PI / 2,
-      radius: spec.radius,
-      speed: spec.speed * this.activeWaveSpeedScale,
+      radius: spec.radius * (strainDef ? Math.sqrt(strainDef.scale) : 1),
+      speed: spec.speed * this.activeWaveSpeedScale * (strainDef?.speed ?? 1),
       armor: spec.armor,
       flying: spec.flying,
       ranged: spec.ranged,
@@ -2187,6 +2239,10 @@ export class XenocryptEngine {
   }
 
   public pauseGame(): void {
+    if (this.director.active) {
+      this.skipCinematic();
+      return;
+    }
     if (this.mode !== 'play' || this.paused || this.gameOver || this.victory) return;
     this.paused = true;
     this.keyCaptureActive = false;
@@ -2222,6 +2278,9 @@ export class XenocryptEngine {
 
   public exitToMainMenu(): void {
     this.sound.unlock();
+    this.director.abort();
+    this.cineAlarm = false;
+    this.slowMo = 0;
     if (this.hasActiveRun && !this.gameOver) {
       this.saveGame();
     }
@@ -2475,8 +2534,14 @@ export class XenocryptEngine {
     this.emitHud();
   }
 
-  public startFreshGame(): void {
+  public startFreshGame(difficulty: DifficultyId = 'custodian'): void {
     this.sound.unlock();
+    this.director.abort();
+    this.paused = false;
+    this.sound.setPaused(false);
+    this.difficulty = difficulty;
+    this.endless = false;
+    this.endlessBest.clear();
     this.unlockedSectors = new Set<SectorId>(['airlock']);
     this.clearedSectors.clear();
     this.sectorBestGrade.clear();
@@ -2511,9 +2576,10 @@ export class XenocryptEngine {
     this.lastPrepBeepSec = XenocryptEngine.INITIAL_WAVE_PREP_SECONDS;
     this.hasActiveRun = true;
     this.autoSaveTimer = 0;
+    this.seenIntros.clear();
+    this.seenIntros.add('sector:airlock');
     this.setMode('play');
-    this.radio.enqueue('sector_airlock_intro', { replace: true });
-    this.sound.playPatchChirp('curious');
+    this.playIntro();
     this.saveGame();
     this.emitHud();
   }
@@ -2525,20 +2591,25 @@ export class XenocryptEngine {
     this.lastPrepBeepSec = 0;
     const sectorWaves = this.activeSector.waves;
     const targetWave = waveNum !== undefined ? waveNum : this.activeSectorWave;
-    this.activeSectorWave = Math.max(1, Math.min(sectorWaves.length, targetWave));
+    this.activeSectorWave = Math.max(1, Math.min(this.endless ? 9999 : sectorWaves.length, targetWave));
     this.wave = this.activeSectorWave;
-    const def = sectorWaves[this.activeSectorWave - 1] ?? sectorWaves[sectorWaves.length - 1];
-    this.activeWaveHpScale = def.hpScale ?? 1;
+    const def = sectorWaves[(this.activeSectorWave - 1) % sectorWaves.length];
+    /** Endless: every pass through the sector's waves comes back harder */
+    const over = Math.max(0, this.activeSectorWave - sectorWaves.length);
+    const swarm = DIFFICULTY_MAP[this.difficulty].count * (1 + over * 0.05);
+    this.activeWaveHpScale = (def.hpScale ?? 1) * (1 + over * 0.13);
     this.activeWaveSpeedScale = def.speedScale ?? 1;
     this.activeWaveBountyScale = def.bountyScale ?? 1;
 
     this.spawnQueue = [];
     this.waveClock = 0;
     for (const e of def.entries) {
-      for (let i = 0; i < e.count; i++) {
+      const count = e.species === 'matriarch' ? e.count : Math.max(1, Math.round(e.count * swarm));
+      for (let i = 0; i < count; i++) {
         this.spawnQueue.push({
           species: e.species,
-          spawnAt: e.delay + i * e.interval,
+          strain: strainForSpawn(this.activeSector.index, this.activeSectorWave, e.species, i),
+          spawnAt: e.delay + (i * e.interval * e.count) / count,
         });
       }
     }
@@ -2546,7 +2617,7 @@ export class XenocryptEngine {
     this.waveActive = true;
     this.sound.playWaveHorn();
 
-    const isFinalWave = this.activeSectorWave >= sectorWaves.length;
+    const isFinalWave = !this.endless && this.activeSectorWave >= sectorWaves.length;
     const bannerColor =
       this.activeSector.isFinale && isFinalWave
         ? '#ffd166'
@@ -2554,7 +2625,7 @@ export class XenocryptEngine {
         ? '#d05bff'
         : this.activeSector.accentColor;
     this.showBanner(
-      `${this.activeSector.shortName.toUpperCase()} • WAVE ${def.number}/${sectorWaves.length}: ${def.title.toUpperCase()}`,
+      `${this.activeSector.shortName.toUpperCase()} • WAVE ${this.activeSectorWave}${this.endless ? '' : `/${sectorWaves.length}`}: ${def.title.toUpperCase()}`,
       bannerColor
     );
     if (this.activeSector.id === 'atrium' && def.number === sectorWaves.length) {
@@ -3581,6 +3652,13 @@ export class XenocryptEngine {
 
   private handleKeyDown = (e: KeyboardEvent): void => {
     if (this.keyCaptureActive) return;
+    if (this.director.active) {
+      if (['Space', 'Enter', 'Escape'].includes(e.code)) {
+        e.preventDefault();
+        if (!e.repeat) this.skipCinematic();
+      }
+      return;
+    }
 
     const kb = this.settings.keyboard;
     if (
@@ -3700,7 +3778,7 @@ export class XenocryptEngine {
       this.labDrag = true;
       return;
     }
-    if (this.mode !== 'play' || this.paused || this.gameOver || this.victory) return;
+    if (this.mode !== 'play' || this.paused || this.gameOver || this.victory || this.director.active) return;
 
     if (e.button === 2) {
       if (this.removeMode && !this.tacticalCam) {
@@ -3768,6 +3846,7 @@ export class XenocryptEngine {
    */
   private handleMouseMove = (e: MouseEvent): void => {
     this.updateMouseNdc(e);
+    if (this.director.active) return;
 
     if (this.mode === 'lab' && this.labDrag) {
       this.lab.orbit(e.clientX - this.lastPointerX, e.clientY - this.lastPointerY);
@@ -4263,7 +4342,9 @@ export class XenocryptEngine {
       return;
     }
 
-    const simScale = this.mode === 'upgrades' ? 0.08 : 1.0;
+    this.slowMo = Math.max(0, this.slowMo - dt);
+    this.introCooldown = Math.max(0, this.introCooldown - dt);
+    const simScale = this.mode === 'upgrades' ? 0.08 : this.director.active ? this.director.simScale : this.slowMo > 0 ? 0.24 : 1.0;
     const sdt = dt * simScale;
 
     this.updateDungeon(sdt);
@@ -4305,6 +4386,7 @@ export class XenocryptEngine {
       !this.waveActive &&
       !this.gameOver &&
       !this.victory &&
+      !this.director.active &&
       this.wavePrepRemaining > 0
     ) {
       this.wavePrepRemaining = Math.max(0, this.wavePrepRemaining - dt);
@@ -4332,6 +4414,10 @@ export class XenocryptEngine {
         }
       }
       this.updateTitleCamera();
+    } else if (this.mode === 'play' && this.director.active) {
+      this.holdPlayer(dt);
+      this.director.update(dt, this.camera);
+      this.dungeon.raftersGroup.visible = this.camera.position.y < this.activeSector.ceilingHeight - 0.8;
     } else if (this.mode === 'play') {
       this.updatePlayer(dt);
       this.updateBuildGhost();
@@ -4347,6 +4433,7 @@ export class XenocryptEngine {
     this.laserSights.end();
     this.casings.update(sdt, this.terrain);
     this.launchTraps.updateGrenades(sdt);
+    this.updateVolatileBursts(sdt);
     this.grenadeCooldown = Math.max(0, this.grenadeCooldown - sdt);
     this.updateAliens(sdt);
     this.corpseTargetsScratch.length = 0;
@@ -4424,6 +4511,11 @@ export class XenocryptEngine {
     this.renderer.info.reset();
     if (this.bloomPass) this.bloomPass.enabled = this.settings.graphics.bloom;
     this.cinePass?.update(this.elapsed, 1 / 60);
+    if (this.renderPass) {
+      const outside = this.director.exterior && this.exterior !== null;
+      if (outside) this.exterior!.update(this.elapsed);
+      this.renderPass.scene = outside ? this.exterior!.scene : this.scene;
+    }
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
   }
@@ -4439,11 +4531,12 @@ export class XenocryptEngine {
   private updateDungeon(dt: number): void {
     const shieldRatio = this.mods.coreMaxShield > 0 ? this.coreShield / this.mods.coreMaxShield : 0;
     if (this.sectorDungeon) {
-      const alert = this.mode === 'play' && this.waveActive && !this.victory ? 1 : 0;
+      const alert = this.mode === 'play' && ((this.waveActive && !this.victory) || this.cineAlarm) ? 1 : 0;
       const spawning = this.waveActive && this.spawnQueue.length > 0 ? 1 : 0;
       this.sectorDungeon.setAlert(alert, spawning);
     }
     this.dungeon.update(this.elapsed, dt, shieldRatio, this.coreHp / Math.max(1, this.coreMaxHp));
+    if (this.cinePower < 1) sectorLight.uSlPower.value *= this.cinePower;
   }
 
   private updateTitleCamera(): void {
@@ -5369,7 +5462,7 @@ export class XenocryptEngine {
     this.waveClock += dt;
     while (this.spawnQueue.length > 0 && this.spawnQueue[0].spawnAt <= this.waveClock) {
       const next = this.spawnQueue.shift()!;
-      this.spawnAlien(next.species);
+      this.spawnAlien(next.species, undefined, undefined, next.strain ?? null);
     }
     if (this.spawnQueue.length === 0 && this.aliens.filter((a) => !a.dead).length === 0) {
       this.waveActive = false;
@@ -5381,9 +5474,10 @@ export class XenocryptEngine {
       const prevBest = this.sectorBestWaves.get(sector.id) ?? 0;
       if (this.activeSectorWave > prevBest) this.sectorBestWaves.set(sector.id, this.activeSectorWave);
 
-      if (this.activeSectorWave < sectorWaves.length) {
+      if (this.endless) this.endlessBest.set(sector.id, Math.max(this.endlessBest.get(sector.id) ?? 0, this.activeSectorWave));
+      if (this.endless || this.activeSectorWave < sectorWaves.length) {
         this.showBanner(
-          `${sector.shortName.toUpperCase()} WAVE ${this.activeSectorWave}/${sectorWaves.length} CLEARED! +${bonus} SCRAP`,
+          `${sector.shortName.toUpperCase()} WAVE ${this.activeSectorWave} CLEARED! +${bonus} SCRAP`,
           '#7dffb3'
         );
         this.sound.playPatchChirp('happy');
@@ -5398,8 +5492,8 @@ export class XenocryptEngine {
         if (sector.id === 'airlock' && this.activeSectorWave === 2) this.unlockTower('mag_plate', { banner: true });
         this.activeSectorWave++;
         this.wave = this.activeSectorWave;
-        this.wavePrepRemaining = XenocryptEngine.BETWEEN_WAVE_PREP_SECONDS;
-        this.wavePrepDuration = XenocryptEngine.BETWEEN_WAVE_PREP_SECONDS;
+        this.wavePrepDuration = Math.round(XenocryptEngine.BETWEEN_WAVE_PREP_SECONDS * DIFFICULTY_MAP[this.difficulty].prep);
+        this.wavePrepRemaining = this.wavePrepDuration;
         this.lastPrepBeepSec = XenocryptEngine.BETWEEN_WAVE_PREP_SECONDS;
       } else {
         // SECTOR SECURED! Save persistent defenses, award bonus, compute report card,
@@ -5463,9 +5557,14 @@ export class XenocryptEngine {
 
         if (sector.isFinale) {
           this.victory = true;
-          this.releaseInputForEndScreen();
-          this.showBanner('USV AEGIS-IX SAVED — GRAND FINALE VICTORY!', '#ffd166');
-          this.radio.enqueueOnce('victory', { replace: true });
+          this.exterior ??= new ExteriorSet(this.tex, this.studioEnv?.texture ?? null);
+          this.director.play(
+            finaleScene(this.cineHost, () => {
+              this.releaseInputForEndScreen();
+              this.radio.enqueueOnce('victory', { replace: true });
+              this.emitHud();
+            })
+          );
         } else {
           this.radio.enqueue('sector_cleared_staging', { replace: true });
           this.showBanner(
@@ -6266,7 +6365,7 @@ export class XenocryptEngine {
   private findBestTarget(tw: TowerEntity, range: number): AlienEntity | null {
     const candidates: Array<{ alien: AlienEntity; left: number }> = [];
     for (const a of this.aliens) {
-      if (a.dead) continue;
+      if (a.dead || a.opacity < 0.4) continue;
       // A ceiling mount covers the ring drawn on the deck below it, however high the hall is
       const dist = tw.mountKind === 'ceiling' ? Math.hypot(a.pos.x - tw.pos.x, a.pos.z - tw.pos.z) : a.pos.distanceTo(tw.pos);
       if (dist > range) continue;
@@ -6579,6 +6678,10 @@ export class XenocryptEngine {
         continue;
       }
 
+      a.age += dt;
+      a.sinceHit += dt;
+      if (a.strain) this.updateStrain(a, dt);
+      if (!this.introCooldown) this.maybeIntroduce(a);
       if (a.slowTimer > 0) {
         a.slowTimer -= dt;
         if (a.slowTimer <= 0) a.slowAmount = 0;
@@ -7289,7 +7392,7 @@ export class XenocryptEngine {
   }
 
   private applyCoreDamage(dmg: number): void {
-    let rem = dmg;
+    let rem = dmg * DIFFICULTY_MAP[this.difficulty].coreDamage;
     if (this.coreShield > 0) {
       const absorbed = Math.min(this.coreShield, rem);
       this.coreShield -= absorbed;
@@ -7305,9 +7408,8 @@ export class XenocryptEngine {
       this.hasActiveRun = false;
       this.savedGameSummary = null;
       clearSaveGame();
-      this.releaseInputForEndScreen();
-      this.showBanner('AEGIS CORE BREACHED — RETRY?', '#ff3b5c');
       this.radio.enqueueOnce('defeat', { replace: true });
+      this.playDefeat();
       this.sound.playPatchChirp('hurt');
     }
     this.emitHud();
@@ -7714,6 +7816,8 @@ export class XenocryptEngine {
     const hitKey =
       hitKind === 'slam' ? 'slam' : hitKind === 'blast' && source === 'player' ? 'grenade' : sourceTower ? sourceTower.type : source === 'player' ? 'gun' : '';
     if (hitKey) markHit(a.hitLedger, hitKey, this.elapsed);
+    a.sinceHit = 0;
+    a.revealTimer = Math.max(a.revealTimer, 2.4);
     if (!impulse?.fromContinuous && impulse?.kind !== 'burn') {
       a.flashTimer = 0.08;
     }
@@ -7784,7 +7888,9 @@ export class XenocryptEngine {
       }
 
       const spec = ALIEN_SPECIES[a.species];
-      const bounty = Math.round(spec.bounty * this.mods.scrapMult * this.activeWaveBountyScale);
+      const bounty = Math.round(
+        spec.bounty * this.mods.scrapMult * this.activeWaveBountyScale * (a.strain ? STRAINS[a.strain].bounty : 1) * DIFFICULTY_MAP[this.difficulty].scrap
+      );
       this.scrap += bounty;
       this.sectorScrapEarned += bounty;
       this.kills++;
@@ -7794,8 +7900,18 @@ export class XenocryptEngine {
       this.score += bounty * (10 + Math.min(20, this.combo));
       if (sourceTower) sourceTower.kills++;
       this.rewardKill(a, hitKey, bounty);
+      if (a.strain === 'volatile') this.volatileBursts.push({ x: a.pos.x, y: a.pos.y, z: a.pos.z, t: 0.16 });
+      for (const m of a.fadeMats) (m as THREE.MeshStandardMaterial).opacity = 1;
 
       this.sound.playAlienDie(a.species === 'juggernaut' || a.species === 'matriarch', a.pos);
+      if (
+        this.mode === 'play' &&
+        this.waveActive &&
+        (a.species === 'matriarch' || (this.spawnQueue.length === 0 && this.aliens.every((o) => o.dead)))
+      ) {
+        this.slowMo = a.species === 'matriarch' ? 1.6 : 0.9;
+        this.sound.playCineSting('boom');
+      }
       this.pathfinder.recordDeathAt(
         a.pos.x,
         a.pos.z,
@@ -7888,6 +8004,226 @@ export class XenocryptEngine {
     });
   }
 
+  private volatileBursts: Array<{ x: number; y: number; z: number; t: number }> = [];
+
+  /** Short fuse, so a chain of volatile drones ripples instead of vanishing at once */
+  private updateVolatileBursts(dt: number): void {
+    for (let i = this.volatileBursts.length - 1; i >= 0; i--) {
+      const b = this.volatileBursts[i];
+      b.t -= dt;
+      if (b.t > 0) continue;
+      this.volatileBursts.splice(i, 1);
+      this.launchTraps.explode(b.x, b.y + 0.3, b.z, 3.9, 130 * this.activeWaveHpScale, 8, 'blast', '', undefined, false);
+      this.spawnDecal(b.x, b.z, '#ffb21e', 2);
+      for (const tw of [...this.towers]) {
+        if (tw.mountKind === 'floor' && TOWER_MAP[tw.type].blocksGround && Math.hypot(tw.pos.x - b.x, tw.pos.z - b.z) < 4.4) this.damageTower(tw, 95);
+      }
+      if (this.playerPos.distanceTo(this.tmpV1.set(b.x, b.y, b.z)) < 3.8) {
+        const dx = this.playerPos.x - b.x;
+        const dz = this.playerPos.z - b.z;
+        const l = Math.hypot(dx, dz) || 1;
+        this.hurtPlayer(32, (dx / l) * 24, (dz / l) * 24);
+      }
+    }
+  }
+
+  private updateStrain(a: AlienEntity, dt: number): void {
+    if (a.strain === 'alpha') {
+      if (a.sinceHit > 3 && a.hp < a.maxHp) {
+        a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.035 * dt);
+        if (Math.random() < dt * 5) this.spawnBurst(a.pos.x, a.pos.y + 1.4, a.pos.z, 1, '#ff4458', 2);
+      }
+      return;
+    }
+    if (a.strain !== 'ghost') return;
+    if (a.slowTimer > 0 || a.stunTimer > 0 || a.burnTimer > 0 || a.launch) a.revealTimer = Math.max(a.revealTimer, 1.2);
+    else if (a.pos.distanceToSquared(this.playerPos) < 30) a.revealTimer = Math.max(a.revealTimer, 0.4);
+    a.revealTimer = Math.max(0, a.revealTimer - dt);
+    // Never fully gone: a faint shimmer gives it away to a sharp eye
+    const target = a.revealTimer > 0 ? 1 : 0.07 + 0.05 * Math.max(0, Math.sin(this.elapsed * 2.3 + a.id));
+    a.opacity = THREE.MathUtils.lerp(a.opacity, target, Math.min(1, dt * (target > a.opacity ? 9 : 2.6)));
+    for (const m of a.fadeMats) (m as THREE.MeshStandardMaterial).opacity = a.opacity;
+  }
+
+  // ------------------------------------------------------------ cinematics
+
+  private createCineHost(): CineHost {
+    return {
+      terrain: () => this.terrain,
+      setFade: (v) => {
+        if (this.cinePass) this.cinePass.uniforms.uFade.value = v;
+      },
+      setGlitch: (v) => {
+        if (this.cinePass) this.cinePass.uniforms.uGlitch.value = v;
+      },
+      setPower: (v) => {
+        this.cinePower = v;
+      },
+      sting: (name, heavy) => this.sound.playCineSting(name, heavy),
+    };
+  }
+
+  public skipCinematic(): void {
+    if (this.director.skip()) {
+      this.sound.playUiClick();
+      this.emitHud();
+    }
+  }
+
+  /** PATCH stands by while the camera is elsewhere */
+  private holdPlayer(dt: number): void {
+    this.laserBeamMesh.visible = false;
+    this.laserBeamCore.visible = false;
+    this.sound.updatePlayerLaser(false, false, 1);
+    this.settlePlayerHeight(dt);
+    this.playerRig.root.position.copy(this.playerPos);
+    this.playerRig.root.rotation.y = this.playerYaw;
+    this.playerRig.updateAnim(this.elapsed, dt, 0, false, 0, true, 0);
+    this.hideBuildPreviews();
+  }
+
+  /** Back to the over-the-shoulder camera */
+  private endCinematic(): void {
+    this.cineAlarm = false;
+    this.snapCameraNextFrame = true;
+    this.hasLastPointer = false;
+    this.leftMouseDown = false;
+    this.keys.clear();
+    this.emitHud();
+  }
+
+  /** Follows the flow field from a breach to the core, the way a drone would */
+  private traceSwarmRoute(): { route: THREE.Vector3[]; breach: THREE.Vector3; into: THREE.Vector3 } {
+    const [cx, cz] = this.getActiveCoreWorldCenter();
+    const tile = this.activeSector.spawnTiles[0];
+    let [x, z] = this.sGridToWorld(tile[0], tile[1]);
+    const breach = new THREE.Vector3(x, this.groundY(x, z), z);
+    const pts = [breach.clone()];
+    for (let i = 0; i < 700 && Math.hypot(cx - x, cz - z) > 6; i++) {
+      const st = this.pathfinder.getSteering(x, z, 'shortest', 0, 0.8);
+      const l = Math.hypot(st.dx, st.dz);
+      if (l < 0.01) break;
+      x += (st.dx / l) * 0.9;
+      z += (st.dz / l) * 0.9;
+      if (i % 9 === 8) pts.push(new THREE.Vector3(x, this.groundY(x, z, pts[pts.length - 1].y), z));
+    }
+    // Round the corners off so the camera glides
+    const route = pts.map((p, i) => {
+      const a = pts[Math.max(0, i - 1)];
+      const b = pts[Math.min(pts.length - 1, i + 1)];
+      return new THREE.Vector3((a.x + p.x * 2 + b.x) / 4, (a.y + p.y * 2 + b.y) / 4, (a.z + p.z * 2 + b.z) / 4);
+    });
+    // The hive mouth stands against the wall behind the spawn tiles, facing the room
+    const cl = clusterSpawnTiles(this.activeSector.spawnTiles, 4.5)[0];
+    const [sx, sz] = this.sGridToWorld(cl.col, cl.row);
+    const [ax, az] = this.terrain.awayFromWall(sx, sz);
+    const back = Math.max(0, Math.min(4.2, this.terrain.wallDistance(sx, sz) - 0.9));
+    const mouth = new THREE.Vector3(sx - ax * back, this.groundY(sx, sz), sz - az * back);
+    return { route, breach: mouth, into: new THREE.Vector3(ax, 0, az).normalize() };
+  }
+
+  private playIntro(): void {
+    this.exterior ??= new ExteriorSet(this.tex, this.studioEnv?.texture ?? null);
+    const { breach, into } = this.traceSwarmRoute();
+    let crawlers: AlienEntity[] = [];
+    this.radio.clear();
+    this.director.play(
+      introScene(this.cineHost, {
+        patch: { pos: this.playerPos.clone(), yaw: this.playerYaw },
+        breach,
+        into,
+        spawnCrawlers: () => {
+          for (let i = 0; i < 6; i++) {
+            const side = (i % 3) - 1;
+            const a = this.spawnAlien('drone', breach.x + into.x * (1.6 + i * 0.7) - into.z * side * 1.5, breach.z + into.z * (1.6 + i * 0.7) + into.x * side * 1.5);
+            a.yaw = Math.atan2(into.x, into.z);
+            crawlers.push(a);
+          }
+        },
+        clearCrawlers: () => {
+          for (const a of crawlers) {
+            const i = this.aliens.indexOf(a);
+            if (i < 0) continue;
+            this.gameplayGroup.remove(a.rig.root);
+            disposeAlienRig(a.rig);
+            this.aliens.splice(i, 1);
+          }
+          crawlers = [];
+        },
+        alarm: (on) => {
+          this.cineAlarm = on;
+        },
+        done: () => {
+          this.endCinematic();
+          this.radio.enqueue('sector_airlock_intro', { replace: true });
+          this.sound.playPatchChirp('curious');
+        },
+      })
+    );
+    this.emitHud();
+  }
+
+  private playArrival(): void {
+    const sector = this.activeSector;
+    this.snapCameraNextFrame = true;
+    this.updateGameplayCamera(0.0001);
+    const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    const home = { pos: this.camera.position.clone(), look: this.camera.position.clone().addScaledVector(dir, 20), fov: this.settings.graphics.fov };
+    const { route, breach, into } = this.traceSwarmRoute();
+    this.bannerText = null;
+    this.radio.clear();
+    this.director.play(
+      arrivalScene(this.cineHost, sector, route, breach, into, home, () => {
+        this.endCinematic();
+        this.radio.enqueueOnce(`sector_${sector.id}_intro`, { replace: true });
+      })
+    );
+    this.emitHud();
+  }
+
+  /** First sight of a species or strain gets its own slow-motion moment */
+  private maybeIntroduce(a: AlienEntity): void {
+    if (a.age < 1.5 || this.mode !== 'play' || this.director.active || this.introCooldown > 0) return;
+    if (this.gameOver || this.victory || this.paused || this.playerDownTimer > 0 || this.tacticalCam || a.launch || !this.waveActive) return;
+    const key = a.strain ? `strain:${a.strain}` : a.species;
+    if (this.seenIntros.has(key)) return;
+    this.seenIntros.add(key);
+    if (a.strain) this.seenIntros.add(a.species);
+    this.introCooldown = 9;
+    a.revealTimer = 6;
+    this.director.play(
+      specimenScene(
+        this.cineHost,
+        a.species,
+        a.strain,
+        () => (a.dead ? null : { pos: new THREE.Vector3(a.pos.x, a.pos.y + a.hoverY + a.ai.airOffsetY, a.pos.z), yaw: a.yaw }),
+        SPECIES_TAGLINES[a.species],
+        () => this.endCinematic()
+      )
+    );
+    this.emitHud();
+  }
+
+  private playDefeat(): void {
+    const [cx, cz] = this.getActiveCoreWorldCenter();
+    const core = new THREE.Vector3(cx, this.groundY(cx, cz), cz);
+    this.director.play(
+      defeatScene(
+        this.cineHost,
+        core,
+        () => {
+          const a = Math.random() * Math.PI * 2;
+          const r = 1.5 + Math.random() * 4;
+          this.launchTraps.explode(cx + Math.cos(a) * r, core.y + 1 + Math.random() * 3, cz + Math.sin(a) * r, 5, 0, 9, 'blast', '', undefined, false);
+        },
+        () => {
+          this.releaseInputForEndScreen();
+          this.emitHud();
+        }
+      )
+    );
+  }
+
   private tryThrowGrenade(): void {
     if (this.playerDownTimer > 0 || this.tacticalCam || this.gameOver) return;
     if (this.grenadeCooldown > 0) {
@@ -7905,7 +8241,7 @@ export class XenocryptEngine {
   /** All damage to PATCH goes through here */
   private hurtPlayer(amount: number, knockX = 0, knockZ = 0): void {
     if (this.playerDownTimer > 0 || this.mode !== 'play' || this.dashTimer > 0.05) return;
-    this.playerHp -= amount;
+    this.playerHp -= amount * DIFFICULTY_MAP[this.difficulty].playerDamage;
     this.playerTimeSinceDamage = 0;
     if (knockX !== 0 || knockZ !== 0) this.playerKnock.set(knockX, 0, knockZ);
     if (this.playerHp > 0) return;
@@ -9231,23 +9567,26 @@ export class XenocryptEngine {
     const h = this.overlayCanvas.clientHeight || window.innerHeight;
     const ctx = this.overlayCtx;
     ctx.clearRect(0, 0, w, h);
-    if (this.mode !== 'play') return;
+    if (this.mode !== 'play' || this.director.active) return;
 
     const proj = this.tmpOverlayProj;
     for (const a of this.aliens) {
-      if (a.dead) continue;
+      if (a.dead || a.opacity < 0.4) continue;
       if (a.hp >= a.maxHp && a.slowTimer <= 0 && a.stunTimer <= 0 && a.crushPhase === 'none' && a.species !== 'matriarch') continue;
       const spec = ALIEN_SPECIES[a.species];
       proj.set(a.pos.x, a.pos.y + (a.flying ? 4.3 : spec.height + 0.55) + a.hoverY, a.pos.z).project(this.camera);
       if (proj.z > 1) continue;
       const sx = (proj.x * 0.5 + 0.5) * w;
       const sy = (-proj.y * 0.5 + 0.5) * h;
-      const bw = a.species === 'matriarch' ? 92 : a.species === 'juggernaut' ? 58 : 38;
-      const bh = a.species === 'matriarch' ? 7 : 4.5;
-      ctx.fillStyle = 'rgba(5,8,14,0.78)';
+      // Bars shrink with distance so a far horde does not turn into a wall of UI
+      const near = THREE.MathUtils.clamp(16 / Math.max(1, a.pos.distanceTo(this.camera.position)), 0.35, 1.15);
+      const bw = (a.species === 'matriarch' ? 120 : a.species === 'juggernaut' ? 78 : 46) * near;
+      const bh = Math.max(2, 4 * near);
+      const pct = Math.max(0, a.hp / a.maxHp);
+      ctx.fillStyle = 'rgba(4,6,7,0.72)';
       ctx.fillRect(sx - bw / 2 - 1, sy - bh / 2 - 1, bw + 2, bh + 2);
-      ctx.fillStyle = a.stunTimer > 0 ? '#48d4ff' : a.slowTimer > 0 ? '#80f4ff' : spec.bioColor;
-      ctx.fillRect(sx - bw / 2, sy - bh / 2, bw * Math.max(0, a.hp / a.maxHp), bh);
+      ctx.fillStyle = a.stunTimer > 0 ? '#7fd8ff' : a.slowTimer > 0 ? '#b7f3ff' : pct < 0.3 ? '#ff5a3c' : '#e9e4d2';
+      ctx.fillRect(sx - bw / 2, sy - bh / 2, bw * pct, bh);
     }
 
     for (const tw of this.towers) {
@@ -9272,7 +9611,7 @@ export class XenocryptEngine {
           const sx = (proj.x * 0.5 + 0.5) * w;
           const sy = (-proj.y * 0.5 + 0.5) * h;
           const label = `REMOVE • +${this.getTowerSellValue(rtw)}◆`;
-          ctx.font = '800 12px "JetBrains Mono", monospace';
+          ctx.font = `700 15px ${OVERLAY_FONT}`;
           const twPx = ctx.measureText(label).width;
           const pw = twPx + 18;
           const ph = 24;
@@ -9299,7 +9638,10 @@ export class XenocryptEngine {
       const sx = (proj.x * 0.5 + 0.5) * w;
       const sy = (-proj.y * 0.5 + 0.5) * h;
       ctx.globalAlpha = Math.max(0, 1 - ft.life / ft.maxLife);
-      ctx.font = ft.crit ? '800 16px "JetBrains Mono", monospace' : '700 12px "JetBrains Mono", monospace';
+      ctx.font = ft.crit ? `700 24px ${OVERLAY_FONT}` : `700 17px ${OVERLAY_FONT}`;
+      ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+      ctx.lineWidth = 3;
+      ctx.strokeText(ft.text, sx, sy);
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, sx, sy);
     }
@@ -9308,6 +9650,25 @@ export class XenocryptEngine {
 
   private getCurrentPlayerZone(): string {
     return `${this.activeSector.shortName.toUpperCase()} (${this.activeSector.ceilingHeight}m)`;
+  }
+
+  /** Motion tracker contacts, relative to the way PATCH faces: x right, z ahead, in metres */
+  private buildTracker(): Pick<HudSnapshot, 'tracker' | 'trackerNearest'> {
+    const tracker: HudSnapshot['tracker'] = [];
+    let nearest = Infinity;
+    if (this.mode === 'play') {
+      const s = Math.sin(this.camYaw);
+      const c = Math.cos(this.camYaw);
+      for (const a of this.aliens) {
+        if (a.dead) continue;
+        const dx = a.pos.x - this.playerPos.x;
+        const dz = a.pos.z - this.playerPos.z;
+        const d = Math.hypot(dx, dz);
+        nearest = Math.min(nearest, d);
+        if (d < 46) tracker.push({ x: dx * c - dz * s, z: -dx * s - dz * c, big: a.maxHp > 700 });
+      }
+    }
+    return { tracker, trackerNearest: Number.isFinite(nearest) ? nearest : null };
   }
 
   private buildHudSnapshot(): HudSnapshot {
@@ -9345,6 +9706,9 @@ export class XenocryptEngine {
       mode: this.mode,
       wave: this.activeSectorWave,
       maxWaves: this.activeSector.waves.length,
+      endless: this.endless,
+      endlessBest: this.endlessBest.get(this.activeSector.id) ?? 0,
+      difficulty: this.difficulty,
       waveActive: this.waveActive,
       wavePrepRemaining: this.wavePrepRemaining,
       wavePrepDuration: this.wavePrepDuration,
@@ -9413,8 +9777,17 @@ export class XenocryptEngine {
       totalUpgradeRanks: this.upgrades.getTotalRanks(),
       maxUpgradeRanks: this.upgrades.getMaxRanks(),
       allUpgradesUnlocked: this.upgrades.isAllMaxed(),
-      gameOver: this.gameOver,
-      victory: this.victory,
+      cinematic: this.mode === 'play' ? this.director.state() : null,
+      comboFeed: this.comboFeed.filter((f) => f.until > this.elapsed).map((f) => ({ id: f.id, ...f.award })),
+      comboLeft: this.combo > 0 ? this.comboTimer / 4.2 : 0,
+      grenadeReady: 1 - this.grenadeCooldown / XenocryptEngine.GRENADE_COOLDOWN,
+      playerDown: this.playerDownTimer,
+      sentries: this.towers
+        .filter((t) => t.type === 'sentry')
+        .map((t) => ({ id: t.id, tier: t.tier, ammo: Math.ceil(t.ammo), max: t.ammoMax, reload: t.reloadTimer / XenocryptEngine.SENTRY_RELOAD_SECONDS, firing: t.cooldown > 0 && t.muzzleFlashTimer > -0.4 && t.reloadTimer <= 0 && t.recoilVel !== 0 })),
+      ...this.buildTracker(),
+      gameOver: this.gameOver && !this.director.active,
+      victory: this.victory && !this.director.active,
       fps: this.fps,
       storyAct: storyActInfo.act,
       storyTitle: storyActInfo.title,

@@ -10,7 +10,8 @@
   --accent-violet: #c975ff;
   --text-main: #edf5ff;
   --text-dim: #92a8c2;
-  --font-ui: 'Bahnschrift', 'DIN Alternate', 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+  --font-ui: 'Avenir Next Condensed', 'Bahnschrift SemiCondensed', 'Bahnschrift', 'Roboto Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-display: 'DIN Condensed', 'Bahnschrift Condensed', 'Bahnschrift', 'Oswald', 'Roboto Condensed', 'Arial Narrow', sans-serif;
   --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
 }
 

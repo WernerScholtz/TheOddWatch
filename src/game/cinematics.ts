@@ -1,0 +1,422 @@
+import * as THREE from 'three';
+import type { AlienSpeciesId, AlienStrain, CineCaption, CineState, RadioSpeaker } from '../types';
+import type { SectorTerrain } from '../world/terrain';
+import { ALIEN_SPECIES } from './data';
+import { SECTORS, type SectorDef } from './sectors';
+import { STRAINS } from './strains';
+
+interface Shot {
+  dur: number;
+  /** Which world the camera is in */
+  set?: 'sector' | 'exterior';
+  /** Places the camera; `k` runs 0..1 over the shot, `t` is seconds */
+  cam: (k: number, t: number) => { pos: THREE.Vector3; look: THREE.Vector3; fov?: number };
+  caption?: Omit<CineCaption, 'id'>;
+  enter?: () => void;
+  tick?: (k: number, t: number, dt: number) => void;
+  fadeIn?: number;
+  fadeOut?: number;
+  /** Overrides the scene's world speed */
+  sim?: number;
+}
+
+export interface Cutscene {
+  id: string;
+  shots: Shot[];
+  /** Speed of the world while it plays */
+  simScale: number;
+  skippable: boolean;
+  onEnd?: () => void;
+}
+
+export interface SubjectView {
+  pos: THREE.Vector3;
+  yaw: number;
+}
+
+export interface CineHost {
+  terrain(): SectorTerrain;
+  setFade(v: number): void;
+  setGlitch(v: number): void;
+  /** Work light multiplier: 0 = blackout */
+  setPower(v: number): void;
+  sting(name: 'boom' | 'riser' | 'ping' | 'power' | 'roar' | 'title' | 'glitch' | 'rumble', heavy?: boolean): void;
+}
+
+const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
+const ease = (k: number): number => k * k * (3 - 2 * k);
+const mix = (a: THREE.Vector3, b: THREE.Vector3, k: number): THREE.Vector3 => a.clone().lerp(b, k);
+
+/** Plays one cutscene at a time: camera, fades and captions */
+export class Director {
+  private scene: Cutscene | null = null;
+  private index = 0;
+  private time = 0;
+  private serial = 0;
+
+  constructor(private readonly host: CineHost) {}
+
+  public get active(): boolean {
+    return this.scene !== null;
+  }
+
+  public get id(): string | null {
+    return this.scene?.id ?? null;
+  }
+
+  public get simScale(): number {
+    return this.scene?.shots[this.index]?.sim ?? this.scene?.simScale ?? 1;
+  }
+
+  public get exterior(): boolean {
+    return this.scene?.shots[this.index]?.set === 'exterior';
+  }
+
+  public play(scene: Cutscene): void {
+    if (this.scene) this.finish();
+    this.scene = scene;
+    this.index = 0;
+    this.time = 0;
+    this.serial++;
+    scene.shots[0].enter?.();
+  }
+
+  public skip(): boolean {
+    if (!this.scene?.skippable || (this.index === 0 && this.time < 0.35)) return false;
+    this.finish();
+    return true;
+  }
+
+  /** Drops the scene without running its ending, for leaving to the menu */
+  public abort(): void {
+    this.scene = null;
+    this.reset();
+  }
+
+  private reset(): void {
+    this.host.setFade(0);
+    this.host.setGlitch(0);
+    this.host.setPower(1);
+  }
+
+  private finish(): void {
+    const s = this.scene;
+    this.scene = null;
+    this.reset();
+    s?.onEnd?.();
+  }
+
+  public update(dt: number, camera: THREE.PerspectiveCamera): void {
+    if (!this.scene) return;
+    this.time += dt;
+    let shot = this.scene.shots[this.index];
+    while (this.time >= shot.dur) {
+      this.time -= shot.dur;
+      this.index++;
+      if (this.index >= this.scene.shots.length) {
+        this.finish();
+        return;
+      }
+      shot = this.scene.shots[this.index];
+      this.host.setGlitch(0);
+      shot.enter?.();
+    }
+    const t = this.time;
+    const k = t / shot.dur;
+    shot.tick?.(k, t, dt);
+    if (!this.scene) return;
+    const c = shot.cam(k, t);
+    // A little operator breathing keeps the shot alive
+    const sway = shot.set === 'exterior' ? 0 : 0.035;
+    camera.position.set(c.pos.x + Math.sin(t * 0.9) * sway, c.pos.y + Math.sin(t * 1.3 + 1) * sway, c.pos.z + Math.cos(t * 0.7) * sway);
+    camera.lookAt(c.look);
+    const fov = c.fov ?? 48;
+    if (Math.abs(camera.fov - fov) > 0.01) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    const fi = shot.fadeIn ? 1 - Math.min(1, t / shot.fadeIn) : 0;
+    const fo = shot.fadeOut ? Math.max(0, 1 - (shot.dur - t) / shot.fadeOut) : 0;
+    this.host.setFade(Math.max(fi, fo));
+  }
+
+  public state(): CineState | null {
+    if (!this.scene) return null;
+    const cap = this.scene.shots[this.index].caption;
+    return {
+      id: this.scene.id,
+      skippable: this.scene.skippable,
+      caption: cap ? { ...cap, id: `${this.serial}:${this.index}` } : null,
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Scenes
+// ---------------------------------------------------------------------------
+
+function line(speaker: RadioSpeaker, text: string): Omit<CineCaption, 'id'> {
+  return { kind: 'line', speaker, lines: [text] };
+}
+
+/** Pulls a camera spot back toward its subject until nothing blocks the view */
+function clearSpot(terrain: SectorTerrain, subject: THREE.Vector3, want: THREE.Vector3): THREE.Vector3 {
+  const d = want.clone().sub(subject);
+  const len = d.length() || 1;
+  d.divideScalar(len);
+  const hit = terrain.raycast(subject.x, subject.y, subject.z, d.x, d.y, d.z, len + 0.5);
+  const safe = hit ? Math.max(0.8, hit.dist - 0.5) : len;
+  const p = subject.clone().addScaledVector(d, Math.min(len, safe));
+  const floor = terrain.kindAt(p.x, p.z) === 'solid' ? p.y : terrain.heightAt(p.x, p.z) + 0.35;
+  p.y = Math.max(p.y, floor);
+  return p;
+}
+
+export interface IntroStage {
+  patch: SubjectView;
+  breach: THREE.Vector3;
+  /** Unit vector from the breach into the room */
+  into: THREE.Vector3;
+  spawnCrawlers(): void;
+  clearCrawlers(): void;
+  alarm(on: boolean): void;
+  done(): void;
+}
+
+/** Cold open: the ark in deep space, then the wrong kind of knock on the hull */
+export function introScene(host: CineHost, s: IntroStage): Cutscene {
+  const head = s.patch.pos.clone().add(V(0, 1.45, 0));
+  const f = V(Math.sin(s.patch.yaw), 0, Math.cos(s.patch.yaw));
+  const r = V(f.z, 0, -f.x);
+  const breachEye = s.breach.clone().add(V(0, 2.4, 0));
+  return {
+    id: 'intro',
+    simScale: 1,
+    skippable: true,
+    shots: [
+      {
+        dur: 8.5,
+        set: 'exterior',
+        fadeIn: 2.4,
+        enter: () => host.sting('rumble'),
+        cam: (k) => ({ pos: mix(V(350, 26, 150), V(262, 14, 118), ease(k)), look: mix(V(130, 0, -30), V(20, -6, -10), k), fov: 42 }),
+        caption: { kind: 'crawl', lines: ['USV AEGIS-IX', 'COLONY ARK, 40,000 SLEEPERS', 'YEAR 212 OF 340', 'CREW ON DUTY: 1 (JANITORIAL)'] },
+      },
+      {
+        dur: 7,
+        set: 'exterior',
+        fadeOut: 0.9,
+        enter: () => host.sting('title'),
+        cam: (k) => ({ pos: mix(V(60, 74, 128), V(-70, 66, 120), k), look: mix(V(-10, 0, 0), V(-110, -4, 0), k), fov: 46 }),
+        caption: { kind: 'title', title: 'XENOCRYPT', kicker: 'The Last Custodian' },
+      },
+      {
+        dur: 5,
+        fadeIn: 0.5,
+        enter: () => host.sting('boom', true),
+        tick: (k, t) => {
+          host.setPower(t < 0.5 ? 1 : Math.random() < 0.3 ? 0.05 : 0.28 + 0.1 * Math.sin(t * 30));
+          host.setGlitch(t < 0.35 ? 0.5 : k > 0.93 ? 0.4 : 0);
+        },
+        cam: (k) => {
+          const from = clearSpot(host.terrain(), breachEye, breachEye.clone().addScaledVector(s.into, 15).add(V(0, 1.2, 0)));
+          const to = clearSpot(host.terrain(), breachEye, breachEye.clone().addScaledVector(s.into, 8.5));
+          return { pos: mix(from, to, ease(k)), look: breachEye, fov: 44 };
+        },
+        caption: line('solaris', 'Patch? Wake up, little one. Something just came through the hull.'),
+      },
+      {
+        dur: 4.6,
+        enter: () => {
+          host.sting('power');
+          host.setPower(0.5);
+        },
+        cam: (k) => {
+          const pos = clearSpot(host.terrain(), head, head.clone().addScaledVector(f, 2.5 - k * 0.5).addScaledVector(r, 1.0 - k * 1.5).add(V(0, -0.25 + k * 0.15, 0)));
+          return { pos, look: head.clone().add(V(0, -0.12, 0)), fov: 40 };
+        },
+        caption: line('patch', 'Is it the toilets again?'),
+      },
+      {
+        dur: 4.2,
+        sim: 0.55,
+        fadeOut: 0.35,
+        enter: () => {
+          s.spawnCrawlers();
+          s.alarm(true);
+          host.sting('riser');
+        },
+        tick: (k) => {
+          host.setPower(0.35);
+          if (k > 0.9) host.setGlitch((k - 0.9) * 9);
+        },
+        cam: (k) => {
+          const want = s.breach.clone().addScaledVector(s.into, 13.5 - k * 1.2).add(V(0, 0.75, 0));
+          return { pos: clearSpot(host.terrain(), breachEye, want), look: breachEye.clone().add(V(0, -1.1 + k * 0.3, 0)), fov: 52 };
+        },
+        caption: line('solaris', 'It is not the toilets.'),
+      },
+    ],
+    onEnd: () => {
+      s.clearCrawlers();
+      s.done();
+    },
+  };
+}
+
+/** Arrival: a look at the breach, then the ride along the path the swarm will take */
+export function arrivalScene(host: CineHost, sector: SectorDef, route: THREE.Vector3[], breach: THREE.Vector3, into: THREE.Vector3, home: { pos: THREE.Vector3; look: THREE.Vector3; fov: number }, onEnd: () => void): Cutscene {
+  const eye = breach.clone().add(V(0, 2.6, 0));
+  const curve = new THREE.CatmullRomCurve3(route.length >= 2 ? route : [breach, home.pos]);
+  const terrain = host.terrain();
+  const lift = (p: THREE.Vector3, k: number): THREE.Vector3 => {
+    const roof = terrain.ceilingAt(p.x, p.z);
+    const hop = 3.2 + Math.sin(k * Math.PI) * 5;
+    return V(p.x, Math.min(roof - 1.1, p.y + hop), p.z);
+  };
+  const start = clearSpot(terrain, eye, eye.clone().addScaledVector(into, 10).add(V(0, 1, 0)));
+  return {
+    id: 'arrival',
+    simScale: 1,
+    skippable: true,
+    shots: [
+      {
+        dur: 3.4,
+        fadeIn: 0.7,
+        enter: () => host.sting('boom'),
+        cam: (k) => ({ pos: mix(start, clearSpot(terrain, eye, eye.clone().addScaledVector(into, 7)), ease(k)), look: eye, fov: 46 }),
+        caption: { kind: 'place', kicker: `Sector ${sector.index + 1} of ${SECTORS.length}`, title: sector.name, lines: [sector.subtitle.replace(/^Wing \d+ \/\/ /, '')], color: sector.accentColor },
+      },
+      {
+        dur: Math.min(7, 3.6 + curve.getLength() / 60),
+        enter: () => host.sting('rumble'),
+        cam: (k) => {
+          const e = ease(Math.min(1, k * 1.02));
+          const p = lift(curve.getPointAt(Math.min(1, e * 0.94)), e);
+          const q = curve.getPointAt(Math.min(1, e * 0.94 + 0.09)).add(V(0, 1.6, 0));
+          const settle = ease(THREE.MathUtils.clamp((k - 0.76) / 0.24, 0, 1));
+          return { pos: p.lerp(home.pos, settle), look: q.lerp(home.look, settle), fov: THREE.MathUtils.lerp(60, home.fov, settle) };
+        },
+        caption: { kind: 'place', kicker: `Sector ${sector.index + 1} of ${SECTORS.length}`, title: sector.name, lines: [`${sector.waves.length} waves. This is the way they will come.`], color: sector.accentColor },
+      },
+    ],
+    onEnd,
+  };
+}
+
+const WEAKNESS: Record<AlienSpeciesId, string> = {
+  drone: 'Spikes, tar and anything that shoots without being asked.',
+  stalker: 'Fragile once it stops moving. Freeze it, stun it, or throw it down a hole.',
+  squid: 'It ignores the floor. Sentries, beams and arc pylons do not.',
+  spitter: 'Slow and soft. Shoot the sacs before they empty over your turrets.',
+  juggernaut: 'Aim for the glowing vents. Gravity also works on it.',
+  matriarch: 'The vents under her crest. Kill her brood first or drown in it.',
+};
+
+/** Slow motion introduction for a creature nobody has met yet */
+export function specimenScene(host: CineHost, species: AlienSpeciesId, strain: AlienStrain | null, subject: () => SubjectView | null, note: string, onEnd: () => void): Cutscene {
+  const spec = ALIEN_SPECIES[species];
+  const def = strain ? STRAINS[strain] : null;
+  const boss = species === 'matriarch';
+  const size = spec.height * (def?.scale ?? 1);
+  let last: SubjectView = subject() ?? { pos: V(0, 0, 0), yaw: 0 };
+  const view = (ang: number, dist: number, up: number, aim: number): { pos: THREE.Vector3; look: THREE.Vector3 } => {
+    last = subject() ?? last;
+    const mid = last.pos.clone().add(V(0, size * aim, 0));
+    const a = last.yaw + ang;
+    const want = last.pos.clone().add(V(Math.sin(a) * dist, size * up, Math.cos(a) * dist));
+    const pos = clearSpot(host.terrain(), mid, want);
+    // Frame it off centre: the caption takes the right side
+    const away = mid.clone().sub(pos);
+    const shift = away.length() * 0.24;
+    const right = V(-away.z, 0, away.x).normalize();
+    return { pos, look: mid.addScaledVector(right, shift) };
+  };
+  const reach = 2.2 + size * 1.25 + spec.radius;
+  const caption: Omit<CineCaption, 'id'> = {
+    kind: 'species',
+    kicker: def ? def.tag : boss ? 'Apex threat' : `Threat: ${spec.threatClass.toLowerCase()}`,
+    title: def?.name ?? spec.name,
+    lines: [def?.note ?? note, def?.weakness ?? WEAKNESS[species]],
+    color: def ? '#' + def.tint.toString(16).padStart(6, '0') : spec.bioColor,
+  };
+  const side = Math.random() < 0.5 ? 1 : -1;
+  const shots: Shot[] = boss
+    ? [
+        {
+          dur: 2.6,
+          enter: () => host.sting('roar', true),
+          tick: (k) => host.setPower(0.35 + 0.1 * Math.sin(k * 60)),
+          cam: (k) => ({ ...view(0.5 * side, reach * 0.62, 0.12, 0.32 + k * 0.4), fov: 50 }),
+        },
+        { dur: 4.2, enter: () => host.sting('boom', true), cam: (k) => ({ ...view((-0.35 - k * 0.35) * side, reach * (1.05 + k * 0.2), 0.42, 0.55), fov: 46 }), caption },
+      ]
+    : [
+        {
+          dur: 3.9,
+          enter: () => host.sting('roar', spec.hp > 600),
+          cam: (k) => ({ ...view((0.62 - k * 0.5) * side, reach * (1.02 - k * 0.12), 0.5, 0.55), fov: 40 }),
+          caption,
+        },
+      ];
+  return { id: `meet:${strain ?? species}`, simScale: boss ? 0.32 : 0.14, skippable: true, shots, onEnd };
+}
+
+/** The core goes: orbit it while the feed falls apart */
+export function defeatScene(host: CineHost, core: THREE.Vector3, blast: () => void, onEnd: () => void): Cutscene {
+  const mid = core.clone().add(V(0, 3, 0));
+  let next = 0;
+  return {
+    id: 'defeat',
+    simScale: 0.45,
+    skippable: true,
+    shots: [
+      {
+        dur: 4.6,
+        fadeOut: 1.1,
+        enter: () => host.sting('riser'),
+        tick: (k, t) => {
+          if (t >= next) {
+            next = t + 0.42;
+            blast();
+          }
+          host.setPower(Math.random() < 0.4 ? 0.05 : 0.3);
+          host.setGlitch(Math.max(0, k - 0.45) * 1.7);
+        },
+        cam: (k) => {
+          const a = 0.6 + k * 0.7;
+          return { pos: clearSpot(host.terrain(), mid, mid.clone().add(V(Math.cos(a) * 15, 3.5 + k * 2, Math.sin(a) * 15))), look: mid, fov: 50 };
+        },
+        caption: line('solaris', 'Core containment is gone. Patch... get to a pod.'),
+      },
+    ],
+    onEnd,
+  };
+}
+
+/** Finale: the ark sails on */
+export function finaleScene(host: CineHost, onEnd: () => void): Cutscene {
+  return {
+    id: 'finale',
+    simScale: 0.2,
+    skippable: true,
+    shots: [
+      {
+        dur: 6.5,
+        set: 'exterior',
+        fadeIn: 1.4,
+        enter: () => host.sting('title'),
+        cam: (k) => ({ pos: mix(V(-40, 40, 130), V(90, 56, 168), ease(k)), look: V(10, 0, 0), fov: 44 }),
+        caption: line('solaris', 'Forty thousand heartbeats. Every single one. You did that with a mop.'),
+      },
+      {
+        dur: 6.5,
+        set: 'exterior',
+        fadeOut: 1.4,
+        cam: (k) => ({ pos: mix(V(-420, 60, 190), V(-520, 90, 250), k), look: V(60, 0, -40), fov: 40 }),
+        caption: line('patch', 'And a lot of machine guns.'),
+      },
+    ],
+    onEnd,
+  };
+}

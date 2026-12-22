@@ -1,3 +1,4 @@
+import { CinemaHud } from './cinemaHud';
 import { Minimap } from './minimap';
 import { drawSectorBlueprint } from './sectorPlanArt';
 import { getSectorTerrain } from '../world/terrain';
@@ -353,6 +354,7 @@ export class HudRenderer {
   private readonly sectorPlanCache = new Map<SectorId, HTMLCanvasElement>();
   private root: HTMLElement;
   private contentEl: HTMLDivElement;
+  private readonly cinema: CinemaHud;
   private fpsWrap: HTMLDivElement;
   private fpsBtn: HTMLButtonElement;
   private fpsNumEl: HTMLSpanElement;
@@ -402,6 +404,8 @@ export class HudRenderer {
     this.fpsWrap.appendChild(this.fpsBtn);
 
     this.root.appendChild(this.contentEl);
+    this.cinema = new CinemaHud(() => this.engine.skipCinematic());
+    this.root.appendChild(this.cinema.el);
     this.root.appendChild(this.fpsWrap);
 
     window.addEventListener('keydown', this.handleGlobalKeyDown, true);
@@ -492,6 +496,8 @@ export class HudRenderer {
   public render(snap: HudSnapshot): void {
     this.currentSnap = snap;
     this.updateFpsDisplay(snap.fps);
+    this.cinema.update(snap.cinematic);
+    this.contentEl.classList.toggle('cinematic', snap.cinematic !== null);
 
     // Keep FPS toggle in sync with settings
     if (snap.settings.graphics.showFps !== this.showFps) {

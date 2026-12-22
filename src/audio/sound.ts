@@ -1346,6 +1346,56 @@ export class SoundEngine {
     this.noiseAt(out.in, 'pink', 0, 1.1, 2600, 400, 1.6, 'bandpass', 0.16, 0.03);
   }
 
+  /** Big, slow, non-positional hits for cinematics */
+  public playCineSting(name: 'boom' | 'riser' | 'ping' | 'power' | 'roar' | 'title' | 'glitch' | 'rumble', heavy = false): void {
+    if (!this.canPlay('cine-' + name, 120, true)) return;
+    const out = this.createVoiceOutput({ gain: 1, pan: 0, cutoff: 20000, wet: 0.7, skip: false }, 9, { drive: name === 'roar' ? 'soft' : 'none' });
+    if (!out) return;
+    const o = out.in;
+    switch (name) {
+      case 'boom':
+        this.oscAt(o, 0, 74, 25, 1.9, 'sine', heavy ? 0.9 : 0.6, 0.004);
+        this.noiseAt(o, 'brown', 0, 1.5, 420, 50, 0.7, 'lowpass', heavy ? 0.7 : 0.4, 0.005);
+        this.metallicPing(o, 0.02, 92, 0.16, 2.6);
+        this.metallicPing(o, 0.05, 137, 0.08, 3.2);
+        break;
+      case 'riser':
+        this.oscAt(o, 0, 80, 460, 3.6, 'sawtooth', 0.09, 1.4, 1200);
+        this.oscAt(o, 0, 84.6, 492, 3.6, 'sawtooth', 0.08, 1.4, 1200);
+        this.noiseAt(o, 'pink', 0, 3.7, 300, 3800, 1.6, 'bandpass', 0.22, 1.5);
+        break;
+      case 'ping':
+        this.oscAt(o, 0, 1180, 1170, 0.5, 'sine', 0.2, 0.002);
+        break;
+      case 'power':
+        this.oscAt(o, 0, 42, 120, 1.4, 'sawtooth', 0.16, 0.2, 700);
+        this.noiseAt(o, 'white', 0.02, 0.05, 3000, 1500, 2, 'bandpass', 0.3, 0.001);
+        this.metallicPing(o, 0.03, 310, 0.14, 0.7);
+        [659, 988].forEach((f, i) => this.oscAt(o, 0.7 + i * 0.13, f, f, 0.24, 'triangle', 0.12, 0.005));
+        break;
+      case 'roar': {
+        const k = heavy ? 0.55 : 1;
+        this.fmAt(o, 0, 420 * k, 130 * k, 61 * k, 380, 120, heavy ? 2.6 : 1.5, 0.5, 0.06, 2200);
+        this.fmAt(o, 0.08, 940 * k, 260 * k, 113 * k, 620, 90, heavy ? 2.2 : 1.2, 0.3, 0.05, 3200);
+        this.noiseAt(o, 'pink', 0, heavy ? 2.6 : 1.5, 1900 * k, 420 * k, 1.1, 'bandpass', 0.42, 0.08);
+        this.oscAt(o, 0, 66, 30, 1.8, 'sine', 0.6, 0.02);
+        break;
+      }
+      case 'title':
+        this.oscAt(o, 0, 55, 54, 6.8, 'sine', 0.5, 1.6);
+        [110, 164.8, 220, 233.1, 440].forEach((f, i) => this.oscAt(o, i * 0.5, f, f * 0.997, 6.4 - i * 0.4, 'triangle', 0.075 - i * 0.008, 2.2));
+        this.noiseAt(o, 'pink', 0, 6, 600, 220, 0.8, 'lowpass', 0.09, 2);
+        break;
+      case 'glitch':
+        for (let i = 0; i < 6; i++) this.oscAt(o, i * 0.04, 200 + Math.random() * 2400, 90, 0.035, 'square', 0.08, 0.002);
+        break;
+      case 'rumble':
+        this.noiseAt(o, 'brown', 0, 8, 90, 70, 0.6, 'lowpass', 0.85, 2.2);
+        this.oscAt(o, 0, 38, 37, 7.6, 'sine', 0.4, 2);
+        break;
+    }
+  }
+
   public playGrenadeThrow(): void {
     if (!this.canPlay('nade', 100)) return;
     const out = this.createVoiceOutput({ gain: 0.8, pan: 0.1, cutoff: 18000, wet: 0.15, skip: false }, 0.5);

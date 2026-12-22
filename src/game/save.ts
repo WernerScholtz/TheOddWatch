@@ -1,5 +1,7 @@
 import type {
   AlienSpeciesId,
+  AlienStrain,
+  DifficultyId,
   MountKind,
   SectorClearReport,
   SectorId,
@@ -45,10 +47,12 @@ export interface SavedAlien {
   slowTimer: number;
   stunTimer: number;
   burnTimer: number;
+  strain?: AlienStrain | null;
 }
 
 export interface SavedSpawnItem {
   species: AlienSpeciesId;
+  strain?: AlienStrain | null;
   spawnAt: number;
 }
 
@@ -64,6 +68,11 @@ export interface SaveGameData {
   sectorBestWaves: Partial<Record<SectorId, number>>;
   showcaseAllSectorsUnlocked: boolean;
   lastClearReport: SectorClearReport | null;
+  difficulty?: DifficultyId;
+  endless?: boolean;
+  /** Creatures and sectors whose introduction has played */
+  seen?: string[];
+  endlessBest?: Partial<Record<SectorId, number>>;
   scrap: number;
   kills: number;
   score: number;
@@ -214,7 +223,7 @@ export function buildSaveSummary(data: SaveGameData): SavedGameSummary {
     savedAt: data.savedAt,
     sectorId: data.activeSectorId,
     sectorShortName: sector.shortName,
-    wave: Math.max(1, Math.min(sector.waves.length, Math.round(data.activeSectorWave))),
+    wave: Math.max(1, data.endless ? Math.round(data.activeSectorWave) : Math.min(sector.waves.length, Math.round(data.activeSectorWave))),
     maxWaves: sector.waves.length,
     scrap: Math.floor(data.scrap),
     clearedCount: data.clearedSectors.length,

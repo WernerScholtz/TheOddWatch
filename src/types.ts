@@ -76,6 +76,11 @@ export type AlienSpeciesId =
   | 'juggernaut'
   | 'matriarch';
 
+/** Special variants layered on top of a species */
+export type AlienStrain = 'volatile' | 'ghost' | 'alpha';
+
+export type DifficultyId = 'cadet' | 'custodian' | 'nightmare';
+
 export type AlienAnimState = 'idle' | 'walk' | 'attack' | 'hit' | 'stun' | 'die';
 
 export type WeaponId =
@@ -128,6 +133,22 @@ export interface RadioMessage {
   mood?: PatchMood;
   text: string;
   duration: number;
+}
+
+export interface CineCaption {
+  id: string;
+  kind: 'crawl' | 'title' | 'place' | 'species' | 'line';
+  kicker?: string;
+  title?: string;
+  lines?: string[];
+  color?: string;
+  speaker?: RadioSpeaker;
+}
+
+export interface CineState {
+  id: string;
+  skippable: boolean;
+  caption: CineCaption | null;
 }
 
 export interface PropPromptInfo {
@@ -294,7 +315,18 @@ export interface HudSnapshot {
   minimap?: MinimapSnapshot;
   mode: GameMode;
   wave: number;
+  cinematic: CineState | null;
+  comboFeed: Array<{ id: number; title: string; detail: string; color: string; scrap: number }>;
+  comboLeft: number;
+  grenadeReady: number;
+  playerDown: number;
+  sentries: Array<{ id: number; tier: number; ammo: number; max: number; reload: number; firing: boolean }>;
+  tracker: Array<{ x: number; z: number; big: boolean }>;
+  trackerNearest: number | null;
   maxWaves: number;
+  endless: boolean;
+  endlessBest: number;
+  difficulty: DifficultyId;
   waveActive: boolean;
   wavePrepRemaining: number;
   wavePrepDuration: number;
