@@ -3,6 +3,11 @@ import type { PitFill } from '../world/terrainShapes';
 import type { SectorDef } from '../game/sectors';
 import { sectorGridToWorld } from '../game/sectors';
 
+/** Pixels per tile on the deck plan */
+export const BLUEPRINT_PX = 6;
+
+type PlanContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
 const PIT_COLORS: Record<PitFill, string> = {
   lava: '#8a3414',
   abyss: '#1a0c2c',
@@ -21,7 +26,7 @@ function deckColor(y: number, lo: number, hi: number, roofed: boolean): string {
  * Draws a sector's floor plan as a deck blueprint: terraces shaded by height, banded stairs, darkened
  * tunnels, pits, and bright hull lines. `scale` is canvas pixels per world meter, origin at the arena centre.
  */
-function drawSectorPlan(ctx: CanvasRenderingContext2D, terrain: SectorTerrain, scale: number): void {
+function drawSectorPlan(ctx: PlanContext, terrain: SectorTerrain, scale: number): void {
   let lo = Infinity;
   let hi = -Infinity;
   for (const l of terrain.layers) {
@@ -74,7 +79,7 @@ function drawSectorPlan(ctx: CanvasRenderingContext2D, terrain: SectorTerrain, s
 }
 
 /** Rings for the alien breach portals and the defended Aegis core, at `px` canvas pixels per tile */
-function drawSectorMarkers(ctx: CanvasRenderingContext2D, sector: SectorDef, px: number): void {
+function drawSectorMarkers(ctx: PlanContext, sector: SectorDef, px: number): void {
   const ring = (x: number, z: number, radius: number, color: string) => {
     ctx.beginPath();
     ctx.arc((x / sector.tileSize + sector.cols / 2) * px, (z / sector.tileSize + sector.rows / 2) * px, radius * px, 0, Math.PI * 2);
@@ -92,10 +97,10 @@ function drawSectorMarkers(ctx: CanvasRenderingContext2D, sector: SectorDef, px:
 }
 
 /** Sizes `canvas` to the sector at `px` pixels per tile and draws its complete blueprint */
-export function drawSectorBlueprint(canvas: HTMLCanvasElement, sector: SectorDef, terrain: SectorTerrain, px: number): void {
+export function drawSectorBlueprint(canvas: HTMLCanvasElement | OffscreenCanvas, sector: SectorDef, terrain: SectorTerrain, px: number): void {
   canvas.width = sector.cols * px;
   canvas.height = sector.rows * px;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d') as PlanContext | null;
   if (!ctx) return;
   drawSectorPlan(ctx, terrain, px / sector.tileSize);
   drawSectorMarkers(ctx, sector, px);

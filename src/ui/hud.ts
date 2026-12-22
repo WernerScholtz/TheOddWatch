@@ -3,8 +3,7 @@ import { labMarkup, nodeDetailMarkup, pauseMarkup, upgradeTreeMarkup } from './m
 import { settingsMarkup, type SettingsTab, type SettingsView } from './settingsMarkup';
 import { deckPlanMarkup, difficultyName, titleMarkup } from './deckPlan';
 import { PlayHud } from './playHud';
-import { drawSectorBlueprint } from './sectorPlanArt';
-import { getSectorTerrain } from '../world/terrain';
+import { SectorPlans } from './sectorPlans';
 import type {
   AlienAnimState,
   DifficultyId,
@@ -41,7 +40,7 @@ interface CampaignEngineHooks {
 const FPS_STORAGE_KEY = 'xenocrypt.showFps';
 
 export class HudRenderer {
-  private readonly sectorPlanCache = new Map<SectorId, HTMLCanvasElement>();
+  private readonly sectorPlans = new SectorPlans();
   private root: HTMLElement;
   private contentEl: HTMLDivElement;
   private readonly cinema: CinemaHud;
@@ -536,18 +535,10 @@ export class HudRenderer {
     }
   }
 
-  /** Blueprints are drawn once per sector; the staging markup is rebuilt around them */
+  /** The staging markup is rebuilt around the same blueprint canvases */
   private mountSectorPlan(): void {
     this.contentEl.querySelectorAll<HTMLElement>('[data-plan]').forEach((slot) => {
-      const sector = SECTORS.find((s) => s.id === slot.dataset.plan);
-      if (!sector) return;
-      let art = this.sectorPlanCache.get(sector.id);
-      if (!art) {
-        art = document.createElement('canvas');
-        drawSectorBlueprint(art, sector, getSectorTerrain(sector), 6);
-        this.sectorPlanCache.set(sector.id, art);
-      }
-      slot.append(art);
+      slot.append(this.sectorPlans.get(slot.dataset.plan as SectorId));
     });
   }
 

@@ -7,16 +7,19 @@ import { iconImg } from './playHud';
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const num = (n: number): string => Math.round(n).toLocaleString('en-US');
 
-/** Where each sector sits on the ship, stern left: centre x, centre y and width in % of the map */
+/**
+ * Where each sector sits on the ship, stern left: centre x, centre y and width in % of the map.
+ * The airlock's left edge lies on the stern (x = 1), and rooms that share a height keep a gap between them.
+ */
 const PLACE: Record<SectorId, [number, number, number]> = {
-  airlock: [13, 50, 21],
-  cryo: [32, 21, 17],
-  smelter: [32, 79, 17],
+  airlock: [11.5, 50, 21],
+  cryo: [32.75, 21, 16.5],
+  smelter: [32.75, 79, 16.5],
   hydroponics: [53, 14, 17],
   commons: [53, 86, 17],
-  bridge: [76, 24, 17],
-  xenocrypt: [76, 76, 17],
-  atrium: [59, 50, 24],
+  bridge: [77.5, 24, 17],
+  xenocrypt: [77.5, 76, 17],
+  atrium: [55, 50, 22],
 };
 
 const BRIEF: Record<SectorId, string> = {
@@ -84,7 +87,7 @@ export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: 
         ${report}
         <div class="dp-ship">
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            <path class="hull" d="M1 33 H4 C10 33 14 14 24 7 C34 0 60 0 70 2 C84 5 92 22 96 34 C99 43 99.5 47 99.5 50 C99.5 53 99 57 96 66 C92 78 84 95 70 98 C60 100 34 100 24 93 C14 86 10 67 4 67 H1 Z"/>
+            <path class="hull" d="M1 33 H4 C10 33 14 14 24 7 C34 0 60 0 72 2 C87 5 94 21 97 34 C99 43 99.5 47 99.5 50 C99.5 53 99 57 97 66 C94 79 87 95 72 98 C60 100 34 100 24 93 C14 86 10 67 4 67 H1 Z"/>
             ${lines}
           </svg>
           ${rooms}
