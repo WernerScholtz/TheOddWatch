@@ -209,3 +209,8 @@ body,
 .minimap.breached .minimap-alert {
   display: block;
 }
+
+/* Icons are photographed just after start-up; show nothing until the picture exists. */
+img[src=''] {
+  visibility: hidden;
+}

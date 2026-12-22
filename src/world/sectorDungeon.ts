@@ -829,6 +829,24 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       side: THREE.DoubleSide,
     })
   );
+  // Turned to the camera on the GPU and faded out as the camera gets close or the card meets the
+  // deck: seen edge-on or from inside, a flat card shows up as a wall of colour with a hard edge.
+  steamMat.customProgramCacheKey = () => 'xenocrypt-steam-plume';
+  steamMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vSteamFade;')
+      .replace(
+        '#include <project_vertex>',
+        `vec2 cardScale = vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz));
+        vec4 mvPosition = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        vSteamFade = smoothstep(7.0, 15.0, -mvPosition.z) * smoothstep(0.34, 0.72, uv.y);
+        mvPosition.xy += transformed.xy * cardScale;
+        gl_Position = projectionMatrix * mvPosition;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vSteamFade;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vSteamFade;');
+  };
   const plumeGeo = trackGeo(new THREE.PlaneGeometry(6.2, 6.2));
   for (let i = 0; i < Math.min(4, sector.boostPads.length); i++) {
     const bp = sector.boostPads[i];
