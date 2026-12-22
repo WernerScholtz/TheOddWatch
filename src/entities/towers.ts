@@ -1,3 +1,4 @@
+import { buildLaunchTrapRig, isLaunchTrap, TRAP_ACCENT } from './trapRigs';
 import * as THREE from 'three';
 import type { TowerType } from '../types';
 import type { TextureLibrary } from '../graphics/textures';
@@ -28,6 +29,8 @@ export interface TowerVisualRig {
   crusherSlab?: THREE.Object3D;
   crusherPistons?: THREE.Object3D;
   sawBlade?: THREE.Object3D;
+  /** Launch plate, ram head or mine body */
+  mover?: THREE.Object3D;
   accentMat: THREE.MeshStandardMaterial;
   haloRings: THREE.Object3D[];
   recoil: number;
@@ -768,8 +771,9 @@ function buildRawTowerRig(
     metalness: 0.88,
   });
 
-  const accentHex =
-    type === 'barricade'
+  const accentHex = isLaunchTrap(type)
+    ? TRAP_ACCENT[type][tier - 1]
+    : type === 'barricade'
       ? tier === 3
         ? 0x4ae8ff
         : tier === 2
@@ -821,8 +825,12 @@ function buildRawTowerRig(
   let crusherSlab: THREE.Object3D | undefined;
   let crusherPistons: THREE.Object3D | undefined;
   let sawBlade: THREE.Object3D | undefined;
+  let mover: THREE.Object3D | undefined;
 
-  if (type === 'barricade') {
+  if (isLaunchTrap(type)) {
+    mover = buildLaunchTrapRig(type, root, { tier, tex, steel: steelMat, dark: darkMetal, accent: accentMat });
+    root.add(muzzlePoint);
+  } else if (type === 'barricade') {
     buildBarricadeRig(root, muzzlePoint, haloRings, tier, tex, steelMat, darkMetal, accentMat, accentHex);
   } else if (type === 'sentry') {
     const barrelCount: 1 | 3 | 6 = variant >= 6 ? 6 : variant >= 3 ? 3 : 1;
@@ -883,6 +891,7 @@ function buildRawTowerRig(
     crusherSlab,
     crusherPistons,
     sawBlade,
+    mover,
     accentMat,
     haloRings,
     recoil: 0,
@@ -900,6 +909,7 @@ function optimizeTowerPrototype(rig: TowerVisualRig): void {
   if (rig.crusherSlab) rootExclude.add(rig.crusherSlab);
   if (rig.crusherPistons) rootExclude.add(rig.crusherPistons);
   if (rig.sawBlade) rootExclude.add(rig.sawBlade);
+  if (rig.mover) rootExclude.add(rig.mover);
   for (const h of rig.haloRings) rootExclude.add(h);
 
   batchStaticMeshes(rig.root, { exclude: rootExclude });
@@ -937,6 +947,7 @@ function optimizeTowerPrototype(rig: TowerVisualRig): void {
   if (rig.crusherSlab) batchStaticMeshes(rig.crusherSlab);
   if (rig.crusherPistons) batchStaticMeshes(rig.crusherPistons);
   if (rig.sawBlade) batchStaticMeshes(rig.sawBlade);
+  if (rig.mover) batchStaticMeshes(rig.mover);
 }
 
 function cloneTowerRig(proto: TowerVisualRig): TowerVisualRig {
@@ -981,6 +992,7 @@ function cloneTowerRig(proto: TowerVisualRig): TowerVisualRig {
     crusherSlab: proto.crusherSlab ? mapObj(proto.crusherSlab) : undefined,
     crusherPistons: proto.crusherPistons ? mapObj(proto.crusherPistons) : undefined,
     sawBlade: proto.sawBlade ? mapObj(proto.sawBlade) : undefined,
+    mover: proto.mover ? mapObj(proto.mover) : undefined,
     accentMat: proto.accentMat,
     haloRings: proto.haloRings.map((h) => mapObj(h)),
     recoil: 0,

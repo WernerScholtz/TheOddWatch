@@ -95,7 +95,11 @@ export function getTowerFootprintSpec(type: TowerType): FootprintSpec {
     case 'cryo':
       return { shape: 'circle', halfW: 1.34, halfD: 1.34, radius: 1.34 };
     case 'spikes':
+    case 'mag_plate':
+    case 'tar':
       return { shape: 'obb', halfW: TILE_SIZE * 0.46, halfD: TILE_SIZE * 0.46, radius: TILE_SIZE * 0.46 };
+    case 'mine':
+      return { shape: 'circle', halfW: 0.7, halfD: 0.7, radius: 0.7 };
     default:
       return { shape: 'circle', halfW: 1.0, halfD: 1.0, radius: 1.0 };
   }

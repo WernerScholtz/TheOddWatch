@@ -1279,6 +1279,149 @@ export class SoundEngine {
 
   // ===================== COMBAT IMPACTS & ENEMIES =====================
 
+  public playExplosion(pos?: AudioPos, size = 1): void {
+    const sp = this.getSpatial(pos, 0.6, 20, 95);
+    if (sp.skip || !this.canPlay('explosion', 70, true)) return;
+    const out = this.createVoiceOutput(sp, 1.9, { drive: 'hard' });
+    if (!out) return;
+    const p = randRange(0.88, 1.08) / (0.7 + size * 0.3);
+    this.noiseAt(out.in, 'white', 0, 0.05, 5200, 1400, 0.7, 'lowpass', 0.5, 0.001);
+    this.oscAt(out.in, 0.004, 118 * p, 24, 0.75, 'sine', 0.85 * size, 0.003);
+    this.noiseAt(out.in, 'brown', 0.004, 1.1, 1500 * p, 60, 0.6, 'lowpass', 0.8 * size, 0.004);
+    this.noiseAt(out.in, 'pink', 0.05, 1.6, 480, 110, 0.5, 'lowpass', 0.3 * size, 0.06);
+    for (let i = 0; i < 4; i++) this.metallicPing(out.in, 0.25 + i * 0.17 + Math.random() * 0.1, randRange(700, 2100), 0.035, 0.12);
+  }
+
+  public playIgnite(pos?: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.4);
+    if (sp.skip || !this.canPlay('ignite', 120)) return;
+    const out = this.createVoiceOutput(sp, 1.4);
+    if (!out) return;
+    this.noiseAt(out.in, 'brown', 0, 0.55, 180, 1500, 0.8, 'lowpass', 0.6, 0.14);
+    this.noiseAt(out.in, 'pink', 0.3, 1.0, 900, 260, 0.6, 'lowpass', 0.28, 0.12);
+  }
+
+  public playMagLaunch(pos?: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.42, 14, 74);
+    if (sp.skip || !this.canPlay('mag', 90, true)) return;
+    const out = this.createVoiceOutput(sp, 0.9, { drive: 'soft' });
+    if (!out) return;
+    this.oscAt(out.in, 0, 70, 420, 0.13, 'sawtooth', 0.3, 0.01, 1400);
+    this.oscAt(out.in, 0.05, 150, 38, 0.32, 'sine', 0.7, 0.003);
+    this.noiseAt(out.in, 'pink', 0.05, 0.3, 2400, 420, 1.0, 'bandpass', 0.42, 0.002);
+    this.metallicPing(out.in, 0.055, 240, 0.2, 0.55);
+  }
+
+  public playRam(pos?: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.44, 14, 74);
+    if (sp.skip || !this.canPlay('ram', 90, true)) return;
+    const out = this.createVoiceOutput(sp, 1.1, { drive: 'hard' });
+    if (!out) return;
+    this.noiseAt(out.in, 'white', 0, 0.09, 1800, 4200, 1.2, 'bandpass', 0.26, 0.01);
+    this.oscAt(out.in, 0.045, 124, 30, 0.4, 'sine', 0.75, 0.002);
+    this.noiseAt(out.in, 'brown', 0.045, 0.36, 900, 120, 0.8, 'lowpass', 0.55, 0.002);
+    this.metallicPing(out.in, 0.05, 156, 0.2, 0.5);
+    this.noiseAt(out.in, 'white', 0.36, 0.55, 3600, 1500, 0.9, 'bandpass', 0.1, 0.05);
+  }
+
+  public playBodySlam(pos?: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.36);
+    if (sp.skip || !this.canPlay('slam', 60)) return;
+    const out = this.createVoiceOutput(sp, 0.5);
+    if (!out) return;
+    const p = randRange(0.85, 1.15);
+    this.oscAt(out.in, 0, 130 * p, 42, 0.17, 'sine', 0.5, 0.002);
+    this.noiseAt(out.in, 'brown', 0, 0.2, 760 * p, 150, 0.9, 'lowpass', 0.45, 0.002);
+    this.noiseAt(out.in, 'pink', 0.015, 0.14, 1900 * p, 700, 2.4, 'bandpass', 0.2, 0.004);
+  }
+
+  /** A screech that drops away down a shaft */
+  public playAlienFall(pos?: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.75, 16, 80);
+    if (sp.skip || !this.canPlay('fall', 90)) return;
+    const out = this.createVoiceOutput(sp, 1.6, { drive: 'soft' });
+    if (!out) return;
+    const p = randRange(0.85, 1.2);
+    this.fmAt(out.in, 0, 980 * p, 190 * p, 73, 420, 90, 1.25, 0.34, 0.02, 2600);
+    this.noiseAt(out.in, 'pink', 0, 1.1, 2600, 400, 1.6, 'bandpass', 0.16, 0.03);
+  }
+
+  public playGrenadeThrow(): void {
+    if (!this.canPlay('nade', 100)) return;
+    const out = this.createVoiceOutput({ gain: 0.8, pan: 0.1, cutoff: 18000, wet: 0.15, skip: false }, 0.5);
+    if (!out) return;
+    this.oscAt(out.in, 0, 220, 70, 0.12, 'triangle', 0.4, 0.002);
+    this.noiseAt(out.in, 'pink', 0, 0.16, 900, 2600, 1.1, 'bandpass', 0.25, 0.01);
+    this.metallicPing(out.in, 0.02, 1240, 0.05, 0.1);
+  }
+
+  public playCasing(pos: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.22, 5, 26);
+    if (sp.skip || !this.canPlay('casing', 48)) return;
+    const out = this.createVoiceOutput(sp, 0.25);
+    if (!out) return;
+    this.metallicPing(out.in, 0, randRange(2900, 4300), 0.06, 0.11);
+  }
+
+  public playSentryDry(pos: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.3, 16, 80);
+    if (sp.skip || !this.canPlay('dry', 200)) return;
+    const out = this.createVoiceOutput(sp, 0.9);
+    if (!out) return;
+    for (let i = 0; i < 3; i++) this.noiseAt(out.in, 'white', i * 0.09, 0.025, 3200, 1800, 2, 'bandpass', 0.3, 0.001);
+    this.oscAt(out.in, 0.3, 880, 880, 0.09, 'square', 0.07, 0.004, 2400);
+    this.oscAt(out.in, 0.44, 660, 660, 0.14, 'square', 0.07, 0.004, 2400);
+  }
+
+  public playSentryReload(pos?: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.3, 14, 70);
+    if (sp.skip || !this.canPlay('reload', 90)) return;
+    const out = this.createVoiceOutput(sp, 0.9);
+    if (!out) return;
+    this.noiseAt(out.in, 'white', 0, 0.05, 2600, 1300, 1.8, 'bandpass', 0.35, 0.002);
+    this.metallicPing(out.in, 0.01, 520, 0.12, 0.12);
+    this.noiseAt(out.in, 'pink', 0.18, 0.14, 1200, 2600, 1.6, 'bandpass', 0.22, 0.05);
+    this.noiseAt(out.in, 'white', 0.36, 0.05, 3400, 1500, 1.8, 'bandpass', 0.42, 0.001);
+    this.metallicPing(out.in, 0.365, 760, 0.14, 0.16);
+    this.oscAt(out.in, 0.5, 620, 1240, 0.12, 'sine', 0.12, 0.01);
+  }
+
+  public playComboSting(level: number): void {
+    if (!this.canPlay('combo', 160)) return;
+    const out = this.createVoiceOutput({ gain: 1, pan: 0, cutoff: 20000, wet: 0, skip: false }, 0.9, { ui: true });
+    if (!out) return;
+    const base = 392 * Math.pow(2, Math.min(4, level) / 12);
+    [0, 4, 7, 12].slice(0, 2 + Math.min(2, level)).forEach((st, i) => {
+      const f = base * Math.pow(2, st / 12);
+      this.oscAt(out.in, i * 0.055, f, f, 0.26, 'triangle', 0.13, 0.004);
+      this.oscAt(out.in, i * 0.055, f * 2, f * 2, 0.16, 'sine', 0.05, 0.004);
+    });
+  }
+
+  public playPlayerClaw(): void {
+    if (!this.canPlay('claw', 120, true)) return;
+    const out = this.createVoiceOutput({ gain: 1, pan: 0, cutoff: 18000, wet: 0.2, skip: false }, 0.5, { drive: 'soft' });
+    if (!out) return;
+    for (let i = 0; i < 3; i++) this.noiseAt(out.in, 'white', i * 0.028, 0.07, 4200 - i * 700, 1700, 2.2, 'bandpass', 0.3, 0.002);
+    this.metallicPing(out.in, 0.01, 330, 0.16, 0.2);
+    this.oscAt(out.in, 0, 140, 50, 0.14, 'sine', 0.4, 0.002);
+  }
+
+  public playPlayerDown(): void {
+    const out = this.createVoiceOutput({ gain: 1, pan: 0, cutoff: 18000, wet: 0.3, skip: false }, 2.4);
+    if (!out) return;
+    this.oscAt(out.in, 0, 540, 38, 1.5, 'sawtooth', 0.22, 0.01, 1300);
+    this.oscAt(out.in, 0.02, 320, 24, 1.8, 'square', 0.1, 0.01, 700);
+    this.noiseAt(out.in, 'pink', 0, 0.5, 3000, 300, 0.8, 'bandpass', 0.25, 0.005);
+  }
+
+  public playPlayerReboot(): void {
+    const out = this.createVoiceOutput({ gain: 1, pan: 0, cutoff: 18000, wet: 0.25, skip: false }, 1.6);
+    if (!out) return;
+    this.oscAt(out.in, 0, 60, 480, 0.7, 'sawtooth', 0.14, 0.05, 1500);
+    [523, 659, 784, 1046].forEach((f, i) => this.oscAt(out.in, 0.55 + i * 0.09, f, f, 0.2, 'triangle', 0.14, 0.004));
+  }
+
   public playAlienHit(crit: boolean): void {
     if (!this.canPlay(crit ? 'hit_crit' : 'hit', crit ? 55 : 52)) return;
     const out = this.createVoiceOutput(this.getSpatial(undefined, 0.08), 0.16, { ui: true });

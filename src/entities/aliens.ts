@@ -6256,16 +6256,16 @@ export function updateAlienRigAnimation(
   for (const sm of rig.statusMats) {
     if (stunActive) {
       sm.mat.emissive.setHex(0x38d4ff);
-      sm.mat.emissiveIntensity = 0.38 + 0.28 * Math.abs(Math.sin(t * 36));
+      sm.mat.emissiveIntensity = 0.09 + 0.2 * Math.abs(Math.sin(t * 36));
     } else if (burnWrithe > 0.08) {
       sm.mat.emissive.setHex(0xff5a18);
-      sm.mat.emissiveIntensity = 0.18 + 0.10 * Math.abs(Math.sin(t * 19));
+      sm.mat.emissiveIntensity = 0.09 + 0.07 * Math.abs(Math.sin(t * 19));
     } else if (flareHex && flareIntensity > 0.12) {
       sm.mat.emissive.setHex(flareHex);
-      sm.mat.emissiveIntensity = flareIntensity * 0.58;
+      sm.mat.emissiveIntensity = flareIntensity * 0.26;
     } else if (slowFactor > 0.1) {
       sm.mat.emissive.setHex(0x2fb8ff);
-      sm.mat.emissiveIntensity = slowFactor * 0.52;
+      sm.mat.emissiveIntensity = slowFactor * 0.13;
     } else if (hitTintHex && hitTintIntensity > 0.03) {
       sm.mat.emissive.setHex(hitTintHex);
       sm.mat.emissiveIntensity = hitTintIntensity;

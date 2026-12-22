@@ -55,9 +55,9 @@ export const STARTING_TOWERS: TowerType[] = ['barricade', 'sentry', 'spikes'];
 
 export function getStoryUnlockedTowersForWave(wave: number): TowerType[] {
   const unlocked: TowerType[] = [...STARTING_TOWERS];
-  if (wave >= 2) unlocked.push('cryo', 'wall_blades');
-  if (wave >= 3) unlocked.push('arc', 'wall_flame');
-  if (wave >= 4) unlocked.push('ceil_laser');
+  if (wave >= 2) unlocked.push('mag_plate', 'cryo', 'wall_blades', 'tar');
+  if (wave >= 3) unlocked.push('arc', 'wall_flame', 'mine');
+  if (wave >= 4) unlocked.push('ceil_laser', 'wall_ram');
   if (wave >= 5) unlocked.push('rail', 'ceil_crusher');
   return unlocked;
 }
@@ -316,6 +316,31 @@ export const STORY_BEATS: Record<string, RadioMessage[]> = {
       mood: 'happy',
       text: 'Aegis overcharge online! Chassis patched, turrets caffeinated.',
       duration: 3.5,
+    },
+  ],
+
+  sentry_dry: [
+    {
+      id: 'sentry_dry_solaris',
+      speaker: 'solaris',
+      text: 'A sentry just ran dry! It will feed itself in a few seconds, or stand next to it and slap a magazine in by hand.',
+      duration: 5.2,
+    },
+  ],
+
+  patch_down: [
+    {
+      id: 'patch_down_solaris',
+      speaker: 'solaris',
+      text: 'PATCH? PATCH! Hold on, I am printing you a new chassis at the core.',
+      duration: 3.6,
+    },
+    {
+      id: 'patch_down_patch',
+      speaker: 'patch',
+      mood: 'hit',
+      text: 'Reboot complete. That was my favourite arm.',
+      duration: 3.2,
     },
   ],
 

@@ -96,7 +96,11 @@ export type TowerType =
   | 'wall_blades'
   | 'wall_flame'
   | 'ceil_laser'
-  | 'ceil_crusher';
+  | 'ceil_crusher'
+  | 'mag_plate'
+  | 'tar'
+  | 'mine'
+  | 'wall_ram';
 
 export type MountKind = 'floor' | 'wall' | 'ceiling';
 
@@ -207,6 +211,8 @@ export interface TowerSpec {
   name: string;
   shortName: string;
   slotKey: string;
+  /** KeyboardEvent.code that selects this defense */
+  slotCode: string;
   mount: MountKind;
   cost: number;
   upgradeCosts: [number, number];

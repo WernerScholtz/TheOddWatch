@@ -107,7 +107,8 @@ function airlock(): SectorPlan {
   // Freight islands inside the rotunda
   L.solid(arcBand(37, 27, 5.6, 1.3, 200, 285), 1.6);
   L.solid(arcBand(37, 27, 5.6, 1.3, 35, 120), 1.6);
-  L.floor('plaza', -0.4, circle(37, 27, 2.6));
+  // Open cargo shaft: nothing thrown down there comes back
+  L.pit('abyss', -15, circle(37, 27, 2.7));
   L.columns(0.7, [31.5, 19.8], [44.5, 19.8], [31, 34.4], [56, 20.6], [56, 32.4]);
   L.solid(rect(44.6, 7.4, 47.2, 9.2, 0.7), 4.6);
 

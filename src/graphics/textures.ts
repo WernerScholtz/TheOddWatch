@@ -38,6 +38,7 @@ export interface TextureLibrary {
   acidSplash: THREE.CanvasTexture;
   impactRing: THREE.CanvasTexture;
   flamePuff: THREE.CanvasTexture;
+  shockRing: THREE.CanvasTexture;
   /** Large armour deck plates with tread inserts and bolts; one repeat = 2 tiles */
   deckPlate: PBRTextureSet;
   /** Walkway grating in a welded frame; one repeat = 1 tile */
@@ -1180,28 +1181,66 @@ function makeImpactRing(): THREE.CanvasTexture {
   return t;
 }
 
+/** Billowing puff: lumpy outline and inner folds, so fire and smoke never read as a disc */
 function makeFlamePuff(): THREE.CanvasTexture {
   const size = 128;
   const [c, ctx] = createCanvas(size);
-  ctx.clearRect(0, 0, size, size);
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + hash2(i, 2, 971) * 0.6;
-    const d = hash2(i, 6, 977) * 18;
-    const r = 24 + hash2(i, 10, 983) * 16;
-    const cx = 64 + Math.cos(a) * d;
-    const cy = 64 + Math.sin(a) * d;
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-    g.addColorStop(0, 'rgba(255,255,255,0.85)');
-    g.addColorStop(0.5, 'rgba(255,235,215,0.45)');
-    g.addColorStop(1, 'rgba(255,220,200,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
+  const img = ctx.createImageData(size, size);
+  const smooth = (x: number, y: number, seed: number): number => {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const fx = x - xi;
+    const fy = y - yi;
+    const u = fx * fx * (3 - 2 * fx);
+    const v = fy * fy * (3 - 2 * fy);
+    const a = hash2(xi, yi, seed) * (1 - u) + hash2(xi + 1, yi, seed) * u;
+    const b = hash2(xi, yi + 1, seed) * (1 - u) + hash2(xi + 1, yi + 1, seed) * u;
+    return a * (1 - v) + b * v;
+  };
+  const fbm = (x: number, y: number): number => smooth(x, y, 3) * 0.5 + smooth(x * 2.1, y * 2.1, 7) * 0.28 + smooth(x * 4.3, y * 4.3, 11) * 0.15 + smooth(x * 8.6, y * 8.6, 13) * 0.07;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const nx = (x / size) * 2 - 1;
+      const ny = (y / size) * 2 - 1;
+      const n = fbm(x / 21, y / 21);
+      const d = Math.hypot(nx, ny) + (n - 0.5) * 0.85;
+      const edge = Math.max(0, Math.min(1, (0.78 - d) / 0.55)) * Math.max(0, Math.min(1, (1 - Math.hypot(nx, ny)) / 0.18));
+      const lit = 0.62 + Math.max(0, Math.min(1, fbm(x / 21 + 0.22, y / 21 + 0.3) - n + 0.5)) * 0.5;
+      const k = (y * size + x) * 4;
+      img.data[k] = Math.min(255, 255 * lit);
+      img.data[k + 1] = Math.min(255, 246 * lit);
+      img.data[k + 2] = Math.min(255, 236 * lit);
+      img.data[k + 3] = 255 * edge * edge * (3 - 2 * edge);
+    }
   }
+  ctx.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.needsUpdate = true;
+  return t;
+}
+
+/** Pressure wave: soft inside, crisp rim, broken up by radial streaks */
+function makeShockRing(): THREE.CanvasTexture {
+  const size = 256;
+  const [c, ctx] = createCanvas(size);
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const nx = ((x + 0.5) / size) * 2 - 1;
+      const ny = ((y + 0.5) / size) * 2 - 1;
+      const r = Math.hypot(nx, ny);
+      const a = Math.atan2(ny, nx);
+      const streak = 0.62 + 0.24 * Math.sin(a * 17 + Math.sin(a * 5) * 2) + 0.14 * Math.sin(a * 41 + 1.3);
+      const body = r < 0.93 ? Math.pow(Math.max(0, (r - 0.38) / 0.55), 3) * streak : 0;
+      const rim = Math.exp(-Math.pow((r - 0.93) / 0.022, 2));
+      const k = (y * size + x) * 4;
+      img.data[k] = img.data[k + 1] = img.data[k + 2] = 255;
+      img.data[k + 3] = 255 * Math.min(1, body * 0.6 + rim * 0.9);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
@@ -1280,6 +1319,7 @@ export function createTextureLibrary(): TextureLibrary {
     acidSplash: makeAcidSplash(),
     impactRing: makeImpactRing(),
     flamePuff: makeFlamePuff(),
+    shockRing: makeShockRing(),
     deckPlate: makeDeckPlate(),
     deckGrate: makeDeckGrate(),
     deckClean: makeDeckClean(),

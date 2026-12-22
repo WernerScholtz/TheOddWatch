@@ -413,7 +413,7 @@ export const SECTORS: SectorDef[] = [
       clearBonusScrap: 600,
       enemyPreview: ['stalker', 'squid', 'drone', 'spitter'],
       unlocksWeaponsOnEnter: ['shotgun'],
-      unlocksTowersOnEnter: ['cryo', 'wall_blades'],
+      unlocksTowersOnEnter: ['mag_plate', 'cryo', 'wall_blades', 'tar'],
       palette: {
         floorPrimary: 0x9bd6ff,
         floorSecondary: 0x7cb8e0,
@@ -548,7 +548,7 @@ export const SECTORS: SectorDef[] = [
       clearBonusScrap: 750,
       enemyPreview: ['spitter', 'juggernaut', 'stalker', 'drone'],
       unlocksWeaponsOnEnter: ['plasma'],
-      unlocksTowersOnEnter: ['arc', 'wall_flame'],
+      unlocksTowersOnEnter: ['arc', 'wall_flame', 'mine'],
       palette: {
         floorPrimary: 0xb88464,
         floorSecondary: 0x8f6048,
@@ -683,7 +683,7 @@ export const SECTORS: SectorDef[] = [
       clearBonusScrap: 900,
       enemyPreview: ['squid', 'stalker', 'spitter', 'juggernaut'],
       unlocksWeaponsOnEnter: ['laser'],
-      unlocksTowersOnEnter: ['ceil_laser'],
+      unlocksTowersOnEnter: ['ceil_laser', 'wall_ram'],
       palette: {
         floorPrimary: 0x5da882,
         floorSecondary: 0x458068,
@@ -1256,7 +1256,7 @@ export const SECTORS: SectorDef[] = [
       clearBonusScrap: 5000,
       enemyPreview: ['matriarch', 'juggernaut', 'squid', 'spitter', 'stalker', 'drone'],
       unlocksWeaponsOnEnter: ['pistol', 'shotgun', 'plasma', 'laser', 'cryo', 'singularity'],
-      unlocksTowersOnEnter: ['barricade', 'sentry', 'arc', 'cryo', 'rail', 'spikes', 'wall_blades', 'wall_flame', 'ceil_laser', 'ceil_crusher'],
+      unlocksTowersOnEnter: ['barricade', 'sentry', 'arc', 'cryo', 'rail', 'spikes', 'wall_blades', 'wall_flame', 'ceil_laser', 'ceil_crusher', 'mag_plate', 'tar', 'mine', 'wall_ram'],
       palette: {
         floorPrimary: 0xc2d8e4,
         floorSecondary: 0x9ab8cc,
