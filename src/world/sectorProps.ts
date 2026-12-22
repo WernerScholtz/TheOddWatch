@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createSoftBeamMaterial } from '../graphics/softLight';
 import type { TextureLibrary } from '../graphics/textures';
 import type { InteractivePropKind, PropPromptInfo, WingId } from '../types';
@@ -118,7 +119,8 @@ function createCooldownRing(radius: number, accentColor: THREE.Color) {
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
         float r = length(p);
-        float ring = smoothstep(0.68, 0.75, r) * smoothstep(0.99, 0.92, r);
+        float dash = smoothstep(0.06, 0.1, abs(fract(atan(p.y, p.x) / 6.2831853 * 24.0) - 0.5));
+        float ring = smoothstep(0.875, 0.89, r) * smoothstep(0.945, 0.93, r) * dash;
         float tick = smoothstep(0.95, 0.98, r) * smoothstep(1.0, 0.985, r);
         if (ring + tick < 0.01) discard;
 
@@ -128,7 +130,7 @@ function createCooldownRing(radius: number, accentColor: THREE.Color) {
         if (uState < 1.5) {
           float pulse = 0.76 + 0.24 * sin(uTime * 3.8);
           col = mix(uColor, vec3(0.4, 1.0, 0.65), 0.35);
-          alpha = (ring * 0.72 + tick * 0.42) * pulse;
+          alpha = (ring * 0.6 + tick * 0.3) * pulse;
         } else if (uState < 2.5) {
           float wave = 0.6 + 0.4 * sin(normAng * 18.84 - uTime * 9.0);
           col = mix(uColor, vec3(1.0), 0.38);
@@ -252,7 +254,16 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
   const pedestalColGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.38, 1.15, 8));
   const headGeo = trackGeo(new THREE.BoxGeometry(1.18, 0.72, 0.24));
   const screenGeo = trackGeo(new THREE.PlaneGeometry(1.04, 0.6));
-  const beaconGeo = trackGeo(new THREE.SphereGeometry(0.14, 10, 8));
+  const beaconGeo = trackGeo(new THREE.CapsuleGeometry(0.11, 0.16, 4, 10));
+  const LAMP_Y = 3.05;
+  const mastParts = [
+    new THREE.CylinderGeometry(0.045, 0.07, 1.4, 8).translate(0, 2.1, -0.32),
+    new THREE.CylinderGeometry(0.035, 0.035, 0.4, 6).rotateX(Math.PI / 2 - 0.3).translate(0, 2.76, -0.16),
+    new THREE.CylinderGeometry(0.17, 0.17, 0.07, 12).translate(0, LAMP_Y - 0.24, 0),
+    new THREE.CylinderGeometry(0.06, 0.19, 0.12, 12).translate(0, LAMP_Y + 0.28, 0),
+    ...[0, 1, 2, 3].map((i) => new THREE.CylinderGeometry(0.014, 0.014, 0.5, 4).translate(Math.cos((i * Math.PI) / 2) * 0.16, LAMP_Y, Math.sin((i * Math.PI) / 2) * 0.16)),
+  ];
+  const mastGeo = trackGeo(mergeGeometries(mastParts, false) as THREE.BufferGeometry);
 
   const terrain = getSectorTerrain(sector);
   for (let idx = 0; idx < props.length; idx++) {
@@ -293,7 +304,7 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
 
     // Back-side mirror screen so Patch can read it from any approach angle
     const screenBack = new THREE.Mesh(screenGeo, screenMat);
-    screenBack.position.set(0, 1.56, -0.05);
+    screenBack.position.set(0, 1.474, -0.045);
     screenBack.rotation.y = Math.PI;
     screenBack.rotation.x = -0.35;
     pGroup.add(screenBack);
@@ -307,28 +318,20 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
       })
     );
     const beacon = new THREE.Mesh(beaconGeo, statusLightMat);
-    beacon.position.y = 2.08;
+    beacon.position.y = LAMP_Y;
     pGroup.add(beacon);
 
-    // Vertical holographic pillar marker so consoles read effortlessly across giant 230m rooms
-    const markerBeamMat = trackMat(
-      createSoftBeamMaterial({
-        color: accent,
-        opacity: 0.26,
-        source: 'bottom',
-        sourceFade: 0.08,
-        tailFade: 0.7,
-        tailLevel: 0,
-        edgeSoftness: 2,
-        phase: idx * 2.1,
-      })
+    // Lamp mast: a caged light with a halo, so the console is easy to find across a big room
+    const mast = new THREE.Mesh(mastGeo, darkSteelMat);
+    mast.castShadow = true;
+    pGroup.add(mast);
+    const glowMat = trackMat(
+      new THREE.SpriteMaterial({ map: tex.particleSoft, color: accent, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false })
     );
-    const markerBeam = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.18, 0.55, 8.5, 20, 1, true)),
-      markerBeamMat
-    );
-    markerBeam.position.y = 4.4;
-    pGroup.add(markerBeam);
+    const glow = new THREE.Sprite(glowMat);
+    glow.scale.setScalar(2.3);
+    glow.position.y = LAMP_Y;
+    pGroup.add(glow);
 
     // Diegetic cooldown floor ring
     const ring = createCooldownRing(2.15, accent);
@@ -345,9 +348,7 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
 
     // Kind-specific diegetic world effect rig
     let onUpdate = (_dt: number, elapsed: number, _activeRatio: number, isActive: boolean) => {
-      beacon.position.y = 2.08 + Math.sin(elapsed * 3.2 + idx) * 0.08;
-      markerBeamMat.uniforms.uTime.value = elapsed;
-      markerBeamMat.uniforms.uOpacity.value = isActive ? 0.6 : 0.22 + 0.08 * Math.sin(elapsed * 2.5 + idx);
+      glowMat.opacity = isActive ? 0.6 : 0.22 + 0.08 * Math.sin(elapsed * 2.5 + idx);
     };
     let onActivate = () => {};
     let onReset = () => {};
@@ -369,9 +370,7 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
       group.add(vortex);
 
       onUpdate = (_dt, elapsed, _ar, isActive) => {
-        beacon.position.y = 2.08 + Math.sin(elapsed * 3.2 + idx) * 0.08;
-        markerBeamMat.uniforms.uTime.value = elapsed;
-        markerBeamMat.uniforms.uOpacity.value = isActive ? 0.6 : 0.24;
+        glowMat.opacity = isActive ? 0.6 : 0.24;
         vortexMat.uniforms.uTime.value = elapsed * 18.0;
         vortexMat.uniforms.uOpacity.value = isActive ? 0.55 + 0.25 * Math.sin(elapsed * 18.0) : 0;
         vortex.rotation.z = elapsed * 6.5;
@@ -435,7 +434,6 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
         cargoDropState.hitFloor = false;
       };
       onUpdate = (dt, elapsed, _ar, isActive) => {
-        beacon.position.y = 2.08 + Math.sin(elapsed * 3.2 + idx) * 0.08;
         if (isActive) {
           if (!settled) {
             crateVy -= 56 * dt;
@@ -480,7 +478,6 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
       group.add(mistDisc);
 
       onUpdate = (_dt, elapsed, _ar, isActive) => {
-        beacon.position.y = 2.08 + Math.sin(elapsed * 3.2 + idx) * 0.08;
         mistMat.opacity = isActive ? 0.34 + 0.1 * Math.sin(elapsed * 6.0) : 0;
         if (isActive) mistDisc.rotation.z = elapsed * 0.8;
       };
@@ -504,7 +501,6 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
       group.add(mugPivot);
 
       onUpdate = (_dt, elapsed, _ar, isActive) => {
-        beacon.position.y = 2.08 + Math.sin(elapsed * 3.2 + idx) * 0.08;
         holoMat.opacity = isActive ? 0.65 + 0.25 * Math.sin(elapsed * 8.0) : 0;
         mugPivot.rotation.y = elapsed * 2.2;
         mugPivot.position.y = targetPos.y + 3.6 + Math.sin(elapsed * 2.8) * 0.45;
@@ -528,7 +524,6 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
       group.add(dome);
 
       onUpdate = (_dt, elapsed, activeRatio, isActive) => {
-        beacon.position.y = 2.08 + Math.sin(elapsed * 3.2 + idx) * 0.08;
         if (isActive) {
           domeMat.opacity = 0.22 * (0.4 + 0.6 * activeRatio);
           dome.scale.setScalar(0.65 + 0.55 * (1 - activeRatio));
@@ -553,7 +548,6 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
       group.add(warnRing);
 
       onUpdate = (_dt, elapsed, _ar, isActive) => {
-        beacon.position.y = 2.08 + Math.sin(elapsed * 3.2 + idx) * 0.08;
         warnMat.opacity = isActive ? 0.48 + 0.35 * Math.sin(elapsed * 12.0) : 0;
       };
     }

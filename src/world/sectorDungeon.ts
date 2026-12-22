@@ -11,6 +11,7 @@ import {
   type SpaceExteriorSystem,
   createSpaceExterior,
 } from './spaceExterior';
+import { buildAegisCore } from './aegisCore';
 import { buildSectorArchitecture, type WallAnchor } from './sectorArchitecture';
 import { buildSectorDecor } from './sectorDecor';
 import { GANTRY_CLEARANCE, findGantrySpans } from './gantries';
@@ -672,45 +673,23 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   group.add(coreGroup);
 
   const daisRad = IS_ATRIUM ? 6.4 : 4.6;
-  const dais = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(daisRad * 0.85, daisRad, 0.72, 12)), zoneMats.sanctum);
-  dais.position.y = 0.36;
-  dais.receiveShadow = true;
-  coreGroup.add(dais);
+  const core = buildAegisCore({
+    scale: IS_ATRIUM ? 1.4 : 1,
+    color: IS_ATRIUM ? 0xffb545 : 0x36c4ff,
+    deck: zoneMats.sanctum,
+    steel: steelFrameMat,
+    brass: brassMat,
+    particle: tex.particleSoft,
+    geo: trackGeo,
+    mat: trackMat,
+  });
+  coreGroup.add(core.group);
   propColliders.push({ shape: 'circle', x: coreX, z: coreZ, halfW: daisRad * 0.92, halfD: daisRad * 0.92, radius: daisRad * 0.92 });
 
-  const coreCrystalMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xaef8ff,
-      emissive: new THREE.Color(IS_ATRIUM ? 0xffd27a : 0x2ec8ff),
-      emissiveIntensity: 1.6,
-      roughness: 0.08,
-      metalness: 0.15,
-    })
-  );
-  const coreCrystal = new THREE.Mesh(
-    trackGeo(new THREE.OctahedronGeometry(IS_ATRIUM ? 2.4 : 1.65, 0)),
-    coreCrystalMat
-  );
-  coreCrystal.position.y = IS_ATRIUM ? 4.8 : 3.6;
-  coreCrystal.scale.set(0.85, 1.48, 0.85);
-  coreGroup.add(coreCrystal);
-
-  const coreRings: THREE.Object3D[] = [coreCrystal];
-  for (let i = 0; i < 3; i++) {
-    const r = new THREE.Mesh(
-      trackGeo(new THREE.TorusGeometry((IS_ATRIUM ? 3.4 : 2.3) + i * 0.82, 0.14, 10, 40)),
-      brassMat
-    );
-    r.position.y = coreCrystal.position.y;
-    r.rotation.x = i * 0.8;
-    r.rotation.y = i * 1.1;
-    coreGroup.add(r);
-    coreRings.push(r);
-  }
   const coreBeamMat = trackMat(
     createSoftBeamMaterial({
       color: IS_ATRIUM ? 0xffdf88 : 0x48dcff,
-      opacity: 0.16,
+      opacity: 0.1,
       source: 'bottom',
       sourceFade: 0.25,
       tailFade: 0.3,
@@ -718,29 +697,16 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     })
   );
   shaftMats.push(coreBeamMat);
+  const crownY = IS_ATRIUM ? 9.4 : 6.7;
+  const beamLen = Math.max(1.5, CEIL_Y - coreY - crownY);
   const coreBeam = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.85, 1.75, (CEIL_Y - coreY) * 0.9, 24, 1, true)),
+    trackGeo(new THREE.CylinderGeometry(1.5, 0.5, beamLen, 24, 1, true)),
     coreBeamMat
   );
-  coreBeam.position.y = (CEIL_Y - coreY) * 0.45;
+  coreBeam.position.y = crownY + beamLen * 0.5;
   coreGroup.add(coreBeam);
 
-  const coreShieldMesh = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(daisRad * 1.12, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.55)),
-    trackMat(
-      new THREE.MeshBasicMaterial({
-        color: 0x4de5ff,
-        wireframe: true,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-      })
-    )
-  );
-  coreShieldMesh.position.y = 0.25;
-  coreGroup.add(coreShieldMesh);
-
-  const coreLight = new THREE.PointLight(IS_ATRIUM ? 0xffd27a : 0x45d8ff, 46, 40, 1.4);
+  const coreLight = core.light;
   coreLight.position.set(coreX, coreY + 8.5, coreZ);
   group.add(coreLight);
 
@@ -931,8 +897,6 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     }
   }
 
-  const healthyColorScratch = new THREE.Color(IS_ATRIUM ? 0xffd27a : 0x45d8ff);
-  const dangerColorScratch = new THREE.Color(0xff3b5c);
 
   let alertLevel = 0;
   let breachActivity = 0;
@@ -952,19 +916,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       ch.rotation.y = t * (0.06 + i * 0.015) * (i % 2 === 0 ? 1 : -1);
     });
 
-    coreRings[0].rotation.y = t * 1.1;
-    coreRings[0].position.y = (IS_ATRIUM ? 4.8 : 3.6) + Math.sin(t * 2.2) * 0.28;
-    coreRings[1].rotation.x = t * 0.65;
-    coreRings[1].rotation.y = t * 0.88;
-    coreRings[2].rotation.z = -t * 0.82;
-    coreRings[3].rotation.y = -t * 0.62;
-
-    coreLight.color.lerpColors(dangerColorScratch, healthyColorScratch, coreHpRatio);
-    coreCrystalMat.emissive.lerpColors(dangerColorScratch, healthyColorScratch, coreHpRatio);
-
-    const sm = coreShieldMesh.material as THREE.MeshBasicMaterial;
-    sm.opacity = shieldRatio > 0.01 ? 0.14 + 0.1 * Math.sin(t * 3.0) : 0;
-    coreShieldMesh.rotation.y = t * 0.25;
+    core.update(t, shieldRatio, coreHpRatio);
 
     sporeUniforms.uTime.value = t;
 
@@ -1037,8 +989,8 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     portals,
     portalMeshes: [],
     cryoPortalMeshes: [],
-    coreRings,
-    coreShieldMesh,
+    coreRings: core.rings,
+    coreShieldMesh: core.shield,
     coreLight,
     spores,
     sconceLights,
