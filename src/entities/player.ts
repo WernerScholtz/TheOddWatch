@@ -4,6 +4,7 @@ import { WEAPON_MAP } from '../game/data';
 import { createPatchTextureSet, createPatchVisorTexture } from '../graphics/patchTextures';
 import { createSoftBeamMaterial } from '../graphics/softLight';
 import { batchStaticMeshes } from '../graphics/staticBatcher';
+import { createWeaponRig, type WeaponRig } from './weaponRigs';
 import { getGooPalette, type GooEffectKind } from '../graphics/gooVisuals';
 
 export interface PlayerVisualRig {
@@ -31,195 +32,6 @@ export interface PlayerVisualRig {
   triggerHappyBounce?: () => void;
   triggerDoubleJump?: () => void;
   setGooState?: (intensity: number, kind: GooEffectKind, t: number, dt: number) => void;
-}
-
-interface WeaponEntry {
-  group: THREE.Group;
-  muzzle: THREE.Object3D;
-  glowMat: THREE.MeshStandardMaterial;
-}
-
-function buildWeaponMesh(
-  id: WeaponId,
-  patchYellow: THREE.Material,
-  ceramicMat: THREE.Material
-): WeaponEntry {
-  const group = new THREE.Group();
-  const spec = WEAPON_MAP[id];
-  const gunMetal = new THREE.MeshStandardMaterial({
-    color: 0x202833,
-    roughness: 0.30,
-    metalness: 0.86,
-  });
-  const trimMetal = new THREE.MeshStandardMaterial({
-    color: 0x4b5869,
-    roughness: 0.36,
-    metalness: 0.74,
-  });
-  const brassMat = new THREE.MeshStandardMaterial({
-    color: 0xc29342,
-    roughness: 0.34,
-    metalness: 0.82,
-  });
-  const glowMat = new THREE.MeshStandardMaterial({
-    color: spec.color,
-    emissive: spec.emissive,
-    emissiveIntensity: 2.0,
-    roughness: 0.12,
-  });
-  const muzzle = new THREE.Object3D();
-
-  // Universal Patch hardpoint locking collar so every weapon looks bolted onto his rig
-  const mountCollar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), patchYellow);
-  mountCollar.position.set(0, 0.03, 0.02);
-  mountCollar.castShadow = true;
-  group.add(mountCollar);
-
-  const lockPlug = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.12, 10), brassMat);
-  lockPlug.rotation.x = Math.PI / 2;
-  lockPlug.position.set(0.07, 0.04, -0.05);
-  group.add(lockPlug);
-
-  if (id === 'pistol') {
-    const slide = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.15, 0.56), gunMetal);
-    slide.position.set(0, 0.04, 0.25);
-    slide.castShadow = true;
-    group.add(slide);
-    const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.06, 0.32), ceramicMat);
-    shroud.position.set(0, 0.11, 0.22);
-    group.add(shroud);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.042, 0.38), glowMat);
-    strip.position.set(0, 0.045, 0.28);
-    group.add(strip);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.18, 10), trimMetal);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 0.04, 0.54);
-    group.add(barrel);
-    muzzle.position.set(0, 0.04, 0.64);
-  } else if (id === 'shotgun') {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.2, 0.92), gunMetal);
-    body.position.set(0, 0.04, 0.36);
-    body.castShadow = true;
-    group.add(body);
-    const shield = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.07, 0.52), ceramicMat);
-    shield.position.set(0, 0.13, 0.44);
-    group.add(shield);
-    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.11, 0.62), trimMetal);
-    barrel.position.set(0, 0.08, 0.68);
-    group.add(barrel);
-    const pump = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.09, 0.28), patchYellow);
-    pump.position.set(0, -0.05, 0.58);
-    group.add(pump);
-    const core = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.28), glowMat);
-    core.position.set(0, 0.025, 0.36);
-    group.add(core);
-    muzzle.position.set(0, 0.06, 1.04);
-  } else if (id === 'plasma') {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 1.0), gunMetal);
-    body.position.set(0, 0.04, 0.40);
-    body.castShadow = true;
-    group.add(body);
-    const jacket = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.075, 0.46), ceramicMat);
-    jacket.position.set(0, 0.125, 0.30);
-    group.add(jacket);
-    for (const s of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.075, 0.82), glowMat);
-      rail.position.set(s * 0.11, 0.055, 0.64);
-      group.add(rail);
-      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.07), trimMetal);
-      brace.position.set(s * 0.11, 0.055, 0.86);
-      group.add(brace);
-    }
-    const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.054, 0.32, 10), trimMetal);
-    scope.rotation.x = Math.PI / 2;
-    scope.position.set(0, 0.185, 0.30);
-    group.add(scope);
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.036, 10), glowMat);
-    lens.position.set(0, 0.185, 0.465);
-    group.add(lens);
-    muzzle.position.set(0, 0.05, 1.12);
-  } else if (id === 'laser') {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 1.04), gunMetal);
-    body.position.set(0, 0.04, 0.44);
-    body.castShadow = true;
-    group.add(body);
-    const cowling = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.44), ceramicMat);
-    cowling.position.set(0, 0.14, 0.32);
-    group.add(cowling);
-    // Triple coherent emitter barrels
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2;
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.042, 0.88, 10), trimMetal);
-      b.rotation.x = Math.PI / 2;
-      b.position.set(Math.cos(a) * 0.088, 0.05 + Math.sin(a) * 0.088, 0.88);
-      group.add(b);
-    }
-    const emitter = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.024, 8, 16), glowMat);
-    emitter.position.set(0, 0.05, 1.18);
-    group.add(emitter);
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.022, 6, 14), brassMat);
-    collar.position.set(0, 0.05, 0.90);
-    group.add(collar);
-    muzzle.position.set(0, 0.05, 1.32);
-  } else if (id === 'cryo') {
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.22, 0.94), gunMetal);
-    body.position.set(0, 0.04, 0.42);
-    body.castShadow = true;
-    group.add(body);
-    const tank = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 12), glowMat);
-    tank.position.set(0, 0.21, 0.36);
-    group.add(tank);
-    const cageRing = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.016, 8, 16), ceramicMat);
-    cageRing.rotation.x = Math.PI / 2;
-    cageRing.position.set(0, 0.21, 0.36);
-    group.add(cageRing);
-    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.075, 0.42, 12), trimMetal);
-    nozzle.rotation.x = Math.PI / 2;
-    nozzle.position.set(0, 0.04, 1.02);
-    group.add(nozzle);
-    const cryoTip = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.018, 6, 14), glowMat);
-    cryoTip.position.set(0, 0.04, 1.22);
-    group.add(cryoTip);
-    muzzle.position.set(0, 0.04, 1.28);
-  } else {
-    // Singularity Nova Launcher
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 0.96), gunMetal);
-    body.position.set(0, 0.05, 0.40);
-    body.castShadow = true;
-    group.add(body);
-    const shell = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.08, 0.50), ceramicMat);
-    shell.position.set(0, 0.165, 0.34);
-    group.add(shell);
-    for (const s of [-1, 1]) {
-      const prong = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.13, 0.70), trimMetal);
-      prong.position.set(s * 0.185, 0.06, 0.96);
-      group.add(prong);
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.032, 0.48), patchYellow);
-      trim.position.set(s * 0.185, 0.125, 0.92);
-      group.add(trim);
-    }
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 14), glowMat);
-    orb.position.set(0, 0.06, 1.08);
-    orb.name = 'novaOrb';
-    group.add(orb);
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.016, 8, 20), glowMat);
-    halo.position.set(0, 0.06, 1.08);
-    halo.name = 'novaHalo';
-    group.add(halo);
-    muzzle.position.set(0, 0.06, 1.32);
-  }
-
-  group.add(muzzle);
-  return { group, muzzle, glowMat };
-}
-
-/** A loose weapon, for icons and displays */
-export function buildWeaponModel(id: WeaponId): THREE.Group {
-  const yellow = new THREE.MeshStandardMaterial({ color: 0xf2a81d, roughness: 0.42, metalness: 0.25 });
-  const ceramic = new THREE.MeshStandardMaterial({ color: 0xe8e2d4, roughness: 0.35, metalness: 0.1 });
-  const { group } = buildWeaponMesh(id, yellow, ceramic);
-  group.visible = true;
-  return group;
 }
 
 function createRoundedTorsoGeometry(): THREE.LatheGeometry {
@@ -894,20 +706,66 @@ export function createPlayerRig(): PlayerVisualRig {
   raShoulder.castShadow = true;
   rightArm.add(raShoulder);
 
-  const raMount = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.30), ceramicMat);
-  raMount.position.set(-0.02, -0.04, 0.14);
-  raMount.castShadow = true;
-  rightArm.add(raMount);
+  const raUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.054, 0.2, 12), ceramicMat);
+  raUpper.position.set(-0.02, -0.09, 0.05);
+  raUpper.rotation.x = 0.5;
+  raUpper.castShadow = true;
+  rightArm.add(raUpper);
 
-  const raCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.08, 12), hazardMat);
-  raCollar.rotation.x = Math.PI / 2;
-  raCollar.position.set(-0.02, -0.04, 0.27);
-  rightArm.add(raCollar);
+  const raElbow = new THREE.Mesh(new THREE.SphereGeometry(0.066, 12, 10), jointMat);
+  raElbow.position.set(-0.02, -0.18, 0.1);
+  raElbow.castShadow = true;
+  rightArm.add(raElbow);
 
-  const weapons = {} as Record<WeaponId, WeaponEntry>;
+  // Forearm cuff leading straight into the hand around the grip
+  const raCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.076, 0.2, 14), yellowMat);
+  raCuff.position.set(-0.04, -0.162, 0.215);
+  raCuff.rotation.x = Math.PI * 0.55;
+  raCuff.castShadow = true;
+  rightArm.add(raCuff);
+
+  const raBand = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.069, 0.036, 14), hazardMat);
+  raBand.position.set(-0.047, -0.15, 0.286);
+  raBand.rotation.x = Math.PI * 0.55;
+  rightArm.add(raBand);
+
+  // Every weapon shares one grip, so one closed hand holds them all
+  const gripPos = new THREE.Vector3(-0.06, -0.035, 0.42);
+  // Oversized for his frame, so a gun still reads from the camera behind his shoulder
+  const gunScale = 1.2;
+  const hand = new THREE.Group();
+  hand.position.copy(gripPos);
+  hand.scale.setScalar(gunScale);
+  rightArm.add(hand);
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.11, 0.05), jointMat);
+  palm.position.set(0, -0.088, -0.066);
+  palm.rotation.x = 0.13;
+  palm.castShadow = true;
+  hand.add(palm);
+  for (let i = 0; i < 3; i++) {
+    const y = -0.062 - i * 0.034;
+    const z = -0.008 - i * 0.006;
+    const finger = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.0145, 8, 14, Math.PI * 1.25), jointMat);
+    finger.rotation.set(Math.PI / 2, 0, -Math.PI * 0.125);
+    finger.position.set(0, y, z);
+    finger.castShadow = true;
+    hand.add(finger);
+    for (const sx of [-1, 1]) {
+      const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.024, 0.036), yellowMat);
+      knuckle.position.set(sx * 0.057, y, z);
+      hand.add(knuckle);
+    }
+  }
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0145, 0.06, 4, 8), jointMat);
+  thumb.rotation.x = Math.PI / 2 - 0.15;
+  thumb.position.set(0.046, -0.032, -0.02);
+  hand.add(thumb);
+
+  const weapons = {} as Record<WeaponId, WeaponRig>;
   (['pistol', 'shotgun', 'plasma', 'laser', 'cryo', 'singularity'] as WeaponId[]).forEach((id) => {
-    const w = buildWeaponMesh(id, yellowMat, ceramicMat);
-    w.group.position.set(-0.02, -0.06, 0.26);
+    const w = createWeaponRig(id);
+    w.group.position.copy(gripPos);
+    w.group.scale.setScalar(gunScale);
     w.group.visible = id === 'plasma';
     rightArm.add(w.group);
     weapons[id] = w;
@@ -940,19 +798,6 @@ export function createPlayerRig(): PlayerVisualRig {
   batchStaticMeshes(holoWrench);
   const weaponGroups = (Object.keys(weapons) as WeaponId[]).map((k) => weapons[k].group);
   batchStaticMeshes(rightArm, { exclude: weaponGroups });
-  for (const id of Object.keys(weapons) as WeaponId[]) {
-    const wg = weapons[id].group;
-    if (id === 'singularity') {
-      const novaOrb = wg.getObjectByName('novaOrb');
-      const novaHalo = wg.getObjectByName('novaHalo');
-      const ex: THREE.Object3D[] = [];
-      if (novaOrb) ex.push(novaOrb);
-      if (novaHalo) ex.push(novaHalo);
-      batchStaticMeshes(wg, { exclude: ex });
-    } else {
-      batchStaticMeshes(wg);
-    }
-  }
   for (const legRig of [leftLegRig, rightLegRig]) {
     batchStaticMeshes(legRig.hip, { exclude: [legRig.knee, legRig.pistonGroup] });
     batchStaticMeshes(legRig.knee, { exclude: [legRig.ankle] });
@@ -971,7 +816,7 @@ export function createPlayerRig(): PlayerVisualRig {
   const qSeg = new THREE.Quaternion();
   const oneScale = new THREE.Vector3(1, 1, 1);
   const beadMat4 = new THREE.Matrix4();
-  const localWeaponPlug = new THREE.Vector3(0.04, 0.0, 0.22);
+  const localWeaponPlug = new THREE.Vector3(0.005, -0.01, 0.25);
 
   const muzzleLight = new THREE.PointLight(0x4effc6, 0, 7.5, 2.0);
   muzzleLight.position.set(-0.45, 0.92, 1.35);
@@ -982,6 +827,8 @@ export function createPlayerRig(): PlayerVisualRig {
   // =========================================================================
   let currentWeapon: WeaponId = 'pistol';
   let recoil = 0;
+  let sinceShot = 10;
+  let heat = 0;
   let baseMood: PatchMood = 'idle';
   let activeVisorMood: PatchMood = 'idle';
   let happyTimer = 0;
@@ -1031,6 +878,8 @@ export function createPlayerRig(): PlayerVisualRig {
 
   const setWeapon = (id: WeaponId) => {
     currentWeapon = id;
+    sinceShot = 10;
+    heat = 0;
     (Object.keys(weapons) as WeaponId[]).forEach((k) => {
       weapons[k].group.visible = k === id;
     });
@@ -1047,6 +896,8 @@ export function createPlayerRig(): PlayerVisualRig {
 
   const triggerRecoil = () => {
     recoil = 1;
+    heat = Math.min(1, heat + (WEAPON_MAP[currentWeapon].isContinuous ? 0.018 : 0.35 / WEAPON_MAP[currentWeapon].fireRate + 0.06));
+    sinceShot = 0;
     muzzleLight.intensity = 6.0;
     antPitchVel -= 4.2;
   };
@@ -1784,16 +1635,10 @@ export function createPlayerRig(): PlayerVisualRig {
     antennaPivot.rotation.x = antPitch;
     antennaPivot.rotation.z = antRoll;
 
-    // Singularity Nova Launcher pulsing orb & rotating gyro halo
-    if (currentWeapon === 'singularity') {
-      const nova = weapons.singularity.group.getObjectByName('novaOrb');
-      const halo = weapons.singularity.group.getObjectByName('novaHalo');
-      if (nova) nova.scale.setScalar(0.92 + Math.sin(t * 8) * 0.14);
-      if (halo) {
-        halo.rotation.z = t * 3.2;
-        halo.rotation.x = Math.sin(t * 2.4) * 0.55;
-      }
-    }
+    sinceShot += safeDt;
+    // Rapid fire builds heat faster than it bleeds off
+    heat = Math.max(0, heat - safeDt * 0.45);
+    weapons[currentWeapon].update({ t, dt: safeDt, recoil, since: sinceShot, heat });
   };
 
   return {

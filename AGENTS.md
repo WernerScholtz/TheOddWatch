@@ -34,6 +34,7 @@
 - **Cutscenes** are shot lists in `src/game/cinematics.ts` played by `Director`; captions are drawn by `src/ui/cinemaHud.ts`.
 - **The ship from outside** (`src/world/arkShip.ts`) is lofted from smooth curves with `HullBuilder` (`src/world/hullSurface.ts`): surfaces, bevelled plates and turned parts. Do not build it from stacked boxes. Plate seams and portholes are drawn in the hull shader.
 - **Music** (`src/audio/music.ts`) is synthesised and follows `updateSoundscape` in the engine.
+- **Hand weapons** are built in `src/entities/weaponRigs.ts` from the parts bin in `weaponKit.ts` (bevelled profiles, turned tubes, worn paint edges, stencils). They share one grip at the origin, because one hand on Patch's arm holds them all; each has an `update` that works its action (slide, pump, rotor, coils).
 - **Icons** are photographed from the real 3D rigs at start-up (`src/graphics/iconStudio.ts`), so a changed model updates its own icon.
 
 ## Planning & Story Roadmap

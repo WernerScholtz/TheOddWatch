@@ -389,7 +389,7 @@ export class PlayHud {
     const w = WEAPON_MAP[s.activeWeapon];
     this.set('gun', s.activeWeapon, () => {
       this.el('gunName').innerHTML = `<strong>${esc(w.name)}</strong><span>${esc(w.role)}</span>`;
-      this.el('gunPic').innerHTML = iconImg('w:' + w.id);
+      this.el('gunPic').innerHTML = iconImg('hero:' + w.id);
     });
     const have = new Set<WeaponId>(s.unlockedWeapons ?? ['pistol']);
     WEAPONS.forEach((x, i) => {

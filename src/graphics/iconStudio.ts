@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { createAlienRig, disposeAlienRig } from '../entities/aliens';
 import { createTowerRig, disposeTowerRig } from '../entities/towers';
-import { buildWeaponModel } from '../entities/player';
+import { createWeaponRig } from '../entities/weaponRigs';
 import { ALIEN_SPECIES_ORDER, TOWERS, WEAPONS } from '../game/data';
 import { createDungeonEnvironment } from './env';
 import type { TextureLibrary } from './textures';
 
-/** Icon data URLs by tower type, `w:` + weapon or species id; filled in shortly after start-up */
+/** Icon data URLs by tower type, species id, `w:` + weapon (square) or `hero:` + weapon (wide); filled in shortly after start-up */
 export const ICONS = new Map<string, string>();
 const listeners = new Set<() => void>();
 
@@ -24,12 +24,6 @@ const POSE: Record<string, [number, number, number]> = {
   mine: [0.6, 1.0, 1],
   ceil_crusher: [0.6, 0.1, 1],
   ceil_laser: [0.6, -0.2, 1],
-  'w:shotgun': [0.35, 0.3, 1],
-  'w:plasma': [0.35, 0.3, 1],
-  'w:laser': [0.35, 0.3, 1],
-  'w:cryo': [0.35, 0.3, 1],
-  'w:singularity': [0.35, 0.3, 1],
-  'w:pistol': [0.35, 0.3, 1],
   drone: [0.6, 0.55, 0.9],
   stalker: [0.7, 0.12, 0.88],
   squid: [0.5, 0.1, 0.92],
@@ -39,6 +33,8 @@ const POSE: Record<string, [number, number, number]> = {
 };
 
 const SIZE = 128;
+/** Wide enough for the picture beside the weapon name on a high-density screen */
+const HERO: [number, number] = [640, 280];
 
 /** Photographs every defence and weapon on a small separate canvas, one at a time so nothing stalls */
 export function photographArsenal(tex: TextureLibrary): void {
@@ -103,6 +99,47 @@ export function photographArsenal(tex: TextureLibrary): void {
     scene.remove(subject);
   };
 
+  // Guns are long and thin, so they are framed by their real outline and keep their own materials
+  const gunCam = new THREE.OrthographicCamera();
+  const corner = new THREE.Vector3();
+  const shootGun = (id: string, gun: THREE.Object3D, w: number, h: number, pitch: number, from: THREE.Vector3, exposure: number): void => {
+    // Muzzle to the right, showing the flank the player sees
+    gun.rotation.set(-pitch, Math.PI / 2, 0, 'YXZ');
+    scene.add(gun);
+    gun.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(gun, true);
+    const mid = box.getCenter(new THREE.Vector3());
+    gunCam.position.copy(mid).addScaledVector(from.normalize(), 6);
+    gunCam.lookAt(mid);
+    gunCam.updateMatrixWorld(true);
+    const seen = new THREE.Box2();
+    gun.traverse((o) => {
+      const pos = (o as THREE.Mesh).geometry?.getAttribute('position');
+      if (!pos) return;
+      for (let i = 0; i < pos.count; i += 3) {
+        corner.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).applyMatrix4(gunCam.matrixWorldInverse);
+        seen.expandByPoint(new THREE.Vector2(corner.x, corner.y));
+      }
+    });
+    const c = seen.getCenter(new THREE.Vector2());
+    const size = seen.getSize(new THREE.Vector2());
+    const half = Math.max(size.x / w, size.y / h) * 0.52;
+    gunCam.left = c.x - half * w;
+    gunCam.right = c.x + half * w;
+    gunCam.top = c.y + half * h;
+    gunCam.bottom = c.y - half * h;
+    gunCam.near = 0.1;
+    gunCam.far = 12;
+    gunCam.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+    renderer.toneMappingExposure = exposure;
+    renderer.render(scene, gunCam);
+    ICONS.set(id, canvas.toDataURL('image/png'));
+    renderer.setSize(SIZE, SIZE, false);
+    renderer.toneMappingExposure = 2.1;
+    scene.remove(gun);
+  };
+
   const jobs: Array<() => void> = [
     ...TOWERS.map((t) => () => {
       const rig = createTowerRig(t.type, 1, tex, 1);
@@ -114,11 +151,12 @@ export function photographArsenal(tex: TextureLibrary): void {
       disposeTowerRig(rig);
     }),
     ...WEAPONS.map((w) => () => {
-      const holder = new THREE.Group();
-      const gun = buildWeaponModel(w.id);
-      gun.rotation.y = Math.PI / 2;
-      holder.add(gun);
-      shoot('w:' + w.id, holder);
+      const rig = createWeaponRig(w.id);
+      rig.update({ t: 1, dt: 0.016, recoil: 0, since: 10, heat: 0.25 });
+      shootGun('hero:' + w.id, rig.group, HERO[0], HERO[1], 0.06, new THREE.Vector3(0.3, 0.26, 1), 1.7);
+      // Tipped onto the diagonal, where a long gun fills a small square best
+      shootGun('w:' + w.id, rig.group, SIZE, SIZE, 0.6, new THREE.Vector3(0.12, 0.12, 1), 2.6);
+      rig.dispose();
     }),
     ...ALIEN_SPECIES_ORDER.map((id) => () => {
       const rig = createAlienRig(id, tex);
