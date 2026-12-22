@@ -80,7 +80,9 @@ export class CinematicPass extends Pass {
           col += uShadows * ( 1.0 - smoothstep( 0.0, 0.32, l ) ) * 0.34;
           col *= mix( vec3( 1.0 ), uHighlights, smoothstep( 0.12, 0.8, l ) );
           col = sRGBTransferOETF( vec4( col, 1.0 ) ).rgb;
-          col = ( col - 0.42 ) * uContrast + 0.42;
+          col = max( ( col - 0.42 ) * uContrast + 0.42, 0.0 );
+          // Open the shadows: silhouettes must read against unlit plate
+          col = mix( pow( col, vec3( 0.74 ) ), col, smoothstep( 0.0, 0.62, l + 0.06 ) );
 
           vec2 v = c * vec2( mix( 1.0, uAspect, 0.35 ), 1.0 );
           float edge = smoothstep( 0.32, 0.92, length( v ) * 1.25 );

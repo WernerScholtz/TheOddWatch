@@ -129,6 +129,7 @@ import { DIFFICULTY_MAP } from './difficulty';
 import { STRAINS, strainForSpawn, styleStrain } from './strains';
 import { LaunchTraps } from './launchTraps';
 import { AmmoCounter, CasingPool, LaserSights } from '../entities/sentryKit';
+import { photographArsenal } from '../graphics/iconStudio';
 import { CinematicPass } from '../graphics/cinematicPass';
 import { installSectorLighting, sectorLight } from '../graphics/sectorLight';
 import { SECTOR_MOODS } from '../graphics/sectorMoods';
@@ -390,6 +391,9 @@ export class XenocryptEngine {
   private comboFeedId = 0;
   private difficulty: DifficultyId = 'custodian';
   private endless = false;
+  /** The run as it stood when the current wave was called */
+  private waveCheckpoint: SaveGameData | null = null;
+  private lastSave: SaveGameData | null = null;
   private director!: Director;
   private cineHost!: CineHost;
   private exterior: ExteriorSet | null = null;
@@ -443,8 +447,8 @@ export class XenocryptEngine {
   private floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   // Economy & Wave state
-  private static readonly INITIAL_WAVE_PREP_SECONDS = 15;
-  private static readonly BETWEEN_WAVE_PREP_SECONDS = 22;
+  private static readonly INITIAL_WAVE_PREP_SECONDS = 0;
+  private static readonly BETWEEN_WAVE_PREP_SECONDS = 28;
   private static readonly MAX_LINGERING_CORPSES = 80;
   private wave = 1;
   private waveActive = false;
@@ -778,6 +782,7 @@ export class XenocryptEngine {
     this.resetShowcaseLayout();
     this.spawnDemoSkirmish();
     this.bindEvents();
+    photographArsenal(this.tex);
 
     (window as unknown as Record<string, unknown>).__XENOCRYPT = {
       engine: this,
@@ -986,7 +991,7 @@ export class XenocryptEngine {
     if (this.hemiLight) {
       this.hemiLight.color.set(inLab ? 0x8cbce0 : mood.hemiSky);
       this.hemiLight.groundColor.set(inLab ? 0x485a70 : mood.hemiGround);
-      this.hemiLight.intensity = inLab ? 1.12 : mood.hemi;
+      this.hemiLight.intensity = inLab ? 1.12 : mood.hemi * 1.45;
     }
     if (this.keyDirLight) {
       this.keyDirLight.color.set(inLab ? 0xd8f0ff : mood.keyColor);
@@ -1003,7 +1008,7 @@ export class XenocryptEngine {
         this.sectorEnvId = this.activeSector.id;
       }
       this.scene.environment = inLab ? this.studioEnv.texture : this.sectorEnv!.texture;
-      this.scene.environmentIntensity = inLab ? 1 : mood.env.intensity;
+      this.scene.environmentIntensity = inLab ? 1 : mood.env.intensity * 1.3;
     }
     this.cinePass?.setGrade(inLab ? null : mood.grade, true);
     if (inLab) {
@@ -1187,6 +1192,7 @@ export class XenocryptEngine {
       savedSectorTowers,
     };
 
+    this.lastSave = data;
     writeSaveGame(data);
     this.savedGameSummary = buildSaveSummary(data);
   }
@@ -2590,8 +2596,21 @@ export class XenocryptEngine {
     this.emitHud();
   }
 
+  /** After losing the core: back to the build phase before the wave that did it */
+  public retryWave(): void {
+    const c = this.waveCheckpoint;
+    if (!c) return;
+    this.sound.unlock();
+    this.director.abort();
+    this.restoreFromSave({ ...c, mode: 'play', waveActive: false, aliens: [], spawnQueue: [], wavePrepRemaining: 30, wavePrepDuration: 30, coreHp: Math.max(c.coreHp, this.coreMaxHp * 0.6) });
+    this.waveCheckpoint = c;
+    this.emitHud();
+  }
+
   public startWave(waveNum?: number): void {
     this.sound.unlock();
+    this.saveGame();
+    this.waveCheckpoint = this.hasActiveRun ? this.lastSave : null;
     this.wavePrepRemaining = 0;
     this.wavePrepDuration = 0;
     this.lastPrepBeepSec = 0;
@@ -3723,7 +3742,7 @@ export class XenocryptEngine {
       return;
     }
 
-    if (e.code === 'KeyQ' && !e.repeat) {
+    if (e.code === kb.grenade && !e.repeat) {
       this.tryThrowGrenade();
       return;
     }
@@ -6391,7 +6410,7 @@ export class XenocryptEngine {
   }
 
   /** Hand-loading a magazine next to the gun is much faster than the automatic feed */
-  private tryRearmSentry(): boolean {
+  private sentryInReach(): TowerEntity | null {
     const p = this.playerPos;
     let best: TowerEntity | null = null;
     let bestD = 4.2;
@@ -6403,6 +6422,11 @@ export class XenocryptEngine {
         bestD = d;
       }
     }
+    return best;
+  }
+
+  private tryRearmSentry(): boolean {
+    const best = this.sentryInReach();
     if (!best) return false;
     this.finishSentryReload(best);
     this.spawnShockwave(best.pos.x, best.pos.y + 0.2, best.pos.z, 2.2, '#ffd166', 0.3);
@@ -7485,8 +7509,14 @@ export class XenocryptEngine {
     if (this.coreHp <= 0 && !this.gameOver) {
       this.gameOver = true;
       this.hasActiveRun = false;
-      this.savedGameSummary = null;
-      clearSaveGame();
+      // Losing costs the wave, not the campaign
+      if (this.waveCheckpoint) {
+        writeSaveGame(this.waveCheckpoint);
+        this.savedGameSummary = buildSaveSummary(this.waveCheckpoint);
+      } else {
+        this.savedGameSummary = null;
+        clearSaveGame();
+      }
       this.radio.enqueueOnce('defeat', { replace: true });
       this.playDefeat();
       this.sound.musicStinger('defeat');
@@ -9751,6 +9781,20 @@ export class XenocryptEngine {
     return { tracker, trackerNearest: Number.isFinite(nearest) ? nearest : null };
   }
 
+  private describeWave(): HudSnapshot['nextWave'] {
+    const waves = this.activeSector.waves;
+    const def = waves[(this.activeSectorWave - 1) % waves.length];
+    if (!def) return null;
+    const counts = new Map<AlienSpeciesId, number>();
+    const swarm = DIFFICULTY_MAP[this.difficulty].count * (1 + Math.max(0, this.activeSectorWave - waves.length) * 0.05);
+    for (const e of def.entries) {
+      const n = e.species === 'matriarch' ? e.count : Math.max(1, Math.round(e.count * swarm));
+      counts.set(e.species, (counts.get(e.species) ?? 0) + n);
+    }
+    const entries = [...counts].map(([species, count]) => ({ species, count })).sort((a, b) => ALIEN_SPECIES[a.species].hp - ALIEN_SPECIES[b.species].hp);
+    return { title: def.title, entries };
+  }
+
   private buildHudSnapshot(): HudSnapshot {
     const sel = this.getSelectedTower();
     let selectedTowerInfo: HudSnapshot['selectedTowerInfo'] = null;
@@ -9862,6 +9906,9 @@ export class XenocryptEngine {
       comboLeft: this.combo > 0 ? this.comboTimer / 4.2 : 0,
       grenadeReady: 1 - this.grenadeCooldown / XenocryptEngine.GRENADE_COOLDOWN,
       playerDown: this.playerDownTimer,
+      nextWave: this.describeWave(),
+      rearmReady: this.mode === 'play' && this.sentryInReach() !== null,
+      retryWave: this.waveCheckpoint?.activeSectorWave ?? null,
       sentries: this.towers
         .filter((t) => t.type === 'sentry')
         .map((t) => ({ id: t.id, tier: t.tier, ammo: Math.ceil(t.ammo), max: t.ammoMax, reload: t.reloadTimer / XenocryptEngine.SENTRY_RELOAD_SECONDS, firing: t.cooldown > 0 && t.muzzleFlashTimer > -0.4 && t.reloadTimer <= 0 && t.recoilVel !== 0 })),

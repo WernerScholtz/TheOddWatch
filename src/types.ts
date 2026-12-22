@@ -320,6 +320,12 @@ export interface HudSnapshot {
   comboLeft: number;
   grenadeReady: number;
   playerDown: number;
+  /** What the coming (or current) wave brings, biggest threat last */
+  nextWave: { title: string; entries: Array<{ species: AlienSpeciesId; count: number }> } | null;
+  /** A sentry in reach that could use a fresh magazine */
+  rearmReady: boolean;
+  /** Wave the player can go back to after losing the core */
+  retryWave: number | null;
   sentries: Array<{ id: number; tier: number; ammo: number; max: number; reload: number; firing: boolean }>;
   tracker: Array<{ x: number; z: number; big: boolean }>;
   trackerNearest: number | null;

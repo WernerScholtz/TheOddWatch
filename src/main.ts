@@ -1,4 +1,5 @@
 import './styles.css';
+import './ui/play.css';
 import './ui/cinema.css';
 import { XenocryptEngine } from './game/engine';
 import { HudRenderer } from './ui/hud';

@@ -9,6 +9,7 @@ export type KeyBindAction =
   | 'moveRight'
   | 'jump'
   | 'dash'
+  | 'grenade'
   | 'interact'
   | 'upgrade'
   | 'salvage'
@@ -75,14 +76,15 @@ export const KEY_BIND_LIST: KeyBindMeta[] = [
   { action: 'moveRight', label: 'Strafe Right', group: 'Movement' },
   { action: 'jump', label: 'Jump / Double Jump', group: 'Movement' },
   { action: 'dash', label: 'Thruster Dash', group: 'Movement' },
-  { action: 'interact', label: 'Use Room Prop', group: 'Combat & Build' },
-  { action: 'upgrade', label: 'Upgrade Tower', group: 'Combat & Build' },
-  { action: 'salvage', label: 'Salvage / Remove', group: 'Combat & Build' },
-  { action: 'rotate', label: 'Rotate Blueprint', group: 'Combat & Build' },
-  { action: 'sendWave', label: 'Send Next Wave', group: 'Combat & Build' },
+  { action: 'grenade', label: 'Throw Grenade (or right mouse)', group: 'Combat & Build' },
+  { action: 'interact', label: 'Rearm Sentry / Use Prop', group: 'Combat & Build' },
+  { action: 'upgrade', label: 'Upgrade Defense', group: 'Combat & Build' },
+  { action: 'salvage', label: 'Sell Defense', group: 'Combat & Build' },
+  { action: 'rotate', label: 'Rotate Defense', group: 'Combat & Build' },
+  { action: 'sendWave', label: 'Start Next Wave', group: 'Combat & Build' },
   { action: 'tacticalCam', label: 'Large Map', group: 'Interface' },
   { action: 'upgradeTree', label: 'Upgrade Tree', group: 'Interface' },
-  { action: 'lockAim', label: 'Lock Aim Cursor', group: 'Interface' },
+  { action: 'lockAim', label: 'Capture Mouse', group: 'Interface' },
 ];
 
 export const DEFAULT_KEY_BINDINGS: KeyBindings = {
@@ -92,9 +94,10 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   moveRight: 'KeyD',
   jump: 'Space',
   dash: 'ShiftLeft',
+  grenade: 'KeyQ',
   interact: 'KeyF',
   upgrade: 'KeyE',
-  salvage: 'KeyQ',
+  salvage: 'KeyY',
   rotate: 'KeyR',
   tacticalCam: 'KeyM',
   sendWave: 'KeyG',
@@ -235,6 +238,8 @@ export function loadSettings(): GameSettings {
       if (!parsed.keymapRev && parsed.keyboard.tacticalCam === 'KeyT' && !Object.values(parsed.keyboard).includes('KeyM')) {
         base.keyboard.tacticalCam = 'KeyM';
       }
+      // Q used to salvage; it throws grenades now
+      if (!parsed.keyboard.grenade && parsed.keyboard.salvage === 'KeyQ') base.keyboard.salvage = 'KeyY';
     }
 
     if (parsed.graphics) {

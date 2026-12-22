@@ -213,6 +213,15 @@ function buildWeaponMesh(
   return { group, muzzle, glowMat };
 }
 
+/** A loose weapon, for icons and displays */
+export function buildWeaponModel(id: WeaponId): THREE.Group {
+  const yellow = new THREE.MeshStandardMaterial({ color: 0xf2a81d, roughness: 0.42, metalness: 0.25 });
+  const ceramic = new THREE.MeshStandardMaterial({ color: 0xe8e2d4, roughness: 0.35, metalness: 0.1 });
+  const { group } = buildWeaponMesh(id, yellow, ceramic);
+  group.visible = true;
+  return group;
+}
+
 function createRoundedTorsoGeometry(): THREE.LatheGeometry {
   // Smooth, chunky custodial barrel silhouette (radius ~0.34, height 0.50 from y=0 to y=0.50)
   const pts: THREE.Vector2[] = [

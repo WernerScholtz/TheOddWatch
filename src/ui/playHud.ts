@@ -1,0 +1,497 @@
+import type { HudSnapshot, PatchMood, TowerType, WeaponId } from '../types';
+import { ALIEN_SPECIES, TOWERS, TOWER_MAP, WEAPONS, WEAPON_MAP } from '../game/data';
+import { SECTORS } from '../game/sectors';
+import { formatKeyCode } from '../game/settings';
+import type { XenocryptEngine } from '../game/engine';
+import { ICONS, onIconsReady } from '../graphics/iconStudio';
+import { Minimap } from './minimap';
+import { MotionTracker } from './tracker';
+import { renderPatchPortrait, renderSolarisPortrait } from './portraits';
+
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const num = (n: number): string => Math.round(n).toLocaleString('en-US');
+
+export const iconImg = (id: string, cls = ''): string => `<img class="${cls}" data-icon="${id}" src="${ICONS.get(id) ?? ''}" alt="" draggable="false">`;
+
+const PLACES: Record<string, string> = { floor: 'Floor', wall: 'Wall', ceiling: 'Ceiling' };
+const MAX_GUNS = 6;
+
+/** Everything on screen while a sector is being played. Nodes are created once and patched. */
+export class PlayHud {
+  private readonly root: HTMLDivElement;
+  private readonly minimap = new Minimap();
+  private readonly tracker = new MotionTracker();
+  private readonly cache = new Map<string, string>();
+  private readonly els = new Map<string, HTMLElement>();
+  private readonly combos = new Map<number, HTMLElement>();
+  private readonly guns: HTMLElement[] = [];
+  private scrapShown = -1;
+  private lastHp = -1;
+
+  constructor(
+    host: HTMLElement,
+    private readonly engine: XenocryptEngine,
+    private readonly bind: (el: HTMLElement) => void
+  ) {
+    this.root = document.createElement('div');
+    this.root.className = 'ph';
+    this.root.innerHTML = `
+      <div class="ph-tint" data-r="hurt"></div>
+      <div class="ph-tint slime" data-r="slime"></div>
+      <div class="ph-tint acid" data-r="acid"></div>
+      <div class="ph-cross" data-r="cross"><i></i><i></i><i></i><i></i><b data-r="hit"></b></div>
+
+      <section class="ph-core" aria-label="Core">
+        <div class="ph-core-head"><span data-r="sector"></span></div>
+        <div class="ph-core-row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5 20 12l-8 10.5L4 12z"/></svg><span class="ph-core-num" data-r="coreNum"></span></div>
+        <div class="ph-bar core"><i data-r="coreFill"></i><u data-r="shieldFill"></u></div>
+        <div class="ph-tools interactive" data-r="tools">
+          <button data-act="open-tree">Upgrades</button>
+          <button data-act="open-staging">Deck plan</button>
+          <button data-act="toggle-cam" data-r="mapBtn">Map</button>
+          <button data-act="open-lab">Specimens</button>
+          <button data-act="spawn-all">All species</button>
+          <button data-act="spawn-boss">Boss</button>
+          <button data-act="toggle-mute" data-r="muteBtn"></button>
+        </div>
+      </section>
+
+      <section class="ph-wave" aria-label="Wave">
+        <div class="ph-pips" data-r="pips"></div>
+        <div class="ph-wave-line" data-r="waveLine"></div>
+        <div class="ph-next" data-r="next"></div>
+        <button class="ph-go interactive" data-act="send-wave" data-r="go"></button>
+        <div class="ph-bar horde" data-r="hordeBar"><i data-r="hordeFill"></i></div>
+        <div class="ph-boss" data-r="boss"><span data-r="bossName"></span><div class="ph-bar"><i data-r="bossFill"></i></div></div>
+      </section>
+
+      <section class="ph-right">
+        <div data-r="map"></div>
+        <div class="ph-guns" data-r="guns"><div class="ph-guns-head"><span>Sentry link</span><span data-r="gunsNote"></span></div></div>
+      </section>
+
+      <div class="ph-banner" data-r="banner"></div>
+      <div class="ph-feed" data-r="feed"></div>
+      <div class="ph-streak" data-r="streak"><span data-r="streakNum"></span><div class="ph-bar"><i data-r="streakFill"></i></div></div>
+
+      <div class="ph-prompt" data-r="prompt"></div>
+      <div class="ph-warn" data-r="warn"></div>
+      <div class="ph-radio" data-r="radio"></div>
+      <div class="ph-tower interactive" data-r="tower"></div>
+
+      <section class="ph-patch" aria-label="Patch">
+        <div data-r="tracker"></div>
+        <div class="ph-vitals">
+          <div class="ph-face" data-r="face"></div>
+          <div class="ph-hp"><div class="ph-bar hp"><i data-r="hpFill"></i></div><span data-r="hpNum"></span></div>
+          <div class="ph-skills">
+            <div class="ph-skill" data-r="skGrenade" title="Grenade"><svg viewBox="0 0 24 24"><path d="M10 3h5l3 3-1.4 1.4L15 6v1.3a7.2 7.2 0 1 1-5 0z"/></svg><kbd data-r="kGrenade"></kbd></div>
+            <div class="ph-skill" data-r="skDash" title="Dash"><svg viewBox="0 0 24 24"><path d="m13 4 8 8-8 8v-5H9V9h4zM3 9h4v6H3z"/></svg><kbd data-r="kDash"></kbd></div>
+            <div class="ph-skill" data-r="skJump" title="Double jump"><svg viewBox="0 0 24 24"><path d="m12 2 7 7h-4.500v4h-5V9H5zM5 16l7-3 7 3-7 6z"/></svg><kbd data-r="kJump"></kbd></div>
+            <span class="ph-status" data-r="status"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="ph-build">
+        <div class="ph-build-head"><div class="ph-scrap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10l5 6-3 12-9 2-7-6L2 8z"/></svg><span data-r="scrap"></span><em data-r="scrapGain"></em></div><div class="ph-pick" data-r="pick"></div></div>
+        <div class="ph-slots interactive" data-r="slots"></div>
+      </section>
+
+      <section class="ph-weapon interactive">
+        <div class="ph-gun-name" data-r="gunName"></div>
+        <div class="ph-gun-pic" data-r="gunPic"></div>
+        <div class="ph-gun-list" data-r="gunList"></div>
+      </section>
+
+      <div class="ph-down" data-r="down"><strong>Rebooting</strong><div class="ph-bar"><i data-r="downFill"></i></div><span>Patch is back at the core in a moment. Your guns are not waiting.</span></div>
+      <div data-r="end"></div>`;
+    host.replaceChildren(this.root);
+    this.root.querySelectorAll<HTMLElement>('[data-r]').forEach((el) => this.els.set(el.dataset.r as string, el));
+    this.el('map').replaceWith(this.minimap.el);
+    this.el('tracker').replaceWith(this.tracker.el);
+    this.el('slots').innerHTML =
+      TOWERS.map(
+        (t) => `<button class="ph-slot" data-build="${t.type}"><kbd>${t.slotKey}</kbd>${iconImg(t.type)}<span class="ph-cost"></span></button>`
+      ).join('') + `<button class="ph-slot sell" data-act="toggle-remove" title="Sell a defense for 72% of its price"><kbd data-r="kSell"></kbd><svg viewBox="0 0 24 24"><path d="M4 6h16v3H4zM6 10h12l-1 11H7zM9 3h6v2H9z"/></svg><span class="ph-cost">72%</span></button>`;
+    this.els.set('kSell', this.root.querySelector('[data-r="kSell"]') as HTMLElement);
+    this.el('gunList').innerHTML = WEAPONS.map((w) => `<button class="ph-gun" data-weapon="${w.id}" title="${esc(w.name)}">${iconImg('w:' + w.id)}<kbd>${w.index}</kbd></button>`).join('');
+    this.bind(this.root);
+    this.fit();
+    window.addEventListener('resize', this.fit);
+    onIconsReady(() => this.root.querySelectorAll<HTMLImageElement>('img[data-icon]').forEach((i) => (i.src = ICONS.get(i.dataset.icon as string) ?? '')));
+  }
+
+  /** The layout is drawn for 1600 x 900 and scaled as one piece */
+  private readonly fit = (): void => {
+    if (!this.root.isConnected && this.cache.size > 0) {
+      window.removeEventListener('resize', this.fit);
+      return;
+    }
+    const z = Math.max(0.6, Math.min(1.7, Math.min(window.innerWidth / 1600, window.innerHeight / 860)));
+    this.root.style.zoom = String(z);
+    this.root.style.width = `${window.innerWidth / z}px`;
+    this.root.style.height = `${window.innerHeight / z}px`;
+  };
+
+  private el(name: string): HTMLElement {
+    return this.els.get(name) as HTMLElement;
+  }
+
+  /** Runs `apply` only when the value behind `key` changed */
+  private set(key: string, value: string, apply: (v: string) => void): void {
+    if (this.cache.get(key) === value) return;
+    this.cache.set(key, value);
+    apply(value);
+  }
+
+  private text(name: string, v: string): void {
+    this.set('t:' + name, v, () => (this.el(name).textContent = v));
+  }
+
+  private html(name: string, v: string): void {
+    this.set('h:' + name, v, () => (this.el(name).innerHTML = v));
+  }
+
+  private fill(name: string, k: number): void {
+    const v = Math.max(0, Math.min(1, k)).toFixed(3);
+    this.set('f:' + name, v, () => (this.el(name).style.transform = `scaleX(${v})`));
+  }
+
+  private show(name: string, on: boolean): void {
+    this.set('s:' + name, on ? '1' : '', () => this.el(name).classList.toggle('on', on));
+  }
+
+  private css(name: string, prop: string, v: string): void {
+    this.set(`c:${name}:${prop}`, v, () => this.el(name).style.setProperty(prop, v));
+  }
+
+  public update(s: HudSnapshot): void {
+    const kb = s.settings.keyboard;
+    const over = s.gameOver || s.victory;
+    this.set('mode', `${over ? 'over ' : ''}${s.pointerLocked ? 'locked ' : ''}${s.waveActive ? 'fight ' : 'prep '}${s.tacticalCam ? 'tactical ' : ''}${s.selectedBuild ? 'building ' : ''}${s.playerDown > 0 ? 'downed' : ''}`, (v) => (this.root.className = `ph ${v}`));
+
+    this.updateScreen(s);
+    this.updateCore(s);
+    this.updateWave(s);
+    if (s.minimap) this.minimap.update(s.minimap);
+    this.updateGuns(s);
+    this.updateFeed(s);
+    this.updatePatch(s);
+    this.updateBuild(s);
+    this.updateWeapon(s);
+    this.updatePrompts(s);
+    this.updateTower(s);
+    this.text('mapBtn', `Map ${formatKeyCode(kb.tacticalCam)}`);
+    this.text('muteBtn', s.muted ? 'Sound off' : 'Sound on');
+    this.show('down', s.playerDown > 0 && !over);
+    if (s.playerDown > 0) this.fill('downFill', 1 - s.playerDown / 4.5);
+    this.updateEnd(s);
+  }
+
+  private updateScreen(s: HudSnapshot): void {
+    const hp = s.playerMaxHp > 0 ? s.playerHp / s.playerMaxHp : 1;
+    const low = hp < 0.35 && s.playerDown <= 0 ? (0.35 - hp) * 1.6 : 0;
+    this.css('hurt', 'opacity', Math.min(1, Math.max(s.damageFlash, low)).toFixed(2));
+    this.css('slime', 'opacity', Math.min(0.8, s.slowFlash).toFixed(2));
+    this.css('slime', '--c', s.playerSlowColor || '#40f6ff');
+    this.css('acid', 'opacity', Math.min(0.8, s.corrodeFlash).toFixed(2));
+    this.set('hit', s.hitMarker > 0.25 ? (s.hitMarkerCrit ? 'crit' : 'on') : '', (v) => (this.el('hit').className = v));
+    this.set('cross', s.removeMode ? 'sell' : s.selectedBuild ? 'build' : s.activeWeapon, (v) => (this.el('cross').dataset.kind = v));
+  }
+
+  private updateCore(s: HudSnapshot): void {
+    this.text('sector', s.sectorName ?? s.playerZone);
+    this.text('coreNum', num(s.coreHp));
+    const k = s.coreHp / Math.max(1, s.coreMaxHp);
+    this.fill('coreFill', k);
+    this.fill('shieldFill', s.coreMaxShield > 0 ? s.coreShield / s.coreMaxShield : 0);
+    this.set('coreState', k < 0.3 ? 'bad' : (s.coreDamageFlash ?? 0) > 0.05 ? 'hit' : '', (v) => (this.el('coreNum').parentElement as HTMLElement).setAttribute('data-state', v));
+  }
+
+  private updateWave(s: HudSnapshot): void {
+    const prep = !s.waveActive && !s.gameOver && !s.victory;
+    this.set('pips', s.endless ? 'endless' : `${s.wave}/${s.maxWaves}/${s.waveActive}`, () => {
+      this.el('pips').innerHTML = s.endless
+        ? ''
+        : Array.from({ length: s.maxWaves }, (_, i) => `<i class="${i + 1 < s.wave ? 'done' : i + 1 === s.wave ? (s.waveActive ? 'now' : 'next') : ''}${i + 1 === s.maxWaves ? ' last' : ''}"></i>`).join('');
+    });
+    const left = Math.ceil(s.wavePrepRemaining);
+    const title = s.nextWave?.title ?? '';
+    const best = s.endless && s.endlessBest > 0 ? ` <small>best ${s.endlessBest}</small>` : '';
+    this.html(
+      'waveLine',
+      prep
+        ? s.wavePrepRemaining > 0
+          ? `<b>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b> until wave ${s.wave}${best}`
+          : `Wave ${s.wave} is waiting${best}`
+        : `Wave ${s.wave}: ${esc(title)}${best}`
+    );
+    this.set('urgent', prep && left <= 5 && left > 0 ? '1' : '', (v) => this.el('waveLine').classList.toggle('urgent', v === '1'));
+    this.set('next', prep && s.nextWave ? JSON.stringify(s.nextWave) : '', (v) => {
+      this.el('next').innerHTML = v ? (s.nextWave?.entries ?? []).map((e) => `<span title="${esc(ALIEN_SPECIES[e.species].name)}">${iconImg(e.species)}<b>${e.count}</b></span>`).join('') : '';
+    });
+    this.show('go', prep);
+    this.html('go', `<kbd>${formatKeyCode(s.settings.keyboard.sendWave)}</kbd> Start now`);
+    const total = s.enemiesAlive + s.enemiesRemainingToSpawn;
+    if (s.waveActive) {
+      const peak = Math.max(total, Number(this.cache.get('peak') ?? 0));
+      this.cache.set('peak', String(peak));
+      this.fill('hordeFill', total / Math.max(1, peak));
+    } else this.cache.set('peak', '0');
+    this.show('hordeBar', s.waveActive && !s.bossInfo);
+    this.show('boss', s.bossInfo !== null);
+    if (s.bossInfo) {
+      this.text('bossName', s.bossInfo.name);
+      this.fill('bossFill', s.bossInfo.hp / s.bossInfo.maxHp);
+    }
+  }
+
+  /** Remote read-out of every sentry's magazine */
+  private updateGuns(s: HudSnapshot): void {
+    const list = s.sentries;
+    this.show('guns', list.length > 0 && !s.tacticalCam);
+    // Whoever is about to run dry goes first once there are more guns than rows
+    const rows = list.length <= MAX_GUNS ? list : [...list].sort((a, b) => a.ammo / a.max - b.ammo / b.max).slice(0, MAX_GUNS).sort((a, b) => a.id - b.id);
+    this.text('gunsNote', list.length > MAX_GUNS ? `${MAX_GUNS} of ${list.length}` : '');
+    while (this.guns.length < rows.length) {
+      const el = document.createElement('div');
+      el.className = 'ph-gunrow';
+      el.innerHTML = '<span></span><div class="ph-ammo"><i></i></div><b></b>';
+      this.el('guns').appendChild(el);
+      this.guns.push(el);
+    }
+    this.guns.forEach((el, i) => {
+      const g = rows[i];
+      this.set('gr' + i, g ? '1' : '', (v) => (el.style.display = v ? '' : 'none'));
+      if (!g) return;
+      const loading = g.reload > 0;
+      const k = loading ? 1 - g.reload : g.ammo / g.max;
+      this.set(`g${i}n`, String(list.indexOf(g) + 1), (v) => (el.children[0].textContent = `UA ${v.padStart(2, '0')}`));
+      this.set(`g${i}k`, k.toFixed(2), (v) => ((el.children[1].firstElementChild as HTMLElement).style.transform = `scaleX(${v})`));
+      this.set(`g${i}a`, loading ? 'LOAD' : String(g.ammo).padStart(3, '0'), (v) => (el.children[2].textContent = v));
+      this.set(`g${i}c`, loading ? 'load' : k < 0.22 ? 'low' : g.firing ? 'fire' : '', (v) => (el.className = `ph-gunrow ${v}`));
+    });
+  }
+
+  private updateFeed(s: HudSnapshot): void {
+    const banner = s.bannerText ?? '';
+    this.set('banner', banner + '|' + s.bannerColor, () => {
+      const el = this.el('banner');
+      el.classList.remove('on');
+      el.textContent = banner;
+      el.style.setProperty('--c', s.bannerColor);
+      if (banner) {
+        void el.offsetWidth;
+        el.classList.add('on');
+      }
+    });
+    const live = new Set<number>();
+    for (const c of s.comboFeed) {
+      live.add(c.id);
+      if (this.combos.has(c.id)) continue;
+      const el = document.createElement('div');
+      el.className = 'ph-combo';
+      el.style.setProperty('--c', c.color);
+      el.innerHTML = `<strong>${esc(c.title)}</strong><span>${esc(c.detail)}${c.scrap > 0 ? ` <b>+${c.scrap}</b>` : ''}</span>`;
+      this.el('feed').prepend(el);
+      this.combos.set(c.id, el);
+    }
+    for (const [id, el] of this.combos) {
+      if (live.has(id)) continue;
+      this.combos.delete(id);
+      el.classList.add('gone');
+      window.setTimeout(() => el.remove(), 350);
+    }
+    this.show('streak', s.combo > 2 && s.waveActive);
+    this.set('streakNum', String(s.combo), (v) => {
+      const el = this.el('streakNum');
+      el.textContent = `${v} kills`;
+      el.classList.remove('bump');
+      void el.offsetWidth;
+      el.classList.add('bump');
+    });
+    this.fill('streakFill', s.comboLeft);
+  }
+
+  private updatePatch(s: HudSnapshot): void {
+    this.tracker.update(s);
+    const k = s.playerMaxHp > 0 ? s.playerHp / s.playerMaxHp : 0;
+    this.fill('hpFill', k);
+    this.text('hpNum', String(s.playerHp));
+    const mood: PatchMood = s.playerDown > 0 ? 'hit' : s.patchMood ?? 'idle';
+    this.set('face', mood, (v) => (this.el('face').innerHTML = renderPatchPortrait(v as PatchMood)));
+    this.set('hpState', s.playerCorroding ? 'acid' : k < 0.35 ? 'bad' : '', (v) => (this.el('hpFill').dataset.state = v));
+    if (this.lastHp >= 0 && s.playerHp < this.lastHp - 1) {
+      const f = this.el('face');
+      f.classList.remove('jolt');
+      void f.offsetWidth;
+      f.classList.add('jolt');
+    }
+    this.lastHp = s.playerHp;
+    const kb = s.settings.keyboard;
+    this.text('kGrenade', formatKeyCode(kb.grenade));
+    this.text('kDash', formatKeyCode(kb.dash).replace(/left|right/i, '').trim());
+    this.text('kJump', formatKeyCode(kb.jump));
+    const skill = (name: string, ready: number): void => {
+      this.css(name, '--k', ready.toFixed(2));
+      this.set('r:' + name, ready >= 0.999 ? '1' : '', (v) => this.el(name).classList.toggle('ready', v === '1'));
+    };
+    skill('skGrenade', s.grenadeReady);
+    skill('skDash', s.dashReady);
+    skill('skJump', s.doubleJumpUnlocked ? (s.doubleJumpReady ? 1 : 0.35) : 0);
+    this.set('jumpLock', s.doubleJumpUnlocked ? '1' : '', (v) => (this.el('skJump').style.display = v ? '' : 'none'));
+    const st = s.playerCorroding ? 'Corroding' : s.playerSlowRemaining > 0 && s.playerSlowPct > 0 ? `Slowed ${s.playerSlowPct}%` : s.playerBoostActive ? 'Boosted' : '';
+    this.text('status', st);
+  }
+
+  private updateBuild(s: HudSnapshot): void {
+    if (s.scrap !== this.scrapShown) {
+      const gain = s.scrap - this.scrapShown;
+      if (this.scrapShown >= 0 && gain >= 5) {
+        const el = this.el('scrapGain');
+        el.textContent = `+${num(gain)}`;
+        el.classList.remove('on');
+        void el.offsetWidth;
+        el.classList.add('on');
+      }
+      this.scrapShown = s.scrap;
+      this.text('scrap', num(s.scrap));
+    }
+    const discount = 1 - this.engine.mods.buildDiscount;
+    const have = new Set<TowerType>(s.unlockedTowers ?? []);
+    const fresh = new Set<TowerType>(s.newlyUnlockedTowers ?? []);
+    const slots = this.el('slots');
+    TOWERS.forEach((t, i) => {
+      const btn = slots.children[i] as HTMLElement;
+      const cost = Math.round(t.cost * discount);
+      this.set('b' + i, `${have.has(t.type) ? 'have' : 'none'} ${s.selectedBuild === t.type ? 'on' : ''} ${fresh.has(t.type) ? 'fresh' : ''} ${s.scrap < cost ? 'poor' : ''}`, (v) => (btn.className = `ph-slot ${v}`));
+      this.set('bc' + i, String(cost), (v) => {
+        (btn.querySelector('.ph-cost') as HTMLElement).textContent = v;
+        btn.title = `${t.name}. ${t.description}`;
+      });
+    });
+    this.set('sell', s.removeMode ? 'on' : '', (v) => (slots.lastElementChild as HTMLElement).className = `ph-slot sell have ${v}`);
+    this.text('kSell', formatKeyCode(s.settings.keyboard.salvage));
+    const pick = s.selectedBuild ? TOWER_MAP[s.selectedBuild] : null;
+    this.html(
+      'pick',
+      pick
+        ? `<strong>${esc(pick.name)}</strong><span>${PLACES[pick.mount]}</span><kbd>${formatKeyCode(s.settings.keyboard.rotate)}</kbd> turn <kbd>Click</kbd> place <kbd>Esc</kbd> put away`
+        : s.removeMode
+          ? '<strong>Sell</strong><span>Point at a defense and click</span>'
+          : ''
+    );
+  }
+
+  private updateWeapon(s: HudSnapshot): void {
+    const w = WEAPON_MAP[s.activeWeapon];
+    this.set('gun', s.activeWeapon, () => {
+      this.el('gunName').innerHTML = `<strong>${esc(w.name)}</strong><span>${esc(w.role)}</span>`;
+      this.el('gunPic').innerHTML = iconImg('w:' + w.id);
+    });
+    const have = new Set<WeaponId>(s.unlockedWeapons ?? ['pistol']);
+    WEAPONS.forEach((x, i) => {
+      const btn = this.el('gunList').children[i] as HTMLElement;
+      this.set('w' + i, `${have.has(x.id) ? 'have' : ''} ${x.id === s.activeWeapon ? 'on' : ''} ${s.newlyUnlockedWeapon === x.id ? 'fresh' : ''}`, (v) => (btn.className = `ph-gun ${v}`));
+    });
+    this.show('gunList', have.size > 1);
+  }
+
+  private updatePrompts(s: HudSnapshot): void {
+    const key = formatKeyCode(s.settings.keyboard.interact);
+    const p = s.nearbyProp;
+    let prompt = '';
+    if (s.rearmReady) prompt = `<kbd>${key}</kbd> Swap the sentry's magazine`;
+    else if (p) prompt = p.ready ? `<kbd>${key}</kbd> ${esc(p.label)}` : `<span class="wait">${esc(p.label)} ${p.activeRemaining > 0.05 ? `running, ${Math.ceil(p.activeRemaining)} s` : `ready in ${Math.ceil(p.cooldownRemaining)} s`}</span>`;
+    this.html('prompt', prompt);
+
+    let warn = '';
+    let tone = '';
+    if (s.removeMode && s.hoveredRemoveTower) {
+      warn = `Sell ${s.hoveredRemoveTower.name} for ${s.hoveredRemoveTower.sellValue}`;
+      tone = 'bad';
+    } else if (s.selectedBuild && s.buildWarning) {
+      const low = s.buildWarning.toLowerCase();
+      warn = s.buildWarning.charAt(0) + low.slice(1);
+      tone = s.buildValid ? (s.buildWarning.includes('BREACH') ? 'warn' : 'good') : s.buildWarning.startsWith('AIM AT') ? 'info' : 'bad';
+    }
+    this.set('warn', warn + tone, () => {
+      this.el('warn').textContent = warn;
+      this.el('warn').className = `ph-warn ${tone}`;
+    });
+
+    const r = s.activeRadio;
+    const mood: PatchMood = r?.mood ?? s.patchMood ?? 'idle';
+    this.set('radio', r ? `${r.id}|${r.speaker === 'patch' ? mood : ''}` : '', () => {
+      const el = this.el('radio');
+      if (!r) {
+        el.innerHTML = '';
+        return;
+      }
+      const patch = r.speaker === 'patch';
+      el.innerHTML = `<button class="ph-call ${r.speaker} interactive" data-act="dismiss-radio" title="Dismiss">${patch ? renderPatchPortrait(mood) : renderSolarisPortrait()}<span><strong>${patch ? 'Patch' : 'Solaris'}</strong>${esc(r.text)}</span></button>`;
+      this.bind(el);
+    });
+  }
+
+  private updateTower(s: HudSnapshot): void {
+    const t = s.selectedTowerInfo;
+    this.set('tower', t && !s.selectedBuild ? [t.id, t.tier, t.kills, t.damageDealt, t.upgradeCost, t.sellValue, t.lockedByTree, s.scrap >= (t.upgradeCost ?? 0)].join('|') : '', (v) => {
+      const el = this.el('tower');
+      if (!v || !t) {
+        el.innerHTML = '';
+        return;
+      }
+      const up = formatKeyCode(s.settings.keyboard.upgrade);
+      const sell = formatKeyCode(s.settings.keyboard.salvage);
+      const canPay = t.upgradeCost !== null && s.scrap >= t.upgradeCost;
+      el.innerHTML = `
+        ${iconImg(t.type)}
+        <div class="ph-tower-body">
+          <strong>${esc(t.name)}</strong>
+          <span class="ph-tier">${[1, 2, 3].map((i) => `<i class="${i <= t.tier ? 'on' : ''}"></i>`).join('')}</span>
+          <p>${num(t.kills)} kills, ${num(t.damageDealt)} damage</p>
+          <div>
+            ${
+              t.upgradeCost === null
+                ? '<em>Fully upgraded</em>'
+                : t.lockedByTree
+                  ? '<button data-act="open-tree">Unlock the next tier</button>'
+                  : `<button data-act="upgrade-tower" class="${canPay ? 'pay' : 'poor'}"><kbd>${up}</kbd> Upgrade <b>${num(t.upgradeCost)}</b></button>`
+            }
+            <button data-act="sell-tower"><kbd>${sell}</kbd> Sell <b>${num(t.sellValue)}</b></button>
+          </div>
+        </div>`;
+      this.bind(el);
+    });
+  }
+
+  private updateEnd(s: HudSnapshot): void {
+    this.set('end', s.gameOver || s.victory ? (s.victory ? 'V' : 'D') : '', (v) => {
+      const el = this.el('end');
+      if (!v) {
+        el.innerHTML = '';
+        return;
+      }
+      const won = v === 'V';
+      const stats = [
+        ['Aliens removed', num(s.kills)],
+        ['Score', num(s.score)],
+        won ? ['Sectors held', String(s.clearedSectors?.length ?? SECTORS.length)] : ['Wave reached', s.endless ? String(s.wave) : `${s.wave} of ${s.maxWaves}`],
+      ];
+      el.innerHTML = `
+        <div class="ph-end interactive ${won ? 'won' : 'lost'}">
+          <h2>${won ? 'The ark sails on' : 'Core lost'}</h2>
+          <p>${won ? 'Forty thousand people will wake up and never know your name. Patch is fine with that.' : 'The sleepers have backup power for a few hours. That is enough for another try.'}</p>
+          <dl>${stats.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
+          <div class="ph-end-acts">
+            ${won ? '' : s.retryWave !== null ? `<button class="big" data-act="retry-wave">Try wave ${s.retryWave} again</button>` : ''}
+            <button class="${won ? 'big' : ''}" data-act="open-staging">Deck plan</button>
+            <button data-act="exit-title">Main menu</button>
+          </div>
+        </div>`;
+      this.bind(el);
+    });
+  }
+}
