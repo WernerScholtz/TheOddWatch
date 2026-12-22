@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { TextureLibrary } from '../graphics/textures';
-import type { SectorDef, WindowWallSpan } from '../game/sectors';
+import { applyDeckWear, applyWallWear } from '../graphics/surfaceWear';
+import { type SectorDef, type WindowWallSpan, sectorGridToWorld } from '../game/sectors';
 import type { SectorTerrain, TerrainFace, TerrainPoly } from './terrain';
 import type { PitFill } from './terrainShapes';
 
@@ -36,7 +37,10 @@ export interface SectorArchitecture {
   roofSurfaces: THREE.Object3D[];
   /** Wall backs and tunnel roofs, which overhead cameras must see past */
   overhead: THREE.Group;
+  /** On the wall ribs, every 6.4 m */
   wallAnchors: WallAnchor[];
+  /** Midway between ribs: clear panels for lockers, consoles and the like */
+  wallBays: WallAnchor[];
   update: (t: number) => void;
 }
 
@@ -253,12 +257,14 @@ function strip(b: MeshBuilder, seg: ChainSegment, y: [number, number], height: n
   b.quad([[aox, y[0], aoz], [box, y[1], boz], [bix, y[1], biz], [aix, y[0], aiz]], [down, down, down, down], uv);
 }
 
-/** Contact shadows from walls and ledges, looked up by world position */
+/** R = contact shadows from walls and ledges, G = alien resin spreading from the breaches; by world position */
 function bakeOcclusion(terrain: SectorTerrain, sector: SectorDef): THREE.DataTexture {
   const res = 4;
   const w = sector.cols * res;
   const h = sector.rows * res;
-  const data = new Uint8Array(w * h);
+  const data = new Uint8Array(w * h * 2);
+  const nests = sector.spawnTiles.map(([c, r]) => sectorGridToWorld(sector, c, r));
+  const infested = sector.id === 'xenocrypt' ? 0.34 : 0;
   const step = sector.tileSize / res;
   for (let r = 0; r < h; r++) {
     for (let c = 0; c < w; c++) {
@@ -276,31 +282,47 @@ function bakeOcclusion(terrain: SectorTerrain, sector: SectorDef): THREE.DataTex
         }
         if (terrain.ceilingAt(x, z) < terrain.ceilingY) v *= 0.74;
       }
-      data[r * w + c] = Math.round(v * 255);
+      let nest = Infinity;
+      for (const [nx, nz] of nests) nest = Math.min(nest, Math.hypot(x - nx, z - nz));
+      data[(r * w + c) * 2] = Math.round(v * 255);
+      data[(r * w + c) * 2 + 1] = Math.round(Math.max(infested, Math.min(1, Math.max(0, 1.12 - nest / 21))) * 255);
     }
   }
-  const tex = new THREE.DataTexture(data, w, h, THREE.RedFormat);
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGFormat);
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
 
-function applyOcclusion(mat: THREE.MeshStandardMaterial, tex: THREE.Texture, terrain: SectorTerrain): void {
-  mat.customProgramCacheKey = () => 'xenocrypt-deck-occlusion';
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uDeckAo = { value: tex };
-    shader.uniforms.uDeckSize = { value: new THREE.Vector2(terrain.halfW * 2, terrain.halfD * 2) };
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vDeckXZ;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeckXZ = (modelMatrix * vec4(position, 1.0)).xz;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vDeckXZ;\nuniform sampler2D uDeckAo;\nuniform vec2 uDeckSize;')
-      .replace(
-        '#include <map_fragment>',
-        '#include <map_fragment>\ndiffuseColor.rgb *= texture2D(uDeckAo, vDeckXZ / uDeckSize + 0.5).r;'
-      );
+/** Height above the deck, radius and paint of the pipes along tall walls */
+const PIPE_RUNS: Array<[number, number, THREE.Color]> = [
+  [5.35, 0.2, new THREE.Color(0.62, 0.64, 0.66)],
+  [5.78, 0.11, new THREE.Color(0.72, 0.42, 0.24)],
+  [6.05, 0.08, new THREE.Color(0.3, 0.34, 0.38)],
+  [9.6, 0.34, new THREE.Color(0.42, 0.45, 0.48)],
+];
+
+/** Hexagonal pipe that follows a curved wall */
+function pipeRun(b: MeshBuilder, seg: ChainSegment, y: [number, number], r: number, out: number, tint: THREE.Color): void {
+  const { a, b: e } = seg;
+  const SIDES = 7;
+  const point = (p: ChainPoint, y0: number, k: number): [THREE.Vector3Tuple, THREE.Vector3Tuple] => {
+    const t = (k / SIDES) * Math.PI * 2;
+    const o = Math.cos(t);
+    const u = Math.sin(t);
+    return [
+      [p.x + p.nx * (out + o * r), y0 + u * r, p.z + p.nz * (out + o * r)],
+      [p.nx * o, u, p.nz * o],
+    ];
   };
+  for (let k = 0; k < SIDES; k++) {
+    const [p0, n0] = point(a, y[0], k);
+    const [p1, n1] = point(e, y[1], k);
+    const [p2, n2] = point(e, y[1], k + 1);
+    const [p3, n3] = point(a, y[0], k + 1);
+    b.quad([p1, p0, p3, p2], [n1, n0, n3, n2], [e.s / WALL_UV, 0, a.s / WALL_UV, 0, a.s / WALL_UV, 0.1, e.s / WALL_UV, 0.1], [1, 1, 1, 1], tint);
+  }
 }
 
 const PIT_LOOK: Record<PitFill, { deep: number; bright: number; glow: number; flow: number }> = {
@@ -375,7 +397,18 @@ export function buildSectorArchitecture(
 
   const occlusion = bakeOcclusion(terrain, sector);
   track.tex(occlusion);
-  for (const m of Object.values(mats.zones)) applyOcclusion(m, occlusion, terrain);
+  const deckSize = new THREE.Vector2(terrain.halfW * 2, terrain.halfD * 2);
+  for (const [zone, m] of Object.entries(mats.zones)) {
+    const dry = zone === 'smelter' || sector.id === 'smelter';
+    applyDeckWear(m, {
+      ao: occlusion,
+      size: deckSize,
+      noise: tex.noise,
+      wetness: dry ? 0 : zone === 'hive' || zone === 'cryo' ? 0.75 : 0.45,
+      grime: sector.isFinale || sector.id === 'bridge' ? 0.55 : 0.95,
+    });
+  }
+  applyWallWear(mats.wall, tex.noise, sector.isFinale ? 0.6 : 1);
 
   const wallMat = mats.wall;
   wallMat.vertexColors = true;
@@ -400,6 +433,9 @@ export function buildSectorArchitecture(
       metalness: 0.6,
     })
   );
+  const pipeMat = keep(new THREE.MeshStandardMaterial({ color: 0x8a8f92, roughness: 0.44, metalness: 0.7, vertexColors: true }));
+  applyWallWear(pipeMat, tex.noise, 1);
+  applyWallWear(cliffMat, tex.noise, 1);
   const seepMat = keep(
     new THREE.MeshBasicMaterial({
       vertexColors: true,
@@ -517,6 +553,8 @@ export function buildSectorArchitecture(
   const ribs: THREE.Matrix4[] = [];
   const posts: THREE.Matrix4[] = [];
   const wallAnchors: WallAnchor[] = [];
+  const wallBays: WallAnchor[] = [];
+  const pipes = new MeshBuilder();
 
   const m4 = new THREE.Matrix4();
   const quat = new THREE.Quaternion();
@@ -532,13 +570,14 @@ export function buildSectorArchitecture(
   const march = (
     chain: Chain,
     spacing: number,
-    cb: (p: { x: number; z: number; nx: number; nz: number }, seg: ChainSegment, u: number) => void
+    cb: (p: { x: number; z: number; nx: number; nz: number }, seg: ChainSegment, u: number) => void,
+    phase = 0.5
   ) => {
     const count = Math.max(1, Math.round(chain.length / spacing));
     const gap = chain.length / count;
     let i = 0;
     for (let k = 0; k < count; k++) {
-      const s = (k + 0.5) * gap;
+      const s = (k + phase) * gap;
       while (i < chain.segments.length - 1 && chain.segments[i].b.s < s) i++;
       const seg = chain.segments[i];
       const u = (s - seg.a.s) / Math.max(1e-6, seg.b.s - seg.a.s);
@@ -608,6 +647,13 @@ export function buildSectorArchitecture(
           strip(lanes, seg, [rail[0] + 2.62, rail[1] + 2.62], 0.09, 0.17);
         }
       }
+      // Service pipes run the length of every tall wall, clear of the ribs
+      if (!w && rise > 6.4 && roofY >= CEIL) {
+        for (const [y, r, shade] of PIPE_RUNS) {
+          if (base[0] + y + r > top[0] - 0.5) continue;
+          pipeRun(pipes, seg, [base[0] + y, base[1] + y], r, 0.34 + r, shade);
+        }
+      }
       // Coping along free-standing bulkhead tops
       if (top[0] < CEIL - 0.1) {
         const h = rise > 3.2 ? 0.42 : 0.2;
@@ -629,6 +675,18 @@ export function buildSectorArchitecture(
       ribs.push(boxAt(p, 0.02, (base + top) / 2 - 0.1, 0.62, top - base - 0.1, 0.44));
       wallAnchors.push({ ...p, baseY: base, topY: Math.min(top, terrain.ceilingAt(p.x + p.nx * 0.6, p.z + p.nz * 0.6)) });
     });
+    march(
+      chain,
+      6.4,
+      (p, seg, u) => {
+        const f = seg.face;
+        const base = f.b0 + (f.b1 - f.b0) * u;
+        const top = f.t0 + (f.t1 - f.t0) * u;
+        if (seg.window || top - base < 3.4 || (u * (seg.b.s - seg.a.s) + seg.a.s) < 2.4) return;
+        wallBays.push({ ...p, baseY: base, topY: Math.min(top, terrain.ceilingAt(p.x + p.nx * 0.6, p.z + p.nz * 0.6)) });
+      },
+      0
+    );
   }
 
   const ledgeFaces = terrain.faces.filter((f) => f.kind === 'cliff' || f.kind === 'pit');
@@ -701,6 +759,7 @@ export function buildSectorArchitecture(
   cliffs.build(cliffMat, group);
   trims.build(mats.trim, group);
   steels.build(mats.steel, group);
+  pipes.build(pipeMat, group);
   irons.build(mats.darkIron, group);
   accents.build(mats.accentGlow, group, false);
   lanes.build(mats.laneGlow, group, false);
@@ -758,6 +817,7 @@ export function buildSectorArchitecture(
     roofSurfaces,
     overhead,
     wallAnchors,
+    wallBays,
     update: (t) => {
       for (const m of pitMats) m.uniforms.uTime.value = t;
     },

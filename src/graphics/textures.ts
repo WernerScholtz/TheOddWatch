@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { makeDeckClean, makeDeckGrate, makeDeckPlate, makeNoiseTexture } from './deckTextures';
 
 export interface PBRTextureSet {
   map: THREE.CanvasTexture;
@@ -37,16 +38,24 @@ export interface TextureLibrary {
   acidSplash: THREE.CanvasTexture;
   impactRing: THREE.CanvasTexture;
   flamePuff: THREE.CanvasTexture;
+  /** Large armour deck plates with tread inserts and bolts; one repeat = 2 tiles */
+  deckPlate: PBRTextureSet;
+  /** Walkway grating in a welded frame; one repeat = 1 tile */
+  deckGrate: PBRTextureSet;
+  /** Smooth clean-room panels; one repeat = 2 tiles */
+  deckClean: PBRTextureSet;
+  /** Four independent tileable noise fields for world-space grime, wetness and resin */
+  noise: THREE.DataTexture;
 }
 
-function hash2(x: number, y: number, seed: number): number {
+export function hash2(x: number, y: number, seed: number): number {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
   n = (n ^ (n >>> 13)) | 0;
   n = Math.imul(n, 1274126177);
   return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
 }
 
-function smoothstep(t: number): number {
+export function smoothstep(t: number): number {
   return t * t * (3 - 2 * t);
 }
 
@@ -71,7 +80,7 @@ function tileableValueNoise(x: number, y: number, period: number, seed: number):
   return vx0 + (vx1 - vx0) * yf;
 }
 
-function fbmTileable(u: number, v: number, baseFreq: number, octaves: number, seed: number): number {
+export function fbmTileable(u: number, v: number, baseFreq: number, octaves: number, seed: number): number {
   let sum = 0;
   let amp = 0.5;
   let norm = 0;
@@ -85,7 +94,7 @@ function fbmTileable(u: number, v: number, baseFreq: number, octaves: number, se
   return sum / norm;
 }
 
-function worleyTileable(u: number, v: number, cells: number, seed: number): { d1: number; d2: number } {
+export function worleyTileable(u: number, v: number, cells: number, seed: number): { d1: number; d2: number } {
   const x = u * cells;
   const y = v * cells;
   const xi = Math.floor(x);
@@ -263,11 +272,11 @@ function makeSciFiRibMetal(): PBRTextureSet {
   };
 }
 
-function clampByte(n: number): number {
+export function clampByte(n: number): number {
   return Math.max(0, Math.min(255, Math.round(n)));
 }
 
-function createCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export function createCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
@@ -275,7 +284,7 @@ function createCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2
   return [c, ctx];
 }
 
-function configureTexture(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 1, isColor = true): THREE.CanvasTexture {
+export function configureTexture(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 1, isColor = true): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
@@ -286,7 +295,7 @@ function configureTexture(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 1, i
   return tex;
 }
 
-function buildNormalFromHeight(height: Float32Array, size: number, strength: number): HTMLCanvasElement {
+export function buildNormalFromHeight(height: Float32Array, size: number, strength: number): HTMLCanvasElement {
   const [c, ctx] = createCanvas(size);
   const img = ctx.createImageData(size, size);
   const data = img.data;
@@ -1271,5 +1280,9 @@ export function createTextureLibrary(): TextureLibrary {
     acidSplash: makeAcidSplash(),
     impactRing: makeImpactRing(),
     flamePuff: makeFlamePuff(),
+    deckPlate: makeDeckPlate(),
+    deckGrate: makeDeckGrate(),
+    deckClean: makeDeckClean(),
+    noise: makeNoiseTexture(),
   };
 }

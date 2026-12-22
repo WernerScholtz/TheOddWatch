@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type {
   AlienAnimState,
   AlienSpeciesId,
@@ -101,6 +100,9 @@ import {
   type TacticalEvent,
 } from './alienAI';
 import type { DungeonVisuals } from '../world/dungeon';
+import { CinematicPass } from '../graphics/cinematicPass';
+import { installSectorLighting, sectorLight } from '../graphics/sectorLight';
+import { SECTOR_MOODS } from '../graphics/sectorMoods';
 import { buildSectorDungeon, type SectorDungeonVisuals } from '../world/sectorDungeon';
 import type { ShipPropsSystem } from '../world/props';
 import { createSectorProps, type SectorShipPropsSystem } from '../world/sectorProps';
@@ -435,7 +437,13 @@ export class XenocryptEngine {
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
+  private cinePass: CinematicPass | null = null;
   private keyDirLight!: THREE.DirectionalLight;
+  private rimDirLight!: THREE.DirectionalLight;
+  private hemiLight!: THREE.HemisphereLight;
+  private studioEnv: THREE.WebGLRenderTarget | null = null;
+  private sectorEnv: THREE.WebGLRenderTarget | null = null;
+  private sectorEnvId: SectorId | null = null;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private dungeonFog = new THREE.FogExp2(0x050a12, 0.0085);
@@ -745,6 +753,7 @@ export class XenocryptEngine {
     this.onHudUpdate = onHudUpdate;
     this.geoProjSentry.rotateX(Math.PI / 2);
 
+    installSectorLighting();
     this.mods = this.upgrades.computeModifiers();
 
     this.renderer = new THREE.WebGLRenderer({
@@ -764,14 +773,16 @@ export class XenocryptEngine {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x040810);
     this.scene.fog = this.dungeonFog;
-    this.scene.environment = createDungeonEnvironment(this.renderer);
+    this.studioEnv = createDungeonEnvironment(this.renderer);
+    this.scene.environment = this.studioEnv.texture;
 
     this.camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.25, 1600);
     this.tex = createTextureLibrary();
 
     // Rich directional lighting spanning the colossal multi-sector ark
     // Cool slate ground bounce lifts downward-facing sci-fi ceiling coffers and ribs
-    const hemi = new THREE.HemisphereLight(0x8cbce0, 0x485a70, 1.12);
+    const hemi = new THREE.HemisphereLight(0x8cbce0, 0x485a70, 0.4);
+    this.hemiLight = hemi;
     this.scene.add(hemi);
 
     const keyDir = new THREE.DirectionalLight(0xd8f0ff, 2.15);
@@ -791,15 +802,16 @@ export class XenocryptEngine {
 
     const rimDir = new THREE.DirectionalLight(0xff9c4a, 0.88);
     rimDir.position.set(-48, 24, -36);
+    this.rimDirLight = rimDir;
     this.scene.add(rimDir);
 
     this.sound.setSceneMix(this.mode);
     this.activeSector = SECTOR_MAP.atrium;
     this.terrain = getSectorTerrain(this.activeSector);
-    this.dungeonFog = new THREE.FogExp2(this.activeSector.palette.fogColor, this.activeSector.palette.fogDensity);
-    this.scene.fog = this.dungeonFog;
+    this.applySectorMood();
     this.sectorDungeon = buildSectorDungeon(this.tex, this.activeSector);
     this.dungeon = this.sectorDungeon;
+    this.sectorDungeon.bindLighting();
     this.scene.add(this.dungeon.group);
 
     this.sectorProps = createSectorProps(this.tex, this.activeSector);
@@ -1004,6 +1016,7 @@ export class XenocryptEngine {
     this.bindEvents();
 
     (window as unknown as Record<string, unknown>).__XENOCRYPT = {
+      engine: this,
       setMode: (m: GameMode) => this.setMode(m),
       pauseGame: () => this.pauseGame(),
       resumeGame: () => this.resumeGame(),
@@ -1199,21 +1212,67 @@ export class XenocryptEngine {
     this.rafId = requestAnimationFrame(this.loop);
   }
 
+  /** Lights, haze, reflections and colour grade for the current sector */
+  private applySectorMood(): void {
+    const mood = SECTOR_MOODS[this.activeSector.id];
+    const inLab = this.mode === 'lab';
+    this.dungeonFog = new THREE.FogExp2(mood.fogColor, mood.fogDensity);
+    this.scene.fog = inLab || !this.settings.graphics.fog ? null : this.dungeonFog;
+    (this.scene.background as THREE.Color).set(inLab ? 0x040810 : mood.fogColor).multiplyScalar(inLab ? 1 : 0.35);
+    if (this.hemiLight) {
+      this.hemiLight.color.set(inLab ? 0x8cbce0 : mood.hemiSky);
+      this.hemiLight.groundColor.set(inLab ? 0x485a70 : mood.hemiGround);
+      this.hemiLight.intensity = inLab ? 1.12 : mood.hemi;
+    }
+    if (this.keyDirLight) {
+      this.keyDirLight.color.set(inLab ? 0xd8f0ff : mood.keyColor);
+      this.keyDirLight.intensity = inLab ? 2.15 : mood.key;
+    }
+    if (this.rimDirLight) {
+      this.rimDirLight.color.set(inLab ? 0xff9c4a : mood.rimColor);
+      this.rimDirLight.intensity = inLab ? 0.88 : mood.rim;
+    }
+    if (this.studioEnv) {
+      if (this.sectorEnvId !== this.activeSector.id) {
+        this.sectorEnv?.dispose();
+        this.sectorEnv = createDungeonEnvironment(this.renderer, mood.env);
+        this.sectorEnvId = this.activeSector.id;
+      }
+      this.scene.environment = inLab ? this.studioEnv.texture : this.sectorEnv!.texture;
+      this.scene.environmentIntensity = inLab ? 1 : mood.env.intensity;
+    }
+    this.cinePass?.setGrade(inLab ? null : mood.grade, true);
+    if (inLab) {
+      sectorLight.uSlPower.value = 0;
+      sectorLight.uSlAlarm.value.setRGB(0, 0, 0);
+    } else {
+      this.sectorDungeon?.bindLighting();
+    }
+  }
+
   private setupComposer(): void {
     try {
       const size = new THREE.Vector2();
       this.renderer.getSize(size);
-      const composer = new EffectComposer(this.renderer);
+      // Multisampled HDR target: geometry edges stay clean without a separate AA pass
+      const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+      const composer = new EffectComposer(this.renderer, target);
+      composer.setPixelRatio(this.renderer.getPixelRatio());
+      composer.setSize(size.x, size.y);
       composer.addPass(new RenderPass(this.scene, this.camera));
       // Bloom is a wide Gaussian blur; half-resolution cuts all 11 blur passes by 4x pixels with identical look
       const bloom = new UnrealBloomPass(
         new THREE.Vector2(Math.max(1, Math.floor(size.x * 0.5)), Math.max(1, Math.floor(size.y * 0.5))),
         0.22,
-        0.38,
-        1.14
+        0.5,
+        0.92
       );
       composer.addPass(bloom);
-      composer.addPass(new OutputPass());
+      const cine = new CinematicPass();
+      cine.setSize(size.x, size.y);
+      composer.addPass(cine);
+      this.cinePass = cine;
+      this.applySectorMood();
       this.composer = composer;
       this.bloomPass = bloom;
     } catch {
@@ -1576,11 +1635,10 @@ export class XenocryptEngine {
 
     this.activeSector = nextSector;
     this.terrain = getSectorTerrain(nextSector);
-    this.dungeonFog = new THREE.FogExp2(nextSector.palette.fogColor, nextSector.palette.fogDensity);
-    this.scene.fog = this.mode === 'lab' || !this.settings.graphics.fog ? null : this.dungeonFog;
 
     this.sectorDungeon = buildSectorDungeon(this.tex, nextSector);
     this.dungeon = this.sectorDungeon;
+    this.applySectorMood();
     this.scene.add(this.dungeon.group);
 
     this.sectorProps = createSectorProps(this.tex, nextSector);
@@ -2620,6 +2678,7 @@ export class XenocryptEngine {
     }
     this.scene.fog = newMode === 'lab' || !this.settings.graphics.fog ? null : this.dungeonFog;
     this.lab.setActive(newMode === 'lab');
+    if ((newMode === 'lab') !== (prevMode === 'lab')) this.applySectorMood();
     const inLab = newMode === 'lab';
     this.dungeon.group.visible = !inLab;
     this.playerRig.root.visible = !inLab;
@@ -4581,9 +4640,11 @@ export class XenocryptEngine {
     }
     // From overhead the whole map sits in the shade of its own walls, so open the lens up
     const overhead = this.tacticalCam && this.mode === 'play';
-    this.renderer.toneMappingExposure = this.settings.graphics.exposure * (overhead ? 2.1 : 1);
+    this.renderer.toneMappingExposure = this.settings.graphics.exposure * (overhead ? 2.4 : this.mode === 'lab' ? 1 : 1.18);
     this.renderer.info.reset();
-    if (this.composer && this.settings.graphics.bloom) this.composer.render();
+    if (this.bloomPass) this.bloomPass.enabled = this.settings.graphics.bloom;
+    this.cinePass?.update(this.elapsed, 1 / 60);
+    if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
   }
 
@@ -4597,6 +4658,11 @@ export class XenocryptEngine {
 
   private updateDungeon(dt: number): void {
     const shieldRatio = this.mods.coreMaxShield > 0 ? this.coreShield / this.mods.coreMaxShield : 0;
+    if (this.sectorDungeon) {
+      const alert = this.mode === 'play' && this.waveActive && !this.victory ? 1 : 0;
+      const spawning = this.waveActive && this.spawnQueue.length > 0 ? 1 : 0;
+      this.sectorDungeon.setAlert(alert, spawning);
+    }
     this.dungeon.update(this.elapsed, dt, shieldRatio, this.coreHp / Math.max(1, this.coreMaxHp));
   }
 

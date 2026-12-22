@@ -1,65 +1,57 @@
 import * as THREE from 'three';
+import type { SectorMood } from './sectorMoods';
+
+const STUDIO: SectorMood['env'] = { top: 0xc4dcf0, side: 0xb07040, floor: 0x222a34, intensity: 1 };
 
 /**
- * Generates a soft high-contrast dark subterranean studio environment map via PMREM
- * so wet alien chitin, smoked obsidian domes, steel, and damp stone puddles reflect
- * smooth cinematic specular ribbons with zero harsh square bloom dots.
+ * Soft high-contrast reflection map via PMREM: a dark hall with long overhead light strips and
+ * low side washes, so wet chitin, smoked domes and steel pick up long specular ribbons.
+ * Overhead light stays close to neutral; only the sides carry the sector's colour.
  */
-export function createDungeonEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+export function createDungeonEnvironment(renderer: THREE.WebGLRenderer, look: SectorMood['env'] = STUDIO): THREE.WebGLRenderTarget {
   const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
-
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x05080f);
+  const floorColor = new THREE.Color(look.floor);
+  envScene.background = floorColor.clone().multiplyScalar(0.35);
 
-  // Broad soft overhead cold fluorescent canopy strips
-  const stripMatCool = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.75, 1.15, 1.55) });
+  const geos: THREE.BufferGeometry[] = [];
+  const mats: THREE.Material[] = [];
+  const panel = (w: number, h: number, color: THREE.Color): THREE.Mesh => {
+    const geo = new THREE.PlaneGeometry(w, h);
+    const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+    geos.push(geo);
+    mats.push(mat);
+    const m = new THREE.Mesh(geo, mat);
+    envScene.add(m);
+    return m;
+  };
+
+  // Long ceiling strips with gaps: these draw the highlights on wet surfaces
+  const top = new THREE.Color(look.top);
   for (let i = -2; i <= 2; i++) {
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(16, 3.2), stripMatCool);
-    strip.position.set(i * 6.8, 10, -2);
+    const strip = panel(26, 1.5, top.clone().multiplyScalar(i === 0 ? 2.6 : 1.7));
+    strip.position.set(0, 10, i * 6.4);
     strip.rotation.x = Math.PI / 2;
-    envScene.add(strip);
   }
-
-  // Broad warm amber side wall washes
-  const stripMatAmber = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.25, 0.65, 0.28) });
-  for (let z = -6; z <= 6; z += 6) {
-    const left = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 5.2), stripMatAmber);
-    left.position.set(-15, 2.5, z);
-    left.rotation.y = Math.PI / 2;
-    envScene.add(left);
-
-    const right = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 5.2), stripMatAmber);
-    right.position.set(15, 2.5, z);
-    right.rotation.y = -Math.PI / 2;
-    envScene.add(right);
+  // Uneven side washes
+  const side = new THREE.Color(look.side);
+  for (const [x, y, z, w, h, k] of [
+    [-16, 1.5, -5, 7, 3, 1.5],
+    [-16, 3.5, 8, 4, 6, 0.8],
+    [16, 2.5, 3, 9, 2.4, 1.2],
+    [16, 1.0, -9, 4, 5, 0.7],
+  ]) {
+    const p = panel(w, h, side.clone().multiplyScalar(k));
+    p.position.set(x, y, z);
+    p.rotation.y = Math.PI / 2;
   }
-
-  const riftGlow = new THREE.Mesh(
-    new THREE.CircleGeometry(7.5, 24),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.32, 1.15, 0.68) })
-  );
-  riftGlow.position.set(-15, 2.0, 0);
-  riftGlow.rotation.y = Math.PI / 2;
-  envScene.add(riftGlow);
-
-  const coreGlow = new THREE.Mesh(
-    new THREE.CircleGeometry(7.5, 24),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.45, 1.05, 1.45) })
-  );
-  coreGlow.position.set(15, 2.0, 0);
-  coreGlow.rotation.y = -Math.PI / 2;
-  envScene.add(coreGlow);
-
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(40, 40),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.22, 0.28, 0.36) })
-  );
-  floor.position.set(0, -6, 0);
+  const floor = panel(44, 44, floorColor);
+  floor.position.y = -6;
   floor.rotation.x = -Math.PI / 2;
-  envScene.add(floor);
 
-  const rt = pmrem.fromScene(envScene, 0.038);
+  const rt = pmrem.fromScene(envScene, 0.03);
   pmrem.dispose();
-  return rt.texture;
+  for (const g of geos) g.dispose();
+  for (const m of mats) m.dispose();
+  return rt;
 }

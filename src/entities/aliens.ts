@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { injectSectorLight } from '../graphics/sectorLight';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AlienAnimState, AlienSpeciesId } from '../types';
 import type { TextureLibrary } from '../graphics/textures';
@@ -246,6 +247,7 @@ function applyTentacleWaveShader(
 ): void {
   mat.customProgramCacheKey = () => cacheKey;
   mat.onBeforeCompile = (shader) => {
+    if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) injectSectorLight(shader);
     shader.uniforms.uTentacleTime = uniforms.uTentacleTime;
     shader.uniforms.uTentacleAmpMul = uniforms.uTentacleAmpMul;
     shader.vertexShader = shader.vertexShader
