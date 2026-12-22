@@ -1,13 +1,12 @@
 import type { ComputedModifiers, UpgradeNodeDef } from '../types';
 import { UPGRADE_TREE } from './data';
 
-/**
- * Progressive multi-rank cost scaling for the 46-wave, 8-sector campaign.
- * Rank 1 costs `node.cost`; higher ranks scale cleanly by 1.42^rank rounded to nearest 5.
- */
+/** Deeper tiers are priced to last the whole campaign */
+const TIER_COST = [1, 1.9, 2.9, 3.6, 8];
+
 export function getUpgradeNodeCost(node: UpgradeNodeDef, currentRank = 0): number {
   const r = Math.max(0, currentRank);
-  return Math.round((node.cost * Math.pow(1.42, r)) / 5) * 5;
+  return Math.round((node.cost * TIER_COST[node.tier] * Math.pow(1.68, r)) / 5) * 5;
 }
 
 export class UpgradeState {
@@ -109,7 +108,7 @@ export class UpgradeState {
 
     const maxTowerTier: 1 | 2 | 3 = fortApex > 0 ? 3 : fortBase > 0 ? 2 : 1;
     const sentryBarrelCount: 1 | 3 | 6 = fortRotary >= 2 ? 6 : fortRotary === 1 ? 3 : 1;
-    const sentryFireRateMult = fortRotary >= 3 ? 2.55 : fortRotary === 2 ? 2.0 : fortRotary === 1 ? 1.45 : 1;
+    const sentryFireRateMult = fortRotary >= 3 ? 1.9 : fortRotary === 2 ? 1.6 : fortRotary === 1 ? 1.3 : 1;
 
     return {
       weaponDamageMult: 1 + arsBase * 0.15 + arsThermal * 0.12 + arsApex * 0.45,
@@ -135,14 +134,14 @@ export class UpgradeState {
       barricadeThorns: fortSpikes * 24,
       barricadeHpMult: 1 + fortBase * 0.22 + fortSpikes * 0.2,
 
-      scrapMult: 1 + cmdBase * 0.2 + cmdApex * 0.4,
-      coreRegenPerSec: cmdAegis * 6,
-      coreMaxShield: cmdAegis * 120,
+      scrapMult: 1 + cmdBase * 0.08 + cmdApex * 0.2,
+      coreRegenPerSec: cmdAegis * 1.5,
+      coreMaxShield: cmdAegis * 75,
       playerDashCooldownMult: Math.pow(0.75, cmdExo),
       playerMoveSpeedMult: 1 + cmdExo * 0.15,
       thermalShockMult: 1 + cmdCombo * 0.4 + cmdApex * 0.5,
       weakpointStunBonus: 1 + cmdCombo * 0.25 + cmdApex * 0.3,
-      passiveScrapPerSec: cmdBase * 4,
+      passiveScrapPerSec: cmdBase,
       buildDiscount: Math.min(0.3, cmdDiscount * 0.1),
       unlockedWeaponMaxTier: this.isAllMaxed() ? 6 : 1, // Story unlocks are tracked in engine.ts; Unlock All overrides
     };

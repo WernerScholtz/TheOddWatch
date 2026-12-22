@@ -1,0 +1,42 @@
+# Production overhaul
+
+What changed on `feature/the-opus-run`, why, and where it lives. The goal: *Orcs Must Die* trap play with the
+feeling of a few survivors behind automatic guns while something comes down the corridor.
+
+## The loop
+1. **Title**: lamp-lit logo over the live atrium. Continue, new game (three difficulties), deck plan, upgrades, lab, settings.
+2. **Opening**: the ark in space, the empty bay, the hull giving way, Patch waking up (`src/game/cinematics.ts`).
+3. **Prep**: the first wave of a sector waits for the player. Later waves count down and `G` starts them early.
+4. **Wave**: motion tracker, sentry round counters, adaptive score. New species and strains get a short introduction.
+5. **Held**: the last kill plays in slow motion, then a report card and new gear on the deck plan.
+6. **Lost**: the core failing, then "Try wave N again" with the scrap and traps you had when it started.
+7. **After**: endless waves in any sector you hold.
+
+## Systems
+| Area | Files | Notes |
+| --- | --- | --- |
+| Light and mood | `graphics/sectorLight.ts`, `graphics/sectorMoods.ts`, `graphics/cinematicPass.ts`, `world/sectorLamps.ts` | Lamps are baked into an irradiance map every material samples; each sector has its own palette, haze and grade |
+| Set dressing | `world/hiveBreach.ts`, `world/sectorDressing.ts`, `world/sectorDecor.ts`, `world/foliage.ts`, `world/consoleScreen.ts` | Hive mouths, wall equipment, trees, eggs, consoles |
+| Aegis Core | `world/aegisCore.ts` | Captive star; colour and unrest follow core health, hex shield follows `coreShield` |
+| Sentries | `entities/sentryKit.ts`, `game/engine.ts` | 250-round magazines, LED counters, laser sights, `F` swaps the magazine |
+| Launch traps and combos | `game/launchTraps.ts`, `game/combos.ts` | Mag plate, bulkhead ram, sealant, charges, grenade; pits kill; mixed kills pay scrap |
+| Strains | `game/strains.ts` | Volatile Drone, Ghost Stalker, Alpha |
+| Cutscenes | `game/cinematics.ts`, `world/exteriorSet.ts`, `ui/cinemaHud.ts` | `Space` skips; the game is held or slowed per shot |
+| Music | `audio/music.ts` | Synthesised, step-sequenced, follows wave intensity |
+| HUD | `ui/playHud.ts`, `ui/tracker.ts`, `ui/minimap.ts`, `graphics/iconStudio.ts` | Icons are photographs of the real 3D rigs, taken at start-up |
+| Menus | `ui/deckPlan.ts`, `ui/menus.ts`, `ui/settingsMarkup.ts`, `ui/menus.css` | Title, ship map, upgrade tree, lab, settings, pause |
+| Script | `game/story.ts` | Radio lines per sector and wave; the lullaby mystery builds from sector 1 to 8 |
+
+## Interface rules
+- Amber = ship systems, phosphor green = instruments, red = trouble.
+- Sentence case, no all-caps labels, no text under about 13 px at 1600 x 900. Everything scales with the window.
+- Say it plainly and let Solaris and Patch be funny.
+
+## Balance targets (Custodian)
+Measured with a scripted player: 24 traps placed roughly along the route, 150 damage a second from Patch, no ceiling or wall traps.
+- Scrap on hand stays between 1,000 and 6,000 until the upgrade tree is finished, around sector 5.
+- Every sector from the smelter on leaks into the shield; the script loses in the atrium around wave 5.
+- `hpScale` and `bountyScale` per wave are in `game/sectors.ts`; upgrade prices per tier in `game/upgrades.ts`.
+
+## Ideas not built
+- Weak-point dismemberment, co-op, a second playable custodian, a level-specific boss for each sector.

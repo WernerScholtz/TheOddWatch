@@ -1384,6 +1384,7 @@ export class XenocryptEngine {
     const restoreTowers = opts?.restoreTowers ?? true;
     const unlockGear = opts?.unlockGear ?? true;
     const nextSector = SECTOR_MAP[sectorId] ?? SECTOR_MAP.airlock;
+    this.sectorHeldTimer = 0;
 
     if (savePrev && this.mode === 'play') {
       this.saveActiveSectorTowers();
@@ -2514,6 +2515,7 @@ export class XenocryptEngine {
     const prevMode = this.mode;
     this.mode = newMode;
     if (newMode !== 'play') {
+      this.sectorHeldTimer = 0;
       this.paused = false;
       this.keyCaptureActive = false;
       this.sound.setPaused(false);
@@ -4077,19 +4079,18 @@ export class XenocryptEngine {
 
     const spec = TOWER_MAP[type];
     const cost = Math.round(spec.cost * (1 - this.mods.buildDiscount));
-    const deg = Math.round((wallAngle * 180) / Math.PI);
     let valid = true;
-    let message: string | null = `FREE WALL PLACEMENT • ${deg}° • [R/WHEEL] ROTATE`;
+    let message: string | null = null;
     if (maxWallY < minWallY) {
       valid = false;
-      message = 'WALL TOO LOW FOR A MOUNT';
+      message = 'This wall is too low';
     }
 
     for (const portal of this.dungeon.portals) {
       const dist = Math.hypot(px - portal.x, clampedY - portal.y, pz - portal.z);
       if (dist < portal.radius) {
         valid = false;
-        message = 'RIFT PORTAL OBSTRUCTION';
+        message = 'Too close to the hive';
         break;
       }
     }
@@ -4105,13 +4106,13 @@ export class XenocryptEngine {
       });
       if (overlap) {
         valid = false;
-        message = 'OVERLAPS EXISTING WALL TRAP';
+        message = 'Another trap is in the way';
       }
     }
 
     if (valid && this.scrap < cost) {
       valid = false;
-      message = `NEED ${cost} SCRAP`;
+      message = `Needs ${cost} scrap`;
     }
 
     return {
@@ -4168,25 +4169,24 @@ export class XenocryptEngine {
     const [col, row] = this.sWorldToGrid(hitPos.x, hitPos.z);
     const spec = TOWER_MAP[type];
     const cost = Math.round(spec.cost * (1 - this.mods.buildDiscount));
-    const deg = Math.round((this.buildYaw * 180) / Math.PI);
     let valid = true;
-    let message: string | null = `FREE CEILING PLACEMENT • ${deg}° • [R/WHEEL] ROTATE`;
+    let message: string | null = null;
 
     if (!inTunnel && this.dungeon.isInsideSkylight(hitPos.x, hitPos.z, 0.72)) {
       valid = false;
-      message = 'SKYLIGHT OPENING — AIM AT CEILING PANEL';
+      message = 'That is a skylight';
     } else if (!this.terrain.isWalkable(hitPos.x, hitPos.z)) {
       valid = false;
-      message = 'NO DECK BELOW';
+      message = 'Nothing to hit below';
     } else if (type === 'ceil_crusher' && hitPos.y - this.groundY(hitPos.x, hitPos.z) > CRUSHER_MAX_DROP) {
       valid = false;
-      message = 'TOO HIGH TO CRUSH — USE A GANTRY OR TUNNEL ROOF';
+      message = 'Too high. Use a gantry or a tunnel roof';
     } else if (this.towers.some((tw) => tw.mountKind === 'ceiling' && Math.hypot(tw.pos.x - hitPos!.x, tw.pos.z - hitPos!.z) < 2.45)) {
       valid = false;
-      message = 'OVERLAPS EXISTING CEILING TRAP';
+      message = 'Another trap is in the way';
     } else if (this.scrap < cost) {
       valid = false;
-      message = `NEED ${cost} SCRAP`;
+      message = `Needs ${cost} scrap`;
     }
 
     return {
@@ -4208,31 +4208,30 @@ export class XenocryptEngine {
     const fp = getTowerFootprintSpec(type);
     const [col, row] = this.sWorldToGrid(hit.x, hit.z);
     const floorY = this.groundY(hit.x, hit.z);
-    const deg = Math.round((yaw * 180) / Math.PI);
 
     let valid = true;
     let sealsPaths = false;
     let sealsLarge = false;
-    let message: string | null = `FREE PLACEMENT • ${deg}° • [R/WHEEL] ROTATE`;
+    let message: string | null = null;
 
     if (!this.pathfinder.inBounds(col, row)) {
       valid = false;
-      message = 'OUT OF BOUNDS';
+      message = 'Aim at the floor';
     } else if (!this.terrain.isWalkable(hit.x, hit.z)) {
       valid = false;
-      message = 'NO DECK HERE';
+      message = 'No floor there';
     } else if (this.terrain.kindAt(hit.x, hit.z) === 'slope') {
       valid = false;
-      message = 'STAIRS — NEEDS A LEVEL DECK';
+      message = 'Needs level floor';
     } else if (this.pathfinder.isPointReserved(hit.x, hit.z, fp.shape === 'circle' ? fp.radius * 0.4 : 0.6)) {
       valid = false;
-      message = 'BREACH / CORE ZONE';
+      message = 'Too close to the hive or the core';
     } else if (!this.terrain.isLevel(sampleFootprintPoints(hit.x, hit.z, yaw, fp))) {
       valid = false;
-      message = 'TOO CLOSE TO WALL, LEDGE OR STAIRS';
+      message = 'Too close to a wall, ledge or stairs';
     } else if (this.dungeon.propColliders.some((c) => Math.hypot(c.x - hit.x, c.z - hit.z) < c.radius + fp.radius * 0.9)) {
       valid = false;
-      message = 'BLOCKED BY EQUIPMENT';
+      message = 'Something is in the way';
     }
 
     if (valid) {
@@ -4244,13 +4243,13 @@ export class XenocryptEngine {
       });
       if (overlaps) {
         valid = false;
-        message = 'OVERLAPS EXISTING DEFENSE';
+        message = 'Another trap is in the way';
       }
     }
 
     if (valid && this.scrap < cost) {
       valid = false;
-      message = `NEED ${cost} SCRAP`;
+      message = `Needs ${cost} scrap`;
     }
 
     if (valid && spec.blocksGround) {
@@ -4270,9 +4269,9 @@ export class XenocryptEngine {
       sealsPaths = this.sealCacheResult.sealsAll;
       sealsLarge = this.sealCacheResult.sealsLarge;
       if (sealsPaths) {
-        message = 'PATHS SEALED — ALIENS WILL BREACH';
+        message = 'This closes every route. They will attack it';
       } else if (sealsLarge) {
-        message = 'NARROW GAP — LARGE ALIENS WILL BREACH';
+        message = 'Big aliens will not fit. They will attack it';
       }
     }
 
@@ -4300,9 +4299,9 @@ export class XenocryptEngine {
       this.buildWarning =
         preview?.message ??
         (spec.mount === 'wall'
-          ? 'AIM AT ANY WALL OR PILLAR'
+          ? 'Aim at a wall'
           : spec.mount === 'ceiling'
-          ? 'AIM AT A CEILING, GANTRY OR TUNNEL ROOF'
+          ? 'Aim at a ceiling, gantry or tunnel roof'
           : 'Aim at the floor');
       this.buildValid = false;
       this.sound.playError();
@@ -5452,10 +5451,10 @@ export class XenocryptEngine {
         this.buildValid = false;
         this.buildWarning =
           spec.mount === 'wall'
-            ? 'AIM AT ANY WALL OR COLUMN — FREE PLACEMENT'
+            ? 'Aim at a wall'
             : this.dungeon.ceilingMountable && this.selectedBuild !== 'ceil_crusher'
-              ? 'AIM AT ANY CEILING, GANTRY OR TUNNEL ROOF — FREE PLACEMENT'
-              : 'AIM AT A LIT WEAPON GANTRY OR TUNNEL ROOF';
+              ? 'Aim at the ceiling, a gantry or a tunnel roof'
+              : 'Aim at a lit gantry or a tunnel roof';
         return;
       }
 
@@ -5685,7 +5684,7 @@ export class XenocryptEngine {
     for (const tw of this.towers) {
       const wingLocked = false;
       const spec = TOWER_MAP[tw.type];
-      const tierMult = tw.tier === 1 ? 1 : tw.tier === 2 ? 1.55 : 2.35;
+      const tierMult = tw.tier === 1 ? 1 : tw.tier === 2 ? 1.5 : 2.1;
       const range = spec.range * this.mods.towerRangeMult * (tw.tier === 3 ? 1.15 : 1);
       const overcharged =
         this.turretOverchargeTimer > 0 &&

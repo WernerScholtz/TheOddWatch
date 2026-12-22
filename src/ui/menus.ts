@@ -167,7 +167,7 @@ export function labMarkup(snap: HudSnapshot): string {
           ${bar('Toughness', Math.sqrt(spec.hp / 6000), num(spec.hp))}
           ${bar('Speed', spec.speed / 7, `${spec.speed} m/s`)}
           ${bar('Armor', spec.armor * 1.6, `${Math.round(spec.armor * 100)}%`)}
-          ${bar('Bounty', Math.sqrt(spec.bounty / 700), `${spec.bounty} scrap`)}
+          ${bar('Bounty', Math.sqrt(spec.bounty / 400), `${spec.bounty} scrap`)}
         </ul>
         <p class="lb-traits">${spec.traits.map(esc).join(', ')}</p>
         ${strains.map((s) => `<div class="lb-strain" style="--c:#${s.tint.toString(16).padStart(6, '0')}"><b>${s.name}</b><p>${esc(s.note)} ${esc(s.weakness)}</p></div>`).join('')}

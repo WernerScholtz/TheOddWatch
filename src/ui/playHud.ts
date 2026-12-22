@@ -13,6 +13,7 @@ const num = (n: number): string => Math.round(n).toLocaleString('en-US');
 
 export const iconImg = (id: string, cls = ''): string => `<img class="${cls}" data-icon="${id}" src="${ICONS.get(id) ?? ''}" alt="" draggable="false">`;
 
+const sentence = (t: string): string => t.charAt(0) + t.slice(1).toLowerCase();
 const PLACES: Record<string, string> = { floor: 'Floor', wall: 'Wall', ceiling: 'Ceiling' };
 const MAX_GUNS = 6;
 
@@ -403,7 +404,7 @@ export class PlayHud {
     const p = s.nearbyProp;
     let prompt = '';
     if (s.rearmReady) prompt = `<kbd>${key}</kbd> Swap the sentry's magazine`;
-    else if (p) prompt = p.ready ? `<kbd>${key}</kbd> ${esc(p.label)}` : `<span class="wait">${esc(p.label)} ${p.activeRemaining > 0.05 ? `running, ${Math.ceil(p.activeRemaining)} s` : `ready in ${Math.ceil(p.cooldownRemaining)} s`}</span>`;
+    else if (p) prompt = p.ready ? `<kbd>${key}</kbd> ${esc(sentence(p.label))}` : `<span class="wait">${esc(sentence(p.label))} ${p.activeRemaining > 0.05 ? `running, ${Math.ceil(p.activeRemaining)} s` : `ready in ${Math.ceil(p.cooldownRemaining)} s`}</span>`;
     this.html('prompt', prompt);
 
     let warn = '';
@@ -412,9 +413,8 @@ export class PlayHud {
       warn = `Sell ${s.hoveredRemoveTower.name} for ${s.hoveredRemoveTower.sellValue}`;
       tone = 'bad';
     } else if (s.selectedBuild && s.buildWarning) {
-      const low = s.buildWarning.toLowerCase();
-      warn = s.buildWarning.charAt(0) + low.slice(1);
-      tone = s.buildValid ? (s.buildWarning.includes('BREACH') ? 'warn' : 'good') : s.buildWarning.startsWith('AIM AT') ? 'info' : 'bad';
+      warn = s.buildWarning;
+      tone = s.buildValid ? 'warn' : warn.startsWith('Aim at') ? 'info' : 'bad';
     }
     this.set('warn', warn + tone, () => {
       this.el('warn').textContent = warn;

@@ -343,7 +343,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Docking Bay Skirmish',
-          hpScale: 1.0,
+          hpScale: 1,
           entries: [
             { species: 'drone', count: 20, interval: 0.55, delay: 0 },
             { species: 'stalker', count: 5, interval: 1.8, delay: 6 },
@@ -372,7 +372,7 @@ export const SECTORS: SectorDef[] = [
         {
           title: 'Airlock Holdout',
           hpScale: 1.25,
-          bountyScale: 1.15,
+          bountyScale: 1.09,
           entries: [
             { species: 'drone', count: 32, interval: 0.36, delay: 0 },
             { species: 'stalker', count: 12, interval: 1.0, delay: 4 },
@@ -469,7 +469,8 @@ export const SECTORS: SectorDef[] = [
       waves: makeWaves([
         {
           title: 'Cracked Pod',
-          hpScale: 1.15,
+          hpScale: 1.24,
+          bountyScale: 0.95,
           entries: [
             { species: 'stalker', count: 8, interval: 1.4, delay: 0 },
             { species: 'drone', count: 22, interval: 0.45, delay: 3 },
@@ -477,7 +478,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Frost Corridor Flank',
-          hpScale: 1.25,
+          hpScale: 1.35,
+          bountyScale: 0.95,
           entries: [
             { species: 'stalker', count: 12, interval: 1.15, delay: 0 },
             { species: 'squid', count: 6, interval: 2.0, delay: 4 },
@@ -486,7 +488,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Sleeper Vault Siege',
-          hpScale: 1.35,
+          hpScale: 1.46,
+          bountyScale: 0.95,
           entries: [
             { species: 'spitter', count: 7, interval: 1.8, delay: 0 },
             { species: 'stalker', count: 14, interval: 1.0, delay: 4 },
@@ -496,7 +499,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Absolute Zero Panic',
-          hpScale: 1.45,
+          hpScale: 1.57,
+          bountyScale: 0.95,
           entries: [
             { species: 'drone', count: 36, interval: 0.32, delay: 0 },
             { species: 'stalker', count: 16, interval: 0.85, delay: 3 },
@@ -506,8 +510,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Med-Bay Lockdown',
-          hpScale: 1.55,
-          bountyScale: 1.2,
+          hpScale: 1.67,
+          bountyScale: 1.06,
           entries: [
             { species: 'stalker', count: 18, interval: 0.8, delay: 0 },
             { species: 'squid', count: 10, interval: 1.4, delay: 3 },
@@ -604,7 +608,8 @@ export const SECTORS: SectorDef[] = [
       waves: makeWaves([
         {
           title: 'Caustic Ignition',
-          hpScale: 1.35,
+          hpScale: 1.67,
+          bountyScale: 0.85,
           entries: [
             { species: 'spitter', count: 8, interval: 1.6, delay: 0 },
             { species: 'drone', count: 28, interval: 0.4, delay: 3 },
@@ -612,7 +617,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Slag Bridge Artillery',
-          hpScale: 1.45,
+          hpScale: 1.8,
+          bountyScale: 0.85,
           entries: [
             { species: 'spitter', count: 12, interval: 1.35, delay: 0 },
             { species: 'juggernaut', count: 3, interval: 4.5, delay: 5 },
@@ -621,7 +627,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Crucible Stampede',
-          hpScale: 1.6,
+          hpScale: 1.99,
+          bountyScale: 0.85,
           entries: [
             { species: 'juggernaut', count: 5, interval: 3.8, delay: 0 },
             { species: 'drone', count: 36, interval: 0.32, delay: 4 },
@@ -631,7 +638,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Smelter Meltdown',
-          hpScale: 1.75,
+          hpScale: 2.17,
+          bountyScale: 0.85,
           entries: [
             { species: 'spitter', count: 15, interval: 1.15, delay: 0 },
             { species: 'stalker', count: 18, interval: 0.78, delay: 4 },
@@ -641,8 +649,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Furnace Heart Siege',
-          hpScale: 1.9,
-          bountyScale: 1.25,
+          hpScale: 2.35,
+          bountyScale: 0.98,
           entries: [
             { species: 'juggernaut', count: 8, interval: 3.2, delay: 0 },
             { species: 'spitter', count: 16, interval: 1.1, delay: 4 },
@@ -739,7 +747,8 @@ export const SECTORS: SectorDef[] = [
       waves: makeWaves([
         {
           title: 'Canopy Descent',
-          hpScale: 1.75,
+          hpScale: 2.58,
+          bountyScale: 0.72,
           entries: [
             { species: 'squid', count: 10, interval: 1.35, delay: 0 },
             { species: 'drone', count: 32, interval: 0.35, delay: 3 },
@@ -747,7 +756,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Overgrown Flankers',
-          hpScale: 1.9,
+          hpScale: 2.81,
+          bountyScale: 0.72,
           entries: [
             { species: 'squid', count: 12, interval: 1.25, delay: 0 },
             { species: 'stalker', count: 18, interval: 0.78, delay: 4 },
@@ -756,7 +766,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Four-Way Bloom',
-          hpScale: 2.0,
+          hpScale: 2.95,
+          bountyScale: 0.72,
           entries: [
             { species: 'drone', count: 42, interval: 0.28, delay: 0 },
             { species: 'squid', count: 14, interval: 1.15, delay: 4 },
@@ -766,7 +777,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Skylight Swarm',
-          hpScale: 2.15,
+          hpScale: 3.17,
+          bountyScale: 0.72,
           entries: [
             { species: 'squid', count: 18, interval: 1.0, delay: 0 },
             { species: 'stalker', count: 22, interval: 0.7, delay: 5 },
@@ -776,7 +788,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Greenhouse Siege',
-          hpScale: 2.28,
+          hpScale: 3.36,
+          bountyScale: 0.72,
           entries: [
             { species: 'juggernaut', count: 8, interval: 2.9, delay: 0 },
             { species: 'squid', count: 20, interval: 0.9, delay: 3 },
@@ -786,8 +799,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Bio-Dome Sovereign',
-          hpScale: 2.45,
-          bountyScale: 1.3,
+          hpScale: 3.61,
+          bountyScale: 0.85,
           entries: [
             { species: 'matriarch', count: 1, interval: 1.0, delay: 4 },
             { species: 'squid', count: 18, interval: 1.0, delay: 0 },
@@ -883,7 +896,8 @@ export const SECTORS: SectorDef[] = [
       waves: makeWaves([
         {
           title: 'Rush Hour',
-          hpScale: 2.1,
+          hpScale: 3.95,
+          bountyScale: 0.6,
           entries: [
             { species: 'juggernaut', count: 5, interval: 3.4, delay: 0 },
             { species: 'drone', count: 40, interval: 0.3, delay: 2 },
@@ -892,7 +906,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Heavy Armor Column',
-          hpScale: 2.25,
+          hpScale: 4.3,
+          bountyScale: 0.6,
           entries: [
             { species: 'juggernaut', count: 8, interval: 2.9, delay: 0 },
             { species: 'spitter', count: 14, interval: 1.15, delay: 4 },
@@ -901,7 +916,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Monorail Ambush',
-          hpScale: 2.4,
+          hpScale: 4.6,
+          bountyScale: 0.6,
           entries: [
             { species: 'stalker', count: 24, interval: 0.65, delay: 0 },
             { species: 'juggernaut', count: 9, interval: 2.7, delay: 5 },
@@ -910,7 +926,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Promenade Stampede',
-          hpScale: 2.55,
+          hpScale: 4.9,
+          bountyScale: 0.6,
           entries: [
             { species: 'spitter', count: 18, interval: 1.0, delay: 0 },
             { species: 'squid', count: 16, interval: 1.05, delay: 3 },
@@ -919,7 +936,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Neon Last Stand',
-          hpScale: 2.7,
+          hpScale: 5.2,
+          bountyScale: 0.6,
           entries: [
             { species: 'drone', count: 56, interval: 0.22, delay: 0 },
             { species: 'stalker', count: 26, interval: 0.6, delay: 4 },
@@ -929,8 +947,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Plaza Matriarch Break',
-          hpScale: 2.85,
-          bountyScale: 1.35,
+          hpScale: 5.45,
+          bountyScale: 0.73,
           entries: [
             { species: 'matriarch', count: 1, interval: 1.0, delay: 3 },
             { species: 'juggernaut', count: 8, interval: 2.8, delay: 0 },
@@ -1026,7 +1044,8 @@ export const SECTORS: SectorDef[] = [
       waves: makeWaves([
         {
           title: 'Bow Glass Impact',
-          hpScale: 2.55,
+          hpScale: 5.55,
+          bountyScale: 0.52,
           entries: [
             { species: 'squid', count: 16, interval: 1.0, delay: 0 },
             { species: 'stalker', count: 22, interval: 0.65, delay: 4 },
@@ -1035,7 +1054,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Starlight Flank',
-          hpScale: 2.75,
+          hpScale: 5.99,
+          bountyScale: 0.52,
           entries: [
             { species: 'juggernaut', count: 10, interval: 2.5, delay: 0 },
             { species: 'drone', count: 48, interval: 0.24, delay: 4 },
@@ -1044,7 +1064,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Bridge Breach Alpha',
-          hpScale: 2.95,
+          hpScale: 6.42,
+          bountyScale: 0.52,
           entries: [
             { species: 'spitter', count: 20, interval: 0.9, delay: 0 },
             { species: 'stalker', count: 26, interval: 0.58, delay: 3 },
@@ -1053,7 +1074,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Command Deck Surge',
-          hpScale: 3.1,
+          hpScale: 6.75,
+          bountyScale: 0.52,
           entries: [
             { species: 'matriarch', count: 1, interval: 1.0, delay: 6 },
             { species: 'squid', count: 20, interval: 0.88, delay: 0 },
@@ -1063,7 +1085,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Helm Holdout',
-          hpScale: 3.3,
+          hpScale: 7.17,
+          bountyScale: 0.52,
           entries: [
             { species: 'juggernaut', count: 14, interval: 2.2, delay: 0 },
             { species: 'spitter', count: 22, interval: 0.85, delay: 4 },
@@ -1072,8 +1095,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Nebula Reckoning',
-          hpScale: 3.5,
-          bountyScale: 1.4,
+          hpScale: 7.62,
+          bountyScale: 0.65,
           entries: [
             { species: 'matriarch', count: 1, interval: 1.0, delay: 2 },
             { species: 'squid', count: 24, interval: 0.82, delay: 0 },
@@ -1169,7 +1192,8 @@ export const SECTORS: SectorDef[] = [
       waves: makeWaves([
         {
           title: 'The Egg Wakes',
-          hpScale: 3.1,
+          hpScale: 7.94,
+          bountyScale: 0.46,
           entries: [
             { species: 'stalker', count: 24, interval: 0.6, delay: 0 },
             { species: 'squid', count: 18, interval: 0.9, delay: 4 },
@@ -1178,7 +1202,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Abyssal Tide',
-          hpScale: 3.3,
+          hpScale: 8.45,
+          bountyScale: 0.46,
           entries: [
             { species: 'drone', count: 60, interval: 0.2, delay: 0 },
             { species: 'spitter', count: 22, interval: 0.85, delay: 4 },
@@ -1187,7 +1212,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Warp Ring Assault',
-          hpScale: 3.55,
+          hpScale: 9.07,
+          bountyScale: 0.46,
           entries: [
             { species: 'matriarch', count: 1, interval: 1.0, delay: 4 },
             { species: 'squid', count: 22, interval: 0.8, delay: 0 },
@@ -1196,7 +1222,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Royal Guard Phalanx',
-          hpScale: 3.75,
+          hpScale: 9.59,
+          bountyScale: 0.46,
           entries: [
             { species: 'juggernaut', count: 16, interval: 2.0, delay: 0 },
             { species: 'spitter', count: 24, interval: 0.82, delay: 4 },
@@ -1205,7 +1232,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Sub-Deck Rupture',
-          hpScale: 3.95,
+          hpScale: 10.1,
+          bountyScale: 0.46,
           entries: [
             { species: 'matriarch', count: 1, interval: 1.0, delay: 2 },
             { species: 'juggernaut', count: 14, interval: 2.1, delay: 6 },
@@ -1215,8 +1243,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Cradle Matriarch Vanguard',
-          hpScale: 4.2,
-          bountyScale: 1.45,
+          hpScale: 10.74,
+          bountyScale: 0.58,
           entries: [
             { species: 'matriarch', count: 2, interval: 12.0, delay: 3 },
             { species: 'squid', count: 24, interval: 0.76, delay: 0 },
@@ -1328,7 +1356,8 @@ export const SECTORS: SectorDef[] = [
       waves: makeWaves([
         {
           title: 'Four Flanks Open',
-          hpScale: 3.4,
+          hpScale: 9.79,
+          bountyScale: 0.42,
           entries: [
             { species: 'drone', count: 50, interval: 0.24, delay: 0 },
             { species: 'stalker', count: 24, interval: 0.62, delay: 3 },
@@ -1337,7 +1366,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Glass Breakers',
-          hpScale: 3.7,
+          hpScale: 10.66,
+          bountyScale: 0.42,
           entries: [
             { species: 'squid', count: 24, interval: 0.78, delay: 0 },
             { species: 'spitter', count: 22, interval: 0.85, delay: 4 },
@@ -1346,7 +1376,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Starlight Stampede',
-          hpScale: 4.0,
+          hpScale: 11.52,
+          bountyScale: 0.42,
           entries: [
             { species: 'juggernaut', count: 16, interval: 2.0, delay: 0 },
             { species: 'stalker', count: 32, interval: 0.48, delay: 4 },
@@ -1356,7 +1387,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'First Sovereign Descent',
-          hpScale: 4.25,
+          hpScale: 12.24,
+          bountyScale: 0.42,
           entries: [
             { species: 'matriarch', count: 1, interval: 1.0, delay: 4 },
             { species: 'spitter', count: 26, interval: 0.75, delay: 0 },
@@ -1366,7 +1398,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Cathedral Crossfire',
-          hpScale: 4.5,
+          hpScale: 12.96,
+          bountyScale: 0.42,
           entries: [
             { species: 'drone', count: 72, interval: 0.18, delay: 0 },
             { species: 'stalker', count: 36, interval: 0.45, delay: 3 },
@@ -1376,7 +1409,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Twin Matriarch Siege',
-          hpScale: 4.8,
+          hpScale: 13.82,
+          bountyScale: 0.42,
           entries: [
             { species: 'matriarch', count: 2, interval: 10.0, delay: 3 },
             { species: 'squid', count: 28, interval: 0.7, delay: 0 },
@@ -1386,8 +1420,8 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Quiet Stars',
-          hpScale: 5.2,
-          bountyScale: 1.6,
+          hpScale: 14.98,
+          bountyScale: 0.57,
           entries: [
             { species: 'matriarch', count: 3, interval: 14.0, delay: 4 },
             { species: 'drone', count: 80, interval: 0.17, delay: 0 },
