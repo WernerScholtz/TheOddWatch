@@ -1,4 +1,5 @@
 import type { WeaponId } from '../types';
+import { MusicEngine, type MusicScene, type MusicStinger } from './music';
 
 export interface AudioPos {
   x: number;
@@ -53,6 +54,8 @@ export class SoundEngine {
   private mixBus: GainNode | null = null;
   private gameplayGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private music: MusicEngine | null = null;
+  private musicScene: MusicScene = 'off';
   private sfxDryBus: GainNode | null = null;
   private reverbSend: GainNode | null = null;
   private uiBus: GainNode | null = null;
@@ -186,10 +189,15 @@ export class SoundEngine {
 
     this.buildNoiseBuffers(ctx);
     this.startAmbient();
+    this.music = new MusicEngine(ctx, musicGain);
+    this.music.start();
+    this.music.setScene(this.musicScene);
   }
 
   public dispose(): void {
     this.stopLaserInternal(true);
+    this.music?.stop();
+    this.music = null;
     if (this.ambientSrc) {
       try {
         this.ambientSrc.stop();
@@ -213,6 +221,17 @@ export class SoundEngine {
     this.sceneGain = null;
     this.laserRig = null;
     this.ambientStarted = false;
+  }
+
+  /** What the score should be playing; remembered until the browser lets audio start */
+  public setMusic(scene: MusicScene, intensity = 0): void {
+    this.musicScene = scene;
+    this.music?.setScene(scene);
+    this.music?.setIntensity(intensity);
+  }
+
+  public musicStinger(name: MusicStinger): void {
+    this.music?.stinger(name);
   }
 
   public setMuted(muted: boolean): void {
@@ -1446,6 +1465,75 @@ export class SoundEngine {
       this.oscAt(out.in, i * 0.055, f, f, 0.26, 'triangle', 0.13, 0.004);
       this.oscAt(out.in, i * 0.055, f * 2, f * 2, 0.16, 'sine', 0.05, 0.004);
     });
+  }
+
+  /** Motion tracker: a flat tick for the sweep, a rising blip when something is on it */
+  public playTrackerPing(dist: number): void {
+    const out = this.createVoiceOutput({ gain: 1, pan: 0, cutoff: 20000, wet: 0.12, skip: false }, 0.4, { ui: true });
+    if (!out) return;
+    const k = clamp(1 - dist / 32, 0, 1);
+    this.oscAt(out.in, 0, 92, 70, 0.05, 'sine', 0.14, 0.002);
+    const f = 760 + 620 * k;
+    this.oscAt(out.in, 0.03, f, f * 1.03, 0.11, 'triangle', 0.035 + 0.05 * k, 0.004);
+    this.oscAt(out.in, 0.03, f * 2.01, f * 2.05, 0.07, 'sine', 0.012 + 0.014 * k, 0.004);
+  }
+
+  /** The hull settling, pipes knocking, valves letting go: never the same twice */
+  public playHullNoise(pos: AudioPos): void {
+    if (!this.canPlay('hull', 1200)) return;
+    const out = this.createVoiceOutput(this.getSpatial(pos, 0.85, 16), 4);
+    if (!out) return;
+    const o = out.in;
+    const r = Math.random();
+    if (r < 0.4) {
+      // Long groan of bending plate
+      const f = randRange(58, 96);
+      this.fmAt(o, 0, f, f * randRange(0.7, 1.25), f * 0.52, 90, 30, randRange(1.4, 2.6), 0.16, 0.5, 620);
+      this.noiseAt(o, 'brown', 0.1, 1.8, 420, 160, 2.4, 'bandpass', 0.12, 0.5);
+    } else if (r < 0.7) {
+      const n = 2 + Math.floor(Math.random() * 4);
+      let t = 0;
+      for (let i = 0; i < n; i++) {
+        this.metallicPing(o, t, randRange(150, 260), 0.1 * Math.pow(0.8, i), 0.5);
+        t += randRange(0.12, 0.5);
+      }
+    } else {
+      this.noiseAt(o, 'white', 0, randRange(0.5, 1.3), 5200, 2600, 0.8, 'bandpass', 0.1, 0.03);
+      this.noiseAt(o, 'pink', 0, 0.25, 900, 500, 1.2, 'bandpass', 0.08, 0.01);
+    }
+  }
+
+  /** Something calling to something else, a few rooms away */
+  public playFarCall(pos: AudioPos): void {
+    if (!this.canPlay('farcall', 2500)) return;
+    const sp = this.getSpatial(pos, 1, 24, 120);
+    if (sp.skip) return;
+    const out = this.createVoiceOutput({ ...sp, cutoff: Math.min(sp.cutoff, 2400), wet: 1 }, 3.4);
+    if (!out) return;
+    const f = randRange(520, 860);
+    this.fmAt(out.in, 0, f, f * 0.45, f * 0.13, 260, 60, 0.9, 0.16, 0.08, 2200);
+    if (Math.random() < 0.6) this.fmAt(out.in, 0.75, f * 1.18, f * 0.4, f * 0.17, 300, 50, 1.1, 0.14, 0.05, 2200);
+  }
+
+  /** PATCH walks on two small rubber feet with very audible servos */
+  public playFootstep(left: boolean, sprint: boolean): void {
+    if (!this.canPlay('step', 110)) return;
+    const out = this.createVoiceOutput({ gain: 1, pan: left ? -0.08 : 0.08, cutoff: 9000, wet: 0.22, skip: false }, 0.3);
+    if (!out) return;
+    const v = sprint ? 1 : 0.7;
+    this.oscAt(out.in, 0, randRange(118, 138), 58, 0.07, 'sine', 0.13 * v, 0.002);
+    this.noiseAt(out.in, 'pink', 0, 0.045, 1500, 600, 1, 'bandpass', 0.075 * v, 0.002);
+    this.metallicPing(out.in, 0.004, left ? 286 : 318, 0.012 * v, 0.12);
+    this.oscAt(out.in, 0.05, 620, left ? 780 : 720, 0.07, 'triangle', 0.007 * v, 0.02, 1800);
+  }
+
+  /** Two-tone deck klaxon, for when the core is in real trouble */
+  public playKlaxon(): void {
+    if (!this.canPlay('klaxon', 1500, true)) return;
+    const out = this.createVoiceOutput({ gain: 1, pan: 0, cutoff: 5200, wet: 0.5, skip: false }, 1.4);
+    if (!out) return;
+    this.oscAt(out.in, 0, 466, 466, 0.34, 'square', 0.05, 0.01, 1500);
+    this.oscAt(out.in, 0.38, 349, 349, 0.42, 'square', 0.05, 0.01, 1300);
   }
 
   public playPlayerClaw(): void {

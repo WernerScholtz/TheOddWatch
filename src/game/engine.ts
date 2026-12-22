@@ -251,6 +251,12 @@ export class XenocryptEngine {
   private lastRadioId: string | null = null;
 
   private mode: GameMode = 'title';
+  private soundscapeTimer = 0;
+  private trackerPingTimer = 0;
+  private hullNoiseTimer = 6;
+  private klaxonTimer = 0;
+  private stepDistance = 0;
+  private stepLeft = false;
   private paused = false;
   private keyCaptureActive = false;
   private intentionalPointerUnlock = false;
@@ -2616,6 +2622,7 @@ export class XenocryptEngine {
     this.spawnQueue.sort((a, b) => a.spawnAt - b.spawnAt);
     this.waveActive = true;
     this.sound.playWaveHorn();
+    this.sound.musicStinger(def.entries.some((e) => e.species === 'matriarch') ? 'boss' : 'wave');
 
     const isFinalWave = !this.endless && this.activeSectorWave >= sectorWaves.length;
     const bannerColor =
@@ -3564,6 +3571,10 @@ export class XenocryptEngine {
     });
     this.canvas.addEventListener('wheel', this.handleWheel, { passive: false });
     window.addEventListener('blur', this.handleWindowBlur);
+    // The title theme starts with whatever the player touches first
+    const wake = (): void => this.sound.unlock();
+    window.addEventListener('pointerdown', wake, { once: true, capture: true });
+    window.addEventListener('keydown', wake, { once: true, capture: true });
     window.addEventListener('pagehide', this.handlePageHide);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -4520,7 +4531,63 @@ export class XenocryptEngine {
     else this.renderer.render(this.scene, this.camera);
   }
 
+  /** Picks the score, the tracker pings and the noises the ship makes on its own */
+  private updateSoundscape(dt: number): void {
+    this.soundscapeTimer -= dt;
+    if (this.soundscapeTimer <= 0) {
+      this.soundscapeTimer = 0.25;
+      const d = this.director;
+      const fighting = this.waveActive && (this.mode === 'play' || this.mode === 'upgrades');
+      if (this.gameOver || d.id === 'defeat') this.sound.setMusic('off');
+      else if (d.exterior || d.id === 'intro' || d.id === 'arrival') this.sound.setMusic('exterior');
+      else if (this.mode === 'title') this.sound.setMusic('title');
+      else if (fighting) {
+        const [cx, cz] = this.getActiveCoreWorldCenter();
+        let threat = 0;
+        let boss = false;
+        for (const a of this.aliens) {
+          if (a.dead) continue;
+          if (a.species === 'matriarch') boss = true;
+          const near = 1 - Math.min(1, Math.hypot(a.pos.x - cx, a.pos.z - cz) / 90);
+          threat += (0.35 + near) * (a.maxHp > 600 ? 3 : 1);
+        }
+        this.sound.setMusic(boss ? 'boss' : 'combat', 0.12 + threat / 22);
+      } else this.sound.setMusic(this.mode === 'play' ? 'calm' : 'menu');
+    }
+    if (this.mode !== 'play' || this.paused || this.director.active || this.gameOver || this.victory) return;
+
+    this.trackerPingTimer -= dt;
+    if (this.waveActive && this.trackerPingTimer <= 0) {
+      let nearest = Infinity;
+      for (const a of this.aliens) if (!a.dead) nearest = Math.min(nearest, Math.hypot(a.pos.x - this.playerPos.x, a.pos.z - this.playerPos.z));
+      this.trackerPingTimer = nearest < 32 ? 0.5 + nearest / 32 : 0.6;
+      // Up close the guns do the talking
+      if (nearest > 5 && nearest < 32) this.sound.playTrackerPing(nearest);
+    }
+    this.hullNoiseTimer -= dt;
+    if (this.hullNoiseTimer <= 0) {
+      this.hullNoiseTimer = 7 + Math.random() * 13;
+      const a = Math.random() * Math.PI * 2;
+      const r = 12 + Math.random() * 18;
+      const spot = { x: this.playerPos.x + Math.cos(a) * r, z: this.playerPos.z + Math.sin(a) * r };
+      this.sound.playHullNoise(spot);
+      const portal = this.waveActive || Math.random() < 0.35 ? this.activeSector.spawnTiles[0] : null;
+      if (portal) {
+        const [x, z] = this.sGridToWorld(portal[0], portal[1]);
+        this.sound.playFarCall({ x, z });
+      }
+    }
+    if (this.waveActive && this.coreHp < this.coreMaxHp * 0.3) {
+      this.klaxonTimer -= dt;
+      if (this.klaxonTimer <= 0) {
+        this.klaxonTimer = 2.4;
+        this.sound.playKlaxon();
+      }
+    }
+  }
+
   private tickHudEmit(dt: number): void {
+    this.updateSoundscape(dt);
     this.hudEmitTimer += dt;
     if (this.hudEmitTimer >= 0.08) {
       this.hudEmitTimer = 0;
@@ -4903,8 +4970,18 @@ export class XenocryptEngine {
       this.playerKnock.multiplyScalar(Math.pow(0.004, dt));
     }
 
+    const fromX = this.playerPos.x;
+    const fromZ = this.playerPos.z;
     this.movePlayerOnTerrain(nextX, nextZ);
     this.settlePlayerHeight(dt);
+    if (this.playerGrounded && this.dashTimer <= 0 && this.playerBoostTimer <= 0) {
+      this.stepDistance += Math.hypot(this.playerPos.x - fromX, this.playerPos.z - fromZ);
+      if (this.stepDistance > 3.3) {
+        this.stepDistance = 0;
+        this.stepLeft = !this.stepLeft;
+        this.sound.playFootstep(this.stepLeft, slowMult >= 1);
+      }
+    }
 
     this.playerRig.root.position.copy(this.playerPos);
 
@@ -5481,6 +5558,7 @@ export class XenocryptEngine {
           '#7dffb3'
         );
         this.sound.playPatchChirp('happy');
+        this.sound.musicStinger('clear');
         this.playerRig.triggerHappyBounce?.();
         this.patchHappyTimer = 1.8;
         this.cleanupSwarm.deploy();
@@ -5551,6 +5629,7 @@ export class XenocryptEngine {
         };
 
         this.cleanupSwarm.deploy();
+        this.sound.musicStinger('victory');
         this.sound.playPatchChirp('happy');
         this.playerRig.triggerHappyBounce?.();
         this.patchHappyTimer = 3.2;
@@ -7410,6 +7489,7 @@ export class XenocryptEngine {
       clearSaveGame();
       this.radio.enqueueOnce('defeat', { replace: true });
       this.playDefeat();
+      this.sound.musicStinger('defeat');
       this.sound.playPatchChirp('hurt');
     }
     this.emitHud();
