@@ -166,6 +166,18 @@ export class SectorTerrain {
     return [sx / l, 1 / l, sz / l];
   }
 
+  /** Deck height as it is drawn: stairs climb in level treads */
+  public treadHeightAt(x: number, z: number): number {
+    const li = this.layerIndexAt(x, z);
+    return this.drawnHeight(li, x, z, this.treadAt(li, x, z));
+  }
+
+  /** Deck normal as it is drawn: ramps tilt, stair treads are level */
+  public treadNormalAt(x: number, z: number): [number, number, number] {
+    const li = this.layerIndexAt(x, z);
+    return li >= 0 && this.layers[li].steps > 0 ? [0, 1, 0] : this.normalAt(x, z);
+  }
+
   public wallDistance(x: number, z: number): number {
     return this.sampleField(this.wallD, x, z);
   }
