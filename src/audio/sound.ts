@@ -1411,6 +1411,57 @@ export class SoundEngine {
   }
 
   /** Big, slow, non-positional hits for cinematics */
+  /** A heavy body goes into water: slap, hollow gulp as the hole closes, then spray raining back */
+  public playWaterSplash(pos: AudioPos, size: number): void {
+    const sp = this.getSpatial(pos, 0.5, 15, 78);
+    if (sp.skip || !this.canPlay('water_splash', 70, true)) return;
+    const out = this.createVoiceOutput(sp, 2.1, { drive: 'soft' });
+    if (!out) return;
+    const p = randRange(0.9, 1.12) / (0.6 + size * 0.4);
+    const v = Math.min(1.25, 0.65 + size * 0.35);
+    this.noiseAt(out.in, 'white', 0, 0.09, 5200, 1500, 0.7, 'lowpass', 0.4 * v, 0.001);
+    this.oscAt(out.in, 0, 150 * p, 46 * p, 0.2, 'sine', 0.55 * v, 0.002);
+    this.noiseAt(out.in, 'pink', 0.012, 0.62, 2600 * p, 620 * p, 0.7, 'lowpass', 0.5 * v, 0.03);
+    this.noiseAt(out.in, 'white', 0.05, 0.85, 3300, 5600, 0.8, 'bandpass', 0.2 * v, 0.2);
+    // The hole closes over and the jet comes up
+    this.oscAt(out.in, 0.2 + 0.08 * size, 118 * p, 290 * p, 0.17, 'sine', 0.36 * v, 0.03);
+    this.noiseAt(out.in, 'pink', 0.27 + 0.08 * size, 0.38, 900 * p, 2100 * p, 1.1, 'bandpass', 0.24 * v, 0.05);
+    // Drops
+    const n = 7 + Math.round(size * 5);
+    for (let i = 0; i < n; i++) {
+      const f = randRange(520, 1500) * p;
+      this.oscAt(out.in, randRange(0.6, 1.55), f, f * randRange(1.35, 1.9), randRange(0.03, 0.07), 'sine', randRange(0.02, 0.06) * v, 0.004);
+    }
+    this.noiseAt(out.in, 'pink', 0.6, 1.35, 3800, 1500, 0.9, 'bandpass', 0.2 * v, 0.5);
+  }
+
+  /** A body slaps into lava: a thick low plop, a whoosh of flame, then sizzle, crackle and fat bubbles */
+  public playLavaPlunge(pos: AudioPos, size: number): void {
+    const sp = this.getSpatial(pos, 0.48, 16, 82);
+    if (sp.skip || !this.canPlay('lava_plunge', 70, true)) return;
+    const out = this.createVoiceOutput(sp, 3.3, { drive: 'soft' });
+    if (!out) return;
+    const p = randRange(0.88, 1.1) / (0.6 + size * 0.4);
+    const v = Math.min(1.25, 0.65 + size * 0.35);
+    this.oscAt(out.in, 0, 108 * p, 30, 0.34, 'sine', 0.75 * v, 0.004);
+    this.noiseAt(out.in, 'brown', 0, 0.42, 900 * p, 130, 0.9, 'lowpass', 0.62 * v, 0.004);
+    this.noiseAt(out.in, 'pink', 0.02, 0.3, 720 * p, 260, 2.2, 'bandpass', 0.34 * v, 0.02);
+    // Catches fire
+    this.noiseAt(out.in, 'brown', 0.05, 1.15, 260, 1900, 0.7, 'lowpass', 0.62 * v, 0.2);
+    this.noiseAt(out.in, 'pink', 0.3, 2.4, 1100, 320, 0.6, 'lowpass', 0.34 * v, 0.8);
+    // Sizzle
+    this.noiseAt(out.in, 'white', 0.03, 1.6, 7200, 3800, 1.3, 'bandpass', 0.2 * v, 0.06);
+    this.noiseAt(out.in, 'white', 0.35, 2.7, 5600, 3000, 1.1, 'bandpass', 0.24 * v, 1.0);
+    for (let i = 0; i < 9; i++) {
+      this.noiseAt(out.in, 'white', randRange(0.25, 2.6), randRange(0.012, 0.035), randRange(1800, 5200), 1200, 3, 'bandpass', randRange(0.08, 0.22) * v, 0.001);
+    }
+    // Slow bubbles
+    for (let i = 0; i < 4; i++) {
+      const f = randRange(58, 105) * p;
+      this.oscAt(out.in, 0.55 + i * 0.5 + randRange(0, 0.2), f, f * 2.1, 0.13, 'sine', randRange(0.16, 0.28) * v, 0.03);
+    }
+  }
+
   public playCineSting(name: 'boom' | 'riser' | 'ping' | 'power' | 'roar' | 'title' | 'glitch' | 'rumble', heavy = false): void {
     if (!this.canPlay('cine-' + name, 120, true)) return;
     const out = this.createVoiceOutput({ gain: 1, pan: 0, cutoff: 20000, wet: 0.7, skip: false }, 9, { drive: name === 'roar' ? 'soft' : 'none' });

@@ -153,6 +153,7 @@ import {
 } from '../entities/aliens';
 import { trapHitsBay } from '../world/droneBays';
 import { FlightSpace } from '../world/flightSpace';
+import { LiquidSplash } from '../entities/liquidSplash';
 import { CleanupDroneSwarm, type CorpseTarget, type FlightMover } from '../entities/cleanupDrones';
 import { createTowerRig, disposeTowerRig } from '../entities/towers';
 import { isLaunchTrap } from '../entities/trapRigs';
@@ -207,6 +208,7 @@ export class XenocryptEngine {
   private debugCam: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
   private corpseTargetsScratch: CorpseTarget[] = [];
   private lightPool: DynamicPointLightPool;
+  private liquidSplash!: LiquidSplash;
   private radio = new RadioQueueController();
   public upgrades = new UpgradeState();
   public mods: ComputedModifiers;
@@ -673,6 +675,10 @@ export class XenocryptEngine {
     }
     this.particleMesh.count = 0;
     this.gameplayGroup.add(this.particleMesh);
+
+    // Its fire lights have to be in the scene before the pool captures them
+    this.liquidSplash = new LiquidSplash({ terrain: () => this.terrain, sound: this.sound });
+    this.gameplayGroup.add(this.liquidSplash.group);
 
     // Replace ~40 static/prop/muzzle/drone-beam PointLights with 8 pooled environment lights + 1 dedicated muzzle light
     this.lightPool = new DynamicPointLightPool(this.scene, 8);
@@ -2115,6 +2121,7 @@ export class XenocryptEngine {
       corpseHeight: this.getCorpseHeight(species),
       corpseCarriedBy: null,
       corpseDeposited: false,
+      sinking: null,
       pileTiltX: 0,
       pileTiltZ: 0,
       flashTimer: 0,
@@ -2203,6 +2210,7 @@ export class XenocryptEngine {
   public clearAliens(): void {
     this.launchTraps.clear();
     this.cleanupSwarm.reset();
+    this.liquidSplash.clear();
     this.corePortals.clear();
     for (const a of this.aliens) {
       this.gameplayGroup.remove(a.rig.root);
@@ -4645,7 +4653,7 @@ export class XenocryptEngine {
           const pool: AlienSpeciesId[] = ['drone', 'stalker', 'squid', 'spitter', 'juggernaut'];
           this.spawnAlien(pool[Math.floor(Math.random() * pool.length)]);
         }
-        const titleCorpses = this.aliens.reduce((acc, a) => acc + (a.dead && !a.corpseDeposited ? 1 : 0), 0);
+        const titleCorpses = this.aliens.reduce((acc, a) => acc + (this.isLingeringCorpse(a) ? 1 : 0), 0);
         if (titleCorpses >= 5 && !this.cleanupSwarm.isAnyActive()) {
           this.cleanupSwarm.deploy();
         }
@@ -4676,7 +4684,7 @@ export class XenocryptEngine {
     this.corpseTargetsScratch.length = 0;
     for (let i = 0; i < this.aliens.length; i++) {
       const a = this.aliens[i];
-      if (a.dead && !a.corpseDeposited) {
+      if (this.isLingeringCorpse(a)) {
         this.corpseTargetsScratch.push(a);
       }
     }
@@ -4684,6 +4692,7 @@ export class XenocryptEngine {
     this.updateProjectiles(sdt);
     this.updateVortices(sdt);
     this.corePortals.update(sdt, this.elapsed);
+    this.liquidSplash.update(sdt);
     this.updateFX(sdt);
 
     this.hitMarker = Math.max(0, this.hitMarker - dt * 4.5);
@@ -6702,6 +6711,11 @@ export class XenocryptEngine {
     return -Math.atan2(ahead - behind, reach * 2);
   }
 
+  /** A body for the salvage drones; one that is in a liquid, or about to be, goes under by itself */
+  private isLingeringCorpse(a: AlienEntity): boolean {
+    return a.dead && !a.corpseDeposited && (a.corpseCarriedBy !== null || this.liquidSplash.fillAt(a.pos.x, a.pos.z) === null);
+  }
+
   /** Where a body comes to rest: the deck, or the bottom of a pit */
   private corpseFloorY(x: number, z: number): number {
     return this.terrain.kindAt(x, z) === 'solid' ? 0 : this.terrain.heightAt(x, z);
@@ -6885,13 +6899,27 @@ export class XenocryptEngine {
       const a = this.aliens[i];
       if (a.dead) {
         a.deathTimer += dt;
+        if (a.sinking) {
+          if (this.liquidSplash.sink(a, dt, this.elapsed)) {
+            this.gameplayGroup.remove(a.rig.root);
+            disposeAlienRig(a.rig);
+            this.aliens.splice(i, 1);
+          }
+          continue;
+        }
         if (a.corpseCarriedBy === null) {
           // Slide corpse along the floor from projectile/explosion momentum with strong ground drag
           if (a.vel.lengthSq() > 0.0004) {
             const slideR = a.corpseRadius * 0.72;
             const nx = a.pos.x + a.vel.x * dt;
             const nz = a.pos.z + a.vel.z * dt;
-            const resolved = this.pathfinder.resolveAllCollisions(nx, nz, slideR);
+            // The rim holds back a body on the deck, not one that is already in the air over a pit
+            const reach = 0.9 / a.vel.length();
+            const overRim =
+              a.corpseY > this.corpseFloorY(a.pos.x, a.pos.z) + 0.05 &&
+              (this.terrain.kindAt(nx, nz) === 'pit' || this.terrain.kindAt(nx + a.vel.x * reach, nz + a.vel.z * reach) === 'pit');
+            const [freeX, freeZ] = overRim ? this.terrain.pushOut(nx, nz, slideR) : [0, 0];
+            const resolved = overRim ? { x: freeX, z: freeZ } : this.pathfinder.resolveAllCollisions(nx, nz, slideR);
             // Bodies may tumble down off a ledge but never climb one
             const topY = a.corpseY + 0.7;
             const open = (x: number, z: number) =>
@@ -6919,6 +6947,10 @@ export class XenocryptEngine {
           if (!a.rig.deathSettled) {
             updateAlienRigAnimation(a.rig, this.elapsed, 'die', 0, false, dt);
           }
+          // Nothing piles up in a pit
+          const overPit = this.terrain.kindAt(a.pos.x, a.pos.z) === 'pit';
+          if (overPit) a.corpseRestY = this.corpseFloorY(a.pos.x, a.pos.z);
+          const fallSpeed = a.corpseVelY;
           // Smooth gravity settle onto the floor or corpse pile below (also reacts when drones lift a corpse underneath!)
           if (a.corpseY < a.corpseRestY) {
             a.corpseY = THREE.MathUtils.lerp(a.corpseY, a.corpseRestY, Math.min(1, dt * 8));
@@ -6926,7 +6958,7 @@ export class XenocryptEngine {
           } else if (a.corpseY > a.corpseRestY + 0.004 || a.corpseVelY < 0) {
             a.corpseVelY += 20.0 * dt;
             a.corpseY = Math.max(a.corpseRestY, a.corpseY - a.corpseVelY * dt);
-            if (a.corpseY === a.corpseRestY && a.corpseVelY > 3.0) {
+            if (a.corpseY === a.corpseRestY && a.corpseVelY > 3.0 && !overPit) {
               this.spawnPuff(
                 this.tmpV1.set(a.pos.x, a.corpseY + 0.15, a.pos.z),
                 this.yAxis,
@@ -6942,7 +6974,13 @@ export class XenocryptEngine {
               a.corpseVelY = 0;
             }
           }
-          if (this.terrain.kindAt(a.pos.x, a.pos.z) === 'pit' && a.corpseY <= a.corpseRestY + 0.05) {
+          if (overPit && a.corpseY <= a.corpseRestY + 0.05) {
+            const liquid = this.liquidSplash.fillAt(a.pos.x, a.pos.z);
+            if (liquid) {
+              this.liquidSplash.swallow(a, liquid, fallSpeed);
+              anyCorpseMoved = true;
+              continue;
+            }
             // Swallowed by the pit: nothing left for the salvage drones
             this.spawnBurst(a.pos.x, a.corpseY + 0.4, a.pos.z, 12, ALIEN_SPECIES[a.species].acidColor, 6);
             this.gameplayGroup.remove(a.rig.root);
@@ -8187,7 +8225,7 @@ export class XenocryptEngine {
       a.pileTiltZ = stack.tiltZ;
 
       // Safety cap so extreme endless surges auto-trigger cleanup drones
-      const corpseCount = this.aliens.reduce((acc, x) => acc + (x.dead && !x.corpseDeposited ? 1 : 0), 0);
+      const corpseCount = this.aliens.reduce((acc, x) => acc + (this.isLingeringCorpse(x) ? 1 : 0), 0);
       if (corpseCount >= XenocryptEngine.MAX_LINGERING_CORPSES && !this.cleanupSwarm.isAnyActive()) {
         this.cleanupSwarm.deploy();
       }
@@ -8222,10 +8260,10 @@ export class XenocryptEngine {
         a.pos.z,
         a.species === 'matriarch' ? 2.4 : a.species === 'juggernaut' ? 1.8 : a.species === 'drone' ? 0.65 : 1.1
       );
-      this.spawnBurst(a.pos.x, a.pos.y + (a.flying ? 2.2 : 1.1) + a.hoverY, a.pos.z, a.species === 'matriarch' ? 28 : 14, spec.acidColor, 9);
+      if (!impulse?.drowned) this.spawnBurst(a.pos.x, a.pos.y + (a.flying ? 2.2 : 1.1) + a.hoverY, a.pos.z, a.species === 'matriarch' ? 28 : 14, spec.acidColor, 9);
       this.spawnDecal(a.pos.x, a.pos.z, spec.acidColor, a.species === 'matriarch' ? 2.4 : 1.15);
       if (a.species === 'matriarch' || a.species === 'juggernaut') {
-        this.spawnShockwave(a.pos.x, a.pos.y + 0.3, a.pos.z, 6.2, spec.bioColor, 0.55);
+        if (!impulse?.drowned) this.spawnShockwave(a.pos.x, a.pos.y + 0.3, a.pos.z, 6.2, spec.bioColor, 0.55);
         this.recoilShake = 1.0;
       }
     }
@@ -8303,8 +8341,11 @@ export class XenocryptEngine {
       swallowed: (a) => {
         const by = a.launch?.by;
         const fromPlayer = a.launch?.fromPlayer ?? false;
-        this.sound.playAlienFall(a.pos);
-        this.damageAlien(a, a.hp + a.maxHp * 2, true, false, fromPlayer ? 'player' : 'tower', by, { kind: 'burn' });
+        const liquid = this.liquidSplash.fillAt(a.pos.x, a.pos.z);
+        const speed = -(a.launch?.vy ?? 0);
+        if (!liquid) this.sound.playAlienFall(a.pos);
+        this.damageAlien(a, a.hp + a.maxHp * 2, true, false, fromPlayer ? 'player' : 'tower', by, { kind: 'burn', drowned: liquid !== null });
+        if (liquid) this.liquidSplash.swallow(a, liquid, speed);
       },
     });
   }
