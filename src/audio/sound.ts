@@ -1837,18 +1837,23 @@ export class SoundEngine {
 
   public playDronePickup(pos?: AudioPos): void {
     if (!this.canPlay('drone_pickup', 220, false)) return;
-    const out = this.createVoiceOutput(this.getSpatial(pos, 0.18), 0.22);
+    const out = this.createVoiceOutput(this.getSpatial(pos, 0.18), 0.5);
     if (!out) return;
-    this.oscAt(out.in, 0, 420, 620, 0.08, 'triangle', 0.09, 0.006, 1600);
-    this.oscAt(out.in, 0.07, 290, 210, 0.07, 'sine', 0.09, 0.005);
+    // Four steel fingers close, then the winch takes the weight
+    this.noiseAt(out.in, 'pink', 0, 0.05, 2200, 700, 1.4, 'bandpass', 0.16, 0.002);
+    this.metallicPing(out.in, 0.004, 236, 0.09, 0.2);
+    this.oscAt(out.in, 0, 118, 62, 0.1, 'sine', 0.16, 0.003);
+    this.oscAt(out.in, 0.09, 74, 132, 0.34, 'sawtooth', 0.05, 0.05, 520);
   }
 
   public playDroneDeposit(pos?: AudioPos): void {
     if (!this.canPlay('drone_deposit', 240, false)) return;
-    const out = this.createVoiceOutput(this.getSpatial(pos, 0.16), 0.24);
+    const out = this.createVoiceOutput(this.getSpatial(pos, 0.16), 0.36);
     if (!out) return;
-    this.oscAt(out.in, 0, 520, 390, 0.08, 'sine', 0.07, 0.005);
-    this.noiseAt(out.in, 'pink', 0.02, 0.12, 1400, 640, 2.0, 'bandpass', 0.07, 0.006);
+    // The grapple springs open and the load goes down the chute
+    this.metallicPing(out.in, 0, 310, 0.07, 0.16);
+    this.oscAt(out.in, 0.03, 104, 48, 0.16, 'sine', 0.16, 0.005);
+    this.noiseAt(out.in, 'pink', 0.02, 0.26, 1100, 320, 1.8, 'bandpass', 0.09, 0.01);
   }
 
   /** A carried body knocks against something, or grates along it. `force` runs from 0 to 1. */

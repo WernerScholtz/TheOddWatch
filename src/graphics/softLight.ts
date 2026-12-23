@@ -7,8 +7,8 @@ import * as THREE from 'three';
  * (`MeshBasicMaterial` + `opacity`): its silhouette, rim and cutoff show up as
  * hard edges and it reads as a glass cone. Use `createSoftBeamMaterial` on the
  * open-ended geometry instead, and ground downward light with a floor pool from
- * `createSoftLightPoolTexture`. The cleanup drones use an instanced variant of
- * the same shading in `entities/cleanupDrones.ts`.
+ * `createSoftLightPoolTexture`. The salvage drones use instanced, camera-facing
+ * strips with the same soft falloff from `entities/droneKit.ts`.
  */
 export interface SoftBeamOptions {
   color: THREE.ColorRepresentation;

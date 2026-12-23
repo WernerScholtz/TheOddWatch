@@ -23,7 +23,7 @@ feeling of a few survivors behind automatic guns while something comes down the 
 | Sentries | `entities/sentryKit.ts`, `game/engine.ts` | 250-round magazines, LED counters, laser sights, `F` swaps the magazine |
 | Launch traps and combos | `game/launchTraps.ts`, `game/combos.ts` | Mag plate, bulkhead ram, sealant, charges, grenade; pits kill; mixed kills pay scrap |
 | Splashes | `entities/liquidSplash.ts` | Crown, jet, drops, waves and fire when a body falls into lava, water or goo; bodies sink and never call the salvage drones |
-| Salvage drones | `entities/cleanupDrones.ts`, `world/flightSpace.ts`, `world/droneBays.ts` | Drones route around everything that is drawn, towers and the living included. Corpses hang from a winch cable as ragdolls that swing, bump and get dragged through the doorway, one load at a time, then drop down the chute |
+| Salvage drones | `entities/cleanupDrones.ts`, `entities/salvageDroneRig.ts`, `entities/droneKit.ts`, `world/flightSpace.ts`, `world/droneBays.ts` | Drones route around everything that is drawn, towers and the living included. Corpses hang from a winch cable as ragdolls that swing, bump and get dragged through the doorway, one load at a time, then drop down the chute. The craft is a worn amber salvage hauler with four gimballed ducts, a winch, a four-fingered grapple and a tracking sensor head, instanced per part with a merged far model past 24 m |
 | Strains | `game/strains.ts` | Volatile Drone, Ghost Stalker, Alpha |
 | Cutscenes | `game/cinematics.ts`, `world/exteriorSet.ts` (sky, planet, sun), `world/arkShip.ts` (the ship), `ui/cinemaHud.ts` | `Space` skips; the game is held or slowed per shot |
 | Music | `audio/music.ts` | Synthesised, step-sequenced, follows wave intensity |
