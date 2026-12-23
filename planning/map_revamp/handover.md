@@ -23,13 +23,13 @@ Build **nine new maps**, all playable, so Werner can play-test each one and reti
 
 ## Still open
 
-Werner was asked these and has not answered. Use the default, and mention it when you hand the maps over for play-testing.
+Werner was asked these and has answered. Use the default, and mention it when you hand the maps over for play-testing.
 
 | Question | Default |
 |---|---|
-| Are gates that open partway through a sector fine? | Yes, and announce each one before it opens |
-| Keep the current Commons (its amphitheatre is worth saving)? | Yes. Keep every current map until Werner retires it |
-| Should sizes vary more, with one really small map? | Build to the sketches first, then try a smaller nest |
+| Are gates that open partway through a sector fine? | Yes, this was in fact done by another agent already. |
+| Keep the current Commons (its amphitheatre is worth saving)? | Yes. Keep every current map until Werner retires it. |
+| Should sizes vary more, with one really small map? | Build to the sketches first, then also add one small map. A map in a spaceship's corridors could work well. A fairly simple "hash - #" shaped map or similar, with rooms filling the walls with details, and it could produce great bottlenecking for tower defense gameplay. |
 
 ## The nine maps
 

@@ -282,6 +282,7 @@ export interface ComputedModifiers {
   maxTowerTier: 1 | 2 | 3;
   sentryBarrelCount: 1 | 3 | 6;
   sentryFireRateMult: number;
+  sentryTurnMult: number;
   arcChainBonus: number;
   arcStunBonus: number;
   cryoSlowBonus: number;

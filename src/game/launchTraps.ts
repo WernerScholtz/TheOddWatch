@@ -379,7 +379,7 @@ export class LaunchTraps {
     const mesh = new THREE.Mesh(this.grenadeGeo, this.grenadeMat);
     mesh.position.copy(from);
     this.host.parent.add(mesh);
-    this.grenades.push({ mesh, vel: dir.clone().multiplyScalar(27).add(new THREE.Vector3(0, 4.2, 0)), life: 0, damage, trail: 0 });
+    this.grenades.push({ mesh, vel: dir.clone().multiplyScalar(40).add(new THREE.Vector3(0, 6, 0)), life: 0, damage, trail: 0 });
     this.host.sound.playGrenadeThrow();
   }
 
@@ -390,7 +390,8 @@ export class LaunchTraps {
       const p = g.mesh.position;
       g.life += dt;
       g.trail -= dt;
-      g.vel.y -= 21 * dt;
+      // Heavier than the world's pull, so a hard throw still drops in a lob and does not sail
+      g.vel.y -= 46 * dt;
       const d = g.vel.length() * dt;
       this.v.copy(g.vel).normalize();
       const hit = terrain.raycast(p.x, p.y, p.z, this.v.x, this.v.y, this.v.z, d + 0.12);
@@ -398,12 +399,30 @@ export class LaunchTraps {
       g.mesh.rotation.x += dt * 14;
       g.mesh.rotation.z += dt * 9;
       if (g.trail <= 0) {
-        g.trail = 0.03;
+        g.trail = 0.02;
         this.host.burst(p.x, p.y, p.z, 1, '#6fe8ff', 0.7);
       }
-      const touched = this.host.aliens().some((a) => !a.dead && Math.hypot(a.pos.x - p.x, a.pos.y + ALIEN_SPECIES[a.species].height * 0.45 - p.y, a.pos.z - p.z) < a.radius + 0.35);
-      if (hit || touched || g.life > 2.4) {
-        if (hit) p.set(hit.x, hit.y, hit.z);
+      // The whole stretch flown this frame counts, so a fast grenade cannot skip past a small body
+      const sx = g.vel.x * dt;
+      const sy = g.vel.y * dt;
+      const sz = g.vel.z * dt;
+      const stepSq = sx * sx + sy * sy + sz * sz || 1;
+      let touched = false;
+      for (const a of this.host.aliens()) {
+        if (a.dead) continue;
+        const ax = a.pos.x - (p.x - sx);
+        const ay = a.pos.y + ALIEN_SPECIES[a.species].height * 0.45 - (p.y - sy);
+        const az = a.pos.z - (p.z - sz);
+        const t = THREE.MathUtils.clamp((ax * sx + ay * sy + az * sz) / stepSq, 0, 1);
+        if (Math.hypot(ax - sx * t, ay - sy * t, az - sz * t) >= a.radius + 0.35) continue;
+        p.set(p.x - sx * (1 - t), p.y - sy * (1 - t), p.z - sz * (1 - t));
+        touched = true;
+        break;
+      }
+      if (hit || touched || g.life > 1.6) {
+        // A wall wins over an alien only if the grenade reaches the wall first
+        const from = this.v.set(p.x - sx, p.y - sy, p.z - sz);
+        if (hit && (!touched || Math.hypot(hit.x - from.x, hit.y - from.y, hit.z - from.z) < from.distanceTo(p))) p.set(hit.x, hit.y, hit.z);
         this.explode(p.x, p.y, p.z, 5.4, g.damage, 11.5, 'blast', 'grenade', undefined, true, false);
         this.host.parent.remove(g.mesh);
         this.grenades.splice(i, 1);

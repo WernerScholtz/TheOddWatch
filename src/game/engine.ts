@@ -6199,10 +6199,13 @@ export class XenocryptEngine {
           }
         }
 
-        // Yaw spring-damper with real angular momentum & subtle overshoot
-        const yawK = sentryTarget ? 34.0 : 8.0;
-        const yawD = sentryTarget ? 8.4 : 5.2;
-        const maxYawSpeed = sentryTarget ? 5.6 : 1.1;
+        // Yaw spring-damper with real angular momentum & subtle overshoot.
+        // Tracking Servos speed up time for the whole motion (stiffness by the square), so the
+        // swing keeps its shape and only takes less long. The idle sweep stays slow.
+        const turn = sentryTarget ? this.mods.sentryTurnMult : 1;
+        const yawK = (sentryTarget ? 34.0 : 8.0) * turn * turn;
+        const yawD = (sentryTarget ? 8.4 : 5.2) * turn;
+        const maxYawSpeed = (sentryTarget ? 5.6 : 1.1) * turn;
         tw.aimYawVel += (yawK * yawErr - yawD * tw.aimYawVel) * dt;
         tw.aimYawVel = THREE.MathUtils.clamp(tw.aimYawVel, -maxYawSpeed, maxYawSpeed);
         tw.aimYaw = wrapAngle(tw.aimYaw + tw.aimYawVel * dt);
@@ -6210,9 +6213,9 @@ export class XenocryptEngine {
 
         // Sequential elevation: wait until largely rotated horizontally before locking pitch hard
         const yawRoughlyAligned = Math.abs(yawErr) <= 0.28;
-        const pitchK = sentryTarget ? (yawRoughlyAligned ? 52.0 : 4.5) : 9.0;
-        const pitchD = sentryTarget ? (yawRoughlyAligned ? 10.6 : 7.5) : 5.5;
-        const maxPitchSpeed = sentryTarget ? (yawRoughlyAligned ? 4.8 : 0.85) : 0.9;
+        const pitchK = (sentryTarget ? (yawRoughlyAligned ? 52.0 : 4.5) : 9.0) * turn * turn;
+        const pitchD = (sentryTarget ? (yawRoughlyAligned ? 10.6 : 7.5) : 5.5) * turn;
+        const maxPitchSpeed = (sentryTarget ? (yawRoughlyAligned ? 4.8 : 0.85) : 0.9) * turn;
         tw.aimPitchVel += (pitchK * pitchErr - pitchD * tw.aimPitchVel) * dt;
         tw.aimPitchVel = THREE.MathUtils.clamp(tw.aimPitchVel, -maxPitchSpeed, maxPitchSpeed);
         tw.aimPitch = THREE.MathUtils.clamp(tw.aimPitch + tw.aimPitchVel * dt, -0.92, 0.72);
@@ -6261,8 +6264,8 @@ export class XenocryptEngine {
           shotDir.normalize();
         }
 
-        // Fast kinetic/plasma tracer projectile (168 m/s: faster than player's fastest 148 m/s weapon!)
-        const sentrySpeed = 168;
+        // Fast kinetic/plasma tracer projectile: a little quicker than the Pulse Pistol
+        const sentrySpeed = 336;
         const spawnPos = muzzlePos.clone();
         if (barrels > 1 && tw.rig.barrelGroup) {
           const ringRad = barrels >= 6 ? 0.165 : 0.125;
@@ -6384,9 +6387,9 @@ export class XenocryptEngine {
           this.projectiles.push({
             mesh: disc,
             pos: tw.pos.clone(),
-            vel: dir.multiplyScalar(28),
+            vel: dir.multiplyScalar(56),
             life: 0,
-            maxLife: range / 28,
+            maxLife: range / 56,
             damage,
             fromPlayer: false,
             isSawBlade: true,
@@ -6431,9 +6434,9 @@ export class XenocryptEngine {
             this.projectiles.push({
               mesh: sp,
               pos: start,
-              vel: fDir.multiplyScalar(19 + Math.random() * 5),
+              vel: fDir.multiplyScalar(38 + Math.random() * 10),
               life: 0,
-              maxLife: range / 21,
+              maxLife: range / 42,
               damage: damage * 0.45,
               fromPlayer: false,
               isFlame: true,
@@ -8794,14 +8797,14 @@ export class XenocryptEngine {
       p.mesh.position.copy(p.pos);
       if (p.isSawBlade) p.mesh.rotation.y += dt * 22;
       if (p.isFlame) {
-        p.mesh.scale.setScalar(1 + p.life * 2.2);
+        p.mesh.scale.setScalar(1 + p.life * 4.4);
         (p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.72 * (1 - p.life / p.maxLife));
       }
 
       const stepVec = this.tmpV2.copy(p.pos).sub(prevPos);
       const stepDist = stepVec.length();
       const stepDir = stepDist > 0.0001 ? this.tmpV3.copy(stepVec).divideScalar(stepDist) : this.tmpV3.copy(p.vel).normalize();
-      const skipOwnWall = p.sourceTower?.mountKind === 'wall' && p.life < 0.08;
+      const skipOwnWall = p.sourceTower?.mountKind === 'wall' && p.life < 0.04;
       const surfaceHit = stepDist > 0.0001 && !skipOwnWall ? this.raycastWorldSurface(prevPos, stepDir, stepDist + 0.14) : null;
       const impactKind = this.getProjectileImpactKind(p);
       const hex = '#' + p.color.getHexString();
