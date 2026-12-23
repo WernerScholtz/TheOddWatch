@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { AlienAnimState, AlienSpeciesId, AlienStrain, MountKind, TowerType, WeaponId } from '../types';
 import type { AlienVisualRig } from '../entities/aliens';
+import type { SinkingBody } from '../entities/liquidSplash';
 import type { TowerVisualRig } from '../entities/towers';
 import type { AmmoCounter } from '../entities/sentryKit';
 import type { RoutePreference } from '../world/pathfinding';
@@ -31,6 +32,8 @@ export type HitReactionKind =
   | 'generic';
 
 export interface HitImpulseInfo {
+  /** Went under in a liquid, which makes its own splash */
+  drowned?: boolean;
   kind: HitReactionKind;
   dirX?: number;
   dirZ?: number;
@@ -77,7 +80,10 @@ export interface AlienEntity {
   corpseRadius: number;
   corpseHeight: number;
   corpseCarriedBy: number | null;
+  /** Out of play: carried off by a drone, or taken by a pit of liquid */
   corpseDeposited: boolean;
+  /** Set once a pit of liquid has the body, until it is out of sight */
+  sinking: SinkingBody | null;
   pileTiltX: number;
   pileTiltZ: number;
   flashTimer: number;
@@ -347,4 +353,6 @@ export interface SpawnQueueItem {
   species: AlienSpeciesId;
   strain?: AlienStrain | null;
   spawnAt: number;
+  /** Number of the breach it comes out of */
+  gate?: number;
 }

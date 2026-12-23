@@ -28,6 +28,8 @@ export interface SectorWaveDef {
   hpScale?: number;
   speedScale?: number;
   bountyScale?: number;
+  /** Which breaches this wave comes through, by number (see `spawnGates.ts`) */
+  gates: number[];
   entries: SectorWaveEntry[];
 }
 
@@ -101,7 +103,10 @@ export interface SectorDef {
   deckW: number;
   deckH: number;
   connections: SectorId[];
+  /** Neighbouring tiles share a breach; the order numbers the breaches 1, 2, 3... */
   spawnTiles: Array<[number, number]>;
+  /** Breaches that are already open when the player arrives */
+  openGates: number[];
   coreTiles: Array<[number, number]>;
   playerSpawnTile: [number, number];
   playerStartYaw: number; // radians
@@ -160,6 +165,7 @@ function makeWaves(
     hpScale?: number;
     speedScale?: number;
     bountyScale?: number;
+    gates: number[];
     entries: SectorWaveEntry[];
   }>
 ): SectorWaveDef[] {
@@ -169,6 +175,7 @@ function makeWaves(
     hpScale: s.hpScale ?? 1,
     speedScale: s.speedScale ?? 1,
     bountyScale: s.bountyScale ?? 1,
+    gates: s.gates,
     entries: s.entries,
   }));
 }
@@ -307,9 +314,12 @@ export const SECTORS: SectorDef[] = [
           accentColor: '#ffd166',
         },
       ],
+      // Gates: 1 north dock (gallery), 2 south dock (service tunnel). The opening shows gate 1 being torn open.
+      openGates: [1],
       waves: makeWaves([
         {
           title: 'First Hull Breach',
+          gates: [1],
           hpScale: 0.9,
           entries: [
             { species: 'drone', count: 16, interval: 0.65, delay: 0 },
@@ -318,6 +328,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Docking Bay Skirmish',
+          gates: [2],
           hpScale: 1,
           entries: [
             { species: 'drone', count: 20, interval: 0.55, delay: 0 },
@@ -327,6 +338,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Freight Bridge Swarm',
+          gates: [1, 2],
           hpScale: 1.08,
           entries: [
             { species: 'drone', count: 22, interval: 0.48, delay: 0 },
@@ -336,6 +348,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Shadowed Pallets',
+          gates: [1],
           hpScale: 1.15,
           entries: [
             { species: 'stalker', count: 10, interval: 1.15, delay: 0 },
@@ -346,6 +359,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Airlock Holdout',
+          gates: [1, 2],
           hpScale: 1.25,
           bountyScale: 1.09,
           entries: [
@@ -435,9 +449,12 @@ export const SECTORS: SectorDef[] = [
           accentColor: '#ffd166',
         },
       ],
+      // Gates: 1 north lobby (sleeper arc), 2 south lobby (roofed arc), 3 the quay in the middle, straight over the frozen lake.
+      openGates: [],
       waves: makeWaves([
         {
           title: 'Cracked Pod',
+          gates: [1],
           hpScale: 1.24,
           bountyScale: 0.95,
           entries: [
@@ -447,6 +464,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Frost Corridor Flank',
+          gates: [2],
           hpScale: 1.35,
           bountyScale: 0.95,
           entries: [
@@ -457,6 +475,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Sleeper Vault Siege',
+          gates: [1, 2],
           hpScale: 1.46,
           bountyScale: 0.95,
           entries: [
@@ -468,6 +487,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Absolute Zero Panic',
+          gates: [2, 3],
           hpScale: 1.57,
           bountyScale: 0.95,
           entries: [
@@ -479,6 +499,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Med-Bay Lockdown',
+          gates: [1, 2, 3],
           hpScale: 1.67,
           bountyScale: 1.06,
           entries: [
@@ -568,9 +589,12 @@ export const SECTORS: SectorDef[] = [
           accentColor: '#ffd166',
         },
       ],
+      // Gates: 1 middle alley (the broad span), 2 north crossing, 3 south slag tunnel.
+      openGates: [],
       waves: makeWaves([
         {
           title: 'Caustic Ignition',
+          gates: [1],
           hpScale: 1.67,
           bountyScale: 0.85,
           entries: [
@@ -580,6 +604,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Slag Bridge Artillery',
+          gates: [2],
           hpScale: 1.8,
           bountyScale: 0.85,
           entries: [
@@ -590,6 +615,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Crucible Stampede',
+          gates: [1, 3],
           hpScale: 1.99,
           bountyScale: 0.85,
           entries: [
@@ -601,6 +627,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Smelter Meltdown',
+          gates: [2, 3],
           hpScale: 2.17,
           bountyScale: 0.85,
           entries: [
@@ -612,6 +639,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Furnace Heart Siege',
+          gates: [1, 2, 3],
           hpScale: 2.35,
           bountyScale: 0.98,
           entries: [
@@ -701,9 +729,12 @@ export const SECTORS: SectorDef[] = [
           accentColor: '#ffd166',
         },
       ],
+      // Gates: 1 north-west glade, 2 south-west glade, 3 and 4 the short root tunnels north and south.
+      openGates: [],
       waves: makeWaves([
         {
           title: 'Canopy Descent',
+          gates: [1],
           hpScale: 2.58,
           bountyScale: 0.72,
           entries: [
@@ -713,6 +744,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Overgrown Flankers',
+          gates: [1, 2],
           hpScale: 2.81,
           bountyScale: 0.72,
           entries: [
@@ -722,7 +754,8 @@ export const SECTORS: SectorDef[] = [
           ],
         },
         {
-          title: 'Four-Way Bloom',
+          title: 'Root Tunnel Bloom',
+          gates: [3],
           hpScale: 2.95,
           bountyScale: 0.72,
           entries: [
@@ -734,6 +767,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Skylight Swarm',
+          gates: [2, 3],
           hpScale: 3.17,
           bountyScale: 0.72,
           entries: [
@@ -745,6 +779,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Greenhouse Siege',
+          gates: [1, 2, 4],
           hpScale: 3.36,
           bountyScale: 0.72,
           entries: [
@@ -756,6 +791,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Bio-Dome Sovereign',
+          gates: [1, 2, 3, 4],
           hpScale: 3.61,
           bountyScale: 0.85,
           entries: [
@@ -844,9 +880,12 @@ export const SECTORS: SectorDef[] = [
           accentColor: '#5ae2ff',
         },
       ],
+      // Gates: 1 west forecourt (straight over the plaza), 2 north-west lane, 3 south-west lane (transit tunnel), 4 north (roof-top promenade).
+      openGates: [],
       waves: makeWaves([
         {
           title: 'Rush Hour',
+          gates: [1],
           hpScale: 3.95,
           bountyScale: 0.6,
           entries: [
@@ -857,6 +896,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Heavy Armor Column',
+          gates: [2],
           hpScale: 4.3,
           bountyScale: 0.6,
           entries: [
@@ -867,6 +907,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Monorail Ambush',
+          gates: [1, 3],
           hpScale: 4.6,
           bountyScale: 0.6,
           entries: [
@@ -877,6 +918,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Promenade Stampede',
+          gates: [2, 4],
           hpScale: 4.9,
           bountyScale: 0.6,
           entries: [
@@ -887,6 +929,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Neon Last Stand',
+          gates: [1, 3, 4],
           hpScale: 5.2,
           bountyScale: 0.6,
           entries: [
@@ -898,6 +941,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Plaza Matriarch Break',
+          gates: [1, 2, 3, 4],
           hpScale: 5.45,
           bountyScale: 0.73,
           entries: [
@@ -986,9 +1030,12 @@ export const SECTORS: SectorDef[] = [
           accentColor: '#ffd166',
         },
       ],
+      // Gates: 1 back corridor, 2 north-west flank, 3 south-west flank, 4 the officers' gate, close to the core.
+      openGates: [],
       waves: makeWaves([
         {
           title: 'Bow Glass Impact',
+          gates: [1],
           hpScale: 5.55,
           bountyScale: 0.52,
           entries: [
@@ -999,6 +1046,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Starlight Flank',
+          gates: [2],
           hpScale: 5.99,
           bountyScale: 0.52,
           entries: [
@@ -1009,6 +1057,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Bridge Breach Alpha',
+          gates: [1, 3],
           hpScale: 6.42,
           bountyScale: 0.52,
           entries: [
@@ -1019,6 +1068,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Command Deck Surge',
+          gates: [1, 4],
           hpScale: 6.75,
           bountyScale: 0.52,
           entries: [
@@ -1030,6 +1080,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Helm Holdout',
+          gates: [2, 3, 4],
           hpScale: 7.17,
           bountyScale: 0.52,
           entries: [
@@ -1040,6 +1091,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Nebula Reckoning',
+          gates: [1, 2, 3, 4],
           hpScale: 7.62,
           bountyScale: 0.65,
           entries: [
@@ -1128,9 +1180,12 @@ export const SECTORS: SectorDef[] = [
           accentColor: '#ffd166',
         },
       ],
+      // Gates: 1 south-west and 2 north, the two long spirals; 3 north-west, 4 south-east and 5 west are much shorter.
+      openGates: [],
       waves: makeWaves([
         {
           title: 'The Egg Wakes',
+          gates: [1],
           hpScale: 7.94,
           bountyScale: 0.46,
           entries: [
@@ -1141,6 +1196,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Abyssal Tide',
+          gates: [1, 2],
           hpScale: 8.45,
           bountyScale: 0.46,
           entries: [
@@ -1151,6 +1207,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Warp Ring Assault',
+          gates: [2, 3],
           hpScale: 9.07,
           bountyScale: 0.46,
           entries: [
@@ -1161,6 +1218,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Royal Guard Phalanx',
+          gates: [1, 4],
           hpScale: 9.59,
           bountyScale: 0.46,
           entries: [
@@ -1171,6 +1229,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Sub-Deck Rupture',
+          gates: [3, 4, 5],
           hpScale: 10.1,
           bountyScale: 0.46,
           entries: [
@@ -1182,6 +1241,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Cradle Matriarch Vanguard',
+          gates: [1, 2, 3, 4, 5],
           hpScale: 10.74,
           bountyScale: 0.58,
           entries: [
@@ -1281,9 +1341,12 @@ export const SECTORS: SectorDef[] = [
           accentColor: '#56e8ff',
         },
       ],
+      // Gates: 1 west, 2 east, 3 north, 4 south. The north and south halls are the short ones.
+      openGates: [],
       waves: makeWaves([
         {
-          title: 'Four Flanks Open',
+          title: 'The Western Doors',
+          gates: [1],
           hpScale: 9.79,
           bountyScale: 0.42,
           entries: [
@@ -1294,6 +1357,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Glass Breakers',
+          gates: [2],
           hpScale: 10.66,
           bountyScale: 0.42,
           entries: [
@@ -1304,6 +1368,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Starlight Stampede',
+          gates: [1, 2],
           hpScale: 11.52,
           bountyScale: 0.42,
           entries: [
@@ -1315,6 +1380,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'First Sovereign Descent',
+          gates: [3],
           hpScale: 12.24,
           bountyScale: 0.42,
           entries: [
@@ -1326,6 +1392,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Cathedral Crossfire',
+          gates: [3, 4],
           hpScale: 12.96,
           bountyScale: 0.42,
           entries: [
@@ -1337,6 +1404,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Twin Matriarch Siege',
+          gates: [1, 2, 4],
           hpScale: 13.82,
           bountyScale: 0.42,
           entries: [
@@ -1348,6 +1416,7 @@ export const SECTORS: SectorDef[] = [
         },
         {
           title: 'Quiet Stars',
+          gates: [1, 2, 3, 4],
           hpScale: 14.98,
           bountyScale: 0.57,
           entries: [

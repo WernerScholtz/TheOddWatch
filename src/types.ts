@@ -301,11 +301,28 @@ export interface ComputedModifiers {
   unlockedWeaponMaxTier: number;
 }
 
+/** How a placed defense is marked on the maps */
+export type DefenseGroup = 'barricade' | 'turret' | 'floorTrap' | 'mounted';
+
+export interface DefenseMark {
+  id: number;
+  group: DefenseGroup;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** A barricade close to breaking */
+  damaged: boolean;
+}
+
 export interface MinimapSnapshot {
   sector: SectorDef;
   terrain: SectorTerrain;
   player: { x: number; z: number; yaw: number };
   enemies: Array<{ x: number; z: number; boss: boolean }>;
+  defenses: DefenseMark[];
+  /** Hive breaches: `open` ones have been torn already, `role` says whether this or the coming wave uses them */
+  gates: Array<{ x: number; z: number; number: number; open: boolean; role: 'idle' | 'next' | 'active' }>;
   /** True for a short while after a hostile reaches the defended portal */
   breached: boolean;
 }
@@ -321,14 +338,12 @@ export interface HudSnapshot {
   grenadeReady: number;
   playerDown: number;
   /** What the coming (or current) wave brings, biggest threat last */
-  nextWave: { title: string; entries: Array<{ species: AlienSpeciesId; count: number }> } | null;
+  nextWave: { title: string; entries: Array<{ species: AlienSpeciesId; count: number }>; gates: number[] } | null;
   /** A sentry in reach that could use a fresh magazine */
   rearmReady: boolean;
   /** Wave the player can go back to after losing the core */
   retryWave: number | null;
   sentries: Array<{ id: number; tier: number; ammo: number; max: number; reload: number; firing: boolean }>;
-  tracker: Array<{ x: number; z: number; big: boolean }>;
-  trackerNearest: number | null;
   maxWaves: number;
   endless: boolean;
   endlessBest: number;

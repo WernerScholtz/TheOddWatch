@@ -1411,6 +1411,57 @@ export class SoundEngine {
   }
 
   /** Big, slow, non-positional hits for cinematics */
+  /** A heavy body goes into water: slap, hollow gulp as the hole closes, then spray raining back */
+  public playWaterSplash(pos: AudioPos, size: number): void {
+    const sp = this.getSpatial(pos, 0.5, 15, 78);
+    if (sp.skip || !this.canPlay('water_splash', 70, true)) return;
+    const out = this.createVoiceOutput(sp, 2.1, { drive: 'soft' });
+    if (!out) return;
+    const p = randRange(0.9, 1.12) / (0.6 + size * 0.4);
+    const v = Math.min(1.25, 0.65 + size * 0.35);
+    this.noiseAt(out.in, 'white', 0, 0.09, 5200, 1500, 0.7, 'lowpass', 0.4 * v, 0.001);
+    this.oscAt(out.in, 0, 150 * p, 46 * p, 0.2, 'sine', 0.55 * v, 0.002);
+    this.noiseAt(out.in, 'pink', 0.012, 0.62, 2600 * p, 620 * p, 0.7, 'lowpass', 0.5 * v, 0.03);
+    this.noiseAt(out.in, 'white', 0.05, 0.85, 3300, 5600, 0.8, 'bandpass', 0.2 * v, 0.2);
+    // The hole closes over and the jet comes up
+    this.oscAt(out.in, 0.2 + 0.08 * size, 118 * p, 290 * p, 0.17, 'sine', 0.36 * v, 0.03);
+    this.noiseAt(out.in, 'pink', 0.27 + 0.08 * size, 0.38, 900 * p, 2100 * p, 1.1, 'bandpass', 0.24 * v, 0.05);
+    // Drops
+    const n = 7 + Math.round(size * 5);
+    for (let i = 0; i < n; i++) {
+      const f = randRange(520, 1500) * p;
+      this.oscAt(out.in, randRange(0.6, 1.55), f, f * randRange(1.35, 1.9), randRange(0.03, 0.07), 'sine', randRange(0.02, 0.06) * v, 0.004);
+    }
+    this.noiseAt(out.in, 'pink', 0.6, 1.35, 3800, 1500, 0.9, 'bandpass', 0.2 * v, 0.5);
+  }
+
+  /** A body slaps into lava: a thick low plop, a whoosh of flame, then sizzle, crackle and fat bubbles */
+  public playLavaPlunge(pos: AudioPos, size: number): void {
+    const sp = this.getSpatial(pos, 0.48, 16, 82);
+    if (sp.skip || !this.canPlay('lava_plunge', 70, true)) return;
+    const out = this.createVoiceOutput(sp, 3.3, { drive: 'soft' });
+    if (!out) return;
+    const p = randRange(0.88, 1.1) / (0.6 + size * 0.4);
+    const v = Math.min(1.25, 0.65 + size * 0.35);
+    this.oscAt(out.in, 0, 108 * p, 30, 0.34, 'sine', 0.75 * v, 0.004);
+    this.noiseAt(out.in, 'brown', 0, 0.42, 900 * p, 130, 0.9, 'lowpass', 0.62 * v, 0.004);
+    this.noiseAt(out.in, 'pink', 0.02, 0.3, 720 * p, 260, 2.2, 'bandpass', 0.34 * v, 0.02);
+    // Catches fire
+    this.noiseAt(out.in, 'brown', 0.05, 1.15, 260, 1900, 0.7, 'lowpass', 0.62 * v, 0.2);
+    this.noiseAt(out.in, 'pink', 0.3, 2.4, 1100, 320, 0.6, 'lowpass', 0.34 * v, 0.8);
+    // Sizzle
+    this.noiseAt(out.in, 'white', 0.03, 1.6, 7200, 3800, 1.3, 'bandpass', 0.2 * v, 0.06);
+    this.noiseAt(out.in, 'white', 0.35, 2.7, 5600, 3000, 1.1, 'bandpass', 0.24 * v, 1.0);
+    for (let i = 0; i < 9; i++) {
+      this.noiseAt(out.in, 'white', randRange(0.25, 2.6), randRange(0.012, 0.035), randRange(1800, 5200), 1200, 3, 'bandpass', randRange(0.08, 0.22) * v, 0.001);
+    }
+    // Slow bubbles
+    for (let i = 0; i < 4; i++) {
+      const f = randRange(58, 105) * p;
+      this.oscAt(out.in, 0.55 + i * 0.5 + randRange(0, 0.2), f, f * 2.1, 0.13, 'sine', randRange(0.16, 0.28) * v, 0.03);
+    }
+  }
+
   public playCineSting(name: 'boom' | 'riser' | 'ping' | 'power' | 'roar' | 'title' | 'glitch' | 'rumble', heavy = false): void {
     if (!this.canPlay('cine-' + name, 120, true)) return;
     const out = this.createVoiceOutput({ gain: 1, pan: 0, cutoff: 20000, wet: 0.7, skip: false }, 9, { drive: name === 'roar' ? 'soft' : 'none' });
@@ -1512,17 +1563,6 @@ export class SoundEngine {
     });
   }
 
-  /** Motion tracker: a flat tick for the sweep, a rising blip when something is on it */
-  public playTrackerPing(dist: number): void {
-    const out = this.createVoiceOutput({ gain: 1, pan: 0, cutoff: 20000, wet: 0.12, skip: false }, 0.4, { ui: true });
-    if (!out) return;
-    const k = clamp(1 - dist / 32, 0, 1);
-    this.oscAt(out.in, 0, 92, 70, 0.05, 'sine', 0.14, 0.002);
-    const f = 760 + 620 * k;
-    this.oscAt(out.in, 0.03, f, f * 1.03, 0.11, 'triangle', 0.035 + 0.05 * k, 0.004);
-    this.oscAt(out.in, 0.03, f * 2.01, f * 2.05, 0.07, 'sine', 0.012 + 0.014 * k, 0.004);
-  }
-
   /** The hull settling, pipes knocking, valves letting go: never the same twice */
   public playHullNoise(pos: AudioPos): void {
     if (!this.canPlay('hull', 1200)) return;
@@ -1548,6 +1588,27 @@ export class SoundEngine {
     }
   }
 
+  /** A hull plate section groans, tears and is thrown into the room, with something wet behind it */
+  public playBreachOpen(pos: AudioPos): void {
+    if (!this.canPlay('breach', 0, true)) return;
+    // Heard all over the sector: it tells the player where to look
+    const sp = this.getSpatial(pos, 0.8, 34, 400);
+    if (sp.skip) return;
+    const out = this.createVoiceOutput(sp, 4, { drive: 'soft' });
+    if (!out) return;
+    const o = out.in;
+    this.fmAt(o, 0, 62, 118, 41, 60, 220, 0.62, 0.32, 0.12, 900);
+    for (let i = 0; i < 6; i++) this.metallicPing(o, i * 0.09, randRange(170, 420), 0.07, 0.2);
+    const t = 0.55;
+    this.noiseAt(o, 'white', t, 0.09, 6200, 1500, 0.7, 'lowpass', 0.6, 0.001);
+    this.oscAt(o, t, 96, 22, 1.1, 'sine', 0.95, 0.003);
+    this.noiseAt(o, 'brown', t, 1.6, 1700, 70, 0.6, 'lowpass', 0.85, 0.004);
+    // Skin ripping, then plates landing
+    for (let i = 0; i < 5; i++) this.noiseAt(o, 'pink', t + 0.05 + i * 0.075, 0.1, randRange(1500, 2600), 500, 2.6, 'bandpass', 0.28, 0.004);
+    for (let i = 0; i < 8; i++) this.metallicPing(o, t + 0.5 + i * 0.14 + Math.random() * 0.12, randRange(130, 520), 0.12 * Math.pow(0.84, i), 0.45);
+    this.fmAt(o, t + 0.25, 340, 150, 47, 260, 60, 1.5, 0.2, 0.1, 1800);
+  }
+
   /** Something calling to something else, a few rooms away */
   public playFarCall(pos: AudioPos): void {
     if (!this.canPlay('farcall', 2500)) return;
@@ -1561,11 +1622,12 @@ export class SoundEngine {
   }
 
   /** PATCH walks on two small rubber feet with very audible servos */
-  public playFootstep(left: boolean, sprint: boolean): void {
-    if (!this.canPlay('step', 110)) return;
+  public playFootstep(left: boolean, weight: number): void {
+    if (!this.canPlay('step', 55)) return;
     const out = this.createVoiceOutput({ gain: 1, pan: left ? -0.08 : 0.08, cutoff: 9000, wet: 0.22, skip: false }, 0.3);
     if (!out) return;
-    const v = sprint ? 1 : 0.7;
+    // He runs on quick short steps, so each one is quieter than a single stomp
+    const v = 0.25 + 0.55 * Math.min(1.2, weight);
     this.oscAt(out.in, 0, randRange(118, 138), 58, 0.07, 'sine', 0.13 * v, 0.002);
     this.noiseAt(out.in, 'pink', 0, 0.045, 1500, 600, 1, 'bandpass', 0.075 * v, 0.002);
     this.metallicPing(out.in, 0.004, left ? 286 : 318, 0.012 * v, 0.12);
@@ -1796,18 +1858,23 @@ export class SoundEngine {
 
   public playDronePickup(pos?: AudioPos): void {
     if (!this.canPlay('drone_pickup', 220, false)) return;
-    const out = this.createVoiceOutput(this.getSpatial(pos, 0.18), 0.22);
+    const out = this.createVoiceOutput(this.getSpatial(pos, 0.18), 0.5);
     if (!out) return;
-    this.oscAt(out.in, 0, 420, 620, 0.08, 'triangle', 0.09, 0.006, 1600);
-    this.oscAt(out.in, 0.07, 290, 210, 0.07, 'sine', 0.09, 0.005);
+    // Four steel fingers close, then the winch takes the weight
+    this.noiseAt(out.in, 'pink', 0, 0.05, 2200, 700, 1.4, 'bandpass', 0.16, 0.002);
+    this.metallicPing(out.in, 0.004, 236, 0.09, 0.2);
+    this.oscAt(out.in, 0, 118, 62, 0.1, 'sine', 0.16, 0.003);
+    this.oscAt(out.in, 0.09, 74, 132, 0.34, 'sawtooth', 0.05, 0.05, 520);
   }
 
   public playDroneDeposit(pos?: AudioPos): void {
     if (!this.canPlay('drone_deposit', 240, false)) return;
-    const out = this.createVoiceOutput(this.getSpatial(pos, 0.16), 0.24);
+    const out = this.createVoiceOutput(this.getSpatial(pos, 0.16), 0.36);
     if (!out) return;
-    this.oscAt(out.in, 0, 520, 390, 0.08, 'sine', 0.07, 0.005);
-    this.noiseAt(out.in, 'pink', 0.02, 0.12, 1400, 640, 2.0, 'bandpass', 0.07, 0.006);
+    // The grapple springs open and the load goes down the chute
+    this.metallicPing(out.in, 0, 310, 0.07, 0.16);
+    this.oscAt(out.in, 0.03, 104, 48, 0.16, 'sine', 0.16, 0.005);
+    this.noiseAt(out.in, 'pink', 0.02, 0.26, 1100, 320, 1.8, 'bandpass', 0.09, 0.01);
   }
 
   /** A carried body knocks against something, or grates along it. `force` runs from 0 to 1. */

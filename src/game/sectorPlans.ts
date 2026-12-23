@@ -26,6 +26,7 @@ import {
  */
 export interface SectorPlan {
   layout: SectorLayout;
+  /** In the order the breaches open: the first cluster is breach 1 */
   spawnTiles: Pt[];
   coreTiles: Pt[];
   playerSpawnTile: Pt;
@@ -285,7 +286,7 @@ function smelter(): SectorPlan {
 
   return {
     layout: L.build(),
-    spawnTiles: [[4, 11], [4, 27], [4, 42]],
+    spawnTiles: [[4, 27], [4, 11], [4, 42]],
     coreTiles: [[65, 26], [65, 27]],
     playerSpawnTile: [59, 26],
     playerStartYaw: WEST_FACING,
@@ -463,7 +464,7 @@ function commons(): SectorPlan {
 
   return {
     layout: L.build(),
-    spawnTiles: [[4, 9], [4, 26], [4, 43], [36, 4]],
+    spawnTiles: [[4, 26], [4, 9], [4, 43], [36, 4]],
     coreTiles: [[64, 26], [64, 27]],
     playerSpawnTile: [57, 26],
     playerStartYaw: WEST_FACING,
@@ -548,7 +549,7 @@ function bridge(): SectorPlan {
 
   return {
     layout: L.build(),
-    spawnTiles: [[17, 6], [6, 26], [17, 47], [47, 5]],
+    spawnTiles: [[6, 26], [17, 6], [17, 47], [47, 5]],
     coreTiles: [[61, 26], [61, 27]],
     playerSpawnTile: [55, 26],
     playerStartYaw: WEST_FACING,
@@ -636,7 +637,7 @@ function xenocrypt(): SectorPlan {
 
   return {
     layout: L.build(),
-    spawnTiles: [[4, 12], [3, 30], [12, 46], [45, 3], [62, 45]],
+    spawnTiles: [[12, 46], [45, 3], [4, 12], [62, 45], [3, 30]],
     coreTiles: [[35, 26], [36, 26], [35, 27], [36, 27]],
     playerSpawnTile: [38, 29],
     playerStartYaw: WEST_FACING,

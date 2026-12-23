@@ -6,6 +6,8 @@ import { createSoftBeamMaterial } from '../graphics/softLight';
 import { batchStaticMeshes } from '../graphics/staticBatcher';
 import { createWeaponRig, type WeaponRig } from './weaponRigs';
 import { getGooPalette, type GooEffectKind } from '../graphics/gooVisuals';
+import { ContactShadow } from './contactShadow';
+import { LEG, PatchGait, solePose, solveLeg, type GaitInput, type LegJoints, type PatchGround } from './patchGait';
 
 export interface PlayerVisualRig {
   root: THREE.Group;
@@ -32,6 +34,10 @@ export interface PlayerVisualRig {
   triggerHappyBounce?: () => void;
   triggerDoubleJump?: () => void;
   setGooState?: (intensity: number, kind: GooEffectKind, t: number, dt: number) => void;
+  /** Keeps the shadow under him while the engine lays him on the deck */
+  updateDown: () => void;
+  /** Called for every boot that comes down; weight is about 1 for a running step */
+  onFootPlant: ((pos: THREE.Vector3, left: boolean, weight: number) => void) | null;
 }
 
 function createRoundedTorsoGeometry(): THREE.LatheGeometry {
@@ -62,7 +68,8 @@ function createCurvedVisorScreenGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
-export function createPlayerRig(): PlayerVisualRig {
+/** `ground` is the deck he walks on; without one he stands on a flat floor at his own height */
+export function createPlayerRig(ground: () => PatchGround | null = () => null): PlayerVisualRig {
   const root = new THREE.Group();
   root.name = 'patch_M08_root';
 
@@ -191,12 +198,9 @@ export function createPlayerRig(): PlayerVisualRig {
   pelvisGroup.add(waistBand);
 
   // Reverse-joint stubby hydraulic legs with articulated knee, ankle & telescoping rear piston
-  interface LegRig {
+  interface LegRig extends LegJoints {
     hip: THREE.Group;
-    knee: THREE.Group;
-    ankle: THREE.Group;
     pistonGroup: THREE.Group;
-    pistonRod: THREE.Mesh;
     updatePiston: (kneeAngle: number) => void;
   }
 
@@ -204,22 +208,12 @@ export function createPlayerRig(): PlayerVisualRig {
   const pistonAnchorAZ = -0.05;
   const pistonAnchorBY = -0.19;
   const pistonAnchorBZ = -0.13;
-  const hipToKneeY = -0.23;
-  const hipToKneeZ = 0.09;
-  const kneeToSoleY = -0.33;
-  const kneeToSoleZ = -0.05;
+  const hipToKneeY = LEG.kneeY;
+  const hipToKneeZ = LEG.kneeZ;
 
-  const computeLegSoleDrop = (hipRot: number, kneeRot: number): number => {
-    const y1 = hipToKneeY * Math.cos(hipRot) - hipToKneeZ * Math.sin(hipRot);
-    const a2 = hipRot + kneeRot;
-    const y2 = kneeToSoleY * Math.cos(a2) - kneeToSoleZ * Math.sin(a2);
-    // Rest sole sits at y = -0.56 relative to hip pivot; positive return means foot lifted up.
-    return Math.max(0, y1 + y2 + 0.56);
-  };
-
-  const makeLeg = (s: number): LegRig => {
+  const makeLeg = (s: 1 | -1): LegRig => {
     const leg = new THREE.Group();
-    leg.position.set(s * 0.25, 0.56, 0);
+    leg.position.set(s * LEG.hipX, LEG.hipY, 0);
 
     // Hip drum joint
     const hipDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.11, 14), jointMat);
@@ -245,11 +239,11 @@ export function createPlayerRig(): PlayerVisualRig {
 
     // Articulated knee pivot (resting at s*0.02, -0.23, 0.09 in leg space)
     const kneePivot = new THREE.Group();
-    kneePivot.position.set(s * 0.02, hipToKneeY, hipToKneeZ);
+    kneePivot.position.set(s * LEG.kneeX, hipToKneeY, hipToKneeZ);
     leg.add(kneePivot);
 
     // Reverse-joint knee drum
-    const knee = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.135, 12), jointMat);
+    const knee = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.15, 12), jointMat);
     knee.rotation.z = Math.PI / 2;
     kneePivot.add(knee);
 
@@ -288,9 +282,20 @@ export function createPlayerRig(): PlayerVisualRig {
     };
     updatePiston(0);
 
+    // Chrome rod that slides out of the shin on a long stride
+    const rod = new THREE.Group();
+    const rodMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.24, 12), chromeMat);
+    rodMesh.position.set(0, 0.108, 0.052);
+    rodMesh.rotation.x = Math.atan2(-LEG.ankleZ, -LEG.ankleY);
+    rodMesh.castShadow = true;
+    rod.add(rodMesh);
+    rod.visible = false;
+    kneePivot.add(rod);
+
     // Articulated ankle pivot (resting at s*0.02, -0.46, -0.02 in leg space)
     const anklePivot = new THREE.Group();
-    anklePivot.position.set(0, -0.23, -0.11);
+    anklePivot.name = 'patch_boot';
+    anklePivot.position.set(0, LEG.ankleY, LEG.ankleZ);
     kneePivot.add(anklePivot);
 
     // Ankle cuff
@@ -299,7 +304,7 @@ export function createPlayerRig(): PlayerVisualRig {
 
     // Wide magnetic floor boot (flat bottom resting cleanly at y = -0.56 -> world y = 0.0!)
     const bootGroup = new THREE.Group();
-    bootGroup.position.set(0, -0.10, 0.06);
+    bootGroup.position.set(0, LEG.soleY, LEG.soleZ);
 
     const sole = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 0.33), rubberMat);
     sole.position.set(0, 0.0225, 0);
@@ -321,7 +326,7 @@ export function createPlayerRig(): PlayerVisualRig {
     bootGroup.add(toeBumper);
 
     anklePivot.add(bootGroup);
-    return { hip: leg, knee: kneePivot, ankle: anklePivot, pistonGroup, pistonRod, updatePiston };
+    return { side: s, hip: leg, knee: kneePivot, ankle: anklePivot, rod, pistonGroup, updatePiston };
   };
 
   // Facing +Z, character's anatomical left is +X and right is -X
@@ -329,7 +334,8 @@ export function createPlayerRig(): PlayerVisualRig {
   const rightLegRig = makeLeg(-1);
   const leftLeg = leftLegRig.hip;
   const rightLeg = rightLegRig.hip;
-  body.add(leftLeg, rightLeg);
+  // The legs hang off the rig, not the body, so squash and lean never bend a planted boot
+  root.add(leftLeg, rightLeg);
 
   // =========================================================================
   // CHUNKY ROUNDED INDUSTRIAL TORSO (y = 0.62 to 1.12)
@@ -800,7 +806,7 @@ export function createPlayerRig(): PlayerVisualRig {
   batchStaticMeshes(rightArm, { exclude: weaponGroups });
   for (const legRig of [leftLegRig, rightLegRig]) {
     batchStaticMeshes(legRig.hip, { exclude: [legRig.knee, legRig.pistonGroup] });
-    batchStaticMeshes(legRig.knee, { exclude: [legRig.ankle] });
+    batchStaticMeshes(legRig.knee, { exclude: [legRig.ankle, legRig.rod] });
     batchStaticMeshes(legRig.ankle);
   }
 
@@ -839,7 +845,6 @@ export function createPlayerRig(): PlayerVisualRig {
   // Jump, stride & landing animation state
   let wasGrounded = true;
   let prevVelY = 0;
-  let stridePhase = 0;
   let airMoveBlend = 0;
   let jumpLeadSign = 1; // +1 = right leg leads forward, -1 = left leg leads forward
   let jumpLaunchTimer = 0;
@@ -848,6 +853,40 @@ export function createPlayerRig(): PlayerVisualRig {
   let landMoveBlend = 0;
   let bootFlash = 0;
   let doubleJumpBurstTimer = 0;
+  /** Lean and roll of the jump pose, on top of what the gait does on the deck */
+  let airLean = 0;
+  let airRoll = 0;
+
+  const gait = new PatchGait(ground);
+  const shadow = new ContactShadow();
+  root.add(shadow.mesh);
+  gait.onPlant = (foot, weight) => {
+    // Each footfall runs up through the body to the antenna
+    antPitchVel += 0.9 * weight;
+    antRollVel -= foot.side * 0.7 * weight;
+    bootFlash = Math.max(bootFlash, 0.22 * weight);
+    rig.onFootPlant?.(foot.pos, foot.side > 0, weight);
+  };
+  const airPose: GaitInput['air'] = { left: { x: 0, y: 0, z: 0, pitch: 0 }, right: { x: 0, y: 0, z: 0, pitch: 0 } };
+  const aimQuat = new THREE.Quaternion();
+  const pitchQuat = new THREE.Quaternion();
+  const pitchAxis = new THREE.Vector3(1, 0, 0);
+  const hipPivot = new THREE.Vector3();
+  const soleLocal = new THREE.Vector3();
+  const bootLocal = new THREE.Quaternion();
+  const rootInv = new THREE.Quaternion();
+  const hull = new THREE.Vector3();
+  let hop = 0;
+
+  const updateShadow = () => {
+    const deck = ground();
+    hull.set(0, 0.8, 0);
+    root.updateMatrixWorld();
+    hull.applyMatrix4(body.matrixWorld);
+    const under = deck ? deck.heightAt(hull.x, hull.z) : root.position.y;
+    const lift = Number.isFinite(under) ? hull.y - under - 0.8 : 0;
+    shadow.update(deck, root, hull, lift, gait.left, gait.right, hop);
+  };
 
   // Antenna spring-damper physics
   let antPitch = 0;
@@ -1130,8 +1169,8 @@ export function createPlayerRig(): PlayerVisualRig {
   addGooDrop(torsoGroup, -0.38, 0.24, -0.06, 0.45);
 
   // Boots & lower shins (wading through goo!)
-  addGooCap(leftLegRig.hip, 0.02, -0.44, -0.02, 1.3, 0.45, 1.45, 0, 0, 0.02);
-  addGooCap(rightLegRig.hip, -0.02, -0.44, -0.02, 1.3, 0.45, 1.45, 0, 0, 0.02);
+  addGooCap(leftLegRig.ankle, 0, 0.02, 0, 1.3, 0.45, 1.45, 0, 0, 0.02);
+  addGooCap(rightLegRig.ankle, 0, 0.02, 0, 1.3, 0.45, 1.45, 0, 0, 0.02);
 
   let currentGooIntensity = 0;
   let activeGooKind: GooEffectKind | null = null;
@@ -1245,18 +1284,19 @@ export function createPlayerRig(): PlayerVisualRig {
     const bounceLift = Math.max(-0.06, happyBounceY);
 
     const moveClamped = Math.min(1, Math.max(0, moving));
-    const strideFreq = 12.2;
 
     // Detect jump takeoff & touchdown transitions
     if (wasGrounded && !grounded && velY > 0.5) {
-      // Capture stride phase at takeoff so running jumps launch seamlessly from the active leg
+      // The boot that is off the deck leads the leap; to the side it is the one on that side
       airMoveBlend = moveClamped;
-      const curStrideSin = Math.sin(stridePhase);
-      if (moveClamped > 0.05) {
-        jumpLeadSign = curStrideSin >= 0 ? 1 : -1;
-      } else {
-        jumpLeadSign = Math.sin(t * 0.7) >= 0 ? 1 : -1;
-      }
+      const { left, right } = gait;
+      const { dirX, dirZ } = gait.out;
+      if (moveClamped > 0.05 && Math.abs(dirX) > 0.6) jumpLeadSign = dirX > 0 ? -1 : 1;
+      else if (left.planted !== right.planted) jumpLeadSign = left.planted ? 1 : -1;
+      else if (moveClamped > 0.05) {
+        const ahead = (right.pos.x - left.pos.x) * Math.sin(root.rotation.y) + (right.pos.z - left.pos.z) * Math.cos(root.rotation.y);
+        jumpLeadSign = ahead * dirZ >= 0 ? 1 : -1;
+      } else jumpLeadSign = Math.sin(t * 0.7) >= 0 ? 1 : -1;
       jumpLaunchTimer = 0.2;
       landTimer = 0;
       antPitchVel -= 7.8 + moveClamped * 2.4;
@@ -1271,10 +1311,6 @@ export function createPlayerRig(): PlayerVisualRig {
         bootFlash = Math.min(1.0, landStrength);
         antPitchVel += 9.5 * landStrength;
         antRollVel -= jumpLeadSign * 2.2 * landStrength;
-        // Advance stride phase slightly so running landings flow into the opposite step
-        if (moveClamped > 0.05) {
-          stridePhase = jumpLeadSign > 0 ? Math.PI * 1.15 : Math.PI * 0.15;
-        }
       }
       jumpLaunchTimer = 0;
     }
@@ -1286,12 +1322,9 @@ export function createPlayerRig(): PlayerVisualRig {
     if (landTimer > 0) landTimer = Math.max(0, landTimer - safeDt);
     if (bootFlash > 0) bootFlash = Math.max(0, bootFlash - safeDt * 4.5);
 
-    // Subtle magnetic boot glow pulse on touchdown
-    if (bootFlash > 0.01) {
-      bootGlowMat.emissiveIntensity = 1.4 + bootFlash * 2.2;
-    } else {
-      bootGlowMat.emissiveIntensity = 1.4;
-    }
+    // The magnets idle low and flare as they bite. A steady bright rim reads as a light he
+    // hovers on, so it stays dim whenever nothing happens
+    bootGlowMat.emissiveIntensity = 0.42 + bootFlash * 2.6;
 
     // Smoothly track airborne movement intent (preserves standing vs running feel on tap/release)
     if (!grounded) {
@@ -1299,14 +1332,6 @@ export function createPlayerRig(): PlayerVisualRig {
     } else {
       airMoveBlend += (moveClamped - airMoveBlend) * Math.min(1, safeDt * 12);
     }
-
-    // Advance walk stride cycle while grounded & moving
-    if (grounded && moveClamped > 0.05) {
-      stridePhase += safeDt * strideFreq * (0.65 + moveClamped * 0.35);
-    }
-    const strideSin = Math.sin(stridePhase);
-    const strideCos = Math.cos(stridePhase);
-    const walkStride = moveClamped > 0.05 ? strideSin * 0.62 * moveClamped : 0;
 
     // Smooth landing impact envelope (quick punch down peaking at ~1.0 -> springy recovery)
     let landEnv = 0;
@@ -1316,8 +1341,8 @@ export function createPlayerRig(): PlayerVisualRig {
     }
 
     // Target pose variables for legs, body, head & left arm
-    let targetLeftHip = walkStride;
-    let targetRightHip = -walkStride;
+    let targetLeftHip = 0;
+    let targetRightHip = 0;
     let targetLeftKnee = 0;
     let targetRightKnee = 0;
     let targetLeftAnkle = 0;
@@ -1325,20 +1350,20 @@ export function createPlayerRig(): PlayerVisualRig {
     let targetLeftSplay = 0;
     let targetRightSplay = 0;
 
-    let targetLean = moveClamped * 0.14 - recoil * 0.06;
-    let targetRoll = moveClamped > 0.05 ? strideSin * 0.068 * moveClamped : Math.sin(t * 1.4) * 0.012;
-    let targetBodyY = moveClamped > 0.05 ? Math.abs(strideCos) * 0.075 * moveClamped : Math.sin(t * 2.4) * 0.016;
+    let targetLean = -recoil * 0.06;
+    let targetRoll = 0;
+    /** How far the knees give on a landing */
+    let crouch = 0;
     let targetSx = 1;
     let targetSy = 1;
     let targetSz = 1;
-    let targetLeftArmX = -walkStride * 0.48 + Math.sin(t * 2.1) * 0.04;
+    // The free arm swings with the boot on the other side
+    const bootAhead =
+      (gait.left.pos.x - root.position.x) * Math.sin(root.rotation.y) + (gait.left.pos.z - root.position.z) * Math.cos(root.rotation.y);
+    let targetLeftArmX = THREE.MathUtils.clamp(bootAhead * 0.8, -0.4, 0.4) + Math.sin(t * 2.1) * 0.04;
     let targetLeftArmZ = 0.04;
-    let legLerpSpeed = 16;
-    let bodyPosLerp = 22;
-
     if (dashing) {
-      targetLean = 0.28 + (grounded ? 0 : 0.04);
-      targetRoll *= 0.25;
+      targetLean = grounded ? 0.14 * Math.max(0, gait.out.dirZ) : 0.32;
       targetSx = 0.9;
       targetSy = 0.94;
       targetSz = 1.14;
@@ -1354,9 +1379,6 @@ export function createPlayerRig(): PlayerVisualRig {
         targetRightSplay = 0.05;
         targetLeftArmX = 0.35;
         targetLeftArmZ = 0.18;
-      } else {
-        targetLeftKnee = 0.16;
-        targetRightKnee = 0.16;
       }
     } else if (!grounded) {
       // Normalized vertical velocity: +1 launch, 0 apex, -1 touchdown
@@ -1442,41 +1464,16 @@ export function createPlayerRig(): PlayerVisualRig {
 
       targetLean = stLean * standW + rnLean * runW - recoil * 0.05;
       targetRoll = stRoll * standW + rnRoll * runW;
-      targetBodyY = 0; // Root position handles true jump arc; keep local chassis centered
       targetLeftArmX = stArmX * standW + rnArmX * runW;
       targetLeftArmZ = stArmZ * standW + rnArmZ * runW;
       targetSy = stSy * standW + rnSy * runW;
       const radialComp = 1 / Math.sqrt(Math.max(0.75, targetSy));
       targetSx = radialComp;
       targetSz = radialComp;
-      legLerpSpeed = 14;
-      bodyPosLerp = 14;
     } else {
-      // Grounded walk/idle with gentle natural knee lift on swinging leg + landing crouch
-      if (moveClamped > 0.05) {
-        const leftSwingLift = Math.max(0, -strideSin) * 0.20 * moveClamped;
-        const rightSwingLift = Math.max(0, strideSin) * 0.20 * moveClamped;
-        targetLeftKnee = leftSwingLift;
-        targetRightKnee = rightSwingLift;
-        targetLeftAnkle = -leftSwingLift * 0.45;
-        targetRightAnkle = -rightSwingLift * 0.45;
-      }
-
       if (landEnv > 0.004) {
         const runLandScale = THREE.MathUtils.lerp(1.0, 0.72, landMoveBlend);
-        const crouch = landEnv * runLandScale;
-        const cHip = -0.44 * crouch;
-        const cKnee = 0.86 * crouch;
-        targetLeftHip += cHip;
-        targetRightHip += cHip;
-        targetLeftKnee += cKnee;
-        targetRightKnee += cKnee;
-        // Counter-rotate ankles so flat magnetic boots stay planted on the floor
-        targetLeftAnkle = -(targetLeftHip + targetLeftKnee) * Math.min(1, crouch * 1.4);
-        targetRightAnkle = -(targetRightHip + targetRightKnee) * Math.min(1, crouch * 1.4);
-        targetLeftSplay = 0.08 * crouch;
-        targetRightSplay = 0.08 * crouch;
-
+        crouch = landEnv * runLandScale;
         targetLean += (0.16 + landMoveBlend * 0.06) * crouch;
         targetLeftArmX += 0.14 * crouch;
         targetLeftArmZ += 0.14 * crouch;
@@ -1486,8 +1483,6 @@ export function createPlayerRig(): PlayerVisualRig {
         const widen = 1 + 0.08 * crouch;
         targetSx = widen;
         targetSz = widen;
-        legLerpSpeed = 24;
-        bodyPosLerp = 28;
       }
     }
 
@@ -1499,41 +1494,54 @@ export function createPlayerRig(): PlayerVisualRig {
       targetSz = 1 - stretch * 0.5;
     }
 
-    // Apply smooth articulated leg poses
-    const legAlpha = Math.min(1, safeDt * legLerpSpeed);
-    leftLegRig.hip.rotation.x += (targetLeftHip - leftLegRig.hip.rotation.x) * legAlpha;
-    rightLegRig.hip.rotation.x += (targetRightHip - rightLegRig.hip.rotation.x) * legAlpha;
-    leftLegRig.hip.rotation.z += (targetLeftSplay - leftLegRig.hip.rotation.z) * legAlpha;
-    rightLegRig.hip.rotation.z += (-targetRightSplay - rightLegRig.hip.rotation.z) * legAlpha;
+    // Boots, hips and lean come from the gait; the legs are solved to join them
+    solePose(airPose.left, 1, targetLeftHip, targetLeftKnee, targetLeftAnkle, targetLeftSplay);
+    solePose(airPose.right, -1, targetRightHip, targetRightKnee, targetRightAnkle, targetRightSplay);
+    const walk = gait.update({
+      t,
+      dt: safeDt,
+      root: root.position,
+      yaw: root.rotation.y,
+      grounded,
+      dashing,
+      velY,
+      crouch: crouch * 0.15,
+      air: airPose,
+      jumpLead: jumpLeadSign,
+    });
 
-    leftLegRig.knee.rotation.x += (targetLeftKnee - leftLegRig.knee.rotation.x) * legAlpha;
-    rightLegRig.knee.rotation.x += (targetRightKnee - rightLegRig.knee.rotation.x) * legAlpha;
-
-    leftLegRig.ankle.rotation.x += (targetLeftAnkle - leftLegRig.ankle.rotation.x) * legAlpha;
-    rightLegRig.ankle.rotation.x += (targetRightAnkle - rightLegRig.ankle.rotation.x) * legAlpha;
-
-    // Keep rear hydraulic pistons cleanly anchored between upper thighs & shins
-    leftLegRig.updatePiston(leftLegRig.knee.rotation.x);
-    rightLegRig.updatePiston(rightLegRig.knee.rotation.x);
-
-    // Lower body on grounded landing crouch by exact knee geometry drop so boots stay flush on floor
-    let landingHipDrop = 0;
-    if (grounded && landEnv > 0.004) {
-      const dropL = computeLegSoleDrop(leftLegRig.hip.rotation.x, leftLegRig.knee.rotation.x);
-      const dropR = computeLegSoleDrop(rightLegRig.hip.rotation.x, rightLegRig.knee.rotation.x);
-      landingHipDrop = Math.min(dropL, dropR) * Math.min(1, landEnv * 2.2);
-    }
-
-    // Adorable chunky body lean, waddle roll, and vertical hop / landing compression
-    body.rotation.x += (targetLean - body.rotation.x) * Math.min(1, safeDt * 12);
-    body.rotation.z += (targetRoll - body.rotation.z) * Math.min(1, safeDt * 10);
-
-    const finalBodyY = targetBodyY + bounceLift - landingHipDrop;
-    body.position.y += (finalBodyY - body.position.y) * Math.min(1, safeDt * bodyPosLerp);
+    airLean += (targetLean - airLean) * Math.min(1, safeDt * 12);
+    airRoll += (targetRoll - airRoll) * Math.min(1, safeDt * 10);
+    body.rotation.x = walk.pitch + airLean;
+    body.rotation.z = walk.roll + airRoll;
 
     body.scale.x += (targetSx - body.scale.x) * Math.min(1, safeDt * 16);
     body.scale.y += (targetSy - body.scale.y) * Math.min(1, safeDt * 16);
     body.scale.z += (targetSz - body.scale.z) * Math.min(1, safeDt * 16);
+
+    // The body leans about the hips, which stay where the legs carry them
+    hipPivot.set(0, LEG.hipY * body.scale.y, 0).applyEuler(body.rotation);
+    body.position.set(walk.hipX, LEG.hipY + walk.hipY + bounceLift, walk.hipZ).sub(hipPivot);
+    pelvisGroup.rotation.set(-body.rotation.x * 0.5, walk.hipYaw, 0);
+    rootInv.copy(root.quaternion).invert();
+    // A happy hop takes the boots along once the legs are stretched
+    hop = grounded ? Math.max(0, bounceLift - 0.05) : 0;
+    for (const leg of [leftLegRig, rightLegRig]) {
+      const foot = leg.side > 0 ? gait.left : gait.right;
+      leg.hip.position
+        .set(Math.cos(walk.hipYaw) * leg.side * LEG.hipX, 0, -Math.sin(walk.hipYaw) * leg.side * LEG.hipX)
+        .applyEuler(body.rotation);
+      leg.hip.position.x += walk.hipX;
+      leg.hip.position.y += LEG.hipY + walk.hipY + bounceLift;
+      leg.hip.position.z += walk.hipZ;
+      soleLocal.subVectors(foot.sole, root.position).applyQuaternion(rootInv);
+      soleLocal.y += hop;
+      bootLocal.copy(rootInv).multiply(foot.quat);
+      const footYaw = foot.yaw - root.rotation.y;
+      const toHip = footYaw - walk.hipYaw - Math.PI * 2 * Math.round((footYaw - walk.hipYaw) / (Math.PI * 2));
+      leg.updatePiston(solveLeg(leg, soleLocal, bootLocal, walk.hipYaw + toHip * 0.5));
+    }
+    updateShadow();
 
     // Head look-tracking following aimPitch + subtle counter-pitch during jump lean + curious roll tilt
     const airHeadCounter = !grounded ? -body.rotation.x * 0.45 : -landEnv * 0.08;
@@ -1594,7 +1602,9 @@ export function createPlayerRig(): PlayerVisualRig {
     const armJumpLagY = !grounded ? THREE.MathUtils.clamp(-velY * 0.005, -0.04, 0.04) : -landEnv * 0.03;
     rightArm.position.y += (0.9 + armJumpLagY - rightArm.position.y) * Math.min(1, safeDt * 16);
     rightArm.position.z = 0.04 - recoil * 0.14;
-    rightArm.rotation.x = aimPitch - recoil * 0.16;
+    // The shoulder takes out the lean of the body, so the gun stays on the aim
+    pitchQuat.setFromAxisAngle(pitchAxis, aimPitch - recoil * 0.16);
+    rightArm.quaternion.copy(aimQuat.setFromEuler(body.rotation).invert()).multiply(pitchQuat);
 
     // Update braided power cable curving from backpack socket -> weapon breech
     updateCable(moveClamped, recoil);
@@ -1627,7 +1637,7 @@ export function createPlayerRig(): PlayerVisualRig {
     const airAntPitch = !grounded ? THREE.MathUtils.clamp(-velY * 0.035, -0.35, 0.45) : 0;
     const targetAntPitch =
       (dashing ? -0.58 : -moveClamped * 0.28) + airAntPitch + landEnv * 0.28 + Math.sin(t * 2.5) * 0.04;
-    const targetAntRoll = targetRoll * 2.4 + Math.cos(t * 1.9) * 0.04;
+    const targetAntRoll = (targetRoll + walk.roll) * 1.6 + Math.cos(t * 1.9) * 0.04;
     antPitchVel += ((targetAntPitch - antPitch) * 62 - antPitchVel * 7.2) * safeDt;
     antRollVel += ((targetAntRoll - antRoll) * 58 - antRollVel * 6.8) * safeDt;
     antPitch = THREE.MathUtils.clamp(antPitch + antPitchVel * safeDt, -0.85, 0.75);
@@ -1641,7 +1651,7 @@ export function createPlayerRig(): PlayerVisualRig {
     weapons[currentWeapon].update({ t, dt: safeDt, recoil, since: sinceShot, heat });
   };
 
-  return {
+  const rig: PlayerVisualRig = {
     root,
     body,
     rightArm,
@@ -1658,5 +1668,8 @@ export function createPlayerRig(): PlayerVisualRig {
     triggerHappyBounce,
     triggerDoubleJump,
     setGooState,
+    updateDown: updateShadow,
+    onFootPlant: null,
   };
+  return rig;
 }

@@ -6,8 +6,8 @@ feeling of a few survivors behind automatic guns while something comes down the 
 ## The loop
 1. **Title**: lamp-lit logo over the live atrium. Continue, new game (three difficulties), deck plan, upgrades, lab, settings.
 2. **Opening**: the ark in space, the empty bay, the hull giving way, Patch waking up (`src/game/cinematics.ts`).
-3. **Prep**: the first wave of a sector waits for the player. Later waves count down and `G` starts them early.
-4. **Wave**: motion tracker, sentry round counters, adaptive score. New species and strains get a short introduction.
+3. **Prep**: the first wave of a sector waits for the player. Later waves count down and `G` starts them early. The coming wave's breaches are marked on the minimap, under the wave timer and at the breach itself.
+4. **Wave**: minimap with hostiles and defenses, sentry round counters, adaptive score. New species and strains get a short introduction.
 5. **Held**: the last kill plays in slow motion, then a report card and new gear on the deck plan.
 6. **Lost**: the core failing, then "Try wave N again" with the scrap and traps you had when it started.
 7. **After**: endless waves in any sector you hold.
@@ -18,14 +18,17 @@ feeling of a few survivors behind automatic guns while something comes down the 
 | Light and mood | `graphics/sectorLight.ts`, `graphics/sectorMoods.ts`, `graphics/cinematicPass.ts`, `world/sectorLamps.ts` | Lamps are baked into an irradiance map every material samples; each sector has its own palette, haze and grade |
 | Set dressing | `world/hiveBreach.ts`, `world/sectorDressing.ts`, `world/sectorDecor.ts`, `world/foliage.ts`, `world/consoleScreen.ts` | Hive mouths, wall equipment, trees, eggs, consoles |
 | Aegis Core | `world/aegisCore.ts`, `world/coreDamage.ts` | Captive star; colour and unrest follow core health, hex shield follows `coreShield`. Damage stays: scars on the star, cracked glass, rings shedding pieces onto the plinth, burns, dead lights and smoke, all a fixed function of health so saves and retries show the same wreck. New harm shows as the alien reaches the star |
+| Gates | `game/spawnGates.ts`, `world/hiveBreach.ts`, `world/breachSeal.ts`, `world/breachRelief.ts`, `world/breachSign.ts` | Numbered breaches: which wave uses which (`gates` in `game/sectors.ts`), the sealed hull and how it bursts, the solid shape taken from the drawn meshes, the warning post. Early waves use one gate, later ones alternate, the last uses all |
 | Core portals | `world/corePortals.ts`, `entities/alienDraw.ts` | An alien reaching the dais is out of the game at once. A portal tears open between it and the star, lightning jumps from the star to the tear, and its middle starts sinking into a throat, slowly and then faster; then cloud streams from the tear into the star and the lightning dies away inside it. As the cloud goes, the alien is drawn through the tear vertex by vertex, nearest parts first, and the portal winds shut and follows its cloud in; the star flares red as it lands. Everything moves towards the star: anything reaching out from it reads as a tongue. The wave ends after the last one is in |
+| Patch's walk | `entities/patchGait.ts`, `entities/contactShadow.ts`, `entities/player.ts` | Boots are planted in world space and two-bone legs are solved to them; long strides run a chrome rod out of the shin. About 4.5 cycles a second at full speed, because short legs cannot cover 13.8 m/s any slower without skating. Side steps land the trailing boot first so they never cross. A stop stamps the nearest boot down, a dash skims on flat boots, a jump uses the posed legs and reaches for the deck before landing. Boots and shadow follow stair treads and ramps |
 | Sentries | `entities/sentryKit.ts`, `game/engine.ts` | 250-round magazines, LED counters, laser sights, `F` swaps the magazine |
 | Launch traps and combos | `game/launchTraps.ts`, `game/combos.ts` | Mag plate, bulkhead ram, sealant, charges, grenade; pits kill; mixed kills pay scrap |
-| Salvage drones | `entities/cleanupDrones.ts`, `world/flightSpace.ts`, `world/droneBays.ts` | Drones route around everything that is drawn, towers and the living included. Corpses hang from a winch cable as ragdolls that swing, bump and get dragged through the doorway, one load at a time, then drop down the chute |
+| Splashes | `entities/liquidSplash.ts` | Crown, jet, drops, waves and fire when a body falls into lava, water or goo; bodies sink and never call the salvage drones |
+| Salvage drones | `entities/cleanupDrones.ts`, `entities/salvageDroneRig.ts`, `entities/droneKit.ts`, `world/flightSpace.ts`, `world/droneBays.ts` | Drones route around everything that is drawn, towers and the living included. Corpses hang from a winch cable as ragdolls that swing, bump and get dragged through the doorway, one load at a time, then drop down the chute. The craft is a worn amber salvage hauler with four gimballed ducts, a winch, a four-fingered grapple and a tracking sensor head, instanced per part with a merged far model past 24 m |
 | Strains | `game/strains.ts` | Volatile Drone, Ghost Stalker, Alpha |
 | Cutscenes | `game/cinematics.ts`, `world/exteriorSet.ts` (sky, planet, sun), `world/arkShip.ts` (the ship), `ui/cinemaHud.ts` | `Space` skips; the game is held or slowed per shot |
 | Music | `audio/music.ts` | Synthesised, step-sequenced, follows wave intensity |
-| HUD | `ui/playHud.ts`, `ui/tracker.ts`, `ui/minimap.ts`, `graphics/iconStudio.ts` | Icons are photographs of the real 3D rigs, taken at start-up |
+| HUD | `ui/playHud.ts`, `ui/minimap.ts`, `ui/defenseMarks.ts`, `graphics/iconStudio.ts` | Icons are photographs of the real 3D rigs, taken at start-up. The minimap and the large map mark every defense by shape: barricade a solid amber square at its real footprint (dark hole when nearly broken), turret a triangle, floor trap a cross, wall or ceiling trap a hollow diamond |
 | Menus | `ui/deckPlan.ts`, `ui/menus.ts`, `ui/settingsMarkup.ts`, `ui/menus.css` | Title, ship map, upgrade tree, lab, settings, pause |
 | Script | `game/story.ts` | Radio lines per sector and wave; the lullaby mystery builds from sector 1 to 8 |
 

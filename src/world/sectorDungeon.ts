@@ -18,7 +18,8 @@ import { getSectorTerrain } from './terrain';
 import { type BayKeepOut, buildDroneBays } from './droneBays';
 import { SECTOR_MOODS } from '../graphics/sectorMoods';
 import { applyWallWear } from '../graphics/surfaceWear';
-import { type BreachSite, buildHiveBreaches } from './hiveBreach';
+import { sectorGates } from '../game/spawnGates';
+import { type HiveBreaches, buildHiveBreaches } from './hiveBreach';
 import { buildSectorDressing } from './sectorDressing';
 import { buildSectorLamps } from './sectorLamps';
 
@@ -27,8 +28,10 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   spaceExterior: SpaceExteriorSystem;
   /** Wall points that leak steam */
   steamVents: Array<{ x: number; y: number; z: number; nx: number; nz: number }>;
-  /** Alert level (0 calm .. 1 red alert) and how busy the breaches are (0..1) */
+  /** Alert level (0 calm .. 1 red alert) and whether aliens are still on their way through the breaches (0..1) */
   setAlert: (alert: number, activity: number) => void;
+  /** The gates the aliens come through: their state, and everything solid about them */
+  breaches: HiveBreaches;
   /** The core flares as an alien is drawn into it. Returns how many pieces of it broke loose. */
   absorbAlien: (weight: number) => number;
   /** The core's colour at its present health */
@@ -74,21 +77,6 @@ function composeMat(
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz));
   m.compose(new THREE.Vector3(px, py, pz), q, new THREE.Vector3(sx, sy, sz));
   return m;
-}
-
-export function clusterSpawnTiles(tiles: Array<[number, number]>, maxDist = 4.5): Array<{ col: number; row: number }> {
-  const clusters: Array<{ sumC: number; sumR: number; n: number }> = [];
-  for (const [c, r] of tiles) {
-    let found = clusters.find((cl) => Math.hypot(cl.sumC / cl.n - c, cl.sumR / cl.n - r) <= maxDist);
-    if (found) {
-      found.sumC += c;
-      found.sumR += r;
-      found.n++;
-    } else {
-      clusters.push({ sumC: c, sumR: r, n: 1 });
-    }
-  }
-  return clusters.map((cl) => ({ col: cl.sumC / cl.n, row: cl.sumR / cl.n }));
 }
 
 export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): SectorDungeonVisuals {
@@ -576,25 +564,18 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
 
   // ================== HIVE BREACHES ==================
   const mood = SECTOR_MOODS[sector.id];
-  const spawnClusters = clusterSpawnTiles(sector.spawnTiles, 4.5);
-  const breachSites: BreachSite[] = spawnClusters.map((cl, idx) => {
-    const [sx, sz] = sectorGridToWorld(sector, cl.col, cl.row);
-    // Stands against the wall behind its spawn tiles, facing into the room
-    const [ax, az] = terrain.awayFromWall(sx, sz);
-    const back = Math.max(0, Math.min(4.2, terrain.wallDistance(sx, sz) - 0.9));
-    const x = sx - ax * back;
-    const z = sz - az * back;
-    const y = deckY(sx, sz);
-    portals.push({ x, y: y + 3.6, z, radius: 4.2 });
-    if (idx < 4) {
-      const pLight = new THREE.PointLight(0xff7a3a, 16, 26, 1.5);
-      pLight.position.set(x + ax * 2.4, y + 3.4, z + az * 2.4);
-      group.add(pLight);
-      sconceLights.push(pLight);
-    }
-    return { x, y, z, nx: ax, nz: az, depth: terrain.wallDistance(x, z), glow: 0xff6a24 };
-  });
-  const breaches = buildHiveBreaches(tex, terrain, breachSites, sector.index, steelFrameMat, track);
+  const breachSites = sectorGates(sector).map((g) => ({ ...g, glow: 0xff6a24 }));
+  for (const g of breachSites) portals.push({ x: g.x, y: g.y + 3.6, z: g.z, radius: 4.2 });
+  const breaches = buildHiveBreaches(
+    tex,
+    terrain,
+    breachSites,
+    sector.index,
+    steelFrameMat,
+    (x, z, r) => propColliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.radius + r),
+    track
+  );
+  for (const p of breaches.posts) propColliders.push({ shape: 'circle', x: p.x, z: p.z, halfW: p.r, halfD: p.r, radius: p.r });
   group.add(breaches.group);
 
   // ================== MONUMENTAL AEGIS CORE DAIS ==================
@@ -816,6 +797,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       alertLevel = alert;
       breachActivity = activity;
     },
+    breaches,
     absorbAlien: core.absorb,
     coreTint: core.tint,
     bindLighting: lamps.bind,

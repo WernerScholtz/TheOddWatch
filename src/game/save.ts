@@ -54,6 +54,8 @@ export interface SavedSpawnItem {
   species: AlienSpeciesId;
   strain?: AlienStrain | null;
   spawnAt: number;
+  /** Missing in saves from before breaches had numbers */
+  gate?: number;
 }
 
 export interface SaveGameData {

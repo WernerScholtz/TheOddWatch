@@ -3,7 +3,7 @@ import type { TextureLibrary } from '../graphics/textures';
 import { applyDeckWear, applyWallWear } from '../graphics/surfaceWear';
 import { type SectorDef, type WindowWallSpan, sectorGridToWorld } from '../game/sectors';
 import type { SectorTerrain, TerrainFace, TerrainPoly } from './terrain';
-import type { PitFill } from './terrainShapes';
+import { PIT_LOOK, type PitFill } from './terrainShapes';
 import { type BayKeepOut, type DroneBay, bayAlong, bayCut, bayOverlaps, bayTop, bayUnderside, chooseDroneBays, fitDroneBay } from './droneBays';
 
 /** Everything the decks, curved walls, stairs, tunnels and pits need to be drawn */
@@ -361,13 +361,6 @@ function pipeRun(b: MeshBuilder, seg: ChainSegment, y: [number, number], r: numb
     b.quad([p1, p0, p3, p2], [n1, n0, n3, n2], [e.s / WALL_UV, 0, a.s / WALL_UV, 0, a.s / WALL_UV, 0.1, e.s / WALL_UV, 0.1], [1, 1, 1, 1], tint);
   }
 }
-
-const PIT_LOOK: Record<PitFill, { deep: number; bright: number; glow: number; flow: number }> = {
-  lava: { deep: 0x7a1602, bright: 0xffa132, glow: 0xff5a14, flow: 0.5 },
-  water: { deep: 0x04263c, bright: 0x4fc4e8, glow: 0x1d86b8, flow: 0.32 },
-  abyss: { deep: 0x05020c, bright: 0x5d2bb0, glow: 0x4a1f9a, flow: 0.16 },
-  goo: { deep: 0x10240a, bright: 0x9bff4a, glow: 0x4fae20, flow: 0.24 },
-};
 
 /** Slowly churning liquid: two drifting noise layers with bright seams */
 function pitMaterial(fill: PitFill): THREE.ShaderMaterial {

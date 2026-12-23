@@ -12,6 +12,7 @@ import type {
   GameMode,
   HudSnapshot,
   MinimapSnapshot,
+  DefenseMark,
   MountKind,
   PatchMood,
   SectorClearReport,
@@ -21,6 +22,7 @@ import type {
   WeaponId,
   WingId,
 } from '../types';
+import { defenseGroup, drawDefenseOverlay, isBarricadeDamaged } from '../ui/defenseMarks';
 import {
   ALIEN_SPECIES,
   ALIEN_SPECIES_ORDER,
@@ -137,7 +139,9 @@ import { photographArsenal } from '../graphics/iconStudio';
 import { CinematicPass } from '../graphics/cinematicPass';
 import { installSectorLighting, sectorLight } from '../graphics/sectorLight';
 import { SECTOR_MOODS } from '../graphics/sectorMoods';
-import { buildSectorDungeon, clusterSpawnTiles, type SectorDungeonVisuals } from '../world/sectorDungeon';
+import { buildSectorDungeon, type SectorDungeonVisuals } from '../world/sectorDungeon';
+import type { BreachSite } from '../world/hiveBreach';
+import { gateExit, gateForSpawn, gateSpawnPoint, gateStatuses, gatesForWave, sectorGates, type GateStatus } from './spawnGates';
 import type { ShipPropsSystem } from '../world/props';
 import { createSectorProps, type SectorShipPropsSystem } from '../world/sectorProps';
 import { SpecimenLab } from '../world/specimenLab';
@@ -151,6 +155,7 @@ import {
 } from '../entities/aliens';
 import { trapHitsBay } from '../world/droneBays';
 import { FlightSpace } from '../world/flightSpace';
+import { LiquidSplash } from '../entities/liquidSplash';
 import { CleanupDroneSwarm, type CorpseTarget, type FlightMover } from '../entities/cleanupDrones';
 import { createTowerRig, disposeTowerRig } from '../entities/towers';
 import { isLaunchTrap } from '../entities/trapRigs';
@@ -205,6 +210,7 @@ export class XenocryptEngine {
   private debugCam: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
   private corpseTargetsScratch: CorpseTarget[] = [];
   private lightPool: DynamicPointLightPool;
+  private liquidSplash!: LiquidSplash;
   private radio = new RadioQueueController();
   public upgrades = new UpgradeState();
   public mods: ComputedModifiers;
@@ -268,11 +274,8 @@ export class XenocryptEngine {
 
   private mode: GameMode = 'title';
   private soundscapeTimer = 0;
-  private trackerPingTimer = 0;
   private hullNoiseTimer = 6;
   private klaxonTimer = 0;
-  private stepDistance = 0;
-  private stepLeft = false;
   private paused = false;
   private keyCaptureActive = false;
   private intentionalPointerUnlock = false;
@@ -449,6 +452,12 @@ export class XenocryptEngine {
   private newlyUnlockedTowersTimer = 0;
   private fireCooldown = 0;
   private recoilShake = 0;
+  /** What the breaches last showed; empty makes the next `refreshGates` set them afresh */
+  private gateKey = '';
+  /** The intro shows the hull of breach 1 before it was torn */
+  private cineSealed = false;
+  /** Groan, burst and a breath before the first alien of a newly opened gate */
+  private static readonly GATE_OPENING_SECONDS = 1.3;
   private tacticalCam = false;
   private camBoomDist = 7.6;
   private snapCameraNextFrame = true;
@@ -615,7 +624,8 @@ export class XenocryptEngine {
     this.lab.setActive(false);
     this.scene.add(this.lab.group);
 
-    this.playerRig = createPlayerRig();
+    this.playerRig = createPlayerRig(() => this.terrain);
+    this.playerRig.onFootPlant = (pos, left, weight) => this.patchFootfall(pos, left, weight);
     this.playerRig.root.position.copy(this.playerPos);
     this.playerRig.setWeapon(this.activeWeapon);
     this.scene.add(this.playerRig.root);
@@ -672,6 +682,10 @@ export class XenocryptEngine {
     }
     this.particleMesh.count = 0;
     this.gameplayGroup.add(this.particleMesh);
+
+    // Its fire lights have to be in the scene before the pool captures them
+    this.liquidSplash = new LiquidSplash({ terrain: () => this.terrain, sound: this.sound });
+    this.gameplayGroup.add(this.liquidSplash.group);
 
     // Replace ~40 static/prop/muzzle/drone-beam PointLights with 8 pooled environment lights + 1 dedicated muzzle light
     this.lightPool = new DynamicPointLightPool(this.scene, 8);
@@ -1365,7 +1379,10 @@ export class XenocryptEngine {
     this.activeWaveSpeedScale = data.activeWaveSpeedScale > 0 ? data.activeWaveSpeedScale : 1;
     this.activeWaveBountyScale = data.activeWaveBountyScale > 0 ? data.activeWaveBountyScale : 1;
     this.spawnQueue = this.waveActive
-      ? data.spawnQueue.map((item) => ({ ...item }))
+      ? data.spawnQueue.map((item, i) => {
+          const gates = gatesForWave(this.activeSector, this.activeSectorWave);
+          return { ...item, gate: item.gate !== undefined && gates.includes(item.gate) ? item.gate : gates[i % gates.length] };
+        })
       : [];
 
     this.playerPos.set(data.playerPos[0], data.playerPos[1], data.playerPos[2]);
@@ -1402,6 +1419,10 @@ export class XenocryptEngine {
 
     this.setMode(data.mode);
     this.hasActiveRun = true;
+    this.refreshGates();
+    // Saves from before breaches were solid may have left Patch inside one
+    this.movePlayerOnTerrain(this.playerPos.x, this.playerPos.z);
+    this.playerRig.root.position.copy(this.playerPos);
 
     if (data.mode === 'play' && this.waveActive) {
       this.paused = true;
@@ -1483,6 +1504,7 @@ export class XenocryptEngine {
     const unlockGear = opts?.unlockGear ?? true;
     const nextSector = SECTOR_MAP[sectorId] ?? SECTOR_MAP.airlock;
     this.sectorHeldTimer = 0;
+    this.cineSealed = false;
     this.pendingRun = null;
     this.titleWorldReady = false;
 
@@ -1523,6 +1545,7 @@ export class XenocryptEngine {
 
     this.sectorDungeon = buildSectorDungeon(this.tex, nextSector);
     this.dungeon = this.sectorDungeon;
+    this.gateKey = '';
     this.applySectorMood();
     this.scene.add(this.dungeon.group);
 
@@ -1586,8 +1609,12 @@ export class XenocryptEngine {
       const saved = this.savedSectorTowers.get(nextSector.id);
       if (saved && saved.length > 0) {
         for (const s of saved) {
-          // Saves from before the drone doors moved may have a trap where one now stands: refund it
-          if (s.mountKind === 'wall' && this.dungeon.droneHatches.some((h) => trapHitsBay(h, ...s.worldPos))) {
+          // Saves from before the drone doors moved or the breaches were solid may have a trap where one now stands: refund it
+          const { breaches } = this.sectorDungeon;
+          if (
+            (s.mountKind === 'wall' && (this.dungeon.droneHatches.some((h) => trapHitsBay(h, ...s.worldPos)) || breaches.blocksPoint(...s.worldPos, 0.3))) ||
+            (s.mountKind === 'floor' && breaches.refuses(s.worldPos[0], s.worldPos[2], getTowerFootprintSpec(s.type).radius * 0.8))
+          ) {
             this.scrap += s.investedScrap;
             continue;
           }
@@ -2060,16 +2087,17 @@ export class XenocryptEngine {
     }
   }
 
-  public spawnAlien(species: AlienSpeciesId, customX?: number, customZ?: number, strain: AlienStrain | null = null): AlienEntity {
+  public spawnAlien(species: AlienSpeciesId, customX?: number, customZ?: number, strain: AlienStrain | null = null, gateNumber?: number): AlienEntity {
     const spec = ALIEN_SPECIES[species];
     const rig = createAlienRig(species, this.tex);
     const strainDef = strain ? STRAINS[strain] : null;
     const fadeMats = strain ? styleStrain(rig, strain) : [];
-    const pool = this.activeSector.spawnTiles;
-    const spawnPair = pool[Math.floor(Math.random() * pool.length)];
-    const [sx, sz] = this.sGridToWorld(spawnPair[0], spawnPair[1]);
-    const x = customX ?? (sx + (Math.random() - 0.5) * 2.2);
-    const z = customZ ?? (sz + (Math.random() - 0.5) * 2.2);
+    const gates = sectorGates(this.activeSector);
+    const used = this.mode === 'title' ? gates.map((g) => g.number) : gatesForWave(this.activeSector, this.activeSectorWave);
+    const gate = gates[(gateNumber ?? gateForSpawn(used, 0, this.nextEntityId)) - 1] ?? gates[0];
+    const [sx, sz] = gateSpawnPoint(gate, spec.radius);
+    const x = customX ?? sx;
+    const z = customZ ?? sz;
 
     const y = this.groundY(x, z);
     rig.root.position.set(x, y, z);
@@ -2092,7 +2120,7 @@ export class XenocryptEngine {
       maxHp,
       pos: new THREE.Vector3(x, y, z),
       vel: new THREE.Vector3(),
-      yaw: Math.PI / 2,
+      yaw: Math.atan2(gate.nx, gate.nz),
       radius: spec.radius * (strainDef ? Math.sqrt(strainDef.scale) : 1),
       speed: spec.speed * this.activeWaveSpeedScale * (strainDef?.speed ?? 1),
       armor: spec.armor,
@@ -2114,6 +2142,7 @@ export class XenocryptEngine {
       corpseHeight: this.getCorpseHeight(species),
       corpseCarriedBy: null,
       corpseDeposited: false,
+      sinking: null,
       pileTiltX: 0,
       pileTiltZ: 0,
       flashTimer: 0,
@@ -2171,7 +2200,7 @@ export class XenocryptEngine {
       balls.push({ x: bx, y: 19.4, z: bz, r: 10.2 });
     }
     this.flightSpace = new FlightSpace(this.terrain, dungeon.group, dungeon.droneHatches, {
-      skip: new Set<THREE.Object3D>([dungeon.spaceExterior.group, dungeon.buildGhost, dungeon.spores, ...dungeon.wallSurfaces]),
+      skip: new Set<THREE.Object3D>([dungeon.spaceExterior.group, dungeon.buildGhost, dungeon.spores, ...dungeon.wallSurfaces, ...dungeon.breaches.seals]),
       balls,
       posts,
     });
@@ -2202,6 +2231,7 @@ export class XenocryptEngine {
   public clearAliens(): void {
     this.launchTraps.clear();
     this.cleanupSwarm.reset();
+    this.liquidSplash.clear();
     this.corePortals.clear();
     for (const a of this.aliens) {
       this.gameplayGroup.remove(a.rig.root);
@@ -2869,17 +2899,20 @@ export class XenocryptEngine {
     this.activeWaveBountyScale = def.bountyScale ?? 1;
 
     this.spawnQueue = [];
-    this.waveClock = 0;
-    for (const e of def.entries) {
+    // Gates of earlier waves are simply open; the new ones of this wave tear before the first alien comes
+    this.refreshGates(false, 'prep');
+    this.waveClock = this.refreshGates(true, 'fight') ? -XenocryptEngine.GATE_OPENING_SECONDS : 0;
+    def.entries.forEach((e, entry) => {
       const count = e.species === 'matriarch' ? e.count : Math.max(1, Math.round(e.count * swarm));
       for (let i = 0; i < count; i++) {
         this.spawnQueue.push({
           species: e.species,
           strain: strainForSpawn(this.activeSector.index, this.activeSectorWave, e.species, i),
           spawnAt: e.delay + (i * e.interval * e.count) / count,
+          gate: gateForSpawn(def.gates, entry, i),
         });
       }
-    }
+    });
     this.spawnQueue.sort((a, b) => a.spawnAt - b.spawnAt);
     this.waveActive = true;
     this.sound.playWaveHorn();
@@ -2908,19 +2941,76 @@ export class XenocryptEngine {
     this.emitHud();
   }
 
+  /** Extra aliens on top of whatever is coming, out of the gates of the present wave */
+  private sendThroughGates(species: AlienSpeciesId[]): void {
+    if (!this.waveActive) {
+      this.spawnQueue = [];
+      this.waveClock = 0;
+    }
+    this.waveActive = true;
+    const wait = this.refreshGates(true) ? XenocryptEngine.GATE_OPENING_SECONDS : 0;
+    const gates = gatesForWave(this.activeSector, this.activeSectorWave);
+    species.forEach((sp, i) => this.spawnQueue.push({ species: sp, spawnAt: this.waveClock + wait + i * 0.3, gate: gateForSpawn(gates, 0, i) }));
+    this.spawnQueue.sort((a, b) => a.spawnAt - b.spawnAt);
+  }
+
+  /** What every gate is doing right now. The title shows them all at work. */
+  private currentGates(phase?: 'prep' | 'fight' | 'over'): GateStatus[] {
+    const sector = this.activeSector;
+    if (this.mode === 'title') return sectorGates(sector).map((g) => ({ number: g.number, open: true, role: 'active' }));
+    const over = this.victory || this.sectorHeldTimer > 0;
+    const gates = gateStatuses(sector, this.activeSectorWave, phase ?? (over ? 'over' : this.waveActive ? 'fight' : 'prep'));
+    if (this.cineSealed) gates[0] = { number: 1, open: false, role: 'idle' };
+    return gates;
+  }
+
+  /**
+   * Brings the breaches in line with the wave; cheap when nothing changed. `animate` tears open what was
+   * still sealed. Returns whether a gate is about to burst.
+   */
+  private refreshGates(animate = false, phase?: 'prep' | 'fight' | 'over'): boolean {
+    if (!this.sectorDungeon) return false;
+    const gates = this.currentGates(phase);
+    const key = gates.map((g) => `${g.number}${g.open}${g.role}`).join();
+    if (key === this.gateKey) return false;
+    this.gateKey = key;
+    const used = gates.filter((g) => g.role !== 'idle').map((g) => g.number);
+    this.pathfinder.setGatesInUse(used.length > 0 ? sectorGates(this.activeSector).filter((g) => used.includes(g.number)).flatMap((g) => g.tiles) : null);
+    const { breaches } = this.sectorDungeon;
+    breaches.onBurst = (site) => this.onGateBurst(site);
+    const bursting = breaches.setStatus(gates, animate);
+    for (const n of bursting) this.sound.playBreachOpen(sectorGates(this.activeSector)[n - 1]);
+    return bursting.length > 0;
+  }
+
+  /** The hull gives way: plates and skin are the breach's own business, the rest of the noise is made here */
+  private onGateBurst(site: BreachSite): void {
+    const into = new THREE.Vector3(site.nx, 0.12, site.nz).normalize();
+    const at = new THREE.Vector3(site.x + site.nx * 1.4, site.y + 3.2, site.z + site.nz * 1.4);
+    // Marks on the plates have nothing left to stick to
+    this.decals = this.decals.filter((d) => {
+      if (d.mesh.position.distanceTo(at) > 6) return true;
+      this.disposeDecal(d);
+      return false;
+    });
+    const p = new THREE.Vector3();
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      p.set(at.x + Math.cos(a) * 2.6 * site.nz, at.y + Math.sin(a) * 2.4, at.z - Math.cos(a) * 2.6 * site.nx);
+      this.spawnPuff(p, into, 1, i % 3 === 0 ? '#5a3a26' : '#2a2624', 1.4, 5.2, 7, 1.3, 0.5, 0.7);
+      this.spawnDirectionalBurst(p, into, 9, i % 2 ? '#ff8a3c' : '#ffd08a', 15, 0.9, 16, 0.7);
+    }
+    this.spawnPuff(at, into, 3, '#ff8a3c', 1.6, 6, 5, 0.35, 0.6, 0.4, true);
+    const far = Math.hypot(site.x - this.playerPos.x, site.z - this.playerPos.z);
+    this.recoilShake = Math.max(this.recoilShake, 1.5 * Math.max(0.12, 1 - far / 60));
+  }
+
   public spawnAllSpeciesShowcase(): void {
     this.sound.unlock();
     this.wavePrepRemaining = 0;
     this.wavePrepDuration = 0;
     this.lastPrepBeepSec = 0;
-    const order: AlienSpeciesId[] = ['drone', 'drone', 'stalker', 'squid', 'spitter', 'juggernaut', 'matriarch'];
-    const pool = this.activeSector.spawnTiles;
-    order.forEach((sp, i) => {
-      const tile = pool[i % pool.length];
-      const [sx, sz] = this.sGridToWorld(tile[0], tile[1]);
-      this.spawnAlien(sp, sx + (i % 3) * 0.9, sz + (i - 3) * 0.65);
-    });
-    this.waveActive = true;
+    this.sendThroughGates(['drone', 'drone', 'stalker', 'squid', 'spitter', 'juggernaut', 'matriarch']);
     this.sound.playWaveHorn();
     this.showBanner('All species at once', '#c850ff');
     this.emitHud();
@@ -2931,13 +3021,8 @@ export class XenocryptEngine {
     this.wavePrepRemaining = 0;
     this.wavePrepDuration = 0;
     this.lastPrepBeepSec = 0;
-    const tile = this.activeSector.spawnTiles[0];
-    const [sx, sz] = this.sGridToWorld(tile[0], tile[1]);
-    this.spawnAlien('matriarch', sx, sz);
-    this.spawnAlien('squid', sx - 1.5, sz - 2.4);
-    this.spawnAlien('squid', sx - 1.5, sz + 2.4);
+    this.sendThroughGates(['matriarch', 'squid', 'squid']);
     const unlockedNova = this.unlockWeapon('singularity', { silent: true });
-    this.waveActive = true;
     this.sound.playWaveHorn();
     this.showBanner(
       unlockedNova
@@ -4286,6 +4371,11 @@ export class XenocryptEngine {
       }
     }
 
+    if (valid && this.sectorDungeon?.breaches.blocksPoint(px, clampedY, pz, 0.4)) {
+      valid = false;
+      message = 'Too close to the hive';
+    }
+
     if (valid && this.dungeon.droneHatches.some((h) => trapHitsBay(h, px, clampedY, pz))) {
       valid = false;
       message = 'The drone doors are in the way';
@@ -4422,6 +4512,9 @@ export class XenocryptEngine {
     } else if (this.pathfinder.isPointReserved(hit.x, hit.z, fp.shape === 'circle' ? fp.radius * 0.4 : 0.6)) {
       valid = false;
       message = 'Too close to the hive or the core';
+    } else if (this.sectorDungeon?.breaches.refuses(hit.x, hit.z, fp.radius * 0.8)) {
+      valid = false;
+      message = 'Too close to the hive';
     } else if (!this.terrain.isLevel(sampleFootprintPoints(hit.x, hit.z, yaw, fp))) {
       valid = false;
       message = 'Too close to a wall, ledge or stairs';
@@ -4644,7 +4737,7 @@ export class XenocryptEngine {
           const pool: AlienSpeciesId[] = ['drone', 'stalker', 'squid', 'spitter', 'juggernaut'];
           this.spawnAlien(pool[Math.floor(Math.random() * pool.length)]);
         }
-        const titleCorpses = this.aliens.reduce((acc, a) => acc + (a.dead && !a.corpseDeposited ? 1 : 0), 0);
+        const titleCorpses = this.aliens.reduce((acc, a) => acc + (this.isLingeringCorpse(a) ? 1 : 0), 0);
         if (titleCorpses >= 5 && !this.cleanupSwarm.isAnyActive()) {
           this.cleanupSwarm.deploy();
         }
@@ -4675,7 +4768,7 @@ export class XenocryptEngine {
     this.corpseTargetsScratch.length = 0;
     for (let i = 0; i < this.aliens.length; i++) {
       const a = this.aliens[i];
-      if (a.dead && !a.corpseDeposited) {
+      if (this.isLingeringCorpse(a)) {
         this.corpseTargetsScratch.push(a);
       }
     }
@@ -4683,6 +4776,7 @@ export class XenocryptEngine {
     this.updateProjectiles(sdt);
     this.updateVortices(sdt);
     this.corePortals.update(sdt, this.elapsed);
+    this.liquidSplash.update(sdt);
     this.updateFX(sdt);
 
     this.hitMarker = Math.max(0, this.hitMarker - dt * 4.5);
@@ -4776,7 +4870,7 @@ export class XenocryptEngine {
     else this.renderer.render(this.scene, this.camera);
   }
 
-  /** Picks the score, the tracker pings and the noises the ship makes on its own */
+  /** Picks the score and the noises the ship makes on its own */
   private updateSoundscape(dt: number): void {
     this.soundscapeTimer -= dt;
     if (this.soundscapeTimer <= 0) {
@@ -4801,14 +4895,6 @@ export class XenocryptEngine {
     }
     if (this.mode !== 'play' || this.paused || this.director.active || this.gameOver || this.victory) return;
 
-    this.trackerPingTimer -= dt;
-    if (this.waveActive && this.trackerPingTimer <= 0) {
-      let nearest = Infinity;
-      for (const a of this.aliens) if (!a.dead) nearest = Math.min(nearest, Math.hypot(a.pos.x - this.playerPos.x, a.pos.z - this.playerPos.z));
-      this.trackerPingTimer = nearest < 32 ? 0.5 + nearest / 32 : 0.6;
-      // Up close the guns do the talking
-      if (nearest > 5 && nearest < 32) this.sound.playTrackerPing(nearest);
-    }
     this.hullNoiseTimer -= dt;
     if (this.hullNoiseTimer <= 0) {
       this.hullNoiseTimer = 7 + Math.random() * 13;
@@ -4816,11 +4902,8 @@ export class XenocryptEngine {
       const r = 12 + Math.random() * 18;
       const spot = { x: this.playerPos.x + Math.cos(a) * r, z: this.playerPos.z + Math.sin(a) * r };
       this.sound.playHullNoise(spot);
-      const portal = this.waveActive || Math.random() < 0.35 ? this.activeSector.spawnTiles[0] : null;
-      if (portal) {
-        const [x, z] = this.sGridToWorld(portal[0], portal[1]);
-        this.sound.playFarCall({ x, z });
-      }
+      const heard = this.currentGates().find((g) => g.role !== 'idle');
+      if (heard && (this.waveActive || Math.random() < 0.35)) this.sound.playFarCall(sectorGates(this.activeSector)[heard.number - 1]);
     }
     if (this.waveActive && this.coreHp < this.coreMaxHp * 0.3) {
       this.klaxonTimer -= dt;
@@ -4841,6 +4924,7 @@ export class XenocryptEngine {
   }
 
   private updateDungeon(dt: number): void {
+    this.refreshGates();
     const shieldRatio = this.mods.coreMaxShield > 0 ? this.coreShield / this.mods.coreMaxShield : 0;
     if (this.sectorDungeon) {
       const alert = this.mode === 'play' && ((this.waveActive && !this.victory) || this.cineAlarm) ? 1 : 0;
@@ -4876,6 +4960,7 @@ export class XenocryptEngine {
   private isCameraPointBlocked(x: number, y: number, z: number, pad = 0.45): boolean {
     if (y > this.terrain.ceilingAt(x, z) - (this.terrain.ceilingAt(x, z) < this.terrain.ceilingY ? 0.35 : 1.6)) return true;
     if (y < this.terrain.heightAt(x, z) + 0.3) return true;
+    if (this.sectorDungeon?.breaches.blocksPoint(x, y, z, Math.min(pad, 0.35))) return true;
     const d = this.terrain.wallDistance(x, z);
     if (d >= pad) return false;
     // Close to a bulkhead: only in the way if it is taller than the camera
@@ -5181,18 +5266,8 @@ export class XenocryptEngine {
       this.playerKnock.multiplyScalar(Math.pow(0.004, dt));
     }
 
-    const fromX = this.playerPos.x;
-    const fromZ = this.playerPos.z;
     this.movePlayerOnTerrain(nextX, nextZ);
     this.settlePlayerHeight(dt);
-    if (this.playerGrounded && this.dashTimer <= 0) {
-      this.stepDistance += Math.hypot(this.playerPos.x - fromX, this.playerPos.z - fromZ);
-      if (this.stepDistance > 3.3) {
-        this.stepDistance = 0;
-        this.stepLeft = !this.stepLeft;
-        this.sound.playFootstep(this.stepLeft, slowMult >= 1);
-      }
-    }
 
     this.playerRig.root.position.copy(this.playerPos);
 
@@ -5204,7 +5279,6 @@ export class XenocryptEngine {
     }
     this.playerRig.root.rotation.y = this.playerYaw;
     const armPitch = this.tacticalCam ? 0 : THREE.MathUtils.clamp(this.camPitch * 0.85, -0.75, 0.88);
-    this.playerRig.rightArm.rotation.x = armPitch;
 
     const muzzle = this.playerRig.muzzleWorldPos();
     const aimPoint = this.computeAimPoint(muzzle);
@@ -5291,14 +5365,29 @@ export class XenocryptEngine {
     }
   }
 
+  /** One of Patch's boots just came down */
+  private patchFootfall(pos: THREE.Vector3, left: boolean, weight: number): void {
+    if (this.mode !== 'play' || this.director.active) return;
+    this.sound.playFootstep(left, weight);
+    if (weight > 0.6) {
+      this.spawnPuff(pos, this.yAxis, 1, '#8d8a84', 0.16, 0.6 * weight, 0.5, 0.34, 0.13, 0.25);
+    }
+  }
+
   /** Walks in short strides so a dash can never skip through a wall, ledge or rail */
   private movePlayerOnTerrain(targetX: number, targetZ: number): void {
     const totalX = targetX - this.playerPos.x;
     const totalZ = targetZ - this.playerPos.z;
     const strides = Math.max(1, Math.ceil(Math.hypot(totalX, totalZ) / 0.35));
     const y = this.playerPos.y;
-    const resolve = (x: number, z: number) =>
-      this.pathfinder.resolvePlayerCollisions(x, z, XenocryptEngine.PLAYER_RADIUS, this.dungeon.propColliders, y);
+    const radius = XenocryptEngine.PLAYER_RADIUS;
+    const breaches = this.sectorDungeon?.breaches;
+    const resolve = (x: number, z: number) => {
+      const to = this.pathfinder.resolvePlayerCollisions(x, z, radius, this.dungeon.propColliders, y);
+      const out = breaches?.push(to.x, to.z, radius, y);
+      return out ? this.pathfinder.resolvePlayerCollisions(out[0], out[1], radius, this.dungeon.propColliders, y) : to;
+    };
+    const inBreach = (x: number, z: number) => Boolean(breaches?.push(x, z, radius * 0.7, y));
 
     for (let i = 0; i < strides; i++) {
       const { x, z } = this.playerPos;
@@ -5307,11 +5396,17 @@ export class XenocryptEngine {
       // Slide along one axis when the full stride is blocked
       for (const [tx, tz] of [[x + sx, z + sz], [x + sx, z], [x, z + sz], [x, z]]) {
         const to = resolve(tx, tz);
-        if (this.pathfinder.blocksPlayer(to.x, to.z, y)) continue;
+        if (this.pathfinder.blocksPlayer(to.x, to.z, y) || inBreach(to.x, to.z)) continue;
         this.playerPos.x = to.x;
         this.playerPos.z = to.z;
         break;
       }
+    }
+    // Swallowed after all (an old save, a gate that closed over him): straight out into the room
+    if (breaches && inBreach(this.playerPos.x, this.playerPos.z)) {
+      const [x, z] = breaches.eject(this.playerPos.x, this.playerPos.z, radius, y);
+      this.playerPos.x = x;
+      this.playerPos.z = z;
     }
   }
 
@@ -5395,6 +5490,16 @@ export class XenocryptEngine {
         normal: new THREE.Vector3(solid.nx, solid.ny, solid.nz),
         distance: solid.dist,
         kind: solid.kind === 'roof' ? 'ceiling' : solid.kind,
+      };
+    }
+    // A sealed breach is as good as hull
+    const seal = this.sectorDungeon?.breaches.raycastSeals(origin, dir, best ? (best as SurfaceHit).distance : maxDist);
+    if (seal) {
+      best = {
+        point: origin.clone().addScaledVector(dir, seal.distance),
+        normal: new THREE.Vector3(seal.site.nx, 0, seal.site.nz),
+        distance: seal.distance,
+        kind: 'wall',
       };
     }
 
@@ -5750,7 +5855,7 @@ export class XenocryptEngine {
     this.waveClock += dt;
     while (this.spawnQueue.length > 0 && this.spawnQueue[0].spawnAt <= this.waveClock) {
       const next = this.spawnQueue.shift()!;
-      this.spawnAlien(next.species, undefined, undefined, next.strain ?? null);
+      this.spawnAlien(next.species, undefined, undefined, next.strain ?? null, next.gate);
     }
     if (this.spawnQueue.length === 0 && this.aliens.filter((a) => !a.dead).length === 0 && !this.corePortals.busy) {
       this.waveActive = false;
@@ -6709,6 +6814,11 @@ export class XenocryptEngine {
     return -Math.atan2(ahead - behind, reach * 2);
   }
 
+  /** A body for the salvage drones; one that is in a liquid, or about to be, goes under by itself */
+  private isLingeringCorpse(a: AlienEntity): boolean {
+    return a.dead && !a.corpseDeposited && (a.corpseCarriedBy !== null || this.liquidSplash.fillAt(a.pos.x, a.pos.z) === null);
+  }
+
   /** Where a body comes to rest: the deck, or the bottom of a pit */
   private corpseFloorY(x: number, z: number): number {
     return this.terrain.kindAt(x, z) === 'solid' ? 0 : this.terrain.heightAt(x, z);
@@ -6892,13 +7002,27 @@ export class XenocryptEngine {
       const a = this.aliens[i];
       if (a.dead) {
         a.deathTimer += dt;
+        if (a.sinking) {
+          if (this.liquidSplash.sink(a, dt, this.elapsed)) {
+            this.gameplayGroup.remove(a.rig.root);
+            disposeAlienRig(a.rig);
+            this.aliens.splice(i, 1);
+          }
+          continue;
+        }
         if (a.corpseCarriedBy === null) {
           // Slide corpse along the floor from projectile/explosion momentum with strong ground drag
           if (a.vel.lengthSq() > 0.0004) {
             const slideR = a.corpseRadius * 0.72;
             const nx = a.pos.x + a.vel.x * dt;
             const nz = a.pos.z + a.vel.z * dt;
-            const resolved = this.pathfinder.resolveAllCollisions(nx, nz, slideR);
+            // The rim holds back a body on the deck, not one that is already in the air over a pit
+            const reach = 0.9 / a.vel.length();
+            const overRim =
+              a.corpseY > this.corpseFloorY(a.pos.x, a.pos.z) + 0.05 &&
+              (this.terrain.kindAt(nx, nz) === 'pit' || this.terrain.kindAt(nx + a.vel.x * reach, nz + a.vel.z * reach) === 'pit');
+            const [freeX, freeZ] = overRim ? this.terrain.pushOut(nx, nz, slideR) : [0, 0];
+            const resolved = overRim ? { x: freeX, z: freeZ } : this.pathfinder.resolveAllCollisions(nx, nz, slideR);
             // Bodies may tumble down off a ledge but never climb one
             const topY = a.corpseY + 0.7;
             const open = (x: number, z: number) =>
@@ -6926,6 +7050,10 @@ export class XenocryptEngine {
           if (!a.rig.deathSettled) {
             updateAlienRigAnimation(a.rig, this.elapsed, 'die', 0, false, dt);
           }
+          // Nothing piles up in a pit
+          const overPit = this.terrain.kindAt(a.pos.x, a.pos.z) === 'pit';
+          if (overPit) a.corpseRestY = this.corpseFloorY(a.pos.x, a.pos.z);
+          const fallSpeed = a.corpseVelY;
           // Smooth gravity settle onto the floor or corpse pile below (also reacts when drones lift a corpse underneath!)
           if (a.corpseY < a.corpseRestY) {
             a.corpseY = THREE.MathUtils.lerp(a.corpseY, a.corpseRestY, Math.min(1, dt * 8));
@@ -6933,7 +7061,7 @@ export class XenocryptEngine {
           } else if (a.corpseY > a.corpseRestY + 0.004 || a.corpseVelY < 0) {
             a.corpseVelY += 20.0 * dt;
             a.corpseY = Math.max(a.corpseRestY, a.corpseY - a.corpseVelY * dt);
-            if (a.corpseY === a.corpseRestY && a.corpseVelY > 3.0) {
+            if (a.corpseY === a.corpseRestY && a.corpseVelY > 3.0 && !overPit) {
               this.spawnPuff(
                 this.tmpV1.set(a.pos.x, a.corpseY + 0.15, a.pos.z),
                 this.yAxis,
@@ -6949,7 +7077,13 @@ export class XenocryptEngine {
               a.corpseVelY = 0;
             }
           }
-          if (this.terrain.kindAt(a.pos.x, a.pos.z) === 'pit' && a.corpseY <= a.corpseRestY + 0.05) {
+          if (overPit && a.corpseY <= a.corpseRestY + 0.05) {
+            const liquid = this.liquidSplash.fillAt(a.pos.x, a.pos.z);
+            if (liquid) {
+              this.liquidSplash.swallow(a, liquid, fallSpeed);
+              anyCorpseMoved = true;
+              continue;
+            }
             // Swallowed by the pit: nothing left for the salvage drones
             this.spawnBurst(a.pos.x, a.corpseY + 0.4, a.pos.z, 12, ALIEN_SPECIES[a.species].acidColor, 6);
             this.gameplayGroup.remove(a.rig.root);
@@ -7146,6 +7280,12 @@ export class XenocryptEngine {
           breachingBlock =
             this.towers.find((t) => t.id === st.targetTowerId && TOWER_MAP[t.type].blocksGround) ?? null;
         }
+      }
+
+      const exit = a.age < 6 && !breachingBlock ? gateExit(sectorGates(this.activeSector), a.pos.x, a.pos.z) : null;
+      if (exit) {
+        dx += (exit.nx - dx) * exit.pull;
+        dz += (exit.nz - dz) * exit.pull;
       }
 
       a.meleeCooldown = Math.max(0, a.meleeCooldown - dt);
@@ -8194,7 +8334,7 @@ export class XenocryptEngine {
       a.pileTiltZ = stack.tiltZ;
 
       // Safety cap so extreme endless surges auto-trigger cleanup drones
-      const corpseCount = this.aliens.reduce((acc, x) => acc + (x.dead && !x.corpseDeposited ? 1 : 0), 0);
+      const corpseCount = this.aliens.reduce((acc, x) => acc + (this.isLingeringCorpse(x) ? 1 : 0), 0);
       if (corpseCount >= XenocryptEngine.MAX_LINGERING_CORPSES && !this.cleanupSwarm.isAnyActive()) {
         this.cleanupSwarm.deploy();
       }
@@ -8229,10 +8369,10 @@ export class XenocryptEngine {
         a.pos.z,
         a.species === 'matriarch' ? 2.4 : a.species === 'juggernaut' ? 1.8 : a.species === 'drone' ? 0.65 : 1.1
       );
-      this.spawnBurst(a.pos.x, a.pos.y + (a.flying ? 2.2 : 1.1) + a.hoverY, a.pos.z, a.species === 'matriarch' ? 28 : 14, spec.acidColor, 9);
+      if (!impulse?.drowned) this.spawnBurst(a.pos.x, a.pos.y + (a.flying ? 2.2 : 1.1) + a.hoverY, a.pos.z, a.species === 'matriarch' ? 28 : 14, spec.acidColor, 9);
       this.spawnDecal(a.pos.x, a.pos.z, spec.acidColor, a.species === 'matriarch' ? 2.4 : 1.15);
       if (a.species === 'matriarch' || a.species === 'juggernaut') {
-        this.spawnShockwave(a.pos.x, a.pos.y + 0.3, a.pos.z, 6.2, spec.bioColor, 0.55);
+        if (!impulse?.drowned) this.spawnShockwave(a.pos.x, a.pos.y + 0.3, a.pos.z, 6.2, spec.bioColor, 0.55);
         this.recoilShake = 1.0;
       }
     }
@@ -8310,8 +8450,11 @@ export class XenocryptEngine {
       swallowed: (a) => {
         const by = a.launch?.by;
         const fromPlayer = a.launch?.fromPlayer ?? false;
-        this.sound.playAlienFall(a.pos);
-        this.damageAlien(a, a.hp + a.maxHp * 2, true, false, fromPlayer ? 'player' : 'tower', by, { kind: 'burn' });
+        const liquid = this.liquidSplash.fillAt(a.pos.x, a.pos.z);
+        const speed = -(a.launch?.vy ?? 0);
+        if (!liquid) this.sound.playAlienFall(a.pos);
+        this.damageAlien(a, a.hp + a.maxHp * 2, true, false, fromPlayer ? 'player' : 'tower', by, { kind: 'burn', drowned: liquid !== null });
+        if (liquid) this.liquidSplash.swallow(a, liquid, speed);
       },
     });
   }
@@ -8407,10 +8550,9 @@ export class XenocryptEngine {
   /** Follows the flow field from a breach to the core, the way a drone would */
   private traceSwarmRoute(): { route: THREE.Vector3[]; breach: THREE.Vector3; into: THREE.Vector3 } {
     const [cx, cz] = this.getActiveCoreWorldCenter();
-    const tile = this.activeSector.spawnTiles[0];
-    let [x, z] = this.sGridToWorld(tile[0], tile[1]);
-    const breach = new THREE.Vector3(x, this.groundY(x, z), z);
-    const pts = [breach.clone()];
+    const gate = sectorGates(this.activeSector)[0];
+    let [x, z] = this.sGridToWorld(...gate.tiles[0]);
+    const pts = [new THREE.Vector3(x, this.groundY(x, z), z)];
     for (let i = 0; i < 700 && Math.hypot(cx - x, cz - z) > 6; i++) {
       const st = this.pathfinder.getSteering(x, z, 'shortest', 0, 0.8);
       const l = Math.hypot(st.dx, st.dz);
@@ -8425,25 +8567,26 @@ export class XenocryptEngine {
       const b = pts[Math.min(pts.length - 1, i + 1)];
       return new THREE.Vector3((a.x + p.x * 2 + b.x) / 4, (a.y + p.y * 2 + b.y) / 4, (a.z + p.z * 2 + b.z) / 4);
     });
-    // The hive mouth stands against the wall behind the spawn tiles, facing the room
-    const cl = clusterSpawnTiles(this.activeSector.spawnTiles, 4.5)[0];
-    const [sx, sz] = this.sGridToWorld(cl.col, cl.row);
-    const [ax, az] = this.terrain.awayFromWall(sx, sz);
-    const back = Math.max(0, Math.min(4.2, this.terrain.wallDistance(sx, sz) - 0.9));
-    const mouth = new THREE.Vector3(sx - ax * back, this.groundY(sx, sz), sz - az * back);
-    return { route, breach: mouth, into: new THREE.Vector3(ax, 0, az).normalize() };
+    return { route, breach: new THREE.Vector3(gate.x, gate.y, gate.z), into: new THREE.Vector3(gate.nx, 0, gate.nz) };
   }
 
   private playIntro(): void {
     this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
     const { breach, into } = this.traceSwarmRoute();
     let crawlers: AlienEntity[] = [];
+    // The first breach is torn open before the player's eyes
+    this.cineSealed = true;
+    this.refreshGates();
     this.radio.clear();
     this.director.play(
       introScene(this.cineHost, {
         patch: { pos: this.playerPos.clone(), yaw: this.playerYaw },
         breach,
         into,
+        openBreach: () => {
+          this.cineSealed = false;
+          this.refreshGates(true);
+        },
         spawnCrawlers: () => {
           for (let i = 0; i < 6; i++) {
             const side = (i % 3) - 1;
@@ -8466,6 +8609,7 @@ export class XenocryptEngine {
           this.cineAlarm = on;
         },
         done: () => {
+          this.cineSealed = false;
           this.endCinematic();
           this.radio.enqueue('sector_airlock_intro', { replace: true });
           this.sound.playPatchChirp('curious');
@@ -8577,6 +8721,7 @@ export class XenocryptEngine {
     const fallen = Math.min(1, (XenocryptEngine.REBOOT_SECONDS - this.playerDownTimer) * 3.2);
     root.rotation.x = -1.35 * fallen * fallen;
     root.position.set(this.playerPos.x, this.playerPos.y + 0.25 * fallen, this.playerPos.z);
+    this.playerRig.updateDown();
     if (Math.random() < dt * 7) this.spawnBurst(this.playerPos.x, this.playerPos.y + 0.6, this.playerPos.z, 3, '#8fe6ff', 4);
     this.laserBeamMesh.visible = false;
     this.laserBeamCore.visible = false;
@@ -9882,6 +10027,19 @@ export class XenocryptEngine {
     if (this.mode !== 'play' || this.director.active) return;
 
     const proj = this.tmpOverlayProj;
+    if (this.tacticalCam) {
+      drawDefenseOverlay(
+        ctx,
+        this.buildDefenseMarks(),
+        (x, y, z) => {
+          proj.set(x, y, z).project(this.camera);
+          return proj.z > 1 ? null : [(proj.x * 0.5 + 0.5) * w, (-proj.y * 0.5 + 0.5) * h];
+        },
+        THREE.MathUtils.clamp(Math.min(w / 1600, h / 860), 0.6, 1.7),
+        this.aimedTowerId,
+        this.removeMode ? this.hoveredRemoveTowerId : null
+      );
+    }
     for (const a of this.aliens) {
       if (a.dead || a.opacity < 0.4) continue;
       if (a.hp >= a.maxHp && a.slowTimer <= 0 && a.stunTimer <= 0 && a.crushPhase === 'none' && a.species !== 'matriarch') continue;
@@ -9964,25 +10122,6 @@ export class XenocryptEngine {
     return this.activeSector.shortName;
   }
 
-  /** Motion tracker contacts, relative to the way PATCH faces: x right, z ahead, in metres */
-  private buildTracker(): Pick<HudSnapshot, 'tracker' | 'trackerNearest'> {
-    const tracker: HudSnapshot['tracker'] = [];
-    let nearest = Infinity;
-    if (this.mode === 'play') {
-      const s = Math.sin(this.camYaw);
-      const c = Math.cos(this.camYaw);
-      for (const a of this.aliens) {
-        if (a.dead) continue;
-        const dx = a.pos.x - this.playerPos.x;
-        const dz = a.pos.z - this.playerPos.z;
-        const d = Math.hypot(dx, dz);
-        nearest = Math.min(nearest, d);
-        if (d < 46) tracker.push({ x: dx * c - dz * s, z: -dx * s - dz * c, big: a.maxHp > 700 });
-      }
-    }
-    return { tracker, trackerNearest: Number.isFinite(nearest) ? nearest : null };
-  }
-
   private describeWave(): HudSnapshot['nextWave'] {
     const waves = this.activeSector.waves;
     const def = waves[(this.activeSectorWave - 1) % waves.length];
@@ -9994,7 +10133,7 @@ export class XenocryptEngine {
       counts.set(e.species, (counts.get(e.species) ?? 0) + n);
     }
     const entries = [...counts].map(([species, count]) => ({ species, count })).sort((a, b) => ALIEN_SPECIES[a.species].hp - ALIEN_SPECIES[b.species].hp);
-    return { title: def.title, entries };
+    return { title: def.title, entries, gates: def.gates };
   }
 
   private buildHudSnapshot(): HudSnapshot {
@@ -10115,7 +10254,6 @@ export class XenocryptEngine {
       sentries: this.towers
         .filter((t) => t.type === 'sentry')
         .map((t) => ({ id: t.id, tier: t.tier, ammo: Math.ceil(t.ammo), max: t.ammoMax, reload: t.reloadTimer / XenocryptEngine.SENTRY_RELOAD_SECONDS, firing: t.cooldown > 0 && t.muzzleFlashTimer > -0.4 && t.reloadTimer <= 0 && t.recoilVel !== 0 })),
-      ...this.buildTracker(),
       gameOver: this.gameOver && !this.director.active,
       victory: this.victory && !this.director.active,
       fps: this.fps,
@@ -10173,8 +10311,25 @@ export class XenocryptEngine {
       terrain: this.terrain,
       player: { x: this.playerPos.x, z: this.playerPos.z, yaw: this.playerYaw },
       enemies,
+      defenses: this.buildDefenseMarks(),
+      gates: this.currentGates().map((g) => {
+        const { x, z } = sectorGates(this.activeSector)[g.number - 1];
+        return { ...g, x, z };
+      }),
       breached: this.coreBreachTimer > 0,
     };
+  }
+
+  private buildDefenseMarks(): DefenseMark[] {
+    return this.towers.map((t) => ({
+      id: t.id,
+      group: defenseGroup(t.type, t.mountKind),
+      x: t.pos.x,
+      y: t.pos.y,
+      z: t.pos.z,
+      yaw: t.yaw,
+      damaged: isBarricadeDamaged(t.type, t.hp, t.maxHp),
+    }));
   }
 
   private emitHud(): void {
