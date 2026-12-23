@@ -1,0 +1,77 @@
+import { SOUND_NAMES, renderSound, type SoundName } from './gunfire';
+
+/** Takes kept of each sound, so a gun firing fast never repeats itself. One is enough where not listed */
+const TAKES: Partial<Record<SoundName, number>> = {
+  pistol: 4,
+  rifle: 5,
+  shotgun: 3,
+  frost_gun: 3,
+  howitzer: 2,
+  sentry_tail: 2,
+  casing: 4,
+  explosion: 3,
+  railgun: 2,
+  tesla: 4,
+  zap: 3,
+  frost_burst: 2,
+  frost_vent: 2,
+  spikes: 3,
+  saw_launch: 2,
+  saw_bite: 3,
+  flame: 3,
+  cutter: 3,
+  mag_launch: 2,
+  hit: 5,
+  hit_crit: 3,
+};
+
+/** Renders the weapon sounds in small steps once audio is allowed, and hands out a different take each time */
+export class SoundBank {
+  private readonly takes = new Map<string, AudioBuffer>();
+  private readonly last = new Map<SoundName, number>();
+  private timer = 0;
+
+  constructor(private readonly ctx: BaseAudioContext) {
+    // First takes of everything before second takes of anything
+    const queue: Array<[SoundName, number]> = [];
+    for (let take = 0; take < 5; take++) {
+      for (const name of SOUND_NAMES) if (take < (TAKES[name] ?? 1)) queue.push([name, take]);
+    }
+    const next = (): void => {
+      const job = queue.shift();
+      if (!job) return;
+      this.take(...job);
+      this.timer = window.setTimeout(next, 24);
+    };
+    this.timer = window.setTimeout(next, 0);
+  }
+
+  public dispose(): void {
+    window.clearTimeout(this.timer);
+    this.takes.clear();
+  }
+
+  public get(name: SoundName): AudioBuffer {
+    const count = TAKES[name] ?? 1;
+    let take = 0;
+    if (count > 1) {
+      const prev = this.last.get(name) ?? 0;
+      take = (prev + 1 + Math.floor(Math.random() * (count - 1))) % count;
+      this.last.set(name, take);
+    }
+    return this.take(name, take);
+  }
+
+  /** Waits for nobody: a sound asked for before its turn is rendered on the spot, in a few milliseconds */
+  private take(name: SoundName, take: number): AudioBuffer {
+    const key = `${name}:${take}`;
+    let buf = this.takes.get(key);
+    if (!buf) {
+      const { channels } = renderSound(name, take, this.ctx.sampleRate);
+      buf = this.ctx.createBuffer(channels.length, channels[0].length, this.ctx.sampleRate);
+      channels.forEach((d, i) => buf!.copyToChannel(d, i));
+      this.takes.set(key, buf);
+    }
+    return buf;
+  }
+}

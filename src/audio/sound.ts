@@ -1,5 +1,7 @@
 import type { WeaponId } from '../types';
+import type { SoundName } from './gunfire';
 import { MusicEngine, type MusicScene, type MusicStinger } from './music';
+import { SoundBank } from './soundBank';
 
 export interface AudioPos {
   x: number;
@@ -17,18 +19,37 @@ interface SpatialParams {
 
 interface LaserRig {
   bus: GainNode;
-  coreGain: GainNode;
-  sizzleGain: GainNode;
-  hitGain: GainNode;
-  sizzleFilter: BiquadFilterNode;
-  osc1: OscillatorNode;
-  osc2: OscillatorNode;
-  osc3: OscillatorNode;
-  lfo1: OscillatorNode;
-  lfo2: OscillatorNode;
-  airSrc: AudioBufferSourceNode;
-  hitSrc: AudioBufferSourceNode;
+  biteGain: GainNode;
+  arcSrc: AudioBufferSourceNode;
+  biteSrc: AudioBufferSourceNode;
   active: boolean;
+}
+
+/** One sentry holding its trigger down */
+interface SentryVoice {
+  pos: AudioPos;
+  barrels: 1 | 3 | 6;
+  pitch: number;
+  src: AudioBufferSourceNode;
+  /** Opens and shuts with the trigger */
+  gate: GainNode;
+  level: GainNode;
+  air: BiquadFilterNode;
+  pan: StereoPannerNode | null;
+  wet: GainNode;
+  /** Context time at which it falls silent unless another shot comes first */
+  until: number;
+}
+
+/** Transparent up to 0.8, then bends over, so gunfire over gunfire never breaks up. Spans inputs of -2 to 2 */
+function makeCeilingCurve(samples = 4097): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(new ArrayBuffer(samples * 4));
+  for (let i = 0; i < samples; i++) {
+    const x = (i / (samples - 1)) * 4 - 2;
+    const a = Math.abs(x);
+    curve[i] = Math.sign(x) * (a < 0.8 ? a : 0.8 + 0.19 * Math.tanh((a - 0.8) / 0.19));
+  }
+  return curve;
 }
 
 function makeDriveCurve(amount: number, samples = 1024): Float32Array<ArrayBuffer> {
@@ -77,11 +98,14 @@ export class SoundEngine {
   private hardDriveCurve: Float32Array<ArrayBuffer> = makeDriveCurve(4.6);
 
   private laserRig: LaserRig | null = null;
+  private bank: SoundBank | null = null;
+  private sentryBus: GainNode | null = null;
+  private readonly sentries = new Map<number, SentryVoice>();
   private ambientStarted = false;
   private sceneMixTarget = 1.0;
   private ambientLevelTarget = 0.01;
   private activeVoices = 0;
-  private readonly maxVoices = 30;
+  private readonly maxVoices = 44;
   private cooldowns = new Map<string, number>();
 
   // Listener basis updated once per frame from camera
@@ -143,7 +167,13 @@ export class SoundEngine {
     sceneGain.connect(subGuard);
     subGuard.connect(limiter);
     limiter.connect(masterGain);
-    masterGain.connect(ctx.destination);
+    const intoCeiling = ctx.createGain();
+    intoCeiling.gain.value = 0.5;
+    const ceiling = ctx.createWaveShaper();
+    ceiling.curve = makeCeilingCurve();
+    masterGain.connect(intoCeiling);
+    intoCeiling.connect(ceiling);
+    ceiling.connect(ctx.destination);
 
     // Dry SFX bus + subtle metallic atrium convolution reverb bus
     const sfxDryBus = ctx.createGain();
@@ -187,7 +217,11 @@ export class SoundEngine {
     this.sceneGain = sceneGain;
     this.masterGain = masterGain;
 
+    this.sentryBus = ctx.createGain();
+    this.sentryBus.connect(sfxDryBus);
+
     this.buildNoiseBuffers(ctx);
+    this.bank = new SoundBank(ctx);
     this.startAmbient();
     this.music = new MusicEngine(ctx, musicGain);
     this.music.start();
@@ -196,6 +230,10 @@ export class SoundEngine {
 
   public dispose(): void {
     this.stopLaserInternal(true);
+    this.stopSentries();
+    this.bank?.dispose();
+    this.bank = null;
+    this.sentryBus = null;
     this.music?.stop();
     this.music = null;
     if (this.ambientSrc) {
@@ -238,6 +276,7 @@ export class SoundEngine {
     this.muted = muted;
     if (muted) {
       this.updatePlayerLaser(false, false, 1);
+      this.stopSentries();
     }
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.82 * this.masterVolume, this.ctx.currentTime, 0.035);
@@ -266,6 +305,7 @@ export class SoundEngine {
     this.paused = paused;
     if (paused) {
       this.updatePlayerLaser(false, false, 1);
+      this.stopSentries();
     }
     this.setSceneMix(this.currentSceneMode);
     if (this.musicGain && this.ctx) {
@@ -284,6 +324,7 @@ export class SoundEngine {
     const len = Math.hypot(rightX, rightZ) || 1;
     this.rightX = rightX / len;
     this.rightZ = rightZ / len;
+    this.updateSentries();
   }
 
   public setSceneMix(mode: 'title' | 'play' | 'staging' | 'upgrades' | 'lab'): void {
@@ -753,132 +794,163 @@ export class SoundEngine {
     }
   }
 
+  // ===================== RECORDED WEAPON SOUNDS =====================
+
+  /** Plays one take from the bank through a voice of its own, a touch faster or slower every time */
+  private playTake(name: SoundName, sp: SpatialParams, gain: number, options?: { rate?: number; delay?: number; ui?: boolean }): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.bank) return;
+    const buffer = this.bank.get(name);
+    const rate = (options?.rate ?? 1) * randRange(0.965, 1.035);
+    const delay = options?.delay ?? 0;
+    const out = this.createVoiceOutput({ ...sp, gain: sp.gain * gain }, delay + buffer.duration / rate, { ui: options?.ui });
+    if (!out) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    src.connect(out.in);
+    src.start(ctx.currentTime + delay);
+  }
+
+  // ===================== SENTRY FIRE =====================
+
+  /**
+   * One shot from a sentry. A rotary cannon is not a row of bangs but one long rip, so the gun has a
+   * voice that runs until shots stop coming; every shot keeps it open for `interval` seconds more.
+   */
+  public fireSentry(id: number, pos: AudioPos, barrels: 1 | 3 | 6, interval: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.bank || !this.sentryBus || !this.reverbSend || this.muted || this.paused) return;
+    const now = ctx.currentTime;
+    // Frames do not land exactly on the shot, so it holds on a little past the next one
+    const until = now + interval + 0.075;
+
+    let v = this.sentries.get(id);
+    if (v && (v.barrels !== barrels || now >= v.until)) {
+      this.endSentry(id, v, false);
+      v = undefined;
+    }
+    if (!v) {
+      if (this.sentries.size >= 8 || this.getSpatial(pos, 0, 15, 78).skip) return;
+      const src = ctx.createBufferSource();
+      src.buffer = this.bank.get(barrels === 6 ? 'sentry_6' : barrels === 3 ? 'sentry_3' : 'sentry_1');
+      src.loop = true;
+      // No two guns run at quite the same speed, or they would merge into one
+      const pitch = 0.972 + ((id * 0.618034) % 1) * 0.056;
+      src.playbackRate.setValueAtTime(pitch * 0.8, now);
+      src.playbackRate.linearRampToValueAtTime(pitch, now + 0.15);
+      const gate = ctx.createGain();
+      gate.gain.setValueAtTime(1, now);
+      const level = ctx.createGain();
+      const air = ctx.createBiquadFilter();
+      air.type = 'lowpass';
+      air.Q.value = 0.55;
+      const wet = ctx.createGain();
+      const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+      src.connect(gate);
+      gate.connect(air);
+      air.connect(level);
+      const last: AudioNode = pan ?? level;
+      if (pan) level.connect(pan);
+      last.connect(this.sentryBus);
+      last.connect(wet);
+      wet.connect(this.reverbSend);
+      v = { pos: { ...pos }, barrels, pitch, src, gate, level, air, pan, wet, until };
+      this.placeSentry(v, true);
+      src.start(now, Math.random() * src.buffer.duration);
+      const nodes: AudioNode[] = [src, gate, level, air, wet];
+      if (pan) nodes.push(pan);
+      src.onended = () => nodes.forEach((n) => n.disconnect());
+      this.sentries.set(id, v);
+      this.balanceSentries();
+    }
+    v.until = until;
+    v.gate.gain.cancelScheduledValues(now);
+    v.gate.gain.setTargetAtTime(0, until, 0.011);
+    v.src.stop(until + 0.16);
+  }
+
+  /** Keeps each running gun where it stands as the camera turns, and lets go of those that have stopped */
+  private updateSentries(): void {
+    if (!this.ctx || this.sentries.size === 0) return;
+    const now = this.ctx.currentTime;
+    for (const [id, v] of this.sentries) {
+      if (now >= v.until - 0.02) this.endSentry(id, v, now < v.until + 0.2);
+      else this.placeSentry(v, false);
+    }
+  }
+
+  private placeSentry(v: SentryVoice, atOnce: boolean): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const sp = this.getSpatial(v.pos, 0.07, 15, 78);
+    const set = (p: AudioParam, value: number): void => {
+      if (atOnce) p.setValueAtTime(value, now);
+      else p.setTargetAtTime(value, now, 0.03);
+    };
+    set(v.level.gain, sp.gain * (v.barrels === 6 ? 0.74 : v.barrels === 3 ? 0.68 : 0.62));
+    set(v.air.frequency, sp.cutoff);
+    set(v.wet.gain, sp.wet);
+    if (v.pan) set(v.pan.pan, sp.pan);
+  }
+
+  private endSentry(id: number, v: SentryVoice, echo: boolean): void {
+    this.sentries.delete(id);
+    this.balanceSentries();
+    if (!echo) return;
+    const sp = this.getSpatial(v.pos, 0.1, 15, 78);
+    if (!sp.skip && this.canPlay('sentry_tail', 45)) this.playTake('sentry_tail', sp, 0.36);
+  }
+
+  /** A battery is louder than one gun, but not eight times louder */
+  private balanceSentries(): void {
+    if (!this.ctx || !this.sentryBus) return;
+    this.sentryBus.gain.setTargetAtTime(Math.pow(Math.max(1, this.sentries.size), -0.55), this.ctx.currentTime, 0.04);
+  }
+
+  private stopSentries(): void {
+    const now = this.ctx?.currentTime ?? 0;
+    for (const v of this.sentries.values()) {
+      v.gate.gain.cancelScheduledValues(now);
+      v.gate.gain.setTargetAtTime(0, now, 0.02);
+      v.src.stop(now + 0.2);
+    }
+    this.sentries.clear();
+    this.balanceSentries();
+  }
+
   // ===================== CONTINUOUS PLAYER LASER BEAM =====================
 
+  /** The Helion is a cutting torch the size of a rifle: a hard electric arc, and burning steel where it lands */
   private ensureLaserRig(): LaserRig | null {
     if (this.laserRig) return this.laserRig;
     const ctx = this.ctx;
-    if (!ctx || !this.sfxDryBus || !this.reverbSend || !this.pinkBuffer) return null;
+    if (!ctx || !this.bank || !this.sfxDryBus || !this.reverbSend) return null;
 
     const bus = ctx.createGain();
-    bus.gain.value = 0.0001;
-
+    bus.gain.value = 0;
     const wetSend = ctx.createGain();
-    wetSend.gain.value = 0.14;
+    wetSend.gain.value = 0.16;
     bus.connect(this.sfxDryBus);
     bus.connect(wetSend);
     wetSend.connect(this.reverbSend);
 
-    // Coherent harmonic beam core (clean sine/soft-triangle stack, NO sawtooth machine-gunning)
-    const coreGain = ctx.createGain();
-    coreGain.gain.value = 0.42;
+    const arcSrc = ctx.createBufferSource();
+    arcSrc.buffer = this.bank.get('beam_loop');
+    arcSrc.loop = true;
+    arcSrc.connect(bus);
 
-    const coreLp = ctx.createBiquadFilter();
-    coreLp.type = 'lowpass';
-    coreLp.frequency.value = 1350;
-    coreLp.Q.value = 0.9;
+    const biteGain = ctx.createGain();
+    biteGain.gain.value = 0;
+    const biteSrc = ctx.createBufferSource();
+    biteSrc.buffer = this.bank.get('beam_bite');
+    biteSrc.loop = true;
+    biteSrc.connect(biteGain);
+    biteGain.connect(bus);
 
-    const osc1 = ctx.createOscillator();
-    osc1.type = 'sine';
-    osc1.frequency.value = 185;
-
-    const osc2 = ctx.createOscillator();
-    osc2.type = 'sine';
-    osc2.frequency.value = 371.4; // subtle warm octave chorus
-
-    const osc3 = ctx.createOscillator();
-    osc3.type = 'triangle';
-    osc3.frequency.value = 555;
-    const o3g = ctx.createGain();
-    o3g.gain.value = 0.18;
-
-    const o2g = ctx.createGain();
-    o2g.gain.value = 0.34;
-
-    // Gentle living energy shimmer (slow LFO drift, NOT rapid clicking modulation)
-    const lfo1 = ctx.createOscillator();
-    lfo1.type = 'sine';
-    lfo1.frequency.value = 4.6;
-    const lfo1g = ctx.createGain();
-    lfo1g.gain.value = 3.2;
-
-    const lfo2 = ctx.createOscillator();
-    lfo2.type = 'sine';
-    lfo2.frequency.value = 11.4;
-    const lfo2g = ctx.createGain();
-    lfo2g.gain.value = 1.8;
-
-    lfo1.connect(lfo1g);
-    lfo1g.connect(osc1.frequency);
-    lfo1g.connect(osc2.frequency);
-    lfo2.connect(lfo2g);
-    lfo2g.connect(osc3.frequency);
-
-    osc1.connect(coreLp);
-    osc2.connect(o2g);
-    o2g.connect(coreLp);
-    osc3.connect(o3g);
-    o3g.connect(coreLp);
-    coreLp.connect(coreGain);
-    coreGain.connect(bus);
-
-    // Ionized air sizzle along the focused lance
-    const airSrc = ctx.createBufferSource();
-    airSrc.buffer = this.pinkBuffer;
-    airSrc.loop = true;
-
-    const sizzleFilter = ctx.createBiquadFilter();
-    sizzleFilter.type = 'bandpass';
-    sizzleFilter.frequency.value = 2800;
-    sizzleFilter.Q.value = 2.6;
-
-    const sizzleGain = ctx.createGain();
-    sizzleGain.gain.value = 0.16;
-
-    airSrc.connect(sizzleFilter);
-    sizzleFilter.connect(sizzleGain);
-    sizzleGain.connect(bus);
-
-    // Contact plasma-sear hiss when beam is actively burning target/surface
-    const hitSrc = ctx.createBufferSource();
-    hitSrc.buffer = this.pinkBuffer;
-    hitSrc.loop = true;
-
-    const hitFilter = ctx.createBiquadFilter();
-    hitFilter.type = 'bandpass';
-    hitFilter.frequency.value = 3900;
-    hitFilter.Q.value = 1.4;
-
-    const hitGain = ctx.createGain();
-    hitGain.gain.value = 0.0001;
-
-    hitSrc.connect(hitFilter);
-    hitFilter.connect(hitGain);
-    hitGain.connect(bus);
-
-    osc1.start();
-    osc2.start();
-    osc3.start();
-    lfo1.start();
-    lfo2.start();
-    airSrc.start();
-    hitSrc.start(ctx.currentTime, 0.7);
-
-    this.laserRig = {
-      bus,
-      coreGain,
-      sizzleGain,
-      hitGain,
-      sizzleFilter,
-      osc1,
-      osc2,
-      osc3,
-      lfo1,
-      lfo2,
-      airSrc,
-      hitSrc,
-      active: false,
-    };
+    arcSrc.start();
+    biteSrc.start();
+    this.laserRig = { bus, biteGain, arcSrc, biteSrc, active: false };
     return this.laserRig;
   }
 
@@ -888,21 +960,15 @@ export class SoundEngine {
     const now = this.ctx.currentTime;
     rig.active = false;
     this.holdParam(rig.bus.gain, now);
-    this.holdParam(rig.hitGain.gain, now);
-    if (immediate) {
-      rig.bus.gain.setValueAtTime(0.0001, now);
-      rig.hitGain.gain.setValueAtTime(0.0001, now);
-      return;
-    }
-    rig.bus.gain.setTargetAtTime(0.0001, now, 0.035);
-    rig.hitGain.gain.setTargetAtTime(0.0001, now, 0.025);
+    if (immediate) rig.bus.gain.setValueAtTime(0, now);
+    else rig.bus.gain.setTargetAtTime(0, now, 0.014);
   }
 
   public updatePlayerLaser(active: boolean, hitting: boolean, widthMult = 1): void {
     if (!active || this.muted || !this.ctx || !this.sfxDryBus) {
       if (this.laserRig?.active) {
         this.stopLaserInternal(this.muted);
-        if (!this.muted) this.playLaserShutdown();
+        if (!this.muted) this.playTake('beam_cut', this.getSpatial(undefined, 0.12), 0.42);
       }
       return;
     }
@@ -910,153 +976,59 @@ export class SoundEngine {
     const rig = this.ensureLaserRig();
     if (!rig) return;
     const now = this.ctx.currentTime;
-    const power = clamp(0.88 + (widthMult - 1) * 0.16, 0.85, 1.25);
+    const power = clamp(0.92 + (widthMult - 1) * 0.16, 0.88, 1.2);
 
     if (!rig.active) {
       rig.active = true;
-      // Smooth optical ignition transient (plays ONCE when beam turns on)
-      this.playLaserIgnition();
-      rig.osc1.frequency.setTargetAtTime(192 * Math.min(1.12, power), now, 0.04);
-      rig.osc2.frequency.setTargetAtTime(385.5 * Math.min(1.12, power), now, 0.04);
-      rig.osc3.frequency.setTargetAtTime(576 * Math.min(1.12, power), now, 0.04);
+      this.playTake('beam_strike', this.getSpatial(undefined, 0.1), 0.6);
+      // A wider beam draws more and burns lower
+      rig.arcSrc.playbackRate.setValueAtTime(1.04 - (power - 0.92) * 0.6, now);
+      this.holdParam(rig.bus.gain, now);
     }
 
-    rig.bus.gain.setTargetAtTime(0.29 * power, now, 0.028);
-    rig.sizzleFilter.frequency.setTargetAtTime(hitting ? 3200 : 2550, now, 0.05);
-    rig.sizzleGain.gain.setTargetAtTime(hitting ? 0.34 : 0.22, now, 0.04);
-    rig.hitGain.gain.setTargetAtTime(hitting ? 0.32 : 0.0001, now, 0.035);
-  }
-
-  private playLaserIgnition(): void {
-    const out = this.createVoiceOutput(this.getSpatial(undefined, 0.22), 0.22);
-    if (!out) return;
-    this.oscAt(out.in, 0, 1480, 420, 0.085, 'sine', 0.16, 0.003);
-    this.oscAt(out.in, 0, 110, 198, 0.09, 'triangle', 0.16, 0.005, 700);
-    this.noiseAt(out.in, 'pink', 0, 0.11, 5200, 2100, 1.8, 'bandpass', 0.22, 0.003);
-  }
-
-  private playLaserShutdown(): void {
-    const out = this.createVoiceOutput(this.getSpatial(undefined, 0.2), 0.22);
-    if (!out) return;
-    this.oscAt(out.in, 0, 390, 96, 0.15, 'sine', 0.1, 0.004);
-    this.noiseAt(out.in, 'pink', 0, 0.14, 2400, 680, 1.5, 'bandpass', 0.12, 0.005);
+    rig.bus.gain.setTargetAtTime(0.27 * power, now, 0.012);
+    rig.biteGain.gain.setTargetAtTime(hitting ? 0.85 : 0, now, 0.03);
   }
 
   // ===================== PLAYER WEAPONS =====================
 
   public playWeapon(weapon: WeaponId): void {
     if (weapon === 'laser') {
-      // Sustained laser is driven via updatePlayerLaser(); avoid machine-gun pulses
+      // The sustained beam is driven by updatePlayerLaser()
       this.updatePlayerLaser(true, false, 1);
       return;
     }
-    if (!this.canPlay(`w_${weapon}`, weapon === 'plasma' ? 45 : 35, true)) return;
-
-    const pitch = randRange(0.95, 1.05);
-
-    switch (weapon) {
-      case 'pistol': {
-        // Tight kinetic/magnetic handgun crack + slide click
-        const out = this.createVoiceOutput(this.getSpatial(undefined, 0.18), 0.28, { drive: 'soft' });
-        if (!out) return;
-        this.noiseAt(out.in, 'white', 0, 0.022, 3400 * pitch, 1400, 0.9, 'highpass', 0.34, 0.0015);
-        this.noiseAt(out.in, 'pink', 0, 0.088, 2200 * pitch, 420, 1.1, 'bandpass', 0.42, 0.002);
-        this.oscAt(out.in, 0, 210 * pitch, 56, 0.072, 'sine', 0.44, 0.002);
-        this.oscAt(out.in, 0, 740 * pitch, 240, 0.038, 'triangle', 0.14, 0.002, 1800);
-        // Subtle slide bolt clack
-        this.noiseAt(out.in, 'white', 0.032, 0.024, 3800, 2100, 2.8, 'bandpass', 0.11, 0.001);
-        break;
-      }
-
-      case 'shotgun': {
-        // Heavy M41 breach cannon + visceral room tail + metallic pump-rack!
-        const out = this.createVoiceOutput(this.getSpatial(undefined, 0.34), 0.65, { drive: 'hard' });
-        if (!out) return;
-        this.noiseAt(out.in, 'white', 0, 0.028, 2400 * pitch, 800, 0.7, 'highpass', 0.36, 0.0015);
-        this.noiseAt(out.in, 'pink', 0, 0.26, 2800 * pitch, 240, 0.85, 'lowpass', 0.56, 0.002);
-        this.noiseAt(out.in, 'brown', 0, 0.34, 680 * pitch, 110, 0.9, 'lowpass', 0.52, 0.003);
-        this.oscAt(out.in, 0, 142 * pitch, 30, 0.22, 'sine', 0.64, 0.0025);
-        // Iconic mechanical pump rack
-        this.noiseAt(out.in, 'white', 0.21, 0.032, 2900, 1600, 3.2, 'bandpass', 0.16, 0.002);
-        this.oscAt(out.in, 0.21, 620, 410, 0.036, 'triangle', 0.075, 0.002, 1400);
-        this.noiseAt(out.in, 'white', 0.29, 0.038, 2100, 3100, 3.0, 'bandpass', 0.18, 0.002);
-        this.oscAt(out.in, 0.29, 440, 720, 0.038, 'triangle', 0.085, 0.002, 1800);
-        break;
-      }
-
-      case 'plasma': {
-        // Superheated magnetic plasma carbine (heavy thwip/chug, NOT square beep!)
-        const out = this.createVoiceOutput(this.getSpatial(undefined, 0.22), 0.28, { drive: 'soft' });
-        if (!out) return;
-        this.fmAt(out.in, 0, 380 * pitch, 98, 720 * pitch, 460, 45, 0.115, 0.34, 0.0025, 2200);
-        this.noiseAt(out.in, 'pink', 0, 0.095, 3200 * pitch, 640, 1.5, 'bandpass', 0.28, 0.002);
-        this.oscAt(out.in, 0, 155 * pitch, 52, 0.082, 'sine', 0.32, 0.002);
-        this.noiseAt(out.in, 'white', 0.002, 0.022, 4600, 1900, 1.4, 'highpass', 0.14, 0.0015);
-        break;
-      }
-
-      case 'cryo': {
-        // Pressurized liquid-nitrogen canister launcher
-        const out = this.createVoiceOutput(this.getSpatial(undefined, 0.26), 0.48);
-        if (!out) return;
-        this.oscAt(out.in, 0, 165 * pitch, 48, 0.14, 'sine', 0.36, 0.004);
-        this.noiseAt(out.in, 'pink', 0, 0.28, 4200 * pitch, 1150, 1.8, 'bandpass', 0.34, 0.006);
-        this.noiseAt(out.in, 'white', 0.02, 0.22, 5400, 2600, 1.0, 'highpass', 0.13, 0.008);
-        // Valve clink
-        this.oscAt(out.in, 0.004, 1680 * pitch, 1260, 0.045, 'sine', 0.07, 0.002);
-        break;
-      }
-
-      case 'singularity': {
-        // Deep graviton heavy ordnance cannon launch
-        const out = this.createVoiceOutput(this.getSpatial(undefined, 0.38), 0.85, { drive: 'soft' });
-        if (!out) return;
-        this.oscAt(out.in, 0, 165 * pitch, 34, 0.56, 'sine', 0.56, 0.01);
-        this.fmAt(out.in, 0, 260 * pitch, 48, 124, 340, 28, 0.52, 0.26, 0.008, 1200);
-        this.noiseAt(out.in, 'brown', 0, 0.48, 620, 95, 1.2, 'lowpass', 0.44, 0.008);
-        this.noiseAt(out.in, 'pink', 0.02, 0.26, 2600, 460, 2.2, 'bandpass', 0.22, 0.005);
-        this.metallicPing(out.in, 0.01, 290 * pitch, 0.11, 0.38);
-        break;
-      }
-    }
+    if (!this.canPlay(`w_${weapon}`, 35, true)) return;
+    const here = this.getSpatial(undefined, 0.05);
+    if (weapon === 'pistol') this.playTake('pistol', here, 1);
+    else if (weapon === 'shotgun') this.playTake('shotgun', here, 1.3);
+    else if (weapon === 'plasma') this.playTake('rifle', here, 0.92);
+    else if (weapon === 'cryo') this.playTake('frost_gun', here, 1);
+    else if (weapon === 'singularity') this.playTake('howitzer', here, 1.4);
   }
 
   public playCryoDetonate(pos?: AudioPos): void {
-    const sp = this.getSpatial(pos, 0.28, 12, 64);
+    const sp = this.getSpatial(pos, 0.1, 14, 70);
     if (sp.skip || !this.canPlay('cryo_det', 85)) return;
-    const out = this.createVoiceOutput(sp, 0.58);
-    if (!out) return;
-    const p = randRange(0.92, 1.08);
-    this.noiseAt(out.in, 'white', 0, 0.04, 4800, 1800, 1.6, 'highpass', 0.26, 0.002);
-    this.noiseAt(out.in, 'pink', 0, 0.44, 3600 * p, 620, 1.1, 'bandpass', 0.34, 0.005);
-    this.oscAt(out.in, 0, 150 * p, 44, 0.18, 'sine', 0.28, 0.003);
-    // Crisp shattering ice crystals
-    const ice = [2240, 2890, 3560, 4310];
-    for (let i = 0; i < ice.length; i++) {
-      this.oscAt(out.in, 0.01 + i * 0.022, ice[i] * p, ice[i] * 0.96, 0.11, 'sine', 0.042, 0.002);
-    }
+    this.playTake('frost_burst', sp, 0.6);
   }
 
+  /** Air being dragged into a hole: wind and rumble building, no note in it */
   public playVortexSpawn(pos?: AudioPos): void {
-    const sp = this.getSpatial(pos, 0.42, 14, 72);
+    const sp = this.getSpatial(pos, 0.3, 14, 72);
     if (sp.skip || !this.canPlay('vortex_spawn', 180, true)) return;
     const out = this.createVoiceOutput(sp, 1.35);
     if (!out) return;
-    // Reverse-feeling dark gravitational suction swell
-    this.noiseAt(out.in, 'pink', 0, 1.18, 180, 1650, 2.8, 'bandpass', 0.28, 0.85);
-    this.oscAt(out.in, 0, 118, 46, 1.18, 'sine', 0.36, 0.42);
-    this.fmAt(out.in, 0, 180, 74, 62, 40, 260, 1.15, 0.14, 0.7, 900);
+    this.noiseAt(out.in, 'pink', 0, 1.2, 320, 3400, 0.8, 'bandpass', 0.5, 1.0);
+    this.noiseAt(out.in, 'brown', 0, 1.2, 190, 620, 0.7, 'lowpass', 0.62, 0.8);
+    this.noiseAt(out.in, 'white', 0.35, 0.85, 2600, 8200, 0.9, 'bandpass', 0.12, 0.7);
   }
 
   public playVortexCollapse(pos?: AudioPos): void {
-    const sp = this.getSpatial(pos, 0.48, 16, 78);
+    const sp = this.getSpatial(pos, 0.12, 20, 92);
     if (sp.skip || !this.canPlay('vortex_boom', 120, true)) return;
-    const out = this.createVoiceOutput(sp, 1.1, { drive: 'hard' });
-    if (!out) return;
-    this.oscAt(out.in, 0, 188, 24, 0.68, 'sine', 0.72, 0.004);
-    this.noiseAt(out.in, 'brown', 0, 0.82, 920, 68, 0.9, 'lowpass', 0.62, 0.004);
-    this.noiseAt(out.in, 'pink', 0, 0.46, 2600, 220, 1.1, 'bandpass', 0.38, 0.003);
-    this.metallicPing(out.in, 0.015, 162, 0.16, 0.56);
+    this.playTake('explosion', sp, 1, { rate: 0.76 });
+    this.playTake('railgun', sp, 0.5, { rate: 0.8 });
   }
 
   /** A portal tearing open at the core: a crack, lightning finding it, then a long indrawn breath as the cloud goes */
@@ -1106,254 +1078,63 @@ export class SoundEngine {
 
   // ===================== TOWERS & TRAPS =====================
 
-  /** Authentic rotary autocannon bark (was previously silent!). */
-  public playSentryShot(pos?: AudioPos, tier = 1): void {
-    const sp = this.getSpatial(pos, 0.16, 11, 56);
-    if (sp.skip || !this.canPlay('sentry', 68)) return;
-    const out = this.createVoiceOutput(sp, 0.18, { drive: 'soft' });
-    if (!out) return;
-    const p = randRange(0.92, 1.09);
-    const vScale = tier === 3 ? 1.12 : tier === 2 ? 1.02 : 0.92;
-    if (tier >= 3) {
-      // Vulcan plasma-tipped heavy rotary burst
-      this.fmAt(out.in, 0, 290 * p, 82, 540 * p, 340, 32, 0.085, 0.24 * vScale, 0.002, 1900);
-    } else {
-      this.oscAt(out.in, 0, 192 * p, 64, 0.056, 'sine', 0.28 * vScale, 0.0018);
-    }
-    this.noiseAt(out.in, 'white', 0, 0.018, 2800 * p, 1100, 0.9, 'highpass', 0.22 * vScale, 0.001);
-    this.noiseAt(out.in, 'pink', 0, 0.068, 1750 * p, 340, 1.2, 'bandpass', 0.32 * vScale, 0.0018);
-    // Tiny breech clink
-    this.oscAt(out.in, 0.022, 1420 * p, 920, 0.018, 'triangle', 0.04, 0.001);
+  /** Most defenses: one take, heard from where the thing stands */
+  private playDefense(name: SoundName, key: string, gapMs: number, pos: AudioPos | undefined, gain: number, reach: [number, number], heavy = false, rate = 1): void {
+    const sp = this.getSpatial(pos, 0.08, ...reach);
+    if (sp.skip || !this.canPlay(key, gapMs, heavy)) return;
+    this.playTake(name, sp, gain, { rate });
   }
 
-  /** High-voltage electrical Tesla arc snap (no arcade sawtooth zap!). */
   public playArc(pos?: AudioPos, tier = 1): void {
-    const sp = this.getSpatial(pos, 0.24, 12, 62);
-    if (sp.skip || !this.canPlay('arc', 95)) return;
-    const out = this.createVoiceOutput(sp, 0.32, { drive: 'hard' });
-    if (!out) return;
-    const p = randRange(0.9, 1.12);
-    const bursts = Math.min(5, 2 + tier);
-    for (let i = 0; i < bursts; i++) {
-      const dt = i * randRange(0.018, 0.032);
-      this.noiseAt(out.in, 'white', dt, 0.016, randRange(2800, 5600) * p, 1400, 3.2, 'bandpass', 0.28 - i * 0.035, 0.001);
-      this.oscAt(out.in, dt, randRange(130, 220) * p, 95, 0.024, 'triangle', 0.14 - i * 0.015, 0.001, 900);
-    }
-    // Brief dying transformer discharge thump
-    this.oscAt(out.in, 0, 120 * p, 58, 0.14, 'sine', 0.22, 0.003);
-    this.noiseAt(out.in, 'pink', 0, 0.15, 2600, 820, 1.4, 'highpass', 0.12, 0.002);
+    this.playDefense('tesla', 'arc', 95, pos, 0.56 + tier * 0.05, [13, 66], false, 1.06 - tier * 0.05);
   }
 
-  /** Electric fence snap for upgraded barricade thorns. */
   public playBarricadeZap(pos?: AudioPos): void {
-    const sp = this.getSpatial(pos, 0.16, 10, 46);
-    if (sp.skip || !this.canPlay('bar_zap', 150)) return;
-    const out = this.createVoiceOutput(sp, 0.16, { drive: 'hard' });
-    if (!out) return;
-    this.noiseAt(out.in, 'white', 0, 0.028, 4200, 1600, 3.6, 'bandpass', 0.24, 0.001);
-    this.oscAt(out.in, 0, 180, 72, 0.055, 'triangle', 0.14, 0.002, 850);
+    this.playDefense('zap', 'bar_zap', 150, pos, 0.36, [10, 46]);
   }
 
-  /** Pressurized liquid-nitrogen floor vent (was previously silent!). */
   public playCryoVent(pos?: AudioPos, tier = 1): void {
-    const sp = this.getSpatial(pos, 0.22, 11, 52);
-    if (sp.skip || !this.canPlay('cryo_vent', 190)) return;
-    const out = this.createVoiceOutput(sp, 0.72);
-    if (!out) return;
-    const p = randRange(0.92, 1.08);
-    // Solenoid valve clack + rushing liquid-N2 mist
-    this.noiseAt(out.in, 'white', 0, 0.02, 2600, 1200, 3.0, 'bandpass', 0.18, 0.001);
-    this.noiseAt(out.in, 'pink', 0.01, 0.56, 3800 * p, 920, 1.4, 'bandpass', 0.26 + tier * 0.02, 0.03);
-    this.noiseAt(out.in, 'white', 0.02, 0.42, 5200, 2400, 0.9, 'highpass', 0.08, 0.04);
-    this.oscAt(out.in, 0.06, 2860 * p, 2620, 0.22, 'sine', 0.024, 0.02);
+    this.playDefense('frost_vent', 'cryo_vent', 190, pos, 0.46 + tier * 0.04, [11, 52]);
   }
 
-  /** Heavy electromagnetic hypervelocity siege railgun. */
   public playRail(pos?: AudioPos, tier = 1): void {
-    const sp = this.getSpatial(pos, 0.42, 16, 80);
-    if (sp.skip || !this.canPlay('rail', 110, true)) return;
-    const out = this.createVoiceOutput(sp, 0.92, { drive: 'hard' });
-    if (!out) return;
-    const p = randRange(0.95, 1.05);
-    const punch = tier >= 3 ? 1.15 : 1.0;
-
-    // Brief tight coil capacitor lead-in
-    this.oscAt(out.in, 0, 460 * p, 1420 * p, 0.036, 'sine', 0.11, 0.008);
-    // Supersonic ballistic crack
-    const crack = 0.032;
-    this.noiseAt(out.in, 'white', crack, 0.035, 3200 * p, 900, 0.7, 'highpass', 0.46 * punch, 0.0012);
-    this.noiseAt(out.in, 'pink', crack, 0.34, 2400 * p, 180, 0.85, 'lowpass', 0.52 * punch, 0.002);
-    this.noiseAt(out.in, 'brown', crack, 0.58, 520 * p, 78, 0.9, 'lowpass', 0.58 * punch, 0.003);
-    // Sub punch
-    this.oscAt(out.in, crack, 154 * p, 28, 0.36, 'sine', 0.66 * punch, 0.002);
-    // Hollow steel barrel rail resonance
-    this.metallicPing(out.in, crack + 0.005, 420 * p, 0.16, 0.42);
+    this.playDefense('railgun', 'rail', 110, pos, 0.82 + tier * 0.05, [19, 92], true, 1.05 - tier * 0.04);
   }
 
-  /** Heavy industrial pneumatic spike impale grate. */
   public playSpikes(pos?: AudioPos, tier = 1): void {
-    const sp = this.getSpatial(pos, 0.22, 10, 48);
-    if (sp.skip || !this.canPlay('spikes', 90)) return;
-    const out = this.createVoiceOutput(sp, 0.38, { drive: 'soft' });
-    if (!out) return;
-    const p = randRange(0.93, 1.08);
-    // Pneumatic piston rush
-    this.noiseAt(out.in, 'pink', 0, 0.085, 2900 * p, 1100, 1.6, 'bandpass', 0.28, 0.004);
-    // Heavy steel impale thud + grate clang
-    const slam = 0.038;
-    this.oscAt(out.in, slam, 138 * p, 42, 0.14, 'sine', 0.38 + tier * 0.03, 0.002);
-    this.noiseAt(out.in, 'white', slam, 0.035, 3600, 1300, 2.2, 'bandpass', 0.22, 0.0015);
-    this.metallicPing(out.in, slam, 315 * p, 0.14, 0.22);
+    this.playDefense('spikes', 'spikes', 90, pos, 0.5 + tier * 0.04, [11, 52]);
   }
 
-  /** High-RPM tungsten sawblade launcher (replaces wrong spike sound!). */
   public playSawLaunch(pos?: AudioPos, tier = 1): void {
-    const sp = this.getSpatial(pos, 0.24, 11, 56);
-    if (sp.skip || !this.canPlay('saw_launch', 95)) return;
-    const out = this.createVoiceOutput(sp, 0.45, { drive: 'soft' });
-    if (!out) return;
-    const p = randRange(0.94, 1.07);
-    // Pneumatic eject chunk
-    this.oscAt(out.in, 0, 175 * p, 62, 0.08, 'sine', 0.3, 0.002);
-    this.noiseAt(out.in, 'pink', 0, 0.11, 2100 * p, 720, 1.5, 'bandpass', 0.28, 0.002);
-    // Spinning steel disc metallic zhing!
-    this.fmAt(out.in, 0.015, 760 * p, 1380 * p, 240, 220, 65, 0.22 + tier * 0.02, 0.14, 0.008, 4200);
-    this.metallicPing(out.in, 0.012, 920 * p, 0.1, 0.26);
-    this.noiseAt(out.in, 'white', 0.02, 0.18, 4600 * p, 2400, 2.6, 'bandpass', 0.11, 0.01);
+    this.playDefense('saw_launch', 'saw_launch', 95, pos, 0.48 + tier * 0.04, [12, 58]);
   }
 
-  /** Crisp metallic bite when a sawblade shreds armor or hits stone/steel. */
   public playSawHit(pos?: AudioPos): void {
-    const sp = this.getSpatial(pos, 0.18, 10, 48);
-    if (sp.skip || !this.canPlay('saw_hit', 75)) return;
-    const out = this.createVoiceOutput(sp, 0.22);
-    if (!out) return;
-    const p = randRange(0.88, 1.16);
-    this.metallicPing(out.in, 0, 1280 * p, 0.1, 0.14);
-    this.noiseAt(out.in, 'white', 0, 0.055, 3800 * p, 1900, 3.2, 'bandpass', 0.18, 0.002);
+    this.playDefense('saw_bite', 'saw_hit', 75, pos, 0.3, [10, 48]);
   }
 
-  /** Real roaring industrial flamethrower (replaces wrong cryo sound!). */
   public playFlamethrower(pos?: AudioPos, tier = 1): void {
-    const sp = this.getSpatial(pos, 0.28, 12, 56);
-    if (sp.skip || !this.canPlay('flame', 180)) return;
-    const out = this.createVoiceOutput(sp, 0.78, { drive: 'soft' });
-    if (!out) return;
-    const ctx = this.ctx;
-    if (!ctx || !this.pinkBuffer || !this.brownBuffer) return;
-    const p = randRange(0.92, 1.08);
-    const vol = 0.42 + tier * 0.04;
-
-    // Pilot igniter *whump*
-    this.oscAt(out.in, 0, 118 * p, 42, 0.16, 'sine', 0.28, 0.01);
-
-    // Turbulent combustion roar (brown + pink noise with slow flame-flutter filter modulation)
-    const now = ctx.currentTime;
-    const dur = 0.66;
-    const flameSrc = ctx.createBufferSource();
-    flameSrc.buffer = this.brownBuffer;
-    flameSrc.loop = true;
-
-    const airSrc = ctx.createBufferSource();
-    airSrc.buffer = this.pinkBuffer;
-    airSrc.loop = true;
-
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(240 * p, now);
-    bp.frequency.linearRampToValueAtTime(580 * p, now + 0.12);
-    bp.frequency.exponentialRampToValueAtTime(220 * p, now + dur);
-    bp.Q.value = 1.1;
-
-    const flutter = ctx.createOscillator();
-    flutter.type = 'sine';
-    flutter.frequency.value = randRange(13, 19);
-    const flutterDepth = ctx.createGain();
-    flutterDepth.gain.value = 95;
-    flutter.connect(flutterDepth);
-    flutterDepth.connect(bp.frequency);
-
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(vol, now + 0.055);
-    g.gain.setValueAtTime(vol * 0.85, now + 0.28);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-
-    const airGain = ctx.createGain();
-    airGain.gain.value = 0.46;
-
-    flameSrc.connect(bp);
-    airSrc.connect(airGain);
-    airGain.connect(bp);
-    bp.connect(g);
-    g.connect(out.in);
-
-    flameSrc.start(now, Math.random() * 1.5);
-    airSrc.start(now, Math.random() * 2.0);
-    flutter.start(now);
-    flameSrc.stop(now + dur + 0.04);
-    airSrc.stop(now + dur + 0.04);
-    flutter.stop(now + dur + 0.04);
+    this.playDefense('flame', 'flame', 180, pos, 0.44 + tier * 0.05, [12, 58], false, 1.04 - tier * 0.04);
   }
 
-  /** Clean focused industrial cutting-laser pulse (NO machine-gun sawtooth!). */
   public playCeilLaser(pos?: AudioPos, tier = 1): void {
-    const sp = this.getSpatial(pos, 0.26, 12, 62);
-    if (sp.skip || !this.canPlay('ceil_laser', 105)) return;
-    const out = this.createVoiceOutput(sp, 0.34);
-    if (!out) return;
-    const p = randRange(0.94, 1.07) * (tier === 3 ? 0.9 : 1.0);
-    // Clean coherent harmonic beam sweep
-    this.oscAt(out.in, 0, 1260 * p, 420 * p, 0.21, 'sine', 0.14, 0.006);
-    this.oscAt(out.in, 0, 630 * p, 240 * p, 0.22, 'triangle', 0.09, 0.008, 1600);
-    // Crisp focused air-ionization hiss
-    this.noiseAt(out.in, 'pink', 0, 0.21, 3600 * p, 1900, 2.4, 'bandpass', 0.18, 0.005);
-    // Subtle thermal sear pop
-    this.noiseAt(out.in, 'white', 0, 0.025, 4400, 2200, 1.8, 'highpass', 0.09, 0.002);
+    this.playDefense('cutter', 'ceil_laser', 105, pos, 0.34 + tier * 0.03, [12, 62], false, tier === 3 ? 0.9 : 1);
   }
 
-  /** Hydraulic release & air rush as a ceiling crusher starts falling. */
+  /** The latch goes and tons of plate start to fall */
   public playCrusherDrop(pos?: AudioPos): void {
-    const sp = this.getSpatial(pos, 0.28, 12, 68);
-    if (sp.skip || !this.canPlay('crusher_drop', 140, true)) return;
-    const out = this.createVoiceOutput(sp, 0.42);
-    if (!out) return;
-    const p = randRange(0.94, 1.06);
-    this.oscAt(out.in, 0, 260 * p, 92, 0.14, 'triangle', 0.12, 0.006, 900);
-    this.noiseAt(out.in, 'pink', 0.01, 0.28, 2200, 420, 1.4, 'bandpass', 0.24, 0.012);
+    this.playDefense('crusher_release', 'crusher_drop', 140, pos, 0.55, [12, 68], true);
   }
 
-  /** Colossal hydraulic ceiling slam timed to exact deck impact. */
+  /** Timed to the moment the slab meets the deck */
   public playCrusher(pos?: AudioPos, tier = 1): void {
-    const sp = this.getSpatial(pos, 0.44, 15, 74);
-    if (sp.skip || !this.canPlay('crusher', 140, true)) return;
-    const out = this.createVoiceOutput(sp, 0.95, { drive: 'hard' });
-    if (!out) return;
-    const p = randRange(0.94, 1.05);
-    const heavy = 1 + (tier - 1) * 0.09;
-
-    // Seismic steel-on-deck KA-THOOM right on impact
-    const slam = 0.006;
-    this.oscAt(out.in, slam, 96 * p, 22, 0.56, 'sine', 0.72 * heavy, 0.003);
-    this.noiseAt(out.in, 'brown', slam, 0.62, 640 * p, 82, 0.9, 'lowpass', 0.62 * heavy, 0.003);
-    this.noiseAt(out.in, 'pink', slam, 0.28, 1650, 290, 1.4, 'bandpass', 0.34, 0.002);
-    // Heavy steel crush-plate clang
-    this.metallicPing(out.in, slam, 188 * p, 0.22, 0.48);
+    this.playDefense('crusher_slam', 'crusher', 140, pos, 0.88 + tier * 0.04, [17, 82], true, 1.04 - tier * 0.04);
   }
 
   // ===================== COMBAT IMPACTS & ENEMIES =====================
 
   public playExplosion(pos?: AudioPos, size = 1): void {
-    const sp = this.getSpatial(pos, 0.6, 20, 95);
-    if (sp.skip || !this.canPlay('explosion', 70, true)) return;
-    const out = this.createVoiceOutput(sp, 1.9, { drive: 'hard' });
-    if (!out) return;
-    const p = randRange(0.88, 1.08) / (0.7 + size * 0.3);
-    this.noiseAt(out.in, 'white', 0, 0.05, 5200, 1400, 0.7, 'lowpass', 0.5, 0.001);
-    this.oscAt(out.in, 0.004, 118 * p, 24, 0.75, 'sine', 0.85 * size, 0.003);
-    this.noiseAt(out.in, 'brown', 0.004, 1.1, 1500 * p, 60, 0.6, 'lowpass', 0.8 * size, 0.004);
-    this.noiseAt(out.in, 'pink', 0.05, 1.6, 480, 110, 0.5, 'lowpass', 0.3 * size, 0.06);
-    for (let i = 0; i < 4; i++) this.metallicPing(out.in, 0.25 + i * 0.17 + Math.random() * 0.1, randRange(700, 2100), 0.035, 0.12);
+    this.playDefense('explosion', 'explosion', 70, pos, 0.8 + size * 0.4, [22, 105], true, 1 / (0.76 + size * 0.24));
   }
 
   public playIgnite(pos?: AudioPos): void {
@@ -1366,26 +1147,11 @@ export class SoundEngine {
   }
 
   public playMagLaunch(pos?: AudioPos): void {
-    const sp = this.getSpatial(pos, 0.42, 14, 74);
-    if (sp.skip || !this.canPlay('mag', 90, true)) return;
-    const out = this.createVoiceOutput(sp, 0.9, { drive: 'soft' });
-    if (!out) return;
-    this.oscAt(out.in, 0, 70, 420, 0.13, 'sawtooth', 0.3, 0.01, 1400);
-    this.oscAt(out.in, 0.05, 150, 38, 0.32, 'sine', 0.7, 0.003);
-    this.noiseAt(out.in, 'pink', 0.05, 0.3, 2400, 420, 1.0, 'bandpass', 0.42, 0.002);
-    this.metallicPing(out.in, 0.055, 240, 0.2, 0.55);
+    this.playDefense('mag_launch', 'mag', 90, pos, 0.78, [15, 76], true);
   }
 
   public playRam(pos?: AudioPos): void {
-    const sp = this.getSpatial(pos, 0.44, 14, 74);
-    if (sp.skip || !this.canPlay('ram', 90, true)) return;
-    const out = this.createVoiceOutput(sp, 1.1, { drive: 'hard' });
-    if (!out) return;
-    this.noiseAt(out.in, 'white', 0, 0.09, 1800, 4200, 1.2, 'bandpass', 0.26, 0.01);
-    this.oscAt(out.in, 0.045, 124, 30, 0.4, 'sine', 0.75, 0.002);
-    this.noiseAt(out.in, 'brown', 0.045, 0.36, 900, 120, 0.8, 'lowpass', 0.55, 0.002);
-    this.metallicPing(out.in, 0.05, 156, 0.2, 0.5);
-    this.noiseAt(out.in, 'white', 0.36, 0.55, 3600, 1500, 0.9, 'bandpass', 0.1, 0.05);
+    this.playDefense('ram', 'ram', 90, pos, 0.85, [16, 80], true);
   }
 
   public playBodySlam(pos?: AudioPos): void {
@@ -1513,42 +1279,28 @@ export class SoundEngine {
 
   public playGrenadeThrow(): void {
     if (!this.canPlay('nade', 100)) return;
-    const out = this.createVoiceOutput({ gain: 0.8, pan: 0.1, cutoff: 18000, wet: 0.15, skip: false }, 0.5);
-    if (!out) return;
-    this.oscAt(out.in, 0, 220, 70, 0.12, 'triangle', 0.4, 0.002);
-    this.noiseAt(out.in, 'pink', 0, 0.16, 900, 2600, 1.1, 'bandpass', 0.25, 0.01);
-    this.metallicPing(out.in, 0.02, 1240, 0.05, 0.1);
+    this.playTake('grenade_throw', this.getSpatial(undefined, 0.06), 0.4);
   }
 
   public playCasing(pos: AudioPos): void {
-    const sp = this.getSpatial(pos, 0.22, 5, 26);
+    const sp = this.getSpatial(pos, 0.16, 5, 26);
     if (sp.skip || !this.canPlay('casing', 48)) return;
-    const out = this.createVoiceOutput(sp, 0.25);
-    if (!out) return;
-    this.metallicPing(out.in, 0, randRange(2900, 4300), 0.06, 0.11);
+    this.playTake('casing', sp, 0.13);
   }
 
+  /** Hammers on empty chambers, then the gun's own two-tone warning */
   public playSentryDry(pos: AudioPos): void {
-    const sp = this.getSpatial(pos, 0.3, 16, 80);
+    const sp = this.getSpatial(pos, 0.2, 16, 80);
     if (sp.skip || !this.canPlay('dry', 200)) return;
+    this.playTake('dry_fire', sp, 0.6);
     const out = this.createVoiceOutput(sp, 0.9);
     if (!out) return;
-    for (let i = 0; i < 3; i++) this.noiseAt(out.in, 'white', i * 0.09, 0.025, 3200, 1800, 2, 'bandpass', 0.3, 0.001);
     this.oscAt(out.in, 0.3, 880, 880, 0.09, 'square', 0.07, 0.004, 2400);
     this.oscAt(out.in, 0.44, 660, 660, 0.14, 'square', 0.07, 0.004, 2400);
   }
 
   public playSentryReload(pos?: AudioPos): void {
-    const sp = this.getSpatial(pos, 0.3, 14, 70);
-    if (sp.skip || !this.canPlay('reload', 90)) return;
-    const out = this.createVoiceOutput(sp, 0.9);
-    if (!out) return;
-    this.noiseAt(out.in, 'white', 0, 0.05, 2600, 1300, 1.8, 'bandpass', 0.35, 0.002);
-    this.metallicPing(out.in, 0.01, 520, 0.12, 0.12);
-    this.noiseAt(out.in, 'pink', 0.18, 0.14, 1200, 2600, 1.6, 'bandpass', 0.22, 0.05);
-    this.noiseAt(out.in, 'white', 0.36, 0.05, 3400, 1500, 1.8, 'bandpass', 0.42, 0.001);
-    this.metallicPing(out.in, 0.365, 760, 0.14, 0.16);
-    this.oscAt(out.in, 0.5, 620, 1240, 0.12, 'sine', 0.12, 0.01);
+    this.playDefense('reload', 'reload', 90, pos, 0.8, [14, 70]);
   }
 
   public playComboSting(level: number): void {
@@ -1667,18 +1419,10 @@ export class SoundEngine {
     [523, 659, 784, 1046].forEach((f, i) => this.oscAt(out.in, 0.55 + i * 0.09, f, f, 0.2, 'triangle', 0.14, 0.004));
   }
 
+  /** A round going into chitin. Always close and quiet: it tells the player the shot landed */
   public playAlienHit(crit: boolean): void {
     if (!this.canPlay(crit ? 'hit_crit' : 'hit', crit ? 55 : 52)) return;
-    const out = this.createVoiceOutput(this.getSpatial(undefined, 0.08), 0.16, { ui: true });
-    if (!out) return;
-    const p = randRange(0.92, 1.12);
-    // Subtle chitin tick
-    this.noiseAt(out.in, 'pink', 0, 0.032, crit ? 2800 : 1200 * p, 420, 1.6, 'bandpass', crit ? 0.14 : 0.09, 0.002);
-    this.oscAt(out.in, 0, (crit ? 260 : 175) * p, 88, 0.042, 'sine', crit ? 0.1 : 0.065, 0.002);
-    if (crit) {
-      // Crisp non-arcade weakpoint confirm harmonic
-      this.oscAt(out.in, 0, 1320 * p, 1280 * p, 0.085, 'sine', 0.085, 0.002);
-    }
+    this.playTake(crit ? 'hit_crit' : 'hit', this.getSpatial(undefined, 0), crit ? 0.3 : 0.17, { ui: true });
   }
 
   public playAlienDie(heavy: boolean, pos?: AudioPos): void {
@@ -1758,15 +1502,10 @@ export class SoundEngine {
   }
 
   public playTowerDestroy(pos?: AudioPos): void {
-    const sp = this.getSpatial(pos, 0.4, 14, 72);
+    const sp = this.getSpatial(pos, 0.1, 17, 80);
     if (sp.skip || !this.canPlay('tower_destroy', 120, true)) return;
-    const out = this.createVoiceOutput(sp, 0.85, { drive: 'hard' });
-    if (!out) return;
-    this.oscAt(out.in, 0, 140, 26, 0.48, 'sine', 0.62, 0.004);
-    this.noiseAt(out.in, 'brown', 0, 0.62, 860, 88, 0.9, 'lowpass', 0.56, 0.003);
-    this.noiseAt(out.in, 'pink', 0.01, 0.36, 2200, 340, 1.2, 'bandpass', 0.32, 0.004);
-    this.metallicPing(out.in, 0.01, 240, 0.18, 0.45);
-    this.metallicPing(out.in, 0.07, 520, 0.1, 0.3);
+    this.playTake('explosion', sp, 0.6, { rate: 1.18 });
+    this.playTake('crusher_slam', sp, 0.42, { rate: 1.25 });
   }
 
   // ===================== UI, MOVEMENT, WAVE & STORY =====================

@@ -6248,7 +6248,7 @@ export class XenocryptEngine {
           tw.rig.muzzleFlash.scale.setScalar(1.0 + Math.random() * 0.3);
         }
 
-        this.sound.playSentryShot(tw.pos, tw.tier);
+        this.sound.fireSentry(tw.id, tw.pos, barrels, 1 / fireRate);
         tw.ammo = Math.max(0, tw.ammo - 1);
         this.ejectCasing(tw);
         const tracerHexNum = tw.tier === 3 ? 0x4effc6 : tw.tier === 2 ? 0xffd066 : 0xffb84d;
