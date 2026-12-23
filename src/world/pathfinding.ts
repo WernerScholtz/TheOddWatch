@@ -22,7 +22,9 @@ import {
 } from '../game/shipLayout';
 import { SwarmFlowField, type SwarmFlowProblem } from './swarmFlow';
 
-export type RoutePreference = 'shortest' | 'north' | 'south';
+/** `SHORTEST`, or the name of one of the map's lanes (`MapLane` in `sectors.ts`) */
+export type RoutePreference = string;
+export const SHORTEST: RoutePreference = 'shortest';
 export type AlienSizeTier = 'small' | 'medium' | 'large' | 'apex';
 
 export interface FootprintSpec {
@@ -73,6 +75,17 @@ export interface HazardAhead {
   dist: number;
   isLowBarricade: boolean;
   radius: number;
+}
+
+/** One way to the core, as seen from where an alien stands */
+export interface RouteOption {
+  route: RoutePreference;
+  /** Walk left to the core */
+  metres: number;
+  /** How well the player has it covered */
+  threat: number;
+  /** Threat, plus what the extra walk over the shortest option is worth */
+  cost: number;
 }
 
 export interface LeapLanding {
@@ -131,6 +144,9 @@ const TIER_CLEARANCE: Record<AlienSizeTier, number> = {
 };
 
 const TIER_ORDER: AlienSizeTier[] = ['small', 'medium', 'large', 'apex'];
+
+/** Flyers need as much room as a Spitter */
+const clearanceOf = (walker: AlienSizeTier | 'air'): number => TIER_CLEARANCE[walker === 'air' ? 'medium' : walker];
 
 export function signedDistToOBB(
   px: number,
@@ -329,13 +345,32 @@ export const NAV_ROWS = GRID_ROWS * SUB; // 72
 const NAV_COUNT = NAV_COLS * NAV_ROWS; // 10,368
 
 const INF = 1e9;
+/** Distances from here on mean that there is no way */
+const UNREACHED = INF * 0.5;
 /** Nav cells further apart in height than this belong to different decks */
 const DECK_SPLIT = 1.2;
 /** Per-frame time slice for re-solving swarm flow after the floor layout changes */
 const FLOW_BUDGET_MS = 2.5;
-const FLOW_PREFS: RoutePreference[] = ['shortest', 'north', 'south'];
+/** Pumped frames without a question after which a flow field no longer counts as in use */
+const FLOW_IN_USE = 90;
 /** SwarmFlowProblem sides (west, east, north, south) as DIRS indices */
 const FLOW_SIDE_TO_DIR = [1, 0, 3, 2];
+/** How easily flow passes outside the lane an alien prefers; inside it is 1 */
+const OFF_LANE_EASE = 0.03;
+/** Blur of a lane's edge, in tiles */
+const LANE_EDGE = 0.8;
+/** Metres a way may be longer than the shortest one before flow starts to avoid it */
+const FAIR_DETOUR = 40;
+/** Further metres after which half as much flows that way */
+const DETOUR_FADE = 12;
+/** Tiles of a lane that must still lie ahead for it to count as a choice */
+const LANE_AHEAD = 4;
+/** Stretch of road the player usually defends: threat is averaged over this many metres */
+const CONTESTED_METRES = 60;
+/** Metres of walk a leap may save beyond its own length */
+const MAX_LEAP_GAIN = 25;
+/** Cells an alien may have been shoved off the open floor and still walk back by itself */
+const SHOVED_CELLS = 3;
 const DIRS: Array<[number, number, number]> = [
   [1, 0, 1],
   [-1, 0, 1],
@@ -347,15 +382,57 @@ const DIRS: Array<[number, number, number]> = [
   [-1, -1, 1.4142135],
 ];
 
+/** Ground aliens by size, and flyers */
+type Walker = AlienSizeTier | 'air';
+
+/** A distance field that is only solved when somebody asks for it */
+interface LazyField {
+  values: Float32Array;
+  stale: boolean;
+}
+
+interface WalkerFields {
+  /** Steps to the core along the shortest open way */
+  toCore: LazyField;
+  /** The same when towers may be broken down */
+  breach: LazyField;
+  /** Steps by which the best way through a cell is longer than the shortest way from its gate */
+  detour: LazyField;
+}
+
+/** What stops one kind of walker */
+interface NavGrid {
+  blocked: Uint8Array;
+  clearance: Float32Array;
+  /** Bit k set: no step towards DIRS[k] */
+  cuts: Uint8Array;
+}
+
+/** The flow one kind of walker follows for one route preference, and the road that follows from it */
+interface RouteFlow {
+  walker: Walker;
+  route: RoutePreference;
+  field: SwarmFlowField;
+  /** Next cell downstream, or the cell itself at the core */
+  next: Int32Array;
+  /** Steps left to the core, and how many of them inside the lane */
+  steps: Float32Array;
+  laneSteps: Float32Array;
+  /** Pump count when an alien last asked for it */
+  usedAt: number;
+}
+
 /**
- * Fine sub-grid (0.8m cell) radius-aware Dijkstra pathfinder for free-placed & rotated
- * barricades/towers across Sector 09 Citadel.
- * - Precomputes exact static signed distance from every nav cell to chasm edges & pillar OBBs.
+ * Fine sub-grid (0.8 m or 1.6 m cells) radius-aware pathfinder for free-placed & rotated barricades/towers.
+ * - Precomputes exact static signed distance from every nav cell to ledges, pits & walls.
  * - On obstacle sync, stamps exact rotated-OBB / circle signed distances into `clearance`.
- * - Computes separate open distance fields per alien size tier (`small`, `medium`, `large`, `apex`)
- *   so small drones squeeze through gaps that wide juggernauts & the matriarch must route around.
- * - Falls back to weighted breach fields when no open gap wide enough for an alien exists anywhere,
- *   guiding aliens to attack & shatter the physical blocking tower/barricade in front of them.
+ * - Keeps separate fields per alien size tier (`small`, `medium`, `large`, `apex`), so small drones
+ *   squeeze through gaps that wide juggernauts & the matriarch must route around.
+ * - Every alien follows the swarm flow of its size and of the route it prefers: the shortest one, or one of
+ *   the lanes the map names. A lane is only easier to flow through, so whoever cannot reach it, or has
+ *   already passed it, simply walks on to the core.
+ * - However long the detour, an open way is always taken. Only when no gap wide enough for an alien exists
+ *   anywhere do breach fields guide it to attack & shatter the blocking tower/barricade in front of it.
  */
 export class DungeonPathfinder {
   public cols = GRID_COLS;
@@ -373,8 +450,6 @@ export class DungeonPathfinder {
   private pillarList: Array<[number, number]> = PILLAR_TILES;
   private spawnList: Array<[number, number]> = SPAWN_TILES;
   private coreList: Array<[number, number]> = CORE_TILES;
-  private northBiasRow = 32;
-  private southBiasRow = 38;
 
   public pillarMask: boolean[][] = [];
   public voidMask: boolean[][] = [];
@@ -405,36 +480,16 @@ export class DungeonPathfinder {
   private towerOwner = new Int32Array(NAV_COUNT); // -1 if none, else tower entity ID
   private cellBreakCost = new Float32Array(NAV_COUNT);
 
-  private openFields: Record<AlienSizeTier, Float32Array> = {
-    small: new Float32Array(NAV_COUNT),
-    medium: new Float32Array(NAV_COUNT),
-    large: new Float32Array(NAV_COUNT),
-    apex: new Float32Array(NAV_COUNT),
-  };
-  private northFields: Record<AlienSizeTier, Float32Array> = {
-    small: new Float32Array(NAV_COUNT),
-    medium: new Float32Array(NAV_COUNT),
-    large: new Float32Array(NAV_COUNT),
-    apex: new Float32Array(NAV_COUNT),
-  };
-  private southFields: Record<AlienSizeTier, Float32Array> = {
-    small: new Float32Array(NAV_COUNT),
-    medium: new Float32Array(NAV_COUNT),
-    large: new Float32Array(NAV_COUNT),
-    apex: new Float32Array(NAV_COUNT),
-  };
-  private breachFields: Record<AlienSizeTier, Float32Array> = {
-    small: new Float32Array(NAV_COUNT),
-    medium: new Float32Array(NAV_COUNT),
-    large: new Float32Array(NAV_COUNT),
-    apex: new Float32Array(NAV_COUNT),
-  };
-  // Static-only airborne fields (ignore barricades, floor traps & placed ground towers,
-  // while respecting solid perimeter walls, pillars, conduit decks, closed bulkheads & shutters)
-  private airOpenField = new Float32Array(NAV_COUNT);
-  private airNorthField = new Float32Array(NAV_COUNT);
-  private airSouthField = new Float32Array(NAV_COUNT);
+  /** Metres from each cell centre to the nearest tower; anything beyond the stamped rim counts as far */
+  private towerGap = new Float32Array(NAV_COUNT);
+  /** Clearance and anchor points of the bare floor, before any tower */
+  private bareClearance = new Float32Array(NAV_COUNT);
+  private bareX = new Float32Array(NAV_COUNT);
+  private bareZ = new Float32Array(NAV_COUNT);
+  /** 1 where somebody on foot could get to the core if there were no towers */
+  private onFoot = new Uint8Array(NAV_COUNT);
 
+  private fields = this.createFields();
   private scratchField = new Float32Array(NAV_COUNT);
   private scratchClearance = new Float32Array(NAV_COUNT);
   private heapIdx = new Int32Array(NAV_COUNT * 2);
@@ -444,11 +499,16 @@ export class DungeonPathfinder {
   /** Spawn tiles of the breaches in use; null counts all of them */
   private gateTiles: Array<[number, number]> | null = null;
 
-  // Swarm flow steering: one lazily solved potential per size tier & lane (plus airborne)
-  private flowFields = new Map<string, SwarmFlowField>();
+  // Swarm flow steering: one lazily solved potential per kind of walker & route
+  private flows = new Map<string, RouteFlow>();
+  private pumps = 0;
+  /** The map's lanes, painted on the nav grid: 1 inside, 0 outside, blurred at the edge */
+  private laneMasks = new Map<RoutePreference, Float32Array>();
   private solvedClearance = new Float32Array(0);
 
   private obstacles: ObstacleInstance[] = [];
+  /** Deck height under each of `obstacles` */
+  private obstacleY: number[] = [];
   private threatSources: ThreatSource[] = [];
   private threatField = new Float32Array(NAV_COUNT);
   private deathHeat = new Float32Array(NAV_COUNT);
@@ -472,6 +532,12 @@ export class DungeonPathfinder {
     ];
   }
 
+  private createFields(): Record<Walker, WalkerFields> {
+    const lazy = (): LazyField => ({ values: new Float32Array(this.navCount), stale: true });
+    const fields = (): WalkerFields => ({ toCore: lazy(), breach: lazy(), detour: lazy() });
+    return { small: fields(), medium: fields(), large: fields(), apex: fields(), air: fields() };
+  }
+
   private allocateNavArrays(): void {
     const n = this.navCount;
     if (this.staticBlocked.length === n) return;
@@ -485,33 +551,12 @@ export class DungeonPathfinder {
     this.safeZ = new Float32Array(n);
     this.towerOwner = new Int32Array(n);
     this.cellBreakCost = new Float32Array(n);
-    this.openFields = {
-      small: new Float32Array(n),
-      medium: new Float32Array(n),
-      large: new Float32Array(n),
-      apex: new Float32Array(n),
-    };
-    this.northFields = {
-      small: new Float32Array(n),
-      medium: new Float32Array(n),
-      large: new Float32Array(n),
-      apex: new Float32Array(n),
-    };
-    this.southFields = {
-      small: new Float32Array(n),
-      medium: new Float32Array(n),
-      large: new Float32Array(n),
-      apex: new Float32Array(n),
-    };
-    this.breachFields = {
-      small: new Float32Array(n),
-      medium: new Float32Array(n),
-      large: new Float32Array(n),
-      apex: new Float32Array(n),
-    };
-    this.airOpenField = new Float32Array(n);
-    this.airNorthField = new Float32Array(n);
-    this.airSouthField = new Float32Array(n);
+    this.towerGap = new Float32Array(n);
+    this.bareClearance = new Float32Array(n);
+    this.bareX = new Float32Array(n);
+    this.bareZ = new Float32Array(n);
+    this.onFoot = new Uint8Array(n);
+    this.fields = this.createFields();
     this.scratchField = new Float32Array(n);
     this.scratchClearance = new Float32Array(n);
     this.heapIdx = new Int32Array(n * 2);
@@ -541,8 +586,6 @@ export class DungeonPathfinder {
     this.spawnList = sector.spawnTiles;
     this.gateTiles = null;
     this.coreList = sector.coreTiles;
-    this.northBiasRow = Math.floor(this.navRows * 0.44);
-    this.southBiasRow = Math.floor(this.navRows * 0.56);
 
     this.allocateNavArrays();
 
@@ -583,9 +626,7 @@ export class DungeonPathfinder {
     this.threatField.fill(0);
     this.deathHeat.fill(0);
     this.deathHeatAccum = 0;
-    this.flowFields.clear();
-    this.solvedClearance = new Float32Array(0);
-    this.syncTowers([]);
+    this.paintLanes(sector);
     this.primeSwarmFlow();
   }
 
@@ -607,8 +648,6 @@ export class DungeonPathfinder {
     this.pillarList = PILLAR_TILES;
     this.spawnList = SPAWN_TILES;
     this.coreList = CORE_TILES;
-    this.northBiasRow = 32;
-    this.southBiasRow = 38;
 
     this.allocateNavArrays();
 
@@ -647,9 +686,7 @@ export class DungeonPathfinder {
     this.threatField.fill(0);
     this.deathHeat.fill(0);
     this.deathHeatAccum = 0;
-    this.flowFields.clear();
-    this.solvedClearance = new Float32Array(0);
-    this.syncTowers([]);
+    this.laneMasks.clear();
     this.primeSwarmFlow();
   }
 
@@ -745,14 +782,17 @@ export class DungeonPathfinder {
         }
       }
     }
-    this.recomputeAir();
   }
 
   private rebuildStaticNav(): void {
-    if (this.terrain) {
-      this.rebuildTerrainNav(this.terrain);
-      return;
-    }
+    if (this.terrain) this.rebuildTerrainNav(this.terrain);
+    else this.rebuildFlatNav();
+    this.measureBareFloor();
+    this.findOnFoot();
+    for (const f of Object.values(this.fields)) f.toCore.stale = f.breach.stale = f.detour.stale = true;
+  }
+
+  private rebuildFlatNav(): void {
     this.airBlocked = this.staticBlocked;
     this.airClearance = this.staticClearance;
     this.cutLinks.fill(0);
@@ -804,18 +844,63 @@ export class DungeonPathfinder {
         this.staticClearance[idx] = Math.max(0, minD);
       }
     }
-    this.recomputeAir();
   }
 
-  private recomputeAir(): void {
-    this.runDijkstra(this.airOpenField, this.airClearance, 'medium', false, 'shortest', true);
-    this.runDijkstra(this.airNorthField, this.airClearance, 'medium', false, 'north', true);
-    this.runDijkstra(this.airSouthField, this.airClearance, 'medium', false, 'south', true);
+  /** Marks every cell somebody on foot can come from; pits, ledges and perches without stairs stay 0 */
+  private findOnFoot(): void {
+    this.onFoot.fill(0);
+    const stack = this.coreNavIndices.slice();
+    for (const idx of stack) this.onFoot[idx] = 1;
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      const c = cur % this.navCols;
+      const r = (cur - c) / this.navCols;
+      for (let k = 0; k < 8; k++) {
+        const c2 = c + DIRS[k][0];
+        const r2 = r + DIRS[k][1];
+        if (c2 < 0 || c2 >= this.navCols || r2 < 0 || r2 >= this.navRows) continue;
+        const idx = r2 * this.navCols + c2;
+        if (this.onFoot[idx] || this.staticBlocked[idx] || this.cutLinks[cur] & (1 << k)) continue;
+        if (k >= 4 && (this.staticBlocked[r * this.navCols + c2] || this.staticBlocked[r2 * this.navCols + c])) continue;
+        this.onFoot[idx] = 1;
+        stack.push(idx);
+      }
+    }
+  }
+
+  /** Paints the map's lanes on the nav grid */
+  private paintLanes(sector: SectorDef): void {
+    this.laneMasks.clear();
+    for (const lane of sector.lanes) {
+      const half = lane.width / 2;
+      const reach = half + LANE_EDGE;
+      const dist = new Float32Array(this.navCount).fill(Infinity);
+      const pts = lane.points.map(([c, r]) => this.gridToWorldXY(c, r));
+      for (let i = 1; i < pts.length; i++) {
+        const [x0, z0] = pts[i - 1];
+        const [x1, z1] = pts[i];
+        const pad = reach * this.tileSize;
+        const [minC, minR] = this.worldToNav(Math.min(x0, x1) - pad, Math.min(z0, z1) - pad);
+        const [maxC, maxR] = this.worldToNav(Math.max(x0, x1) + pad, Math.max(z0, z1) + pad);
+        const len2 = (x1 - x0) ** 2 + (z1 - z0) ** 2 || 1;
+        for (let nr = minR; nr <= maxR; nr++) {
+          for (let nc = minC; nc <= maxC; nc++) {
+            const x = this.navToWorldX(nc) - x0;
+            const z = this.navToWorldZ(nr) - z0;
+            const t = Math.max(0, Math.min(1, (x * (x1 - x0) + z * (z1 - z0)) / len2));
+            const d = Math.hypot(x - (x1 - x0) * t, z - (z1 - z0) * t) / this.tileSize;
+            const idx = nr * this.navCols + nc;
+            if (d < dist[idx]) dist[idx] = d;
+          }
+        }
+      }
+      this.laneMasks.set(lane.name, dist.map((d) => Math.max(0, Math.min(1, (reach - d) / LANE_EDGE))));
+    }
   }
 
   /**
    * Dynamically unlocks or locks spaceship wings while preserving ALL placed towers/obstacles intact.
-   * Recomputes static clearances and all 4 size-tier Dijkstra fields immediately when state changes.
+   * Recomputes static clearances immediately when state changes.
    */
   public setUnlockedWings(wings: Iterable<WingId>): void {
     const next = new Set<WingId>(wings);
@@ -946,9 +1031,7 @@ export class DungeonPathfinder {
   private stampObstacle(
     obs: ObstacleInstance,
     clearanceArr: Float32Array,
-    ownerArr: Int32Array | null,
-    costArr: Float32Array | null,
-    blockedArr: Uint8Array | null
+    placed: boolean
   ): void {
     const fp = getTowerFootprintSpec(obs.type);
     const bound = (fp.shape === 'circle' ? fp.radius : Math.hypot(fp.halfW, fp.halfD)) + 2.6;
@@ -972,46 +1055,82 @@ export class DungeonPathfinder {
         const d = signedDistToFootprint(wx, wz, obs.x, obs.z, obs.yaw, fp);
         if (d <= 0) {
           clearanceArr[idx] = 0;
-          if (ownerArr) ownerArr[idx] = obs.id;
-          if (costArr && (costArr[idx] === 0 || breakCost < costArr[idx])) costArr[idx] = breakCost;
-          if (blockedArr) blockedArr[idx] = 1;
+          if (placed) {
+            this.towerOwner[idx] = obs.id;
+            if (this.cellBreakCost[idx] === 0 || breakCost < this.cellBreakCost[idx]) this.cellBreakCost[idx] = breakCost;
+          }
         } else if (d < clearanceArr[idx]) {
           clearanceArr[idx] = d;
         }
+        if (placed && d < this.towerGap[idx]) this.towerGap[idx] = d;
       }
     }
   }
 
   public syncTowers(obstacles: ObstacleInstance[]): void {
     this.obstacles = obstacles;
+    this.obstacleY = obstacles.map((o) => this.deckY(o.x, o.z));
     this.clearance.set(this.staticClearance);
     this.towerOwner.fill(-1);
     this.cellBreakCost.fill(0);
+    this.towerGap.fill(INF);
+    for (const obs of obstacles) this.stampObstacle(obs, this.clearance, true);
 
+    // Towers only change the floor around them; the rest is known from the bare floor
+    const near = new Uint8Array(this.navCount);
     for (const obs of obstacles) {
-      this.stampObstacle(obs, this.clearance, this.towerOwner, this.cellBreakCost, null);
+      const reach = getTowerFootprintSpec(obs.type).radius * Math.SQRT2 + 4;
+      const [minC, minR] = this.worldToNav(obs.x - reach, obs.z - reach);
+      const [maxC, maxR] = this.worldToNav(obs.x + reach, obs.z + reach);
+      for (let nr = minR; nr <= maxR; nr++) near.fill(1, nr * this.navCols + minC, nr * this.navCols + maxC + 1);
     }
-    this.refineGapCenters();
-    this.recompute();
-    // Damage syncs leave the floor plan untouched; only re-solve flow when it really moved
+    for (let idx = 0; idx < this.navCount; idx++) {
+      if (near[idx]) {
+        this.refineCell(idx);
+      } else {
+        this.clearance[idx] = this.bareClearance[idx];
+        this.safeX[idx] = this.bareX[idx];
+        this.safeZ[idx] = this.bareZ[idx];
+      }
+    }
+
+    for (const tier of TIER_ORDER) this.fields[tier].breach.stale = true;
+    // Damage syncs leave the floor plan untouched; only re-solve routes when it really moved
     const same =
       this.solvedClearance.length === this.clearance.length &&
       this.clearance.every((v, i) => v === this.solvedClearance[i]);
     if (!same) {
       this.solvedClearance = this.clearance.slice();
+      for (const tier of TIER_ORDER) this.fields[tier].toCore.stale = this.fields[tier].detour.stale = true;
       this.invalidateSwarmFlow();
     }
   }
 
   private invalidateSwarmFlow(): void {
-    for (const f of this.flowFields.values()) f.invalidate();
+    for (const f of this.flows.values()) f.field.invalidate();
   }
 
-  private getFlowField(key: string): SwarmFlowField {
-    let f = this.flowFields.get(key);
+  private navGrid(walker: Walker): NavGrid {
+    return walker === 'air'
+      ? { blocked: this.airBlocked, clearance: this.airClearance, cuts: this.airCutLinks }
+      : { blocked: this.staticBlocked, clearance: this.clearance, cuts: this.cutLinks };
+  }
+
+  private flowFor(walker: Walker, route: RoutePreference): RouteFlow {
+    const known = this.laneMasks.has(route) ? route : SHORTEST;
+    const key = `${walker}:${known}`;
+    let f = this.flows.get(key);
     if (!f) {
-      f = new SwarmFlowField();
-      this.flowFields.set(key, f);
+      f = {
+        walker,
+        route: known,
+        field: new SwarmFlowField(),
+        next: new Int32Array(0),
+        steps: new Float32Array(0),
+        laneSteps: new Float32Array(0),
+        usedAt: -Infinity,
+      };
+      this.flows.set(key, f);
     }
     return f;
   }
@@ -1030,84 +1149,166 @@ export class DungeonPathfinder {
     return out;
   }
 
-  private flowProblem(key: string): SwarmFlowProblem {
-    const [kind, pref] = key.split(':') as [AlienSizeTier | 'air', RoutePreference];
-    const air = kind === 'air';
-    const tier: AlienSizeTier = kind === 'air' ? 'medium' : kind;
-    const clearance = air ? this.airClearance : this.clearance;
-    const blocked = air ? this.airBlocked : this.staticBlocked;
-    const cuts = air ? this.airCutLinks : this.cutLinks;
-    const reach = air ? this.airOpenField : this.openFields[tier];
-    const req = TIER_CLEARANCE[tier];
-    const north = this.northBiasRow;
-    const south = this.southBiasRow;
+  private flowProblem({ walker, route }: RouteFlow): SwarmFlowProblem {
+    const { blocked, clearance, cuts } = this.navGrid(walker);
+    const reach = this.distanceToCore(walker);
+    const req = clearanceOf(walker);
+    const detour = this.detourField(walker);
+    const lane = this.laneMasks.get(route);
     return {
       cols: this.navCols,
       rows: this.navRows,
-      open: (idx) => !blocked[idx] && clearance[idx] >= req && reach[idx] < INF * 0.5,
+      open: (idx) => !blocked[idx] && clearance[idx] >= req && reach[idx] < UNREACHED,
       linked: (idx, side) => (cuts[idx] & (1 << FLOW_SIDE_TO_DIR[side])) === 0,
-      rowWeight:
-        pref === 'north'
-          ? (r) => (r < north ? 1.8 : r > south ? 0.55 : 1)
-          : pref === 'south'
-          ? (r) => (r > south ? 1.8 : r < north ? 0.55 : 1)
-          : () => 1,
+      ease: (idx) => {
+        // A way that is much longer than it needs to be is only for those who prefer it
+        const extra = Math.max(0, detour[idx] * this.navCell - FAIR_DETOUR) / DETOUR_FADE;
+        const plain = Math.max(0.02, 1 / (1 + extra * extra));
+        return lane ? lane[idx] + (1 - lane[idx]) * plain * OFF_LANE_EASE : plain;
+      },
       sinks: this.coreList.flatMap(([c, r]) => this.cellsAround(c, r, 4.2)),
       sources: this.activeSpawnTiles.map(([c, r]) => this.cellsAround(c, r, 3.0)),
     };
   }
 
   /**
-   * Solves the field every other one can borrow from right away, and queues the rest
-   * for `pumpFlow` to work through during wave prep.
+   * Starts over with the routes of a new floor plan. The field every other one can borrow from is solved
+   * right away, and the rest queued for `pumpFlow` to work through during wave prep.
    */
   private primeSwarmFlow(): void {
-    for (const kind of [...TIER_ORDER, 'air']) {
-      for (const pref of FLOW_PREFS) this.getFlowField(`${kind}:${pref}`);
+    this.flows.clear();
+    this.solvedClearance = new Float32Array(0);
+    this.syncTowers([]);
+    for (const walker of [...TIER_ORDER, 'air'] as const) {
+      for (const route of [SHORTEST, ...this.laneMasks.keys()]) this.flowFor(walker, route);
     }
-    const key = 'small:shortest';
-    this.getFlowField(key).solve(this.flowProblem(key), Infinity);
+    this.solveFlow(this.flowFor('small', SHORTEST), Infinity);
   }
 
   /** Call once per frame: refreshes stale swarm flow fields within a small time budget */
   public pumpFlow(): void {
+    this.pumps++;
+    const stale = [...this.flows.values()].filter((f) => f.field.dirty);
+    if (stale.length === 0) return;
     const deadline = performance.now() + FLOW_BUDGET_MS;
-    for (const [key, field] of this.flowFields) {
-      if (!field.dirty) continue;
-      if (!field.solve(this.flowProblem(key), deadline) || performance.now() >= deadline) return;
+    // First the one that others borrow from, then those that living aliens follow, then the rest
+    const inUse = (f: RouteFlow) => this.pumps - f.usedAt < FLOW_IN_USE;
+    const rank = (f: RouteFlow) =>
+      f.field.underway ? 0 : f.route === SHORTEST && (f.walker === 'small' || (f.walker === 'air' && inUse(f))) ? 1 : inUse(f) ? 2 : 3;
+    stale.sort((a, b) => rank(a) - rank(b));
+    for (const f of stale) if (!this.solveFlow(f, deadline) || performance.now() >= deadline) return;
+  }
+
+  /** Solves every route at once, however long it takes; for tools and tests */
+  public solveAllRoutes(): void {
+    for (const f of this.flows.values()) if (f.field.dirty) this.solveFlow(f, Infinity);
+  }
+
+  private solveFlow(f: RouteFlow, deadline: number): boolean {
+    if (!f.field.solve(this.flowProblem(f), deadline)) return false;
+    this.chartRoad(f);
+    return true;
+  }
+
+  /** Follows the solved flow from every cell to the core: where the next step goes, and how long the road is */
+  private chartRoad(f: RouteFlow): void {
+    const n = this.navCount;
+    if (f.next.length !== n) {
+      f.next = new Int32Array(n);
+      f.steps = new Float32Array(n);
+      f.laneSteps = new Float32Array(n);
+    }
+    const { potential } = f.field;
+    const toCore = this.distanceToCore(f.walker);
+    const lane = this.laneMasks.get(f.route);
+    const grid = this.navGrid(f.walker);
+    const req = clearanceOf(f.walker);
+    f.next.fill(-1);
+    const road: number[] = [];
+    for (let start = 0; start < n; start++) {
+      if (toCore[start] >= UNREACHED || f.next[start] >= 0) continue;
+      let cur = start;
+      while (f.next[cur] < 0) {
+        const down = potential[cur] > 0 ? this.downhill(potential, cur, grid, req) : cur;
+        f.next[cur] = down !== cur ? down : this.downhill(toCore, cur, grid, req);
+        road.push(cur);
+        cur = f.next[cur];
+      }
+      // `cur` is charted, the core, or a cell of this very road where rounding made the flow turn round
+      if (road.includes(cur)) {
+        f.next[cur] = this.downhill(toCore, cur, grid, req);
+        f.steps[cur] = toCore[cur];
+        f.laneSteps[cur] = 0;
+      }
+      const end = cur;
+      while (road.length > 0) {
+        cur = road.pop()!;
+        if (cur === end) continue;
+        const to = f.next[cur];
+        const step = Math.abs(cur - to) === 1 || Math.abs(cur - to) === this.navCols ? 1 : Math.SQRT2;
+        f.steps[cur] = f.steps[to] + step;
+        f.laneSteps[cur] = f.laneSteps[to] + (lane ? lane[cur] * step : 0);
+      }
     }
   }
 
-  /**
-   * Spread-out direction for an alien at `(x, z)`. While a lane's own field is still
-   * solving (or out of date) it borrows the first one `pumpFlow` finishes. Null hands steering back to the distance field
-   * (off the solved floor, or the flow would step somewhere this alien does not fit).
-   */
-  private sampleSwarmFlow(
-    x: number,
-    z: number,
-    kind: AlienSizeTier | 'air',
-    pref: RoutePreference
-  ): { dx: number; dz: number } | null {
-    let field = this.getFlowField(`${kind}:${pref}`);
-    if (!field.ready || field.dirty) {
-      const base = this.getFlowField(`${kind === 'air' ? 'air' : 'small'}:shortest`);
-      if (base.ready && (!base.dirty || !field.ready)) field = base;
+  /** The neighbour of `cur` where `field` falls off most steeply, or `cur` itself at the bottom */
+  private downhill(field: ArrayLike<number>, cur: number, grid: NavGrid, req: number): number {
+    const nCols = this.navCols;
+    const c = cur % nCols;
+    const r = (cur - c) / nCols;
+    let best = cur;
+    let steepest = 0;
+    for (let k = 0; k < 8; k++) {
+      const c2 = c + DIRS[k][0];
+      const r2 = r + DIRS[k][1];
+      if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= this.navRows) continue;
+      const idx = r2 * nCols + c2;
+      if (grid.blocked[idx] || grid.clearance[idx] < req || grid.cuts[cur] & (1 << k)) continue;
+      if (k >= 4) {
+        const a = r * nCols + c2;
+        const b = r2 * nCols + c;
+        if (grid.blocked[a] || grid.blocked[b] || grid.clearance[a] < req || grid.clearance[b] < req) continue;
+      }
+      const drop = (field[cur] - field[idx]) / DIRS[k][2];
+      if (drop > steepest) {
+        steepest = drop;
+        best = idx;
+      }
     }
-    const air = kind === 'air';
+    return best;
+  }
+
+  /**
+   * The flow an alien follows right now. While its own is still being solved (or out of date) it borrows the
+   * one of the shortest route; null when that is no use either.
+   */
+  private currentFlow(walker: Walker, route: RoutePreference): RouteFlow | null {
+    const own = this.flowFor(walker, route);
+    own.usedAt = this.pumps;
+    if (own.field.ready && !own.field.dirty) return own;
+    const lent = this.flowFor(walker === 'air' ? 'air' : 'small', SHORTEST);
+    lent.usedAt = this.pumps;
+    if (lent.field.ready && !lent.field.dirty) return lent;
+    return own.field.ready ? own : lent.field.ready ? lent : null;
+  }
+
+  /**
+   * Spread-out direction for an alien at `(x, z)`. Null hands steering back to the charted road (off the
+   * solved floor, or the flow would step somewhere this alien does not fit).
+   */
+  private sampleSwarmFlow(flow: RouteFlow, x: number, z: number, walker: Walker): { dx: number; dz: number } | null {
+    const air = walker === 'air';
     const y = this.deckY(x, z);
-    const dir = field.sample(
+    const dir = flow.field.sample(
       (x + this.arenaWidth * 0.5) / this.navCell - 0.5,
       (z + this.arenaDepth * 0.5) / this.navCell - 0.5,
       (i) => air || Math.abs(this.cellY[i] - y) < DECK_SPLIT
     );
     if (!dir) return null;
-    const [nc, nr] = this.worldToNav(x + dir.dx * this.navCell, z + dir.dz * this.navCell);
-    const idx = nr * this.navCols + nc;
-    const clearance = air ? this.airClearance : this.clearance;
-    const blocked = air ? this.airBlocked : this.staticBlocked;
-    const req = TIER_CLEARANCE[kind === 'air' ? 'medium' : kind];
-    if (blocked[idx] || clearance[idx] < req) return null;
+    const idx = this.navIndex(x + dir.dx * this.navCell, z + dir.dz * this.navCell);
+    const { blocked, clearance } = this.navGrid(walker);
+    if (blocked[idx] || clearance[idx] < clearanceOf(walker)) return null;
     return air || Math.abs(this.cellY[idx] - y) < DECK_SPLIT ? dir : null;
   }
 
@@ -1116,9 +1317,10 @@ export class DungeonPathfinder {
       if (!this.terrain.isWalkable(wx, wz)) return 0;
       const y = this.deckY(wx, wz);
       let d = Math.min(3.2, this.terrain.edgeDistance(wx, wz), this.propDistance(wx, wz));
-      for (const obs of this.obstacles) {
+      for (let i = 0; i < this.obstacles.length; i++) {
+        const obs = this.obstacles[i];
         if (Math.abs(obs.x - wx) > 6 || Math.abs(obs.z - wz) > 6) continue;
-        if (Math.abs(this.deckY(obs.x, obs.z) - y) > DECK_SPLIT) continue;
+        if (Math.abs(this.obstacleY[i] - y) > DECK_SPLIT) continue;
         d = Math.min(d, signedDistToFootprint(wx, wz, obs.x, obs.z, obs.yaw, getTowerFootprintSpec(obs.type)));
       }
       return Math.max(0, d);
@@ -1160,67 +1362,91 @@ export class DungeonPathfinder {
     return Math.max(0, minD);
   }
 
-  /**
-   * Within each free nav cell near walls/barricades, shifts its navigation anchor point
-   * to the highest-clearance spot inside the cell (max +-0.49*navCell). When `sub === 2`,
-   * samples both inner (0.24) and outer (0.48) rings (16 offsets) for millimeter-accurate gaps.
-   */
-  private refineGapCenters(): void {
-    const h = this.navCell * 0.48;
-    const h2 = this.navCell * 0.24;
-    const offsets: Array<[number, number]> =
-      this.sub === 2
-        ? [
-            [-h2, 0], [h2, 0], [0, -h2], [0, h2],
-            [-h2, -h2], [h2, -h2], [-h2, h2], [h2, h2],
-            [-h, 0], [h, 0], [0, -h], [0, h],
-            [-h, -h], [h, -h], [-h, h], [h, h],
-          ]
-        : [
-            [-h, 0], [h, 0], [0, -h], [0, h],
-            [-h, -h], [h, -h], [-h, h], [h, h],
-          ];
-    const nRows = this.navRows;
-    const nCols = this.navCols;
-    const oLen = offsets.length;
-    for (let nr = 0; nr < nRows; nr++) {
-      const wz = this.navToWorldZ(nr);
-      const rowOff = nr * nCols;
-      for (let nc = 0; nc < nCols; nc++) {
-        const idx = rowOff + nc;
-        const wx = this.navToWorldX(nc);
-        let bx = wx;
-        let bz = wz;
-        let bestD = this.clearance[idx];
-        if (!this.staticBlocked[idx] && this.towerOwner[idx] < 0 && bestD > 0.01 && bestD < 2.2) {
-          for (let k = 0; k < oLen; k++) {
-            const cx = wx + offsets[k][0];
-            const cz = wz + offsets[k][1];
-            const d = this.exactClearanceAt(cx, cz);
-            if (d > bestD && Math.abs(this.deckY(cx, cz) - this.cellY[idx]) < 0.5) {
-              bestD = d;
-              bx = cx;
-              bz = cz;
-            }
-          }
-          this.clearance[idx] = bestD;
-        }
-        this.safeX[idx] = bx;
-        this.safeZ[idx] = bz;
-      }
-    }
+  /** Runs the refinement once without any tower, so a new tower only has to redo its surroundings */
+  private measureBareFloor(): void {
+    const obstacles = this.obstacles;
+    this.obstacles = [];
+    this.clearance.set(this.staticClearance);
+    this.towerOwner.fill(-1);
+    for (let idx = 0; idx < this.navCount; idx++) this.refineCell(idx);
+    this.bareClearance.set(this.clearance);
+    this.bareX.set(this.safeX);
+    this.bareZ.set(this.safeZ);
+    this.obstacles = obstacles;
   }
 
-  private runDijkstra(
-    field: Float32Array,
-    clearanceArr: Float32Array,
-    tier: AlienSizeTier,
-    allowBreak: boolean,
-    bias: RoutePreference,
-    air = false
-  ): void {
+  /**
+   * If a free nav cell is near a wall or barricade, shifts its navigation anchor point to the
+   * highest-clearance spot inside the cell (max +-0.49*navCell). When `sub === 2`, samples both
+   * inner (0.24) and outer (0.48) rings (16 offsets) for millimeter-accurate gaps.
+   */
+  private refineCell(idx: number): void {
+    const nc = idx % this.navCols;
+    const wx = this.navToWorldX(nc);
+    const wz = this.navToWorldZ((idx - nc) / this.navCols);
+    let bx = wx;
+    let bz = wz;
+    let bestD = this.clearance[idx];
+    if (!this.staticBlocked[idx] && this.towerOwner[idx] < 0 && bestD > 0.01 && bestD < 2.2) {
+      for (const ring of this.sub === 2 ? [0.24, 0.48] : [0.48]) {
+        const h = this.navCell * ring;
+        for (const [ox, oz] of DIRS) {
+          const cx = wx + ox * h;
+          const cz = wz + oz * h;
+          const d = this.exactClearanceAt(cx, cz);
+          if (d > bestD && Math.abs(this.deckY(cx, cz) - this.cellY[idx]) < 0.5) {
+            bestD = d;
+            bx = cx;
+            bz = cz;
+          }
+        }
+      }
+      this.clearance[idx] = bestD;
+    }
+    this.safeX[idx] = bx;
+    this.safeZ[idx] = bz;
+  }
+
+  /** Steps from each cell to the core along the shortest open way */
+  private distanceToCore(walker: Walker): Float32Array {
+    const f = this.fields[walker].toCore;
+    if (f.stale) {
+      this.runDijkstra(f.values, this.navGrid(walker), clearanceOf(walker), false, this.coreNavIndices.map((idx) => [idx, 0]));
+      f.stale = false;
+    }
+    return f.values;
+  }
+
+  /** The same with towers in the way as something to break down, at a price */
+  private breachField(tier: AlienSizeTier): Float32Array {
+    const f = this.fields[tier].breach;
+    if (f.stale) {
+      this.runDijkstra(f.values, this.navGrid(tier), TIER_CLEARANCE[tier], true, this.coreNavIndices.map((idx) => [idx, 0]));
+      f.stale = false;
+    }
+    return f.values;
+  }
+
+  /** Steps by which the best way through each cell, from whichever gate, is longer than the shortest one from there */
+  private detourField(walker: Walker): Float32Array {
+    const f = this.fields[walker].detour;
+    if (f.stale) {
+      const toCore = this.distanceToCore(walker);
+      const doors: number[] = [];
+      for (const [c, r] of this.activeSpawnTiles) {
+        const open = this.cellsAround(c, r, 3).filter((idx) => toCore[idx] < UNREACHED);
+        if (open.length > 0) doors.push(open.reduce((a, b) => (toCore[b] < toCore[a] ? b : a)));
+      }
+      const far = Math.max(0, ...doors.map((idx) => toCore[idx]));
+      this.runDijkstra(f.values, this.navGrid(walker), clearanceOf(walker), false, doors.map((idx) => [idx, far - toCore[idx]]));
+      for (let i = 0; i < f.values.length; i++) f.values[i] = Math.max(0, f.values[i] + toCore[i] - far);
+      f.stale = false;
+    }
+    return f.values;
+  }
+
+  private runDijkstra(field: Float32Array, grid: NavGrid, req: number, allowBreak: boolean, seeds: Array<[number, number]>): void {
     field.fill(INF);
-    const req = TIER_CLEARANCE[tier];
     let heapSize = 0;
 
     const push = (idx: number, d: number) => {
@@ -1266,19 +1492,17 @@ export class DungeonPathfinder {
       return top;
     };
 
-    for (const seed of this.coreNavIndices) {
-      field[seed] = 0;
-      push(seed, 0);
+    for (const [seed, d] of seeds) {
+      if (d >= field[seed]) continue;
+      field[seed] = d;
+      push(seed, d);
     }
 
-    const staticBlocked = air ? this.airBlocked : this.staticBlocked;
-    const cuts = air ? this.airCutLinks : this.cutLinks;
+    const { blocked: staticBlocked, clearance: clearanceArr, cuts } = grid;
     const ownerArr = this.towerOwner;
     const breakArr = this.cellBreakCost;
     const nCols = this.navCols;
     const nRows = this.navRows;
-    const nRowBias = this.northBiasRow;
-    const sRowBias = this.southBiasRow;
     const hDist = this.heapDist;
 
     while (heapSize > 0) {
@@ -1319,10 +1543,6 @@ export class DungeonPathfinder {
             // Very narrow gap between barricades: steer aliens toward breaking the barricade itself!
             stepCost += 52;
           }
-        } else if (bias === 'north') {
-          stepCost *= nr < nRowBias ? 0.78 : nr > sRowBias ? 1.32 : 1.0;
-        } else if (bias === 'south') {
-          stepCost *= nr > sRowBias ? 0.78 : nr < nRowBias ? 1.32 : 1.0;
         }
 
         const nd = curD + stepCost;
@@ -1331,15 +1551,6 @@ export class DungeonPathfinder {
           push(nIdx, nd);
         }
       }
-    }
-  }
-
-  public recompute(): void {
-    for (const tier of TIER_ORDER) {
-      this.runDijkstra(this.openFields[tier], this.clearance, tier, false, 'shortest');
-      this.runDijkstra(this.northFields[tier], this.clearance, tier, false, 'north');
-      this.runDijkstra(this.southFields[tier], this.clearance, tier, false, 'south');
-      this.runDijkstra(this.breachFields[tier], this.clearance, tier, true, 'shortest');
     }
   }
 
@@ -1354,19 +1565,21 @@ export class DungeonPathfinder {
   /** Whether no breach in use has a way through in `field` */
   private allSealed(field: Float32Array): boolean {
     const used = this.activeSpawnTiles.flatMap(([c, r], i) => (!this.gateTiles || this.gateTiles.some((t) => t[0] === c && t[1] === r) ? [this.spawnNavIndices[i]] : []));
-    return (used.length > 0 ? used : this.spawnNavIndices).every((idx) => field[idx] >= INF * 0.5);
+    return (used.length > 0 ? used : this.spawnNavIndices).every((idx) => field[idx] >= UNREACHED);
   }
 
   public areAllPathsSealed(tier: AlienSizeTier = 'small'): boolean {
-    return this.allSealed(this.openFields[tier]);
+    return this.allSealed(this.distanceToCore(tier));
   }
 
   public testPlacementSealsPaths(candidate: ObstacleInstance): { sealsAll: boolean; sealsLarge: boolean } {
     this.scratchClearance.set(this.clearance);
-    this.stampObstacle(candidate, this.scratchClearance, null, null, null);
+    this.stampObstacle(candidate, this.scratchClearance, false);
     // Account for candidate edge alignment by shifting cells strictly adjacent to candidate
     const prevObs = this.obstacles;
+    const prevY = this.obstacleY;
     this.obstacles = [...prevObs, candidate];
+    this.obstacleY = [...prevY, this.deckY(candidate.x, candidate.z)];
     const fp = getTowerFootprintSpec(candidate.type);
     const bound = (fp.shape === 'circle' ? fp.radius : Math.hypot(fp.halfW, fp.halfD)) + 2.4;
     const nCols = this.navCols;
@@ -1395,16 +1608,15 @@ export class DungeonPathfinder {
       }
     }
     this.obstacles = prevObs;
+    this.obstacleY = prevY;
 
-    this.runDijkstra(this.scratchField, this.scratchClearance, 'small', false, 'shortest');
-    const sealsAll = this.allSealed(this.scratchField);
-
-    let sealsLarge = sealsAll;
-    if (!sealsAll) {
-      this.runDijkstra(this.scratchField, this.scratchClearance, 'large', false, 'shortest');
-      sealsLarge = this.allSealed(this.scratchField);
-    }
-    return { sealsAll, sealsLarge };
+    const grid: NavGrid = { ...this.navGrid('small'), clearance: this.scratchClearance };
+    const seals = (tier: AlienSizeTier): boolean => {
+      this.runDijkstra(this.scratchField, grid, TIER_CLEARANCE[tier], false, this.coreNavIndices.map((idx) => [idx, 0]));
+      return this.allSealed(this.scratchField);
+    };
+    const sealsAll = seals('small');
+    return { sealsAll, sealsLarge: sealsAll || seals('large') };
   }
 
   public getSteering(
@@ -1415,142 +1627,14 @@ export class DungeonPathfinder {
     alienRadius: number
   ): { dx: number; dz: number; targetTowerId: number | null; breaching: boolean } {
     const tier = getAlienSizeTier(alienRadius);
-    const nCols = this.navCols;
-    const nRows = this.navRows;
-    const [nc, nr] = this.worldToNav(x, z);
-    const curIdx = nr * nCols + nc;
-
-    const openField = this.openFields[tier];
-    const req = TIER_CLEARANCE[tier];
-    const canReachOpen = openField[curIdx] < INF * 0.5;
-    const useBreach = !canReachOpen;
-
-    // If an alien somehow sits slightly outside its tier clearance (e.g. pushed near a barricade),
-    // allow it to step out toward the nearest cell that IS reachable or open!
-    if (!useBreach && this.clearance[curIdx] < req) {
-      let bestIdx = -1;
-      let bestVal = INF;
-      for (let k = 0; k < 8; k++) {
-        const [dc, dr] = DIRS[k];
-        if (this.cutLinks[curIdx] & (1 << k)) continue;
-        const c2 = nc + dc;
-        const r2 = nr + dr;
-        if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
-        const idx2 = r2 * nCols + c2;
-        if (this.staticBlocked[idx2] || this.towerOwner[idx2] >= 0) continue;
-        if (openField[idx2] < bestVal) {
-          bestVal = openField[idx2];
-          bestIdx = idx2;
-        }
-      }
-      if (bestIdx >= 0) {
-        const tx = this.navToWorldX(bestIdx % nCols);
-        const tz = this.navToWorldZ(Math.floor(bestIdx / nCols));
-        const d = Math.hypot(tx - x, tz - z) || 1;
-        return { dx: (tx - x) / d, dz: (tz - z) / d, targetTowerId: null, breaching: false };
-      }
+    const cur = this.navIndex(x, z);
+    if (this.distanceToCore(tier)[cur] < UNREACHED) {
+      return { ...this.followRoute(x, z, cur, tier, pref, lateralBias), targetTowerId: null, breaching: false };
     }
-
-    if (!useBreach) {
-      const flow = this.sampleSwarmFlow(x, z, tier, pref);
-      if (flow) return { dx: flow.dx, dz: flow.dz, targetTowerId: null, breaching: false };
-    }
-
-    const field = useBreach
-      ? this.breachFields[tier]
-      : pref === 'north'
-      ? this.northFields[tier]
-      : pref === 'south'
-      ? this.southFields[tier]
-      : openField;
-
-    let bestCol = nc;
-    let bestRow = nr;
-    let bestVal = field[curIdx];
-
-    for (let k = 0; k < 8; k++) {
-      const dc = DIRS[k][0];
-      const dr = DIRS[k][1];
-      const c2 = nc + dc;
-      const r2 = nr + dr;
-      if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
-      const idx2 = r2 * nCols + c2;
-      if (this.staticBlocked[idx2] || this.cutLinks[curIdx] & (1 << k)) continue;
-
-      if (!useBreach) {
-        if (this.clearance[idx2] < req) continue;
-        if (dc !== 0 && dr !== 0) {
-          if (this.clearance[nr * nCols + c2] < req || this.clearance[r2 * nCols + nc] < req) continue;
-        }
-      } else {
-        if (dc !== 0 && dr !== 0) {
-          if (this.staticBlocked[nr * nCols + c2] || this.staticBlocked[r2 * nCols + nc]) continue;
-        }
-      }
-
-      const v = field[idx2];
-      if (v < bestVal) {
-        bestVal = v;
-        bestCol = c2;
-        bestRow = r2;
-      }
-    }
-
-    if (bestCol === nc && bestRow === nr) {
-      const [cx, cz] = this.gridToWorldXY(this.coreList[0][0], this.coreList[0][1]);
-      const d = Math.hypot(cx - x, cz - z) || 1;
-      return { dx: (cx - x) / d, dz: (cz - z) / d, targetTowerId: null, breaching: useBreach };
-    }
-
-    const bestIdx = bestRow * nCols + bestCol;
-    const owner = this.towerOwner[bestIdx];
-    if (useBreach && owner >= 0) {
-      const tx = this.navToWorldX(bestCol);
-      const tz = this.navToWorldZ(bestRow);
-      const d = Math.hypot(tx - x, tz - z) || 1;
-      return { dx: (tx - x) / d, dz: (tz - z) / d, targetTowerId: owner, breaching: true };
-    }
-
-    // Look ahead one extra step along the gradient for silky-smooth curving movement around angled barricades
-    let goalCol = bestCol;
-    let goalRow = bestRow;
-    let secondBest = bestVal;
-    for (let k = 0; k < 8; k++) {
-      const c2 = bestCol + DIRS[k][0];
-      const r2 = bestRow + DIRS[k][1];
-      if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
-      const idx2 = r2 * nCols + c2;
-      if (this.staticBlocked[idx2] || this.towerOwner[idx2] >= 0 || this.cutLinks[bestIdx] & (1 << k)) continue;
-      if (!useBreach && this.clearance[idx2] < req) continue;
-      const v = field[idx2];
-      if (v < secondBest) {
-        secondBest = v;
-        goalCol = c2;
-        goalRow = r2;
-      }
-    }
-
-    const goalIdx = goalRow * nCols + goalCol;
-    const tx = this.safeX[goalIdx] || this.navToWorldX(goalCol);
-    const tz = this.safeZ[goalIdx] || this.navToWorldZ(goalRow);
-    const dirX = tx - x;
-    const dirZ = tz - z;
-    const dLen = Math.hypot(dirX, dirZ) || 1;
-    const ndx = dirX / dLen;
-    const ndz = dirZ / dLen;
-
-    // Only apply lateral swarm spread when there's plenty of room so wide aliens stay centered through chokes!
-    const roomToSpare = Math.max(0, this.clearance[bestIdx] - req);
-    const spread = Math.min(roomToSpare * 0.55, Math.abs(lateralBias)) * Math.sign(lateralBias);
-    const sx = tx - ndz * spread - x;
-    const sz = tz + ndx * spread - z;
-    const sLen = Math.hypot(sx, sz) || 1;
-    return {
-      dx: sx / sLen,
-      dz: sz / sLen,
-      targetTowerId: useBreach && owner >= 0 ? owner : null,
-      breaching: useBreach,
-    };
+    // Shoved into a spot too tight for it: back onto the open floor, not through the nearest barricade
+    const back = this.wayBack(cur, tier, getAlienPhysicalRadius(alienRadius));
+    if (back) return { ...this.headFor(x, z, back.step), targetTowerId: null, breaching: false };
+    return this.breachSteering(x, z, cur, tier, lateralBias);
   }
 
   public getAirSteering(
@@ -1559,112 +1643,123 @@ export class DungeonPathfinder {
     pref: RoutePreference,
     lateralBias: number
   ): { dx: number; dz: number } {
+    const cur = this.navIndex(x, z);
+    if (this.distanceToCore('air')[cur] >= UNREACHED) {
+      const back = this.wayBack(cur, 'air', 0);
+      return back ? this.headFor(x, z, back.step) : this.headForCore(x, z);
+    }
+    return this.followRoute(x, z, cur, 'air', pref, lateralBias);
+  }
+
+  private headFor(x: number, z: number, idx: number): { dx: number; dz: number } {
+    const dx = this.safeX[idx] - x;
+    const dz = this.safeZ[idx] - z;
+    const d = Math.hypot(dx, dz) || 1;
+    return { dx: dx / d, dz: dz / d };
+  }
+
+  private headForCore(x: number, z: number): { dx: number; dz: number } {
+    const [cx, cz] = this.gridToWorldXY(this.coreList[0][0], this.coreList[0][1]);
+    const d = Math.hypot(cx - x, cz - z) || 1;
+    return { dx: (cx - x) / d, dz: (cz - z) / d };
+  }
+
+  /**
+   * For an alien in a spot where it does not fit (against a wall, a ledge or a tower): the nearest cell from
+   * which it can walk on, and the first step there. Null if a tower or a wall is in between.
+   */
+  private wayBack(cur: number, walker: Walker, bodyRadius: number): { step: number; cell: number } | null {
+    const { blocked, cuts } = this.navGrid(walker);
+    const toCore = this.distanceToCore(walker);
     const nCols = this.navCols;
-    const nRows = this.navRows;
-    const [nc, nr] = this.worldToNav(x, z);
-    const curIdx = nr * nCols + nc;
-    const req = TIER_CLEARANCE.medium;
-    const field =
-      pref === 'north'
-        ? this.airNorthField
-        : pref === 'south'
-        ? this.airSouthField
-        : this.airOpenField;
-
-    // If spawned or pushed slightly into a low-clearance border next to a wall/pillar/conduit,
-    // step smoothly out toward the nearest reachable open-air cell.
-    if (this.airOpenField[curIdx] >= INF * 0.5 || this.airClearance[curIdx] < req) {
-      let bestIdx = -1;
-      let bestVal = INF;
-      for (const [dc, dr] of DIRS) {
-        const c2 = nc + dc;
-        const r2 = nr + dr;
-        if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
-        const idx2 = r2 * nCols + c2;
-        if (this.airBlocked[idx2]) continue;
-        if (this.airOpenField[idx2] < bestVal) {
-          bestVal = this.airOpenField[idx2];
-          bestIdx = idx2;
+    const seen = new Set([cur]);
+    let ring: Array<{ idx: number; step: number }> = [{ idx: cur, step: -1 }];
+    for (let depth = 0; depth < SHOVED_CELLS && ring.length > 0; depth++) {
+      const further: typeof ring = [];
+      let best: { step: number; cell: number } | null = null;
+      for (const from of ring) {
+        const c = from.idx % nCols;
+        const r = (from.idx - c) / nCols;
+        for (let k = 0; k < 8; k++) {
+          const c2 = c + DIRS[k][0];
+          const r2 = r + DIRS[k][1];
+          if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= this.navRows || cuts[from.idx] & (1 << k)) continue;
+          const idx = r2 * nCols + c2;
+          if (seen.has(idx) || blocked[idx] || (walker !== 'air' && this.towerOwner[idx] >= 0)) continue;
+          seen.add(idx);
+          const step = from.step < 0 ? idx : from.step;
+          if (toCore[idx] < UNREACHED) {
+            if (!best || toCore[idx] < toCore[best.cell]) best = { step, cell: idx };
+          } else if (walker === 'air' || (this.towerGap[idx] >= bodyRadius && this.staticClearance[idx] >= bodyRadius * 0.4)) {
+            // Never squeezes past a tower on the way
+            further.push({ idx, step });
+          }
         }
       }
-      if (bestIdx >= 0) {
-        const tx = this.navToWorldX(bestIdx % nCols);
-        const tz = this.navToWorldZ(Math.floor(bestIdx / nCols));
-        const d = Math.hypot(tx - x, tz - z) || 1;
-        return { dx: (tx - x) / d, dz: (tz - z) / d };
-      }
+      if (best) return best;
+      ring = further;
     }
+    return null;
+  }
 
-    const flow = this.sampleSwarmFlow(x, z, 'air', pref);
-    if (flow) return flow;
+  private followRoute(
+    x: number,
+    z: number,
+    cur: number,
+    walker: Walker,
+    pref: RoutePreference,
+    lateralBias: number
+  ): { dx: number; dz: number } {
+    const flow = this.currentFlow(walker, pref);
+    const dir = flow && this.sampleSwarmFlow(flow, x, z, walker);
+    if (dir) return dir;
 
-    let bestCol = nc;
-    let bestRow = nr;
-    let bestVal = field[curIdx];
+    // Step by step instead; two steps ahead makes for smoother curves
+    const grid = this.navGrid(walker);
+    const req = clearanceOf(walker);
+    const charted = flow?.walker === walker && !flow.field.dirty;
+    const next = (idx: number) => (charted ? flow.next[idx] : this.downhill(this.distanceToCore(walker), idx, grid, req));
+    const near = next(cur);
+    if (near === cur) return this.headForCore(x, z);
+    const goal = next(near);
+    // Only spread sideways when there's plenty of room, so wide aliens stay centered through chokes!
+    const room = Math.max(0, grid.clearance[near] - req);
+    return this.headBeside(x, z, goal, Math.min(room * 0.55, Math.abs(lateralBias)) * Math.sign(lateralBias));
+  }
 
-    for (let k = 0; k < 8; k++) {
-      const dc = DIRS[k][0];
-      const dr = DIRS[k][1];
-      const c2 = nc + dc;
-      const r2 = nr + dr;
-      if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
-      const idx2 = r2 * nCols + c2;
-      if (this.airBlocked[idx2] || this.airClearance[idx2] < req || this.airCutLinks[curIdx] & (1 << k)) continue;
-      if (dc !== 0 && dr !== 0) {
-        if (
-          this.airClearance[nr * nCols + c2] < req ||
-          this.airClearance[r2 * nCols + nc] < req
-        ) {
-          continue;
-        }
-      }
-      const v = field[idx2];
-      if (v < bestVal) {
-        bestVal = v;
-        bestCol = c2;
-        bestRow = r2;
-      }
+  /** Towards a cell, passing `spread` metres beside its middle */
+  private headBeside(x: number, z: number, idx: number, spread: number): { dx: number; dz: number } {
+    const { dx, dz } = this.headFor(x, z, idx);
+    const sx = this.safeX[idx] - dz * spread - x;
+    const sz = this.safeZ[idx] + dx * spread - z;
+    const d = Math.hypot(sx, sz) || 1;
+    return { dx: sx / d, dz: sz / d };
+  }
+
+  /** Every way is shut for this size: make for the tower that is cheapest to break, and through it */
+  private breachSteering(
+    x: number,
+    z: number,
+    cur: number,
+    tier: AlienSizeTier,
+    lateralBias: number
+  ): { dx: number; dz: number; targetTowerId: number | null; breaching: boolean } {
+    const field = this.breachField(tier);
+    const grid = this.navGrid(tier);
+    const near = this.downhill(field, cur, grid, 0);
+    if (near === cur) return { ...this.headForCore(x, z), targetTowerId: null, breaching: true };
+    const owner = this.towerOwner[near];
+    if (owner >= 0) {
+      const dx = this.navToWorldX(near % this.navCols) - x;
+      const dz = this.navToWorldZ(Math.floor(near / this.navCols)) - z;
+      const d = Math.hypot(dx, dz) || 1;
+      return { dx: dx / d, dz: dz / d, targetTowerId: owner, breaching: true };
     }
-
-    if (bestCol === nc && bestRow === nr) {
-      const [cx, cz] = this.gridToWorldXY(this.coreList[0][0], this.coreList[0][1]);
-      const d = Math.hypot(cx - x, cz - z) || 1;
-      return { dx: (cx - x) / d, dz: (cz - z) / d };
-    }
-
-    // Look ahead one extra step for smooth curving around pillars, conduits & corridor corners
-    let goalCol = bestCol;
-    let goalRow = bestRow;
-    let secondBest = bestVal;
-    for (let k = 0; k < 8; k++) {
-      const c2 = bestCol + DIRS[k][0];
-      const r2 = bestRow + DIRS[k][1];
-      if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= nRows) continue;
-      const idx2 = r2 * nCols + c2;
-      if (this.airBlocked[idx2] || this.airClearance[idx2] < req) continue;
-      const v = field[idx2];
-      if (v < secondBest) {
-        secondBest = v;
-        goalCol = c2;
-        goalRow = r2;
-      }
-    }
-
-    const tx = this.navToWorldX(goalCol);
-    const tz = this.navToWorldZ(goalRow);
-    const dirX = tx - x;
-    const dirZ = tz - z;
-    const dLen = Math.hypot(dirX, dirZ) || 1;
-    const ndx = dirX / dLen;
-    const ndz = dirZ / dLen;
-
-    const bestIdx = bestRow * nCols + bestCol;
-    const roomToSpare = Math.max(0, this.airClearance[bestIdx] - req);
-    const spread = Math.min(roomToSpare * 0.55, Math.abs(lateralBias)) * Math.sign(lateralBias);
-    const sx = tx - ndz * spread - x;
-    const sz = tz + ndx * spread - z;
-    const sLen = Math.hypot(sx, sz) || 1;
-    return { dx: sx / sLen, dz: sz / sLen };
+    const further = this.downhill(field, near, grid, 0);
+    const goal = this.towerOwner[further] >= 0 ? near : further;
+    const room = Math.max(0, this.clearance[near] - TIER_CLEARANCE[tier]);
+    const spread = Math.min(room * 0.55, Math.abs(lateralBias)) * Math.sign(lateralBias);
+    return { ...this.headBeside(x, z, goal, spread), targetTowerId: null, breaching: true };
   }
 
   /**
@@ -1728,7 +1823,7 @@ export class DungeonPathfinder {
 
   public getOpenDistanceFromSpawn(spawnIndex = 0, tier: AlienSizeTier = 'small'): number {
     const idx = this.spawnNavIndices[spawnIndex % this.spawnNavIndices.length];
-    return this.openFields[tier][idx];
+    return this.distanceToCore(tier)[idx];
   }
 
   public getObstacleAt(x: number, z: number): ObstacleInstance | null {
@@ -2024,7 +2119,7 @@ export class DungeonPathfinder {
         const rowOff = nr * nCols;
         for (let nc = minC; nc <= maxC; nc++) {
           const idx = rowOff + nc;
-          if (this.staticBlocked[idx]) continue;
+          if (this.staticBlocked[idx] && this.airBlocked[idx]) continue;
           const wx = this.navToWorldX(nc);
           const dx = wx - s.x;
           const d = Math.hypot(dx, dz);
@@ -2064,7 +2159,7 @@ export class DungeonPathfinder {
       const rowOff = nr * nCols;
       for (let nc = minC; nc <= maxC; nc++) {
         const idx = rowOff + nc;
-        if (this.staticBlocked[idx]) continue;
+        if (this.staticBlocked[idx] && this.airBlocked[idx]) continue;
         const dx = this.navToWorldX(nc) - x;
         const d = Math.hypot(dx, dz);
         if (d >= radius) continue;
@@ -2103,59 +2198,97 @@ export class DungeonPathfinder {
     return this.deathHeat[nr * this.navCols + nc];
   }
 
-  public getFlowDistance(x: number, z: number, radius: number): number {
-    const [nc, nr] = this.worldToNav(x, z);
-    const tier = getAlienSizeTier(radius);
-    return this.openFields[tier][nr * this.navCols + nc];
+  /** Steps left to the core, on the route an alien prefers if one is given and solved, or else the shortest */
+  public getFlowDistance(x: number, z: number, radius: number, route?: RoutePreference): number {
+    return this.stepsLeft(getAlienSizeTier(radius), x, z, route);
   }
 
-  public getAirFlowDistance(x: number, z: number): number {
-    const [nc, nr] = this.worldToNav(x, z);
-    return this.airOpenField[nr * this.navCols + nc];
+  public getAirFlowDistance(x: number, z: number, route?: RoutePreference): number {
+    return this.stepsLeft('air', x, z, route);
   }
 
-  public getLaneThreat(pref: RoutePreference, fromX?: number): number {
-    // Sample crossing corridors dynamically scaled to current arena dimensions
-    const rowMin = this.sectorMode
-      ? Math.floor(this.rows * (pref === 'north' ? 0.14 : pref === 'south' ? 0.62 : 0.42))
-      : pref === 'north' ? 2 : pref === 'south' ? 11 : 8;
-    const rowMax = this.sectorMode
-      ? Math.floor(this.rows * (pref === 'north' ? 0.36 : pref === 'south' ? 0.86 : 0.58))
-      : pref === 'north' ? 6 : pref === 'south' ? 15 : 9;
+  /** Metres of walk an alien saves by getting from one spot to the other; 0 if it cannot walk on from both */
+  private metresSaved(ax: number, az: number, bx: number, bz: number, radius: number): number {
+    const toCore = this.distanceToCore(getAlienSizeTier(radius));
+    const [from, to] = [toCore[this.navIndex(ax, az)], toCore[this.navIndex(bx, bz)]];
+    return from < UNREACHED && to < UNREACHED ? (from - to) * this.navCell : 0;
+  }
+
+  private stepsLeft(walker: Walker, x: number, z: number, route?: RoutePreference): number {
+    const idx = this.navIndex(x, z);
+    const toCore = this.distanceToCore(walker)[idx];
+    if (route === undefined || toCore >= UNREACHED) return toCore;
+    const flow = this.flowFor(walker, route);
+    return flow.field.ready && !flow.field.dirty ? flow.steps[idx] : toCore;
+  }
+
+  /**
+   * The ways to the core that are still open to an alien at `(x, z)`: the shortest one, then every lane that
+   * lies ahead of it. Threat is sampled along the road it would take from here.
+   */
+  public surveyRoutes(x: number, z: number, radius: number, flying: boolean): RouteOption[] {
+    const walker: Walker = flying ? 'air' : getAlienSizeTier(radius);
+    let start = this.navIndex(x, z);
+    if (this.distanceToCore(walker)[start] >= UNREACHED) {
+      const back = this.wayBack(start, walker, 0);
+      if (!back) return [];
+      start = back.cell;
+    }
+    const options: RouteOption[] = [];
+    for (const route of [SHORTEST, ...this.laneMasks.keys()]) {
+      const flow = this.flowFor(walker, route);
+      if (!flow.field.ready || flow.field.dirty) continue;
+      if (route !== SHORTEST && flow.laneSteps[start] < LANE_AHEAD * this.sub) continue;
+      const metres = flow.steps[start] * this.navCell;
+      const threat = this.threatAlong(flow, start);
+      const extra = options.length > 0 ? Math.max(0, metres - options[0].metres) : 0;
+      options.push({ route, metres, threat, cost: threat + (extra / 100) ** 1.5 });
+    }
+    return options;
+  }
+
+  private threatAlong(flow: RouteFlow, start: number): number {
     let sum = 0;
     let peak = 0;
-    let count = 0;
-    let blockedCount = 0;
-    const minCol = Math.floor(this.cols * 0.25);
-    const maxCol = Math.floor(this.cols * 0.72);
-    const colStart = fromX !== undefined ? Math.max(minCol, Math.min(maxCol, this.worldToGridCR(fromX, 0)[0])) : minCol;
-    const step = this.sectorMode ? 2 : 1;
-    for (let r = rowMin; r <= rowMax; r += step) {
-      for (let c = colStart; c <= maxCol; c += step) {
-        if (!this.inBounds(c, r) || this.voidMask[r][c] || this.conduitMask[r][c] || this.pillarMask[r][c]) continue;
-        if (this.lockedTileMask[r][c]) {
-          blockedCount++;
-          continue;
-        }
-        const [wx, wz] = this.gridToWorldXY(c, r);
-        const val = this.getThreatAt(wx, wz) + this.getDeathHeatAt(wx, wz) * 0.6;
-        sum += val;
-        if (val > peak) peak = val;
-        count++;
-      }
+    let cur = start;
+    for (let left = this.navCount; left > 0 && flow.next[cur] !== cur; left--) {
+      const threat = this.threatField[cur] + this.deathHeat[cur] * 1.6;
+      sum += threat;
+      if (threat > peak) peak = threat;
+      cur = flow.next[cur];
     }
-    if (count === 0) return 999;
-    return (sum / count) * 0.65 + peak * 0.28 + blockedCount * 6.0;
+    return ((sum * this.navCell) / CONTESTED_METRES) * 0.65 + peak * 0.28;
   }
 
-  public getBestOpenLane(fromX?: number): RoutePreference {
-    const n = this.getLaneThreat('north', fromX);
-    const c = this.getLaneThreat('shortest', fromX);
-    const s = this.getLaneThreat('south', fromX);
-    if (Math.max(n, c, s) - Math.min(n, c, s) < 0.15) return 'shortest';
-    if (n <= c && n <= s) return 'north';
-    if (s <= c && s <= n) return 'south';
-    return 'shortest';
+  /** The least defended way that is worth its walk, and how much better it is than `current` */
+  public findSafestRoute(
+    current: RoutePreference,
+    x: number,
+    z: number,
+    radius: number,
+    flying: boolean
+  ): { route: RoutePreference; advantage: number } {
+    const options = this.surveyRoutes(x, z, radius, flying);
+    if (options.length < 2) return { route: current, advantage: 0 };
+    const here = options.find((o) => o.route === current) ?? options[0];
+    const best = options.reduce((a, b) => (b.cost < a.cost ? b : a));
+    return { route: best.route, advantage: here.cost - best.cost };
+  }
+
+  /**
+   * The route an alien sets out on. A cautious one takes the least defended way. The others pick at random,
+   * and the longer a lane is than the shortest way, the fewer choose it.
+   */
+  public chooseRoute(x: number, z: number, radius: number, flying: boolean, cautious: boolean): RoutePreference {
+    if (cautious) {
+      const { route, advantage } = this.findSafestRoute(SHORTEST, x, z, radius, flying);
+      return advantage < 0.15 ? SHORTEST : route;
+    }
+    const options = this.surveyRoutes(x, z, radius, flying);
+    if (options.length < 2) return SHORTEST;
+    const weights = options.map((o) => Math.min(1, options[0].metres / o.metres) ** 1.5);
+    let roll = Math.random() * weights.reduce((a, b) => a + b, 0);
+    return options[Math.max(0, weights.findIndex((w) => (roll -= w) <= 0))].route;
   }
 
   /** Solid architecture at a point; flyers may pass over ledges and pits */
@@ -2281,8 +2414,9 @@ export class DungeonPathfinder {
     const nCols = this.navCols;
     const nRows = this.navRows;
     const [anc, anr] = this.worldToNav(ax, az);
-    const curCoreDist = this.openFields[tier][anr * nCols + anc];
-    if (curCoreDist >= INF * 0.5) return null;
+    const toCore = this.distanceToCore(tier);
+    const curCoreDist = toCore[anr * nCols + anc];
+    if (curCoreDist >= UNREACHED) return null;
 
     const span = Math.ceil(maxRange / this.navCell);
     const minC = Math.max(0, anc - span);
@@ -2308,8 +2442,8 @@ export class DungeonPathfinder {
         if (Math.abs(this.cellY[idx] - this.cellY[anr * nCols + anc]) > DECK_SPLIT) continue;
 
         // Prevent fleeing far back toward spawn
-        const candCoreDist = this.openFields[tier][idx];
-        if (candCoreDist >= INF * 0.5) continue;
+        const candCoreDist = toCore[idx];
+        if (candCoreDist >= UNREACHED) continue;
         const coreDelta = candCoreDist - curCoreDist;
         if (coreDelta > 4.2) continue;
 
@@ -2417,20 +2551,20 @@ export class DungeonPathfinder {
         // Stay on (roughly) the same deck, and never strand anyone on a sniper perch
         const landY = this.deckY(lx, lz);
         if (Math.abs(landY - this.deckY(ax, az)) > DECK_SPLIT) continue;
-        if (this.terrain && this.breachFields.small[this.navIndex(lx, lz)] >= INF * 0.5) continue;
+        if (!this.onFoot[this.navIndex(lx, lz)]) continue;
 
         // Verify no solid static geometry (wall/pillar/conduit/void) intersects the flight line
         // and no fortified (Tier 2/3) barricade blocks the vault.
-        const samples = Math.ceil(dist / 0.7);
+        const samples = Math.ceil(dist / 0.35);
         let arcClear = true;
         let overBarricade = false;
         for (let i = 1; i < samples; i++) {
           const t = i / samples;
           const sx = ax + dx * dist * t;
           const sz = az + dz * dist * t;
-          // Pits may be cleared in one bound; walls and raised decks may not
+          // Over a planter is fine. Over a wall or up to a raised deck is not, and nobody on foot crosses a pit.
           const cut = this.terrain
-            ? this.terrain.heightAt(sx, sz) > landY + 1.8
+            ? this.terrain.kindAt(sx, sz) === 'pit' || this.terrain.heightAt(sx, sz) > landY + 1.8
             : this.isArchitecture(sx, sz, false);
           if (cut) {
             arcClear = false;
@@ -2452,6 +2586,8 @@ export class DungeonPathfinder {
           }
         }
         if (!arcClear) continue;
+        // A leap may clear what is in the way, but not skip a part of the map: a shut short cut stays shut
+        if (this.metresSaved(ax, az, lx, lz, radius) > dist + MAX_LEAP_GAIN) continue;
 
         // Prefer landing spots that aren't worse than jumping straight into a massive trap
         const landThreat = this.getThreatAt(lx, lz);

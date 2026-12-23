@@ -418,9 +418,11 @@ export function stepAlienAI(ai: AlienAIState, ctx: AlienAIContext): AlienAIStepR
 
   // Track real progress along the nav flow field to guarantee zero stalling
   const curCoreDist = ctx.flying
-    ? pf.getAirFlowDistance(ctx.x, ctx.z)
-    : pf.getFlowDistance(ctx.x, ctx.z, ctx.radius);
+    ? pf.getAirFlowDistance(ctx.x, ctx.z, routePref)
+    : pf.getFlowDistance(ctx.x, ctx.z, ctx.radius, routePref);
   if (curCoreDist < 9000) {
+    // The road got longer in one go: a barricade shut the way, or it chose another lane
+    if (curCoreDist > ai.bestCoreDist + 12) ai.bestCoreDist = curCoreDist;
     if (curCoreDist < ai.bestCoreDist - 1.15) {
       ai.bestCoreDist = curCoreDist;
       ai.stagnationTime = Math.max(0, ai.stagnationTime - dt * 2.5);
@@ -608,13 +610,8 @@ export function stepAlienAI(ai: AlienAIState, ctx: AlienAIContext): AlienAIStepR
     let pendingLane: RoutePreference = routePref;
     let pendingArtillery: { tx: number; tz: number; towerId: number | null } | null = null;
 
-    // Helper: check if a noticeably safer open bridge lane exists
-    const evalBestLane = (): { lane: RoutePreference; advantage: number } => {
-      const curLaneThreat = pf.getLaneThreat(routePref, ctx.x);
-      const best = pf.getBestOpenLane(ctx.x);
-      const bestThreat = pf.getLaneThreat(best, ctx.x);
-      return { lane: best, advantage: curLaneThreat - bestThreat };
-    };
+    // Helper: check if a noticeably safer way to the core is still open from here
+    const evalBestLane = () => pf.findSafestRoute(routePref, ctx.x, ctx.z, ctx.radius, ctx.flying);
 
     if (species === 'drone') {
       options.push({ intent: 'advance', score: 1.05 + urgency * 1.45 + (rallied ? 0.9 : 0) });
@@ -622,8 +619,8 @@ export function stepAlienAI(ai: AlienAIState, ctx: AlienAIContext): AlienAIStepR
 
       if (ai.laneSwapCd <= 0 && curCoreDist > 16) {
         const l = evalBestLane();
-        if (l.lane !== routePref && l.advantage > 0.6) {
-          pendingLane = l.lane;
+        if (l.route !== routePref && l.advantage > 0.6) {
+          pendingLane = l.route;
           options.push({ intent: 'flank', score: 0.95 + l.advantage * 0.4 + localDeath * 0.25 });
         }
       }
@@ -645,8 +642,8 @@ export function stepAlienAI(ai: AlienAIState, ctx: AlienAIContext): AlienAIStepR
 
       if (ai.laneSwapCd <= 0 && curCoreDist > 15) {
         const l = evalBestLane();
-        if (l.lane !== routePref && l.advantage > 0.42) {
-          pendingLane = l.lane;
+        if (l.route !== routePref && l.advantage > 0.42) {
+          pendingLane = l.route;
           options.push({ intent: 'flank', score: 1.2 + l.advantage * 0.48 + localDeath * 0.35 });
         }
       }
@@ -691,8 +688,8 @@ export function stepAlienAI(ai: AlienAIState, ctx: AlienAIContext): AlienAIStepR
 
       if (ai.laneSwapCd <= 0 && curCoreDist > 16) {
         const l = evalBestLane();
-        if (l.lane !== routePref && l.advantage > 0.45) {
-          pendingLane = l.lane;
+        if (l.route !== routePref && l.advantage > 0.45) {
+          pendingLane = l.route;
           options.push({ intent: 'flank', score: 1.22 + l.advantage * 0.42 });
         }
       }
@@ -741,8 +738,8 @@ export function stepAlienAI(ai: AlienAIState, ctx: AlienAIContext): AlienAIStepR
 
       if (ai.laneSwapCd <= 0 && curCoreDist > 16) {
         const l = evalBestLane();
-        if (l.lane !== routePref && l.advantage > 0.65) {
-          pendingLane = l.lane;
+        if (l.route !== routePref && l.advantage > 0.65) {
+          pendingLane = l.route;
           options.push({ intent: 'flank', score: 1.12 + l.advantage * 0.38 + localDeath * 0.3 });
         }
       }
@@ -760,8 +757,8 @@ export function stepAlienAI(ai: AlienAIState, ctx: AlienAIContext): AlienAIStepR
 
       if (ai.laneSwapCd <= 0 && curCoreDist > 26) {
         const l = evalBestLane();
-        if (l.lane !== routePref && l.advantage > 1.8) {
-          pendingLane = l.lane;
+        if (l.route !== routePref && l.advantage > 1.8) {
+          pendingLane = l.route;
           options.push({ intent: 'flank', score: 1.35 });
         }
       }
@@ -775,8 +772,8 @@ export function stepAlienAI(ai: AlienAIState, ctx: AlienAIContext): AlienAIStepR
 
       if (ai.laneSwapCd <= 0 && curCoreDist > 18) {
         const l = evalBestLane();
-        if (l.lane !== routePref && l.advantage > 0.5) {
-          pendingLane = l.lane;
+        if (l.route !== routePref && l.advantage > 0.5) {
+          pendingLane = l.route;
           options.push({ intent: 'flank', score: 1.65 + l.advantage * 0.4 });
         }
       }
