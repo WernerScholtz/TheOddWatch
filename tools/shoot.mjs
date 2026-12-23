@@ -4,7 +4,7 @@
  * reports console errors and render cost. See `--help`.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -24,6 +24,7 @@ node tools/shoot.mjs [options] [shot ...]
   --wait MS        settle time after deploying (default 1500)
   --hud            keep the HUD in the pictures (hidden by default)
   --perf           print FPS and render cost at every shot
+  --bench NAME     lay out a prop library (src/world/props/library.ts) on the workbench and photograph every row
   --shots FILE     read shots from a file, one per line, # for comments
 
 A shot is  name=COL,ROW,H>COL,ROW,H[@FOV]
@@ -37,7 +38,7 @@ Other shots:
 `;
 
 const args = process.argv.slice(2);
-const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], store: [], wait: 1500, hud: false, perf: false, shots: [] };
+const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], store: [], wait: 1500, hud: false, perf: false, bench: null, shots: [] };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--help' || a === '-h') {
@@ -53,8 +54,13 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--wait') opt.wait = Number(args[++i]);
   else if (a === '--hud') opt.hud = true;
   else if (a === '--perf') opt.perf = true;
+  else if (a === '--bench') opt.bench = args[++i];
   else if (a === '--shots') opt.shots.push(...readFileSync(args[++i], 'utf8').split('\n').map((l) => l.replace(/(^|\s)#.*$/, '').trim()).filter(Boolean));
   else opt.shots.push(a);
+}
+if (opt.bench) {
+  opt.map = 'bench';
+  opt.url += `${opt.url.includes('?') ? '&' : '?'}bench=${opt.bench}`;
 }
 const [W, H] = opt.size.split('x').map(Number);
 const BROWSERS = [
@@ -64,23 +70,52 @@ const BROWSERS = [
 ].filter(Boolean);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const profile = mkdtempSync(join(tmpdir(), 'oddwatch-shoot-'));
+/**
+ * A few cameras per machine, shared by every checkout: more of them only make each other slow. Each slot keeps its
+ * browser profile, so shaders compiled once load from its cache next time.
+ */
+const SLOTS = Number(process.env.SHOOT_SLOTS ?? 3);
+const slotDir = (i) => join(tmpdir(), `oddwatch-shoot-slot-${i}`);
+function tryClaim(i) {
+  const lock = join(slotDir(i), 'lock');
+  mkdirSync(slotDir(i), { recursive: true });
+  try {
+    writeFileSync(lock, String(process.pid), { flag: 'wx' });
+    return true;
+  } catch {
+    try {
+      process.kill(Number(readFileSync(lock, 'utf8')), 0);
+    } catch {
+      // Whoever had it is gone
+      rmSync(lock, { force: true });
+    }
+    return false;
+  }
+}
+async function claimSlot() {
+  for (let n = 0; ; n++) {
+    for (let i = 0; i < SLOTS; i++) if (tryClaim(i)) return i;
+    if (n === 4) console.log('waiting for another camera to finish');
+    await sleep(250 + Math.random() * 250);
+  }
+}
+const slot = await claimSlot();
 const port = 20000 + Math.floor(Math.random() * 30000);
 const browser = spawn(
   BROWSERS[0],
   [
-    '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${W},${H}`,
-    '--use-gl=angle', '--use-angle=metal', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--mute-audio',
-    '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', 'about:blank',
+    '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${join(slotDir(slot), 'profile')}`, `--window-size=${W},${H}`,
+    '--use-gl=angle', '--use-angle=metal', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars',
+    // Frames as fast as they come only where they are counted
+    ...(opt.perf ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []),
+    'about:blank',
   ],
   { stdio: 'ignore' }
 );
 const done = (code) => {
   browser.kill('SIGKILL');
   setTimeout(() => {
-    try {
-      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    } catch {}
+    rmSync(join(slotDir(slot), 'lock'), { force: true });
     process.exit(code);
   }, 300);
 };
@@ -159,6 +194,8 @@ try {
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  // The profile is kept, the saved game is not
+  await send('Storage.clearDataForOrigin', { origin: new URL(opt.url).origin, storageTypes: 'local_storage,indexeddb' });
   if (opt.store.length > 0) {
     const pairs = opt.store.map((p) => [p.slice(0, p.indexOf('=')), p.slice(p.indexOf('=') + 1)]);
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const [k, v] of ${JSON.stringify(pairs)}) localStorage.setItem(k, v);` });
@@ -191,6 +228,15 @@ try {
     if (out !== undefined) console.log(typeof out === 'string' ? out : JSON.stringify(out, null, 1));
   }
   if (!opt.hud) await run(`const s = document.createElement('style'); s.textContent = '#hud-root, #app > *:not(#game-canvas) { visibility: hidden !important }'; document.head.appendChild(s);`);
+  if (opt.bench) {
+    const rows = await run(`${X} return X.benchRows();`);
+    rows.forEach((r, i) => {
+      const name = `${opt.bench}_${String(i + 1).padStart(2, '0')}`;
+      opt.shots.push(`${name}=${r.shot}`);
+      console.log(`${name}: ${r.names.join(', ')}`);
+    });
+  }
+  console.log(await run(`${X} return X.stageReport?.() ?? '';`));
   mkdirSync(opt.out, { recursive: true });
   for (const shot of opt.shots) {
     const cut = shot.indexOf('=');
