@@ -45,7 +45,7 @@ export const corner: MapSpec = {
   openGates: [1],
   lanes: [
     { name: 'arcade', points: [[19, 6.8], [32, 7.2], [47, 9.4]], width: 4.4 },
-    { name: 'cut-through', points: curve([[62, 33], [58, 30], [46, 26], [43, 17], [46.6, 14], [54, 13]]), width: 4.4 },
+    { name: 'cut-through', points: [[43, 17], [46, 26], [58, 30]], width: 4.4 },
     { name: 'station side', points: curve([[68, 64], [70.2, 54], [67.4, 45], [66.6, 39], [67.4, 31], [66.6, 24.4]]), width: 4.4 },
   ],
   waves: borrowWaves('commons', [[1], [2], [1, 2], [3], [1, 3], [1, 2, 3]]),

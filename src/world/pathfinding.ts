@@ -356,7 +356,7 @@ const FLOW_IN_USE = 90;
 /** SwarmFlowProblem sides (west, east, north, south) as DIRS indices */
 const FLOW_SIDE_TO_DIR = [1, 0, 3, 2];
 /** How easily flow passes outside the lane an alien prefers; inside it is 1 */
-const OFF_LANE_EASE = 0.03;
+const OFF_LANE_EASE = 0.01;
 /** Blur of a lane's edge, in tiles */
 const LANE_EDGE = 0.8;
 /** Metres a way may be longer than the shortest one before flow starts to avoid it */
@@ -2260,7 +2260,7 @@ export class DungeonPathfinder {
     return ((sum * this.navCell) / CONTESTED_METRES) * 0.65 + peak * 0.28;
   }
 
-  /** The least defended way that is worth its walk, and how much better it is than `current` */
+  /** The least defended way that is worth its walk, and how much safer it is than `current` */
   public findSafestRoute(
     current: RoutePreference,
     x: number,
@@ -2272,7 +2272,8 @@ export class DungeonPathfinder {
     if (options.length < 2) return { route: current, advantage: 0 };
     const here = options.find((o) => o.route === current) ?? options[0];
     const best = options.reduce((a, b) => (b.cost < a.cost ? b : a));
-    return { route: best.route, advantage: here.cost - best.cost };
+    // Nobody turns back from a long lane only because it is long
+    return { route: best.route, advantage: Math.min(here.cost - best.cost, here.threat - best.threat) };
   }
 
   /**
