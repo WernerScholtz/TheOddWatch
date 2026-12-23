@@ -103,8 +103,8 @@ export interface SectorDef {
   mapBlurb: string;
   /** Hidden from the deck plan, but still there for the console and old saves */
   retired: boolean;
-  /** Routes that some aliens prefer. Undefined = the old split into a north and a south half. */
-  lanes?: MapLane[];
+  /** Routes that some aliens prefer; empty on a map with a single road */
+  lanes: MapLane[];
   index: number; // 0..7
   name: string;
   shortName: string;
@@ -208,6 +208,7 @@ type PlannedFields =
   | 'mapName'
   | 'mapBlurb'
   | 'retired'
+  | 'lanes'
   | 'layout'
   | 'decor'
   | 'grid'
@@ -225,6 +226,8 @@ type PlannedFields =
 
 interface SectorBase extends Omit<SectorDef, PlannedFields> {
   props: Array<Omit<SectorPropPlacement, 'col' | 'row' | 'targetCol' | 'targetRow'>>;
+  /** Only for maps that keep them outside their plan */
+  lanes?: MapLane[];
 }
 
 const FIRST_MAPS: Record<SectorId, [string, string]> = {
@@ -253,6 +256,7 @@ export function finalizeSector(
     mapName: map.name,
     mapBlurb: map.blurb,
     retired: map.retired ?? false,
+    lanes: base.lanes ?? plan.lanes ?? [],
     layout: plan.layout,
     decor: plan.decor,
     grid,
