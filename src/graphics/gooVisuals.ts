@@ -192,7 +192,7 @@ const GOO_VERT = /* glsl */ `
     vUv = uv;
     vEdge = aEdge;
 
-    // Fast one-shot splash settle — stays completely grounded once landed (no pulsing portal rim!)
+    // Fast one-shot splash settle, stays completely grounded once landed (no pulsing portal rim!)
     float settle = max(0.0, 1.0 - uTime * 1.4);
     float impactJiggle =
       settle * (
@@ -251,7 +251,7 @@ const GOO_FRAG = /* glsl */ `
   }
 
   float gooHeight(vec2 uv, float t) {
-    // Gentle non-radial liquid marbling — looks like a settled spilled puddle, not a portal!
+    // Gentle non-radial liquid marbling: looks like a settled spilled puddle, not a portal!
     vec2 p = uv * 4.4 + vec2(uSeed * 0.37, uSeed * 0.19);
     vec2 drift = vec2(sin(t * 0.25 + uSeed) * 0.06, cos(t * 0.2 + uSeed * 1.3) * 0.05);
     float warp = fbm(p + drift);
@@ -283,7 +283,7 @@ const GOO_FRAG = /* glsl */ `
 
     float spec1 = pow(max(dot(N, H1), 0.0), 46.0);
     float spec2 = pow(max(dot(N, H2), 0.0), 28.0);
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+    float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.8);
 
     // Thick translucent color layers: dark wet rim -> rich body -> bright caustic streaks
     float veins = smoothstep(0.46, 0.82, h);

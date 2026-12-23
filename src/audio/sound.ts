@@ -350,7 +350,7 @@ export class SoundEngine {
     }
     this.whiteBuffer = white;
 
-    // Pink noise (2.5s, Paul Kellet filter) — warm & natural for gunshots, flame, cryo, wind
+    // Pink noise (2.5s, Paul Kellet filter): warm & natural for gunshots, flame, cryo, wind
     const pLen = Math.floor(sr * 2.5);
     const pink = ctx.createBuffer(1, pLen, sr);
     const pd = pink.getChannelData(0);
@@ -374,7 +374,7 @@ export class SoundEngine {
     for (let i = 0; i < pLen; i++) pd[i] *= pNorm;
     this.pinkBuffer = pink;
 
-    // Brown noise (2.0s) — deep body for heavy blasts, hydraulics, roaring flame
+    // Brown noise (2.0s): deep body for heavy blasts, hydraulics, roaring flame
     const bLen = Math.floor(sr * 2.0);
     const brown = ctx.createBuffer(1, bLen, sr);
     const bd = brown.getChannelData(0);
@@ -769,7 +769,7 @@ export class SoundEngine {
     bus.connect(wetSend);
     wetSend.connect(this.reverbSend);
 
-    // Coherent harmonic beam core (clean sine/soft-triangle stack — NO sawtooth machine-gunning)
+    // Coherent harmonic beam core (clean sine/soft-triangle stack, NO sawtooth machine-gunning)
     const coreGain = ctx.createGain();
     coreGain.gain.value = 0.42;
 
@@ -1057,6 +1057,51 @@ export class SoundEngine {
     this.noiseAt(out.in, 'brown', 0, 0.82, 920, 68, 0.9, 'lowpass', 0.62, 0.004);
     this.noiseAt(out.in, 'pink', 0, 0.46, 2600, 220, 1.1, 'bandpass', 0.38, 0.003);
     this.metallicPing(out.in, 0.015, 162, 0.16, 0.56);
+  }
+
+  /** A portal tearing open at the core: a crack, lightning finding it, then a long indrawn breath as the cloud goes */
+  public playCorePortal(pos: AudioPos, heavy: boolean): void {
+    const sp = this.getSpatial(pos, 0.6, 16, 90);
+    if (sp.skip || !this.canPlay('core_portal', 140, true)) return;
+    const out = this.createVoiceOutput(sp, 2.2, { drive: 'soft' });
+    if (!out) return;
+    const p = randRange(0.92, 1.08) * (heavy ? 0.72 : 1);
+    this.noiseAt(out.in, 'white', 0, 0.1, 5200, 900, 1.2, 'bandpass', 0.26, 0.001);
+    this.oscAt(out.in, 0, 190 * p, 44 * p, 0.4, 'sine', 0.4, 0.004);
+    for (let i = 0; i < 7; i++) {
+      const at = 0.06 + i * 0.09 + Math.random() * 0.05;
+      this.noiseAt(out.in, 'white', at, randRange(0.025, 0.06), randRange(3800, 6800), 2200, 2.4, 'bandpass', randRange(0.1, 0.2), 0.001);
+    }
+    this.noiseAt(out.in, 'pink', 0.5, 1.35, 240 * p, 2900 * p, 2.2, 'bandpass', 0.34, 1.0);
+    this.oscAt(out.in, 0.5, 50 * p, 160 * p, 1.35, 'sine', 0.32, 0.7);
+  }
+
+  /** The gulp as the last of an alien goes through and the portal snaps shut behind it */
+  public playCoreGulp(pos: AudioPos, heavy: boolean): void {
+    const sp = this.getSpatial(pos, 0.6, 16, 90);
+    if (sp.skip || !this.canPlay('core_gulp', 90, true)) return;
+    const out = this.createVoiceOutput(sp, 0.9, { drive: 'soft' });
+    if (!out) return;
+    const p = randRange(0.92, 1.08) * (heavy ? 0.75 : 1);
+    this.oscAt(out.in, 0, 320 * p, 38 * p, 0.32, 'sine', 0.6, 0.004);
+    this.noiseAt(out.in, 'pink', 0, 0.24, 2800, 260, 1.3, 'bandpass', 0.3, 0.003);
+    this.metallicPing(out.in, 0.06, 236 * p, 0.12, 0.6);
+  }
+
+  /** Pieces of the core's rings snapping off and ringing on the plinth a moment later */
+  public playCoreBreak(pos: AudioPos, pieces: number): void {
+    const sp = this.getSpatial(pos, 0.55, 16, 90);
+    if (sp.skip || !this.canPlay('core_break', 220, true)) return;
+    const out = this.createVoiceOutput(sp, 2.1, { drive: 'soft' });
+    if (!out) return;
+    this.noiseAt(out.in, 'white', 0, 0.09, 6200, 2400, 1.4, 'bandpass', 0.3, 0.001);
+    this.metallicPing(out.in, 0, randRange(640, 820), 0.16, 0.5);
+    for (let i = 0; i < Math.min(4, pieces); i++) {
+      const at = 0.78 + i * 0.13 + Math.random() * 0.06;
+      this.metallicPing(out.in, at, randRange(300, 520), 0.15, 0.42);
+      this.metallicPing(out.in, at + 0.3, randRange(420, 640), 0.06, 0.25);
+      this.noiseAt(out.in, 'brown', at, 0.12, 700, 160, 0.9, 'lowpass', 0.26, 0.002);
+    }
   }
 
   // ===================== TOWERS & TRAPS =====================

@@ -127,7 +127,7 @@ export class ExteriorSet {
             col = mix(col, vec3(.72,.44,.28), storm*.7);
             float l = dot(normalize(vN),uSun);
             float day = smoothstep(-.12,.5,l);
-            float rim = pow(1.0-max(0.0,dot(normalize(vN),normalize(vV))),3.0);
+            float rim = pow(1.0-clamp(dot(normalize(vN),normalize(vV)),0.0,1.0),3.0);
             vec3 o = col*col*day*1.25 + vec3(.25,.55,.85)*rim*smoothstep(-.3,.4,l)*1.3;
             gl_FragColor = vec4(o,1.0);
           }`,

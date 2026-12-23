@@ -78,7 +78,7 @@ export class PlayHud {
       <div class="ph-prompt" data-r="prompt"></div>
       <div class="ph-warn" data-r="warn"></div>
       <div class="ph-radio" data-r="radio"></div>
-      <div class="ph-tower interactive" data-r="tower"></div>
+      <div class="ph-tower" data-r="tower"></div>
 
       <section class="ph-patch" aria-label="Patch">
         <div data-r="tracker"></div>
@@ -380,7 +380,7 @@ export class PlayHud {
       pick
         ? `<strong>${esc(pick.name)}</strong><span>${PLACES[pick.mount]}</span><kbd>${formatKeyCode(s.settings.keyboard.rotate)}</kbd> turn <kbd>Click</kbd> place <kbd>Esc</kbd> put away`
         : s.removeMode
-          ? '<strong>Sell</strong><span>Point at a defense and click</span>'
+          ? `<strong>Sell</strong><span>Aim at a defense</span><kbd>Click</kbd> sell <kbd>${formatKeyCode(s.settings.keyboard.salvage)}</kbd> done`
           : ''
     );
   }
@@ -436,15 +436,14 @@ export class PlayHud {
   }
 
   private updateTower(s: HudSnapshot): void {
-    const t = s.selectedTowerInfo;
-    this.set('tower', t && !s.selectedBuild ? [t.id, t.tier, t.kills, t.damageDealt, t.upgradeCost, t.sellValue, t.lockedByTree, s.scrap >= (t.upgradeCost ?? 0)].join('|') : '', (v) => {
+    const t = s.aimedTowerInfo;
+    this.set('tower', t ? [t.id, t.tier, t.kills, t.damageDealt, t.upgradeCost, t.sellValue, t.lockedByTree, s.scrap >= (t.upgradeCost ?? 0)].join('|') : '', (v) => {
       const el = this.el('tower');
       if (!v || !t) {
         el.innerHTML = '';
         return;
       }
       const up = formatKeyCode(s.settings.keyboard.upgrade);
-      const sell = formatKeyCode(s.settings.keyboard.salvage);
       const canPay = t.upgradeCost !== null && s.scrap >= t.upgradeCost;
       el.innerHTML = `
         ${iconImg(t.type)}
@@ -457,13 +456,12 @@ export class PlayHud {
               t.upgradeCost === null
                 ? '<em>Fully upgraded</em>'
                 : t.lockedByTree
-                  ? '<button data-act="open-tree">Unlock the next tier</button>'
-                  : `<button data-act="upgrade-tower" class="${canPay ? 'pay' : 'poor'}"><kbd>${up}</kbd> Upgrade <b>${num(t.upgradeCost)}</b></button>`
+                  ? `<span><kbd>${formatKeyCode(s.settings.keyboard.upgradeTree)}</kbd> Unlock the next tier</span>`
+                  : `<span class="${canPay ? '' : 'poor'}"><kbd>${up}</kbd> Upgrade <b>${num(t.upgradeCost)}</b></span>`
             }
-            <button data-act="sell-tower"><kbd>${sell}</kbd> Sell <b>${num(t.sellValue)}</b></button>
+            <span>Sells for <b>${num(t.sellValue)}</b></span>
           </div>
         </div>`;
-      this.bind(el);
     });
   }
 

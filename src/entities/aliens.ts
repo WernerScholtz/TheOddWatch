@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { AlienAnimState, AlienSpeciesId } from '../types';
 import type { TextureLibrary } from '../graphics/textures';
 import { batchStaticMeshes } from '../graphics/staticBatcher';
+import { createDrawUniforms, injectDraw, isBoundTo, makeDrawable, markBound, NO_DRAW, type DrawUniforms } from './alienDraw';
 
 export interface LimbRig {
   pivot: THREE.Object3D;
@@ -158,6 +159,8 @@ export interface AlienVisualRig {
   emissiveMats: Array<{ mat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial; baseIntensity: number }>;
   statusMats: Array<{ mat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial; baseColor: THREE.Color; baseIntensity: number }>;
   clonedMaterials?: THREE.Material[];
+  /** Draws the whole alien through a point, see `alienDraw.ts` */
+  draw: DrawUniforms;
   weakSpotMesh?: THREE.Object3D;
   species: AlienSpeciesId;
   baseY: number;
@@ -243,11 +246,14 @@ interface TentacleClusterSpec {
 function applyTentacleWaveShader(
   mat: THREE.Material,
   uniforms: TentacleUniforms,
-  cacheKey: string
+  cacheKey: string,
+  draw: DrawUniforms = NO_DRAW
 ): void {
+  markBound(mat, draw);
   mat.customProgramCacheKey = () => cacheKey;
   mat.onBeforeCompile = (shader) => {
     if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) injectSectorLight(shader);
+    injectDraw(shader, draw);
     shader.uniforms.uTentacleTime = uniforms.uTentacleTime;
     shader.uniforms.uTentacleAmpMul = uniforms.uTentacleAmpMul;
     shader.vertexShader = shader.vertexShader
@@ -1484,6 +1490,7 @@ function buildDrone(tex: TextureLibrary): AlienVisualRig {
     deathSupportPoints: [],
     deathSettled: false,
     attackPhase: 0,
+    draw: NO_DRAW,
   };
 }
 
@@ -2151,6 +2158,7 @@ function buildStalker(tex: TextureLibrary): AlienVisualRig {
     deathSupportPoints: [],
     deathSettled: false,
     attackPhase: 0,
+    draw: NO_DRAW,
   };
 }
 
@@ -2468,6 +2476,7 @@ function buildMindSquid(tex: TextureLibrary): AlienVisualRig {
     deathSupportPoints: [],
     deathSettled: false,
     attackPhase: 0,
+    draw: NO_DRAW,
   };
 }
 
@@ -2856,6 +2865,7 @@ function buildBileSpitter(tex: TextureLibrary): AlienVisualRig {
     deathSupportPoints: [],
     deathSettled: false,
     attackPhase: 0,
+    draw: NO_DRAW,
   };
 }
 
@@ -3441,6 +3451,7 @@ function buildJuggernaut(tex: TextureLibrary): AlienVisualRig {
     deathSupportPoints: [],
     deathSettled: false,
     attackPhase: 0,
+    draw: NO_DRAW,
   };
 }
 
@@ -4050,6 +4061,7 @@ function buildBroodMatriarch(tex: TextureLibrary): AlienVisualRig {
     deathSupportPoints: [],
     deathSettled: false,
     attackPhase: 0,
+    draw: NO_DRAW,
   };
 }
 
@@ -4150,7 +4162,7 @@ function optimizeRigPrototype(rig: AlienVisualRig): void {
   const bestDot = new Float32Array(dirs.length).fill(-Infinity);
   const bestPt: THREE.Vector3[] = dirs.map(() => new THREE.Vector3());
   // Exclude tails, legs, arms, and flexible GPU tentacles so the CORE torso/head/pelvis/crest
-  // always rests solidly flat on the floor/pile — NEVER balancing mid-air on a tail tip or stiff leg!
+  // always rests solidly flat on the floor/pile, NEVER balancing mid-air on a tail tip or stiff leg!
   const excludedSupportNodes = new Set<THREE.Object3D>(rig.tentacleMeshes ?? []);
   for (const l of rig.legs) excludedSupportNodes.add(l.pivot);
   for (const a of rig.arms) excludedSupportNodes.add(a.pivot);
@@ -4218,13 +4230,19 @@ function cloneAlienRig(proto: AlienVisualRig): AlienVisualRig {
     for (const tm of proto.tentacleShaderMats) tentacleShaderKeyMap.set(tm.mat, tm.cacheKey);
   }
 
+  const draw = createDrawUniforms();
   const matMap = new Map<THREE.Material, THREE.Material>();
   const clonedMaterials: THREE.Material[] = [];
+  // The shadow has to follow the body into a portal
+  const shadowMat = makeDrawable(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), draw);
+  clonedMaterials.push(shadowMat);
   for (const m of animatedProtoMats) {
     const c = m.clone();
     const shaderKey = tentacleShaderKeyMap.get(m);
     if (shaderKey && tentacleUniforms) {
-      applyTentacleWaveShader(c, tentacleUniforms, shaderKey);
+      applyTentacleWaveShader(c, tentacleUniforms, shaderKey, draw);
+    } else {
+      makeDrawable(c, draw);
     }
     matMap.set(m, c);
     clonedMaterials.push(c);
@@ -4244,9 +4262,11 @@ function cloneAlienRig(proto: AlienVisualRig): AlienVisualRig {
       dm.receiveShadow = sm.receiveShadow;
       if (sm.customDepthMaterial && tentacleUniforms) {
         const depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-        applyTentacleWaveShader(depthMat, tentacleUniforms, 'xenocrypt-tentacle-depth-v1');
+        applyTentacleWaveShader(depthMat, tentacleUniforms, 'xenocrypt-tentacle-depth-v1', draw);
         dm.customDepthMaterial = depthMat;
         clonedMaterials.push(depthMat);
+      } else {
+        dm.customDepthMaterial = shadowMat;
       }
       dst = dm;
     } else if (src.type === 'Group') {
@@ -4311,6 +4331,7 @@ function cloneAlienRig(proto: AlienVisualRig): AlienVisualRig {
       baseIntensity: s.baseIntensity,
     })),
     clonedMaterials,
+    draw,
     weakSpotMesh: proto.weakSpotMesh ? mapObj(proto.weakSpotMesh) : undefined,
     species: proto.species,
     baseY: proto.baseY,
@@ -4337,6 +4358,30 @@ export function disposeAlienRig(rig: AlienVisualRig): void {
   rig.clonedMaterials.length = 0;
 }
 
+/** A copy of one of this alien's materials that is its own, and goes with it when it is disposed of */
+export function ownAlienMaterial(rig: AlienVisualRig, mat: THREE.Material): THREE.Material {
+  const own = makeDrawable(mat.clone(), rig.draw);
+  rig.clonedMaterials?.push(own);
+  return own;
+}
+
+/** Gives the alien its own copy of everything it shares with its kind, so `rig.draw` moves all of it */
+export function prepareAlienDraw(rig: AlienVisualRig): void {
+  const owned = new Map<THREE.Material, THREE.Material>();
+  const own = (mat: THREE.Material): THREE.Material => {
+    if (isBoundTo(mat, rig.draw)) return mat;
+    let copy = owned.get(mat);
+    if (!copy) owned.set(mat, (copy = ownAlienMaterial(rig, mat)));
+    return copy;
+  };
+  rig.root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(own) : own(mesh.material);
+    mesh.frustumCulled = false; // it is about to be somewhere its bounds are not
+  });
+}
+
 export function createAlienRig(species: AlienSpeciesId, tex: TextureLibrary): AlienVisualRig {
   let cache = alienPrototypeCache.get(tex);
   if (!cache) {
@@ -4347,6 +4392,11 @@ export function createAlienRig(species: AlienSpeciesId, tex: TextureLibrary): Al
   if (!proto) {
     proto = buildRawAlienRig(species, tex);
     optimizeRigPrototype(proto);
+    const tentacled = new Set(proto.tentacleShaderMats?.map((t) => t.mat));
+    proto.root.traverse((o) => {
+      const mat = (o as THREE.Mesh).material;
+      if (mat) for (const m of Array.isArray(mat) ? mat : [mat]) if (!tentacled.has(m)) makeDrawable(m, NO_DRAW);
+    });
     cache.set(species, proto);
   }
   return cloneAlienRig(proto);

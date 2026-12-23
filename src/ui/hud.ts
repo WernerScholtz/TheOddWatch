@@ -38,7 +38,7 @@ interface CampaignEngineHooks {
   dismissRadio?: () => void;
 }
 
-const FPS_STORAGE_KEY = 'xenocrypt.showFps';
+const FPS_STORAGE_KEY = 'oddwatch.showFps';
 
 export class HudRenderer {
   private readonly sectorPlans = new SectorPlans();
@@ -213,7 +213,7 @@ export class HudRenderer {
       this.lastKey = '';
     }
 
-    // Pause menu overlay — use structural signature so dragging range sliders never loses focus
+    // Pause menu overlay: use structural signature so dragging range sliders never loses focus
     if (snap.paused) {
       const kbSig = Object.values(snap.settings.keyboard).join(',');
       const pauseKey = JSON.stringify([
@@ -283,7 +283,7 @@ export class HudRenderer {
       return;
     }
 
-    // Intermediate Sector Staging Console — structural cache key preserves slider/scroll focus!
+    // Intermediate Sector Staging Console: structural cache key preserves slider/scroll focus!
     if (snap.mode === 'staging' || snap.mode === 'upgrades') {
       const clearSig = snap.lastClearReport
         ? `${snap.lastClearReport.sectorId}|${snap.lastClearReport.grade}|${snap.lastClearReport.bonusScrap}|${snap.lastClearReport.kills}`
@@ -846,8 +846,6 @@ export class HudRenderer {
         else if (act === 'toggle-cam') this.engine.toggleTacticalCam();
         else if (act === 'lock-aim') this.engine.requestPointerLock();
         else if (act === 'toggle-mute') this.engine.toggleMute();
-        else if (act === 'upgrade-tower') this.engine.upgradeSelectedTower();
-        else if (act === 'sell-tower') this.engine.sellSelectedTower();
         else if (act === 'toggle-remove') this.engine.toggleRemoveMode();
         else if (act === 'unlock-all') this.engine.unlockAllUpgrades();
         else if (act === 'reset-tree') this.engine.resetUpgrades();

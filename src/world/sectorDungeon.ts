@@ -29,6 +29,10 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   steamVents: Array<{ x: number; y: number; z: number; nx: number; nz: number }>;
   /** Alert level (0 calm .. 1 red alert) and how busy the breaches are (0..1) */
   setAlert: (alert: number, activity: number) => void;
+  /** The core flares as an alien is drawn into it. Returns how many pieces of it broke loose. */
+  absorbAlien: (weight: number) => number;
+  /** The core's colour at its present health */
+  coreTint: THREE.Color;
   /** Makes this sector's baked lamps the ones every material samples */
   bindLighting: () => void;
   dispose: () => void;
@@ -819,6 +823,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     });
 
     core.update(t, shieldRatio, coreHpRatio);
+    (coreBeamMat.uniforms.uColor.value as THREE.Color).copy(core.tint);
 
     sporeUniforms.uTime.value = t;
 
@@ -870,6 +875,8 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       alertLevel = alert;
       breachActivity = activity;
     },
+    absorbAlien: core.absorb,
+    coreTint: core.tint,
     bindLighting: lamps.bind,
     ceilingMountable: !IS_TALL,
     group,

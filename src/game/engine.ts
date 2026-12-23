@@ -131,6 +131,7 @@ import { ExteriorSet } from '../world/exteriorSet';
 import { DIFFICULTY_MAP } from './difficulty';
 import { STRAINS, strainForSpawn, styleStrain } from './strains';
 import { LaunchTraps } from './launchTraps';
+import { CorePortals } from '../world/corePortals';
 import { AmmoCounter, CasingPool, LaserSights } from '../entities/sentryKit';
 import { photographArsenal } from '../graphics/iconStudio';
 import { CinematicPass } from '../graphics/cinematicPass';
@@ -164,6 +165,8 @@ const SPECIES_TAGLINES: Record<AlienSpeciesId, string> = {
 
 /** From higher up, aliens walk out from under the slab before it lands */
 const CRUSHER_MAX_DROP = 13;
+/** How close to the core's middle the vortex takes an alien: the edge of the dais, before it can walk into the machine */
+const CORE_REACH = 5.2;
 
 const OVERLAY_FONT = "'DIN Condensed', 'Bahnschrift Condensed', 'Bahnschrift', 'Arial Narrow', sans-serif";
 
@@ -291,6 +294,8 @@ export class XenocryptEngine {
   private towers: TowerEntity[] = [];
   private projectiles: ProjectileEntity[] = [];
   private vortices: VortexEntity[] = [];
+  /** Aliens that reached the core, on their way into it */
+  private corePortals!: CorePortals;
   private beams: BeamFX[] = [];
   private lightnings: LightningFX[] = [];
   private shockwaves: ShockwaveFX[] = [];
@@ -362,6 +367,8 @@ export class XenocryptEngine {
   private laserBeamMesh: THREE.Mesh;
   private laserBeamCore: THREE.Mesh;
 
+  /** How far away a defense can be upgraded from, in metres */
+  private static readonly UPGRADE_REACH = 18;
   private static readonly SINGLE_JUMP_VEL = 9.4;
   private static readonly DOUBLE_JUMP_VEL = 9.6;
   private static readonly PLAYER_GRAVITY = 24;
@@ -371,7 +378,7 @@ export class XenocryptEngine {
   /** Room PATCH needs under a tunnel roof */
   private static readonly PLAYER_HEADROOM = 2.5;
 
-  // Player state — spawns in East Sanctum overlooking the Gatehouse Bridge!
+  // Player state: spawns in East Sanctum overlooking the Gatehouse Bridge!
   private playerPos = new THREE.Vector3(...(() => {
     const [x, z] = gridToWorld(27, 8.5);
     return [x, 0, z] as [number, number, number];
@@ -480,7 +487,10 @@ export class XenocryptEngine {
 
   // Build & Selection
   private selectedBuild: TowerType | null = null;
-  private selectedTowerId: number | null = null;
+  /** The defense under the crosshair, marked on screen. `E` acts on this and nothing else */
+  private aimedTowerId: number | null = null;
+  private aimMarkerRing!: THREE.Mesh;
+  private aimMarkerEdges!: THREE.LineSegments;
   private removeMode = false;
   private hoveredRemoveTowerId: number | null = null;
   private removeHighlightGroup = new THREE.Group();
@@ -491,7 +501,9 @@ export class XenocryptEngine {
   private removeHighlightSizeScratch = new THREE.Vector3();
   private removeHighlightCenterScratch = new THREE.Vector3();
   private removeHighlightTowerRef: TowerEntity | null = null;
-  private removeHighlightSavedMats = new Map<THREE.Material, { color: number; intensity: number }>();
+  /** The hovered tower's own materials, put back when the highlight moves on */
+  private removeHighlightSavedMats = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  private removeHighlightTints: THREE.MeshStandardMaterial[] = [];
   private currentBuildPreview: BuildPlacementPreview | null = null;
   private buildWarning: string | null = null;
   private buildValid = false;
@@ -608,6 +620,15 @@ export class XenocryptEngine {
     this.scene.add(this.gameplayGroup);
     this.scene.add(this.laserSights.group, this.casings.mesh);
     this.launchTraps = this.createLaunchTraps();
+    this.corePortals = new CorePortals(
+      this.gameplayGroup,
+      (weight) => {
+        const broke = this.sectorDungeon?.absorbAlien(weight) ?? 0;
+        const [x, z] = this.getActiveCoreWorldCenter();
+        if (broke > 0) this.sound.playCoreBreak({ x, z }, broke);
+      },
+      (at, weight) => this.sound.playCoreGulp(at, weight > 1.3)
+    );
     this.cineHost = this.createCineHost();
     this.director = new Director(this.cineHost);
 
@@ -778,6 +799,19 @@ export class XenocryptEngine {
     this.removeHighlightRing.rotation.x = -Math.PI / 2;
     this.removeHighlightGroup.add(this.removeHighlightRing);
     this.scene.add(this.removeHighlightGroup);
+
+    // Marks the defense that `E` would upgrade: a deck ring, or an outline on walls and ceilings
+    this.aimMarkerRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.5, 1.62, 56),
+      new THREE.MeshBasicMaterial({ color: 0xffb02e, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false })
+    );
+    this.aimMarkerRing.rotation.x = -Math.PI / 2;
+    this.aimMarkerEdges = new THREE.LineSegments(
+      this.removeHighlightEdges.geometry,
+      new THREE.LineBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.85 })
+    );
+    this.scene.add(this.aimMarkerRing, this.aimMarkerEdges);
+    this.markAimedTower(null);
 
     this.setupComposer();
     this.applySettingsToEngine(undefined, false);
@@ -1049,6 +1083,13 @@ export class XenocryptEngine {
         0.22,
         0.5,
         0.92
+      );
+      // One NaN or infinite pixel would be blurred into a black box over the whole screen
+      const highPass = bloom.materialHighPassFilter;
+      highPass.fragmentShader = highPass.fragmentShader.replace(
+        'vec4 texel = texture2D( tDiffuse, vUv );',
+        `vec4 texel = texture2D( tDiffuse, vUv );
+        if ( any( isnan( texel ) ) || any( isinf( texel ) ) ) texel = vec4( 0.0 );`
       );
       composer.addPass(bloom);
       const cine = new CinematicPass();
@@ -1448,7 +1489,7 @@ export class XenocryptEngine {
       disposeTowerRig(tw.rig);
     }
     this.towers = [];
-    this.selectedTowerId = null;
+    this.aimedTowerId = null;
     this.hoveredRemoveTowerId = null;
     this.selectedBuild = null;
     this.removeMode = false;
@@ -2098,6 +2139,7 @@ export class XenocryptEngine {
   public clearAliens(): void {
     this.launchTraps.clear();
     this.cleanupSwarm.reset();
+    this.corePortals.clear();
     for (const a of this.aliens) {
       this.gameplayGroup.remove(a.rig.root);
       disposeAlienRig(a.rig);
@@ -2361,7 +2403,7 @@ export class XenocryptEngine {
     this.hasLastPointer = false;
     this.sound.setPaused(false);
     this.selectedBuild = null;
-    this.selectedTowerId = null;
+    this.aimedTowerId = null;
     this.removeMode = false;
     this.clearRemoveHighlight();
     this.currentBuildPreview = null;
@@ -3295,7 +3337,6 @@ export class XenocryptEngine {
       this.newlyUnlockedTowers.delete(this.selectedBuild);
       this.removeMode = false;
       this.clearRemoveHighlight();
-      this.selectedTowerId = null;
     } else {
       this.hideBuildPreviews();
     }
@@ -3312,13 +3353,12 @@ export class XenocryptEngine {
     if (next) {
       this.sound.updatePlayerLaser(false, false, 1);
       this.selectedBuild = null;
-      this.selectedTowerId = null;
       this.currentBuildPreview = null;
       this.buildWarning = null;
       this.buildValid = false;
       this.hideBuildPreviews();
       this.updateBuildSurfaceVisuals();
-      this.updateRemoveHover();
+      this.updateAimedTower();
     } else {
       this.clearRemoveHighlight();
     }
@@ -3345,7 +3385,7 @@ export class XenocryptEngine {
     try {
       this.canvas.requestPointerLock?.();
     } catch {
-      // embedded browsers may block pointer lock — continuous mouse steering still works!
+      // embedded browsers may block pointer lock: continuous mouse steering still works!
     }
   }
 
@@ -3435,6 +3475,7 @@ export class XenocryptEngine {
       tw.ammo = Math.min(max, tw.ammo + Math.max(0, max - tw.ammoMax));
       tw.ammoMax = max;
     }
+    if (this.removeHighlightTowerRef === tw) this.clearRemoveHighlight();
     const prevSpin = tw.rig.spinSpeed;
     this.gameplayGroup.remove(tw.rig.root);
     disposeTowerRig(tw.rig);
@@ -3459,9 +3500,14 @@ export class XenocryptEngine {
     tw.rig = newRig;
   }
 
-  public upgradeSelectedTower(): boolean {
-    const tw = this.getSelectedTower();
-    if (!tw || tw.tier >= 3) return false;
+  private upgradeAimedTower(): boolean {
+    const tw = this.getAimedTower();
+    if (!tw || tw.tier >= 3) {
+      const why = this.removeMode ? 'Leave sell mode to upgrade' : tw ? 'Already fully upgraded' : 'Aim at a nearby defense to upgrade it';
+      this.showBanner(why, '#ffaa3b');
+      this.sound.playError();
+      return false;
+    }
     const nextTier = (tw.tier + 1) as 2 | 3;
     if (nextTier > this.mods.maxTowerTier) {
       this.showBanner(nextTier === 3 ? 'Tier 3 needs Bastion Overdrive' : 'Tier 2 needs Reinforced Foundations', '#ff6b7a');
@@ -3493,11 +3539,6 @@ export class XenocryptEngine {
     return true;
   }
 
-  public sellSelectedTower(): void {
-    if (this.selectedTowerId === null) return;
-    this.removeTowerById(this.selectedTowerId);
-  }
-
   public removeTowerById(id: number): boolean {
     const idx = this.towers.findIndex((t) => t.id === id);
     if (idx === -1) return false;
@@ -3517,7 +3558,7 @@ export class XenocryptEngine {
     } else {
       this.syncThreatField();
     }
-    if (this.selectedTowerId === tw.id) this.selectedTowerId = null;
+    if (this.aimedTowerId === tw.id) this.markAimedTower(null);
     if (this.hoveredRemoveTowerId === tw.id) this.hoveredRemoveTowerId = null;
     this.updateBuildSurfaceVisuals();
     const fxY = tw.mountKind === 'floor' ? tw.pos.y + 0.9 : tw.pos.y;
@@ -3550,14 +3591,10 @@ export class XenocryptEngine {
 
   private clearRemoveHighlight(): void {
     if (this.removeHighlightTowerRef) {
-      this.removeHighlightSavedMats.forEach((saved, mat) => {
-        const std = mat as THREE.MeshStandardMaterial;
-        if (std.emissive && std.emissive.isColor) {
-          std.emissive.setHex(saved.color);
-          std.emissiveIntensity = saved.intensity;
-        }
-      });
+      this.removeHighlightSavedMats.forEach((mats, mesh) => (mesh.material = mats));
       this.removeHighlightSavedMats.clear();
+      for (const tint of this.removeHighlightTints) tint.dispose();
+      this.removeHighlightTints.length = 0;
       this.removeHighlightTowerRef = null;
     }
     this.hoveredRemoveTowerId = null;
@@ -3568,22 +3605,26 @@ export class XenocryptEngine {
     if (this.removeHighlightTowerRef !== tw) {
       this.clearRemoveHighlight();
       this.removeHighlightTowerRef = tw;
-      tw.rig.root.traverse((obj) => {
-        if (!(obj as THREE.Mesh).isMesh) return;
-        const m = obj as THREE.Mesh;
-        const mats = Array.isArray(m.material) ? m.material : [m.material];
-        for (const mat of mats) {
-          if (!mat || this.removeHighlightSavedMats.has(mat)) continue;
-          const std = mat as THREE.MeshStandardMaterial;
-          if (std.emissive && std.emissive.isColor) {
-            this.removeHighlightSavedMats.set(mat, {
-              color: std.emissive.getHex(),
-              intensity: std.emissiveIntensity,
-            });
-            std.emissive.setHex(0xff3355);
-            std.emissiveIntensity = Math.max(std.emissiveIntensity, 0.75);
-          }
+      // Towers of a type share their materials, so tint copies or every one of them lights up
+      const tints = new Map<THREE.Material, THREE.Material>();
+      const tinted = (mat: THREE.Material): THREE.Material => {
+        const done = tints.get(mat);
+        if (done) return done;
+        let out = mat;
+        if ((mat as THREE.MeshStandardMaterial).emissive?.isColor) {
+          const tint = mat.clone() as THREE.MeshStandardMaterial;
+          tint.emissive.setHex(0xff3355);
+          this.removeHighlightTints.push(tint);
+          out = tint;
         }
+        tints.set(mat, out);
+        return out;
+      };
+      tw.rig.root.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (!m.isMesh) return;
+        this.removeHighlightSavedMats.set(m, m.material);
+        m.material = Array.isArray(m.material) ? m.material.map(tinted) : tinted(m.material);
       });
     }
     this.hoveredRemoveTowerId = tw.id;
@@ -3625,43 +3666,46 @@ export class XenocryptEngine {
     }
 
     // Subtle pulsing emissive glow on the hovered tower itself
-    this.removeHighlightSavedMats.forEach((_saved, mat) => {
-      const std = mat as THREE.MeshStandardMaterial;
-      if (std.emissive && std.emissive.isColor) {
-        std.emissiveIntensity = 0.62 + pulse * 0.45;
-      }
-    });
+    for (const tint of this.removeHighlightTints) tint.emissiveIntensity = 0.62 + pulse * 0.45;
   }
 
-  private getTowerUnderAim(): TowerEntity | null {
-    if (this.towers.length === 0) return null;
+  /** `exact` skips the forgiving near-miss pass, for when the crosshair is busy placing something */
+  private getTowerUnderAim(towers = this.towers, exact = false): TowerEntity | null {
+    if (towers.length === 0) return null;
     const ndc = !this.tacticalCam ? new THREE.Vector2(0, 0) : this.mouseNdc;
     this.raycaster.setFromCamera(ndc, this.camera);
     const ro = this.raycaster.ray.origin;
     const rd = this.raycaster.ray.direction;
 
+    // Walls hide what is behind them. The overview looks through tunnel roofs, so nothing does there
+    const solid = this.tacticalCam ? null : this.terrain.raycast(ro.x, ro.y, ro.z, rd.x, rd.y, rd.z, 420);
+    const sight = solid ? solid.dist : Infinity;
+
     // 1. Exact 3D mesh raycast against tower rigs (accurate for wall, ceiling, floor & spike traps)
-    const roots = this.towers.map((t) => t.rig.root);
+    const roots = towers.map((t) => t.rig.root);
     const hits = this.raycaster.intersectObjects(roots, true);
     if (hits.length > 0) {
       for (const h of hits) {
+        if (h.distance > sight + 1) break; // slack for rigs sunk into their wall or deck
         let cur: THREE.Object3D | null = h.object;
         while (cur) {
-          const found = this.towers.find((t) => t.rig.root === cur);
+          const found = towers.find((t) => t.rig.root === cur);
           if (found) return found;
           cur = cur.parent;
         }
       }
     }
 
+    if (exact) return null;
+
     // 2. Generous proximity fallback so thin traps / far turrets remain easy to target
     let best: TowerEntity | null = null;
     let bestScore = Infinity;
-    for (const tw of this.towers) {
+    for (const tw of towers) {
       const centerY = tw.pos.y + (tw.mountKind === 'floor' ? (TOWER_MAP[tw.type].isFloorTrap ? 0.35 : 1.2) : 0);
       const p = this.tmpV1.set(tw.pos.x, centerY, tw.pos.z);
       const proj = p.clone().sub(ro).dot(rd);
-      if (proj < 0.5) continue;
+      if (proj < 0.5 || proj > sight + 2) continue;
       const closest = this.tmpV2.copy(ro).addScaledVector(rd, proj);
       const dist = closest.distanceTo(p);
       const hitRadius = tw.mountKind === 'ceiling' ? 2.1 : tw.mountKind === 'wall' ? 1.85 : 1.95;
@@ -3679,7 +3723,7 @@ export class XenocryptEngine {
       if (hit) {
         const [col, row] = this.sWorldToGrid(hit.x, hit.z);
         best =
-          this.towers.find(
+          towers.find(
             (t) =>
               t.mountKind === 'floor' &&
               ((t.col === col && t.row === row) || Math.hypot(t.pos.x - hit.x, t.pos.z - hit.z) < 1.65)
@@ -3689,24 +3733,41 @@ export class XenocryptEngine {
     return best;
   }
 
-  private updateRemoveHover(): void {
-    if (!this.removeMode) {
-      if (this.removeHighlightTowerRef || this.removeHighlightGroup.visible) {
-        this.clearRemoveHighlight();
-      }
+  /** Runs every frame, so whatever a key would act on is already marked before it is pressed */
+  private updateAimedTower(): void {
+    if (this.removeMode) {
+      this.markAimedTower(null);
+      const target = this.getTowerUnderAim();
+      if (target) this.applyRemoveHighlight(target);
+      else this.clearRemoveHighlight();
       return;
     }
-
-    const target = this.getTowerUnderAim();
-    if (target) {
-      this.applyRemoveHighlight(target);
-    } else {
-      this.clearRemoveHighlight();
+    if (this.removeHighlightTowerRef) this.clearRemoveHighlight();
+    if (this.gameOver || this.victory) {
+      this.markAimedTower(null);
+      return;
     }
+    const reach = XenocryptEngine.UPGRADE_REACH;
+    const near = this.tacticalCam ? this.towers : this.towers.filter((t) => t.pos.distanceTo(this.playerPos) <= reach);
+    this.markAimedTower(this.getTowerUnderAim(near, this.selectedBuild !== null));
   }
 
-  private getSelectedTower(): TowerEntity | null {
-    return this.towers.find((t) => t.id === this.selectedTowerId) ?? null;
+  private markAimedTower(tw: TowerEntity | null): void {
+    this.aimedTowerId = tw ? tw.id : null;
+    this.aimMarkerRing.visible = tw?.mountKind === 'floor';
+    this.aimMarkerEdges.visible = tw !== null && tw.mountKind !== 'floor';
+    if (!tw) return;
+    if (tw.mountKind === 'floor') {
+      this.aimMarkerRing.position.set(tw.pos.x, tw.pos.y + 0.09, tw.pos.z);
+      return;
+    }
+    const box = this.removeHighlightBoxScratch.setFromObject(tw.rig.root);
+    box.getCenter(this.aimMarkerEdges.position);
+    box.getSize(this.aimMarkerEdges.scale).addScalar(0.2);
+  }
+
+  private getAimedTower(): TowerEntity | null {
+    return this.towers.find((t) => t.id === this.aimedTowerId) ?? null;
   }
 
   private showBanner(text: string, color: string): void {
@@ -3804,7 +3865,7 @@ export class XenocryptEngine {
     this.intentionalPointerUnlock = false;
 
     // In Chrome/Safari, pressing Escape while pointer-locked exits pointer lock and can
-    // suppress the Escape keydown event — open the pause menu automatically on that unlock.
+    // suppress the Escape keydown event: open the pause menu automatically on that unlock.
     if (
       wasLocked &&
       !nowLocked &&
@@ -3895,20 +3956,12 @@ export class XenocryptEngine {
     }
     if (e.code === kb.tacticalCam) this.toggleTacticalCam();
     if (e.code === kb.lockAim) this.requestPointerLock();
-    if (e.code === kb.upgrade) {
-      if (!this.selectedTowerId) this.selectNearestTower();
-      this.upgradeSelectedTower();
-    }
+    if (e.code === kb.upgrade && !e.repeat) this.upgradeAimedTower();
     if (e.code === kb.interact) {
       if (!this.tryRearmSentry()) this.tryInteractNearestProp();
     }
-    if (e.code === kb.salvage) {
-      if (this.selectedTowerId !== null && !this.removeMode) {
-        this.sellSelectedTower();
-      } else {
-        this.toggleRemoveMode();
-      }
-    }
+    // Never sells outright: the player aims first, then clicks
+    if (e.code === kb.salvage && !e.repeat) this.toggleRemoveMode();
     if (e.code === kb.jump && !e.repeat) {
       if (this.playerGrounded || this.coyoteTimer > 0) {
         this.playerVelY = XenocryptEngine.SINGLE_JUMP_VEL;
@@ -3961,13 +4014,7 @@ export class XenocryptEngine {
         this.rightMouseDown = true;
       } else {
         this.rightMouseDown = true;
-        this.trySelectTowerUnderCursor();
-        const picked = this.towers.find((t) => t.id === this.selectedTowerId);
-        // With no defense close under the crosshair, right mouse is the alt-fire
-        if (!this.tacticalCam && (!picked || picked.pos.distanceTo(this.playerPos) > 12)) {
-          this.selectedTowerId = null;
-          this.tryThrowGrenade();
-        }
+        if (!this.tacticalCam) this.tryThrowGrenade();
       }
       return;
     }
@@ -4013,7 +4060,7 @@ export class XenocryptEngine {
   /**
    * Fluid mouse-turn camera & character control:
    * - In 3rd-person (`!tacticalCam`), moving the mouse ALWAYS turns BOTH camera and
-   *   character directly — for both combat aiming and trap placement!
+   *   character directly: for both combat aiming and trap placement!
    * - In Tactical Overview (`tacticalCam`), the mouse points freely at the arena map.
    */
   private handleMouseMove = (e: MouseEvent): void => {
@@ -4094,58 +4141,6 @@ export class XenocryptEngine {
     this.dashDir.normalize();
     this.sound.playDash();
     this.spawnBurst(this.playerPos.x, this.playerPos.y + 1.1, this.playerPos.z, 12, '#4effe6', 7);
-  }
-
-  private selectNearestTower(): void {
-    let best: TowerEntity | null = null;
-    let bestD = 11.0;
-    for (const tw of this.towers) {
-      const d = tw.pos.distanceTo(this.playerPos);
-      if (d < bestD) {
-        bestD = d;
-        best = tw;
-      }
-    }
-    this.selectedTowerId = best ? best.id : null;
-  }
-
-  private trySelectTowerUnderCursor(): void {
-    const ndc = !this.tacticalCam ? new THREE.Vector2(0, 0) : this.mouseNdc;
-    this.raycaster.setFromCamera(ndc, this.camera);
-    const ro = this.raycaster.ray.origin;
-    const rd = this.raycaster.ray.direction;
-
-    let best: TowerEntity | null = null;
-    let bestScore = Infinity;
-    for (const tw of this.towers) {
-      const centerY = tw.pos.y + (tw.mountKind === 'floor' ? (TOWER_MAP[tw.type].isFloorTrap ? 0.35 : 1.2) : 0);
-      const p = this.tmpV1.set(tw.pos.x, centerY, tw.pos.z);
-      const proj = p.clone().sub(ro).dot(rd);
-      if (proj < 0.5) continue;
-      const closest = this.tmpV2.copy(ro).addScaledVector(rd, proj);
-      const dist = closest.distanceTo(p);
-      const hitRadius = tw.mountKind === 'ceiling' ? 2.1 : tw.mountKind === 'wall' ? 1.85 : 1.95;
-      if (dist <= hitRadius) {
-        const score = proj * 0.08 + dist;
-        if (score < bestScore) {
-          bestScore = score;
-          best = tw;
-        }
-      }
-    }
-
-    if (!best) {
-      const hit = this.getFloorHitPoint();
-      if (hit) {
-        const [col, row] = this.sWorldToGrid(hit.x, hit.z);
-        best =
-          this.towers.find(
-            (t) => t.mountKind === 'floor' && (t.col === col && t.row === row || Math.hypot(t.pos.x - hit.x, t.pos.z - hit.z) < 1.65)
-          ) ?? null;
-      }
-    }
-    this.selectedTowerId = best ? best.id : null;
-    this.emitHud();
   }
 
   private getFloorHitPoint(): THREE.Vector3 | null {
@@ -4473,7 +4468,6 @@ export class XenocryptEngine {
     } else if (preview.sealsLarge) {
       this.showBanner('That gap is too narrow for the big ones', '#ffd166');
     }
-    this.selectedTowerId = tw.id;
     this.currentBuildPreview = null;
     this.saveGame();
     this.emitHud();
@@ -4495,6 +4489,7 @@ export class XenocryptEngine {
       this.fpsFrames = 0;
     }
 
+    if (this.mode !== 'play' || this.director.active) this.markAimedTower(null);
     if (this.mode === 'lab') {
       this.lightPool.silenceAll();
       this.lab.update(this.elapsed, dt, this.camera, !this.labDrag);
@@ -4594,7 +4589,7 @@ export class XenocryptEngine {
     } else if (this.mode === 'play') {
       this.updatePlayer(dt);
       this.updateBuildGhost();
-      this.updateRemoveHover();
+      this.updateAimedTower();
       this.updateGameplayCamera(dt);
     }
 
@@ -4619,6 +4614,7 @@ export class XenocryptEngine {
     this.cleanupSwarm.update(this.elapsed, sdt, this.corpseTargetsScratch);
     this.updateProjectiles(sdt);
     this.updateVortices(sdt);
+    this.corePortals.update(sdt, this.elapsed);
     this.updateFX(sdt);
 
     this.hitMarker = Math.max(0, this.hitMarker - dt * 4.5);
@@ -5190,7 +5186,7 @@ export class XenocryptEngine {
       this.playerVelY
     );
 
-    // Sticky goo coating on PATCH — stays stuck while slowed/corroding & slowly drips off as it fades!
+    // Sticky goo coating on PATCH: stays stuck while slowed/corroding & slowly drips off as it fades!
     let gooIntensity = 0;
     let gooKind: GooEffectKind = 'slow';
     if (this.playerSlowTimer > 0) {
@@ -5688,7 +5684,7 @@ export class XenocryptEngine {
       const next = this.spawnQueue.shift()!;
       this.spawnAlien(next.species, undefined, undefined, next.strain ?? null);
     }
-    if (this.spawnQueue.length === 0 && this.aliens.filter((a) => !a.dead).length === 0) {
+    if (this.spawnQueue.length === 0 && this.aliens.filter((a) => !a.dead).length === 0 && !this.corePortals.busy) {
       this.waveActive = false;
       const sector = this.activeSector;
       const sectorWaves = sector.waves;
@@ -6092,7 +6088,7 @@ export class XenocryptEngine {
           shotDir.normalize();
         }
 
-        // Fast kinetic/plasma tracer projectile (168 m/s — faster than player's fastest 148 m/s weapon!)
+        // Fast kinetic/plasma tracer projectile (168 m/s: faster than player's fastest 148 m/s weapon!)
         const sentrySpeed = 168;
         const spawnPos = muzzlePos.clone();
         if (barrels > 1 && tw.rig.barrelGroup) {
@@ -7502,16 +7498,34 @@ export class XenocryptEngine {
         hitTintIntensity: a.hitTint,
       });
 
-      if (Math.hypot(a.pos.x - coreX, a.pos.z - coreZ) < 3.2) {
-        if (this.mode === 'play') this.applyCoreDamage(ALIEN_SPECIES[a.species].coreDamage);
-        this.gameplayGroup.remove(a.rig.root);
-        disposeAlienRig(a.rig);
+      if (Math.hypot(a.pos.x - coreX, a.pos.z - coreZ) < CORE_REACH * this.coreScale()) {
         this.aliens.splice(i, 1);
+        this.drawIntoCore(a, coreX, coreZ);
+        if (this.mode === 'play') this.applyCoreDamage(ALIEN_SPECIES[a.species].coreDamage);
       }
     }
     if (anyCorpseMoved) {
       this.recomputeCorpsePileHeights();
     }
+  }
+
+  /** Matches the size the core is built at in the sector dungeon */
+  private coreScale(): number {
+    return this.activeSector.isFinale ? 1.4 : 1;
+  }
+
+  private drawIntoCore(a: AlienEntity, coreX: number, coreZ: number): void {
+    for (const m of a.fadeMats) (m as THREE.MeshStandardMaterial).opacity = 1; // no hiding in there
+    const height = ALIEN_SPECIES[a.species].height;
+    this.corePortals.setSite({
+      x: coreX,
+      y: this.groundY(coreX, coreZ),
+      z: coreZ,
+      scale: this.coreScale(),
+      color: this.sectorDungeon?.coreTint.getHex() ?? 0x36c4ff,
+    });
+    const at = this.corePortals.swallow({ rig: a.rig, height, phase: a.id * 0.4 });
+    this.sound.playCorePortal(at, height > 3.2);
   }
 
   private alienSeesPlayer(a: AlienEntity): boolean {
@@ -7590,7 +7604,7 @@ export class XenocryptEngine {
       if (this.removeHighlightTowerRef === tw) this.clearRemoveHighlight();
       const idx = this.towers.indexOf(tw);
       if (idx >= 0) this.towers.splice(idx, 1);
-      if (this.selectedTowerId === tw.id) this.selectedTowerId = null;
+      if (this.aimedTowerId === tw.id) this.markAimedTower(null);
       if (this.hoveredRemoveTowerId === tw.id) this.hoveredRemoveTowerId = null;
       this.gameplayGroup.remove(tw.rig.root);
       tw.ammoCounter?.dispose();
@@ -7885,7 +7899,7 @@ export class XenocryptEngine {
         a.rig.hitFlash = Math.max(a.rig.hitFlash, 0.35);
         break;
       case 'shotgun':
-        // Heavy pellet kick — capped slightly so 7 pellets sum into a punchy blast
+        // Heavy pellet kick, capped slightly so 7 pellets sum into a punchy blast
         a.vel.x += wx * 2.1 * eff;
         a.vel.z += wz * 2.1 * eff;
         addAngular(3.1);
@@ -7980,7 +7994,7 @@ export class XenocryptEngine {
         setTint(0x4ae8ff, 0.18);
         break;
       case 'burn':
-        // Ambient DoT tick — zero white flash or sudden jolt!
+        // Ambient DoT tick: zero white flash or sudden jolt!
         break;
       case 'generic':
         addAngular(2.2);
@@ -8013,7 +8027,7 @@ export class XenocryptEngine {
     if (a.dead) return;
     let dmg = ignoreArmor ? rawAmount : rawAmount * (1 - a.armor);
 
-    // Tactical Juggernaut frontal brace! Grants extra damage reduction from front hemisphere —
+    // Tactical Juggernaut frontal brace! Grants extra damage reduction from front hemisphere: 
     // rewarding players for flanking its glowing rear magma vents or hitting with ceiling beams.
     const fromX = source === 'player' ? this.playerPos.x : sourceTower ? sourceTower.pos.x : undefined;
     const fromZ = source === 'player' ? this.playerPos.z : sourceTower ? sourceTower.pos.z : undefined;
@@ -9916,13 +9930,13 @@ export class XenocryptEngine {
   }
 
   private buildHudSnapshot(): HudSnapshot {
-    const sel = this.getSelectedTower();
-    let selectedTowerInfo: HudSnapshot['selectedTowerInfo'] = null;
+    const sel = this.getAimedTower();
+    let aimedTowerInfo: HudSnapshot['aimedTowerInfo'] = null;
     if (sel) {
       const spec = TOWER_MAP[sel.type];
       const nextTier = sel.tier < 3 ? ((sel.tier + 1) as 2 | 3) : null;
       const rawUpgrade = sel.tier < 3 ? spec.upgradeCosts[sel.tier - 1] : null;
-      selectedTowerInfo = {
+      aimedTowerInfo = {
         id: sel.id,
         type: sel.type,
         mount: spec.mount,
@@ -9995,7 +10009,7 @@ export class XenocryptEngine {
           sellValue: this.getTowerSellValue(rtw),
         };
       })(),
-      selectedTowerInfo,
+      aimedTowerInfo,
       tacticalCam: this.tacticalCam,
       pointerLocked: this.pointerLocked,
       paused: this.paused,

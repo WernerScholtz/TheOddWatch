@@ -397,7 +397,7 @@
 .ph-call strong { display: block; color: var(--amber); }
 .ph-call.patch strong { color: #7fe3ee; }
 
-/* Selected defence */
+/* The defence under the crosshair. Key hints only: moving the pointer here would change the aim */
 .ph-tower {
   position: absolute;
   right: 24px;
@@ -412,10 +412,9 @@
 .ph-tower p { margin: 2px 0 6px; color: rgba(238, 240, 236, 0.7); }
 .ph-tier i { display: inline-block; width: 22px; height: 4px; margin-right: 4px; background: rgba(238, 240, 236, 0.25); }
 .ph-tier i.on { background: var(--amber); }
-.ph-tower button { margin-right: 14px; padding: 3px 0; }
-.ph-tower button b { color: var(--amber); }
-.ph-tower button.poor { opacity: 0.55; }
-.ph-tower button:hover { color: var(--amber); }
+.ph-tower-body > div span { margin-right: 14px; }
+.ph-tower-body > div b { color: var(--amber); }
+.ph-tower-body > div .poor { opacity: 0.55; }
 .ph-tower em { margin-right: 14px; color: var(--green); font-style: normal; }
 
 /* Patch, bottom left */

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AlienVisualRig } from '../entities/aliens';
+import { ownAlienMaterial, type AlienVisualRig } from '../entities/aliens';
 import type { AlienSpeciesId, AlienStrain } from '../types';
 
 export interface StrainDef {
@@ -80,9 +80,8 @@ export function styleStrain(rig: AlienVisualRig, strain: AlienStrain): THREE.Mat
       if (!cloned.has(mat)) {
         let c = owned.get(mat);
         if (!c) {
-          c = mat.clone();
+          c = ownAlienMaterial(rig, mat);
           owned.set(mat, c);
-          rig.clonedMaterials?.push(c);
         }
         m.material = mat = c;
       }

@@ -370,7 +370,8 @@ export interface HudSnapshot {
     tier: 1 | 2 | 3;
     sellValue: number;
   } | null;
-  selectedTowerInfo: {
+  /** The defense the player is aiming at, which is the one `E` upgrades */
+  aimedTowerInfo: {
     id: number;
     type: TowerType;
     mount: MountKind;
