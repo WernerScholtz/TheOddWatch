@@ -3,9 +3,9 @@ import * as THREE from 'three';
 /**
  * Baked sector lighting shared by every PBR material in the game.
  *
- * A sector holds a hundred or more lamps; real point lights would melt the GPU.
- * `world/sectorLamps.ts` bakes them into one irradiance map over the floor plan, with walls
- * casting soft shadows. Every `MeshStandardMaterial` samples it by world position and turns the
+ * A sector holds hundreds of lamps, screens and signs; real point lights would melt the GPU.
+ * `world/lightBake.ts` adds them up into a coarse 3D grid of light in the air, with walls and tall
+ * props casting soft shadows. Every `MeshStandardMaterial` samples it by world position and turns the
  * local gradient into a light direction, so aliens, PATCH and turrets are lit by, and gleam under,
  * the lamps around them at a constant cost.
  *
@@ -16,6 +16,8 @@ import * as THREE from 'three';
 export const sectorLight = {
   uSlMap: { value: null as THREE.Texture | null },
   uSlSize: { value: new THREE.Vector2(1, 1) },
+  /** Bottom of the grid, and one over its height */
+  uSlRange: { value: new THREE.Vector2(0, 1) },
   /** Work light level: 1 = normal, lower while the ship runs on emergency power */
   uSlPower: { value: 1 },
   /** Emergency beacon colour, premultiplied by its current pulse */
@@ -26,14 +28,16 @@ type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; 
 
 const FRAGMENT_PARS = `
 varying vec3 vSlPos;
-uniform sampler2D uSlMap;
+uniform highp sampler3D uSlMap;
 uniform vec2 uSlSize;
+uniform vec2 uSlRange;
 uniform float uSlPower;
 uniform vec3 uSlAlarm;
-vec3 slSample( vec2 uv ) {
-  vec4 s = texture2D( uSlMap, uv );
+vec3 slSample( vec3 p ) {
+  vec4 s = texture( uSlMap, vec3( p.x / uSlSize.x + 0.5, p.z / uSlSize.y + 0.5, ( p.y - uSlRange.x ) * uSlRange.y ) );
   return s.rgb * uSlPower + s.a * uSlAlarm;
 }
+float slLevel( vec3 p ) { return dot( slSample( p ), vec3( 0.333 ) ); }
 `;
 
 const FRAGMENT_LIGHT = `
@@ -41,18 +45,19 @@ const FRAGMENT_LIGHT = `
 vec3 slAmbient = vec3( 0.0 );
 {
   vec3 slN = ( vec4( geometryNormal, 0.0 ) * viewMatrix ).xyz;
-  vec2 slUv = ( vSlPos.xz + slN.xz * 1.1 ) / uSlSize + 0.5;
-  vec2 slE = vec2( 1.7 ) / uSlSize;
-  vec3 slL = slSample( slUv );
+  vec3 slP = vSlPos + vec3( slN.x * 0.75, slN.y * 0.5, slN.z * 0.75 );
+  vec3 slL = slSample( slP );
   float slLum = dot( slL, vec3( 0.333 ) );
-  float slX = dot( slSample( slUv + vec2( slE.x, 0.0 ) ), vec3( 0.333 ) ) - dot( slSample( slUv - vec2( slE.x, 0.0 ) ), vec3( 0.333 ) );
-  float slZ = dot( slSample( slUv + vec2( 0.0, slE.y ) ), vec3( 0.333 ) ) - dot( slSample( slUv - vec2( 0.0, slE.y ) ), vec3( 0.333 ) );
-  vec2 slG = vec2( slX, slZ ) / ( slLum + 0.04 ) * 1.5;
-  slG /= max( 1.0, length( slG ) / 1.7 );
-  // Lamps hang about 8 m up: surfaces far above them only catch spill
-  float slHigh = smoothstep( 7.0, 20.0, vSlPos.y );
-  vec3 slDir = normalize( vec3( slG.x, mix( 1.0, -0.4, slHigh ), slG.y ) );
-  slL *= mix( 1.0, 0.16, slHigh );
+  vec3 slG = vec3(
+    slLevel( slP + vec3( 1.1, 0.0, 0.0 ) ) - slLevel( slP - vec3( 1.1, 0.0, 0.0 ) ),
+    slLevel( slP + vec3( 0.0, 1.5, 0.0 ) ) - slLevel( slP - vec3( 0.0, 1.5, 0.0 ) ),
+    slLevel( slP + vec3( 0.0, 0.0, 1.1 ) ) - slLevel( slP - vec3( 0.0, 0.0, 1.1 ) )
+  ) / ( slLum + 0.03 ) * 1.6;
+  slG /= max( 1.0, length( slG ) / 1.8 );
+  // Above the grid only spill arrives
+  float slHigh = smoothstep( 0.0, 9.0, vSlPos.y - uSlRange.x - 1.0 / uSlRange.y );
+  vec3 slDir = normalize( vec3( slG.x, 0.5 + slG.y, slG.z ) );
+  slL *= mix( 1.0, 0.25, slHigh );
   IncidentLight slLight;
   slLight.color = slL * 2.1;
   slLight.direction = normalize( ( viewMatrix * vec4( slDir, 0.0 ) ).xyz );
@@ -80,7 +85,7 @@ let installed = false;
 export function installSectorLighting(): void {
   if (installed) return;
   installed = true;
-  const dark = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  const dark = new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1);
   dark.needsUpdate = true;
   sectorLight.uSlMap.value = dark;
 

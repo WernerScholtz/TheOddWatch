@@ -16,12 +16,27 @@ export interface DeckWear {
   grime: number;
 }
 
+const bright = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+bright.needsUpdate = true;
+const deckShades = new WeakMap<THREE.Material, { value: THREE.Texture }>();
+
+/** Contact shadows of the props, mapped over the whole floor plan; known only once a map is furnished */
+export function setDeckShade(mats: THREE.Material[], shade: THREE.Texture | null): void {
+  for (const m of mats) {
+    const u = deckShades.get(m);
+    if (u) u.value = shade ?? bright;
+  }
+}
+
 export function applyDeckWear(mat: THREE.MeshStandardMaterial, wear: DeckWear): void {
+  const shade: { value: THREE.Texture } = { value: bright };
+  deckShades.set(mat, shade);
   mat.customProgramCacheKey = () => 'xenocrypt-deck-wear';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uDeckAo: { value: wear.ao },
       uDeckSize: { value: wear.size },
+      uDeckShade: shade,
       uNoise: { value: wear.noise },
       uWear: { value: new THREE.Vector2(wear.wetness, wear.grime) },
     });
@@ -34,6 +49,8 @@ export function applyDeckWear(mat: THREE.MeshStandardMaterial, wear: DeckWear): 
         `#include <common>
         varying vec2 vDeckXZ;
         uniform sampler2D uDeckAo;
+        uniform sampler2D uDeckShade;
+        float dwShade;
         uniform sampler2D uNoise;
         uniform vec2 uDeckSize;
         uniform vec2 uWear;`
@@ -54,7 +71,8 @@ export function applyDeckWear(mat: THREE.MeshStandardMaterial, wear: DeckWear): 
         float dwResin = smoothstep(0.0, 0.16, dwBase.g * 1.28 - dwResinEdge);
         vec3 dwResinColor = mix(vec3(0.012, 0.011, 0.012), vec3(0.05, 0.044, 0.036), dwFine.g * dwMid.r);
         diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, 0.62, dwWet), dwResinColor, dwResin);
-        diffuseColor.rgb *= dwBase.r;`
+        dwShade = texture2D(uDeckShade, vDeckXZ / uDeckSize + 0.5).r;
+        diffuseColor.rgb *= dwBase.r * dwShade;`
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -80,7 +98,8 @@ export function applyDeckWear(mat: THREE.MeshStandardMaterial, wear: DeckWear): 
           vec3 dwN = normalize(vec3((dwH0 - dwHx) * 4.0, 1.0, (dwH0 - dwHz) * 4.0));
           normal = normalize(mix(normal, normalize((viewMatrix * vec4(dwN, 0.0)).xyz), dwResin));
         }`
-      );
+      )
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular *= dwShade * dwShade;\nreflectedLight.directSpecular *= 0.3 + 0.7 * dwShade;');
     injectSectorLight(shader);
   };
 }

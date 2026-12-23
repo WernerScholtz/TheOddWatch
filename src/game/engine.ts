@@ -140,7 +140,8 @@ import { AmmoCounter, CasingPool, LaserSights } from '../entities/sentryKit';
 import { photographArsenal } from '../graphics/iconStudio';
 import { CinematicPass } from '../graphics/cinematicPass';
 import { installSectorLighting, sectorLight } from '../graphics/sectorLight';
-import { SECTOR_MOODS } from '../graphics/sectorMoods';
+import type { PatchGround } from '../entities/patchGait';
+import { moodOf } from '../world/dressing';
 import { buildSectorDungeon, type SectorDungeonVisuals } from '../world/sectorDungeon';
 import type { BreachSite } from '../world/hiveBreach';
 import { gateExit, gateForSpawn, gateSpawnPoint, gateStatuses, gatesForWave, sectorGates, type GateStatus } from './spawnGates';
@@ -178,6 +179,9 @@ const CRUSHER_MAX_DROP = 13;
 const CORE_REACH = 5.2;
 
 const OVERLAY_FONT = "'DIN Condensed', 'Bahnschrift Condensed', 'Bahnschrift', 'Arial Narrow', sans-serif";
+
+/** Wall fittings deeper than this leave no room for a trap (metres) */
+const MAX_WALL_RELIEF = 0.5;
 
 export class XenocryptEngine {
   private canvas: HTMLCanvasElement;
@@ -220,6 +224,12 @@ export class XenocryptEngine {
   // 8-Sector colossal campaign state & persistent per-sector fortresses
   private activeSector: SectorDef = SECTOR_MAP.atrium;
   private terrain: SectorTerrain = getSectorTerrain(SECTOR_MAP.atrium);
+  /** What Patch's boots stand on: the deck, or the crate he has climbed */
+  private readonly patchGround: PatchGround = {
+    heightAt: (x, z) => this.terrain.heightAt(x, z),
+    treadHeightAt: (x, z) => Math.max(this.terrain.treadHeightAt(x, z), this.crateUnder(x, z)),
+    treadNormalAt: (x, z) => (this.crateUnder(x, z) > this.terrain.treadHeightAt(x, z) ? [0, 1, 0] : this.terrain.treadNormalAt(x, z)),
+  };
   private activeSectorWave = 1;
   private unlockedSectors = new Set<SectorId>(['airlock']);
   private clearedSectors = new Set<SectorId>();
@@ -628,7 +638,7 @@ export class XenocryptEngine {
     this.lab.setActive(false);
     this.scene.add(this.lab.group);
 
-    this.playerRig = createPlayerRig(() => this.terrain);
+    this.playerRig = createPlayerRig(() => this.patchGround);
     this.playerRig.onFootPlant = (pos, left, weight) => this.patchFootfall(pos, left, weight);
     this.playerRig.root.position.copy(this.playerPos);
     this.playerRig.setWeapon(this.activeWeapon);
@@ -1060,7 +1070,7 @@ export class XenocryptEngine {
 
   /** Lights, haze, reflections and colour grade for the current sector */
   private applySectorMood(): void {
-    const mood = SECTOR_MOODS[this.activeSector.id];
+    const mood = moodOf(this.activeSector);
     const inLab = this.mode === 'lab';
     this.dungeonFog = new THREE.FogExp2(mood.fogColor, mood.fogDensity);
     this.scene.fog = inLab || !this.settings.graphics.fog ? null : this.dungeonFog;
@@ -3874,7 +3884,8 @@ export class XenocryptEngine {
 
     // Walls hide what is behind them. The overview looks through tunnel roofs, so nothing does there
     const solid = this.tacticalCam ? null : this.terrain.raycast(ro.x, ro.y, ro.z, rd.x, rd.y, rd.z, 420);
-    const sight = solid ? solid.dist : Infinity;
+    const cover = this.tacticalCam ? null : this.terrain.raycastProps(ro.x, ro.y, ro.z, rd.x, rd.y, rd.z, solid?.dist ?? 420, false);
+    const sight = cover?.dist ?? solid?.dist ?? Infinity;
 
     // 1. Exact 3D mesh raycast against tower rigs (accurate for wall, ceiling, floor & spike traps)
     const roots = towers.map((t) => t.rig.root);
@@ -4378,6 +4389,7 @@ export class XenocryptEngine {
     if (!chosen) return null;
     const blocker = this.terrain.raycast(ro.x, ro.y, ro.z, rd.x, rd.y, rd.z, chosen.point.distanceTo(ro));
     if (blocker && blocker.dist < chosen.point.distanceTo(ro) - 1) return null;
+    if (!this.tacticalCam && this.terrain.raycastProps(ro.x, ro.y, ro.z, rd.x, rd.y, rd.z, chosen.point.distanceTo(ro) - 0.6, false)) return null;
 
     const wallAngle = this.buildWallAngle;
     const ca = Math.cos(wallAngle);
@@ -4385,8 +4397,6 @@ export class XenocryptEngine {
     // Rotate surface normal horizontally by wallAngle (Three.js +Y rotation)
     const fx = chosen.normal.x * ca + chosen.normal.z * sa;
     const fz = -chosen.normal.x * sa + chosen.normal.z * ca;
-    const forwardOut = 0.03 + Math.sin(Math.abs(wallAngle)) * 0.92;
-
     // Usable band of this wall: above the deck at its foot, below its top or the tunnel roof
     const footX = chosen.point.x + chosen.normal.x * 0.8;
     const footZ = chosen.point.z + chosen.normal.z * 0.8;
@@ -4396,6 +4406,9 @@ export class XenocryptEngine {
     const maxWallY = Math.min(footY + 12, wallTop - 1.1, this.terrain.ceilingAt(footX, footZ) - 1.1);
     // A ram only makes sense at body height
     const clampedY = type === 'wall_ram' ? footY + 1.25 : THREE.MathUtils.clamp(chosen.point.y, minWallY, Math.max(minWallY, maxWallY));
+    // Traps bolt on top of wall panels and pipes, but not over a cupboard or a doorway
+    const relief = this.sectorDungeon?.wallStandoff(chosen.point.x, clampedY, chosen.point.z) ?? 0;
+    const forwardOut = 0.03 + Math.sin(Math.abs(wallAngle)) * 0.92 + Math.min(relief, MAX_WALL_RELIEF);
     const px = chosen.point.x + chosen.normal.x * forwardOut;
     const pz = chosen.point.z + chosen.normal.z * forwardOut;
     const [col, row] = this.sWorldToGrid(px, pz);
@@ -4407,6 +4420,9 @@ export class XenocryptEngine {
     if (maxWallY < minWallY) {
       valid = false;
       message = 'This wall is too low';
+    } else if (relief > MAX_WALL_RELIEF) {
+      valid = false;
+      message = 'Something is in the way';
     }
 
     for (const portal of this.dungeon.portals) {
@@ -4565,7 +4581,10 @@ export class XenocryptEngine {
     } else if (!this.terrain.isLevel(sampleFootprintPoints(hit.x, hit.z, yaw, fp))) {
       valid = false;
       message = 'Too close to a wall, ledge or stairs';
-    } else if (this.dungeon.propColliders.some((c) => Math.hypot(c.x - hit.x, c.z - hit.z) < c.radius + fp.radius * 0.9)) {
+    } else if (
+      this.dungeon.propColliders.some((c) => Math.hypot(c.x - hit.x, c.z - hit.z) < c.radius + fp.radius * 0.9) ||
+      sampleFootprintPoints(hit.x, hit.z, yaw, fp).some(([x, z]) => this.terrain.propDistance(x, z, floorY + 0.05, floorY + 2.2, 0.5) < 0.05)
+    ) {
       valid = false;
       message = 'Something is in the way';
     }
@@ -4978,7 +4997,7 @@ export class XenocryptEngine {
       const spawning = this.waveActive && this.spawnQueue.length > 0 ? 1 : 0;
       this.sectorDungeon.setAlert(alert, spawning);
     }
-    this.dungeon.update(this.elapsed, dt, shieldRatio, this.coreHp / Math.max(1, this.coreMaxHp));
+    this.sectorDungeon?.update(this.elapsed, dt, shieldRatio, this.coreHp / Math.max(1, this.coreMaxHp), this.playerPos);
     if (this.cinePower < 1) sectorLight.uSlPower.value *= this.cinePower;
   }
 
@@ -5033,6 +5052,8 @@ export class XenocryptEngine {
     // 1. Decks, walls & tunnel roofs, then the ceiling gantries
     const solid = this.terrain.raycast(from.x, from.y, from.z, this.camDir.x, this.camDir.y, this.camDir.z, fullDist + pad);
     if (solid) safeDist = Math.min(safeDist, Math.max(0, solid.dist - (solid.kind === 'floor' ? 0.1 : pad)));
+    const cover = this.terrain.raycastProps(from.x, from.y, from.z, this.camDir.x, this.camDir.y, this.camDir.z, safeDist + pad, false);
+    if (cover) safeDist = Math.min(safeDist, Math.max(0, cover.dist - pad));
     this.raycaster.set(from, this.camDir);
     this.raycaster.near = 0.05;
     this.raycaster.far = fullDist + pad;
@@ -5413,6 +5434,11 @@ export class XenocryptEngine {
   }
 
   /** One of Patch's boots just came down */
+  /** Top of the prop under one of Patch's boots, if he stands on one */
+  private crateUnder(x: number, z: number): number {
+    return this.terrain.propTop(x, z, 0.05, this.playerPos.y + 0.35);
+  }
+
   private patchFootfall(pos: THREE.Vector3, left: boolean, weight: number): void {
     if (this.mode !== 'play' || this.director.active) return;
     this.sound.playFootstep(left, weight);
@@ -5536,8 +5562,12 @@ export class XenocryptEngine {
         point: new THREE.Vector3(solid.x, solid.y, solid.z),
         normal: new THREE.Vector3(solid.nx, solid.ny, solid.nz),
         distance: solid.dist,
-        kind: solid.kind === 'roof' ? 'ceiling' : solid.kind,
+        kind: solid.kind === 'floor' ? 'floor' : solid.kind === 'roof' ? 'ceiling' : 'wall',
       };
+    }
+    const prop = this.terrain.raycastProps(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, solid?.dist ?? maxDist, true);
+    if (prop) {
+      best = { point: new THREE.Vector3(prop.x, prop.y, prop.z), normal: new THREE.Vector3(prop.nx, prop.ny, prop.nz), distance: prop.dist, kind: 'wall' };
     }
     // A sealed breach is as good as hull
     const seal = this.sectorDungeon?.breaches.raycastSeals(origin, dir, best ? (best as SurfaceHit).distance : maxDist);
@@ -6735,7 +6765,8 @@ export class XenocryptEngine {
       const dir = this.tmpLaserDir.set(e[8], e[9], e[10]).normalize();
       let len = range * 1.1;
       if (target) len = Math.min(len, Math.max(1, from.distanceTo(target.pos) - target.radius * 0.6));
-      const hit = this.terrain.raycast(from.x, from.y, from.z, dir.x, dir.y, dir.z, len);
+      const hit =
+        this.terrain.raycast(from.x, from.y, from.z, dir.x, dir.y, dir.z, len) ?? this.terrain.raycastProps(from.x, from.y, from.z, dir.x, dir.y, dir.z, len, false);
       if (hit) len = Math.max(0.5, hit.dist - 0.05);
       this.laserSights.add(from, this.tmpLaserB.copy(from).addScaledVector(dir, len), target ? 0.95 : 0.42);
     }

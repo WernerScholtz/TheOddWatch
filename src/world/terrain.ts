@@ -44,8 +44,25 @@ export interface TerrainHit {
   ny: number;
   nz: number;
   dist: number;
-  kind: 'floor' | 'wall' | 'roof';
+  /** `prop`: a crate, desk or machine standing on the deck */
+  kind: 'floor' | 'wall' | 'roof' | 'prop';
 }
+
+/** Upright box standing in the way: a crate, a desk, a machine. Turned by `yaw` about Y. */
+export interface Obstacle {
+  x: number;
+  z: number;
+  halfW: number;
+  halfD: number;
+  yaw: number;
+  y0: number;
+  y1: number;
+}
+
+/** Things at least this tall hide what is behind them from sentries, lamps and aliens */
+const COVER_HEIGHT = 1.5;
+/** Edge of a bucket in the obstacle grid (metres) */
+const BUCKET = 4;
 
 export type GroundKind = 'floor' | 'slope' | 'pit' | 'solid';
 
@@ -77,6 +94,8 @@ export class SectorTerrain {
   private readonly cellLayer: Int16Array;
   private readonly cellMixed = new Map<number, number[]>();
   private readonly cellRoofs = new Map<number, number[]>();
+  private obstacles: Array<Obstacle & { cos: number; sin: number }> = [];
+  private readonly buckets = new Map<number, number[]>();
 
   // Distance fields sampled on cell corners
   private readonly nc: number;
@@ -347,13 +366,192 @@ export class SectorTerrain {
     return { ...base, nx: nx * s, ny: 0, nz: nz * s, kind: 'wall' };
   }
 
+  /** The props of a map, set once when it is built */
+  public setObstacles(list: Obstacle[]): void {
+    this.obstacles = list.map((o) => ({ ...o, cos: Math.cos(o.yaw), sin: Math.sin(o.yaw) }));
+    this.buckets.clear();
+    this.obstacles.forEach((o, i) => {
+      const r = Math.hypot(o.halfW, o.halfD);
+      for (let c = Math.floor((o.x - r) / BUCKET); c <= Math.floor((o.x + r) / BUCKET); c++) {
+        for (let q = Math.floor((o.z - r) / BUCKET); q <= Math.floor((o.z + r) / BUCKET); q++) {
+          const k = this.bucketKey(c, q);
+          const at = this.buckets.get(k);
+          if (at) at.push(i);
+          else this.buckets.set(k, [i]);
+        }
+      }
+    });
+  }
+
+  /** Signed distance from a point to one obstacle, seen from above */
+  private obstacleSdf(o: Obstacle & { cos: number; sin: number }, x: number, z: number): number {
+    const dx = x - o.x;
+    const dz = z - o.z;
+    const qx = Math.abs(dx * o.cos - dz * o.sin) - o.halfW;
+    const qz = Math.abs(dx * o.sin + dz * o.cos) - o.halfD;
+    return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(0, Math.max(qx, qz));
+  }
+
+  private near(x: number, z: number, reach: number, cb: (o: Obstacle & { cos: number; sin: number }) => void): void {
+    const seen = new Set<number>();
+    for (let c = Math.floor((x - reach) / BUCKET); c <= Math.floor((x + reach) / BUCKET); c++) {
+      for (let q = Math.floor((z - reach) / BUCKET); q <= Math.floor((z + reach) / BUCKET); q++) {
+        for (const i of this.buckets.get(this.bucketKey(c, q)) ?? []) {
+          if (seen.has(i)) continue;
+          seen.add(i);
+          cb(this.obstacles[i]);
+        }
+      }
+    }
+  }
+
+  private bucketKey(c: number, r: number): number {
+    return (r + 512) * 4096 + c + 512;
+  }
+
+  /** Distance to the nearest prop whose height range touches `y0`..`y1`, up to `reach` */
+  public propDistance(x: number, z: number, y0: number, y1: number, reach = 3.2): number {
+    let d = reach;
+    if (this.obstacles.length === 0) return d;
+    this.near(x, z, reach, (o) => {
+      if (o.y1 > y0 && o.y0 < y1) d = Math.min(d, this.obstacleSdf(o, x, z));
+    });
+    return d;
+  }
+
+  /** Pushes a circle out of the props it touches between `y0` and `y1` */
+  public pushOutOfProps(x: number, z: number, radius: number, y0: number, y1: number): Vec2 {
+    if (this.obstacles.length === 0) return [x, z];
+    for (let pass = 0; pass < 2; pass++) {
+      this.near(x, z, radius, (o) => {
+        if (o.y1 <= y0 || o.y0 >= y1) return;
+        const dx = x - o.x;
+        const dz = z - o.z;
+        const lx = dx * o.cos - dz * o.sin;
+        const lz = dx * o.sin + dz * o.cos;
+        let nx = Math.max(-o.halfW, Math.min(o.halfW, lx));
+        let nz = Math.max(-o.halfD, Math.min(o.halfD, lz));
+        let ox = lx - nx;
+        let oz = lz - nz;
+        let d = Math.hypot(ox, oz);
+        if (d >= radius) return;
+        if (d < 1e-5) {
+          // Inside: out through the nearest side
+          const px = o.halfW - Math.abs(lx);
+          const pz = o.halfD - Math.abs(lz);
+          if (px < pz) {
+            nx = Math.sign(lx || 1) * o.halfW;
+            ox = Math.sign(lx || 1);
+            oz = 0;
+          } else {
+            nz = Math.sign(lz || 1) * o.halfD;
+            oz = Math.sign(lz || 1);
+            ox = 0;
+          }
+          d = 1;
+        }
+        const tx = nx + (ox / d) * radius;
+        const tz = nz + (oz / d) * radius;
+        x = o.x + tx * o.cos + tz * o.sin;
+        z = o.z - tx * o.sin + tz * o.cos;
+      });
+    }
+    return [x, z];
+  }
+
+  /** Top of the highest prop under a foot at `y`, or -Infinity: crates and desks can be stood on */
+  public propTop(x: number, z: number, footRadius: number, y: number): number {
+    let top = -Infinity;
+    if (this.obstacles.length === 0) return top;
+    this.near(x, z, footRadius, (o) => {
+      if (o.y1 <= y && o.y1 > top && this.obstacleSdf(o, x, z) < footRadius) top = o.y1;
+    });
+    return top;
+  }
+
+  /** Top of a prop tall enough to throw a shadow at this point, or -Infinity */
+  public coverTop(x: number, z: number): number {
+    let top = -Infinity;
+    if (this.obstacles.length === 0) return top;
+    for (const i of this.buckets.get(this.bucketKey(Math.floor(x / BUCKET), Math.floor(z / BUCKET))) ?? []) {
+      const o = this.obstacles[i];
+      if (o.y1 - o.y0 >= COVER_HEIGHT && o.y1 > top && this.obstacleSdf(o, x, z) < 0) top = o.y1;
+    }
+    return top;
+  }
+
+  /** First prop along a ray. `low` also counts the ones too low to hide behind. */
+  public raycastProps(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxDist: number, low: boolean): TerrainHit | null {
+    if (this.obstacles.length === 0) return null;
+    let best = maxDist;
+    let hit: TerrainHit | null = null;
+    const seen = new Set<number>();
+    const test = (i: number): void => {
+      if (seen.has(i)) return;
+      seen.add(i);
+      const o = this.obstacles[i];
+      if (!low && o.y1 - o.y0 < COVER_HEIGHT) return;
+      const px = ox - o.x;
+      const pz = oz - o.z;
+      const lo = [px * o.cos - pz * o.sin, oy - (o.y0 + o.y1) / 2, px * o.sin + pz * o.cos];
+      const ld = [dx * o.cos - dz * o.sin, dy, dx * o.sin + dz * o.cos];
+      const half = [o.halfW, (o.y1 - o.y0) / 2, o.halfD];
+      let t0 = -Infinity;
+      let t1 = Infinity;
+      let axis = 0;
+      for (let a = 0; a < 3; a++) {
+        if (Math.abs(ld[a]) < 1e-9) {
+          if (Math.abs(lo[a]) > half[a]) return;
+          continue;
+        }
+        const near = (-Math.sign(ld[a]) * half[a] - lo[a]) / ld[a];
+        const far = (Math.sign(ld[a]) * half[a] - lo[a]) / ld[a];
+        if (near > t0) {
+          t0 = near;
+          axis = a;
+        }
+        t1 = Math.min(t1, far);
+      }
+      // Rays that start inside a prop pass through it
+      if (t0 > t1 || t0 <= 0 || t0 >= best) return;
+      best = t0;
+      const s = -Math.sign(ld[axis]);
+      const n = axis === 0 ? [s * o.cos, 0, -s * o.sin] : axis === 1 ? [0, s, 0] : [s * o.sin, 0, s * o.cos];
+      hit = { x: ox + dx * t0, y: oy + dy * t0, z: oz + dz * t0, nx: n[0], ny: n[1], nz: n[2], dist: t0, kind: 'prop' };
+    };
+    // Walk the buckets the ray crosses
+    let c = Math.floor(ox / BUCKET);
+    let r = Math.floor(oz / BUCKET);
+    const sc = dx > 0 ? 1 : -1;
+    const sr = dz > 0 ? 1 : -1;
+    const stepC = Math.abs(dx) > 1e-9 ? BUCKET / Math.abs(dx) : Infinity;
+    const stepR = Math.abs(dz) > 1e-9 ? BUCKET / Math.abs(dz) : Infinity;
+    let nextC = Math.abs(dx) > 1e-9 ? ((dx > 0 ? c + 1 : c) * BUCKET - ox) / dx : Infinity;
+    let nextR = Math.abs(dz) > 1e-9 ? ((dz > 0 ? r + 1 : r) * BUCKET - oz) / dz : Infinity;
+    for (let t = 0; t < best; ) {
+      for (const i of this.buckets.get(this.bucketKey(c, r)) ?? []) test(i);
+      t = Math.min(nextC, nextR);
+      if (nextC < nextR) {
+        nextC += stepC;
+        c += sc;
+      } else {
+        nextR += stepR;
+        r += sr;
+      }
+    }
+    return hit;
+  }
+
   public hasLineOfSight(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
     const dx = x1 - x0;
     const dy = y1 - y0;
     const dz = z1 - z0;
     const d = Math.hypot(dx, dy, dz);
     if (d < 0.5) return true;
-    return this.raycast(x0, y0, z0, dx / d, dy / d, dz / d, d - 0.25) === null;
+    return (
+      this.raycast(x0, y0, z0, dx / d, dy / d, dz / d, d - 0.25) === null &&
+      this.raycastProps(x0, y0, z0, dx / d, dy / d, dz / d, d - 0.25, false) === null
+    );
   }
 
   // ---------------------------------------------------------------- build

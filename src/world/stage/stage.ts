@@ -1,0 +1,584 @@
+import * as THREE from 'three';
+import { type SectorDef, sectorGridToWorld } from '../../game/sectors';
+import { seededRandom } from '../kit';
+import type { Obstacle, SectorTerrain } from '../terrain';
+import { bakeShade } from './shade';
+import { type BatchName, BATCHES, M, type Matter, createStageMaterials } from './matter';
+import { MeshData, Model, type V3 } from './model';
+import { type PrintRef, buildAtlas } from './prints';
+import { type FittedRoom, type WallFrame, type WallRun, frameOnWall } from './wallRuns';
+
+/** Size of a culling chunk (metres) */
+const CHUNK = 30;
+/** Anything that hangs higher than this over the deck is hidden from the overhead map view */
+const OVERHEAD = 6.5;
+
+export interface StageLight {
+  x: number;
+  y: number;
+  z: number;
+  color: number;
+  strength: number;
+  reach: number;
+  core?: number;
+  aim?: V3;
+}
+
+/** Something flat against a wall: traps mount in front of it, or not at all where it is too deep */
+export interface Fixture {
+  x: number;
+  z: number;
+  nx: number;
+  nz: number;
+  halfW: number;
+  y0: number;
+  y1: number;
+  /** How far it stands proud of the wall */
+  depth: number;
+}
+
+export const HUMS = ['fridge', 'fan', 'server', 'transformer', 'neon', 'steam', 'water', 'drip', 'radio', 'clock', 'fire', 'creak', 'hive', 'wind', 'jukebox', 'projector', 'pump', 'lullaby'] as const;
+export type HumKind = (typeof HUMS)[number];
+
+export interface StageHum {
+  kind: HumKind;
+  x: number;
+  y: number;
+  z: number;
+  /** 1 = as loud as such a thing is */
+  level: number;
+}
+
+/** A part that moves. Its object starts where it was put; `update` turns or shifts it from there. */
+export interface Actor {
+  object: THREE.Object3D;
+  update: (object: THREE.Object3D, t: number, dt: number, stage: ActorView) => void;
+}
+
+/** What a moving part may react to */
+export interface ActorView {
+  /** 0 calm .. 1 red alert */
+  alert: number;
+  /** Mains power, dips during an alert */
+  power: number;
+  /** Where Patch stands; null while nobody plays */
+  patch: THREE.Vector3 | null;
+}
+
+export interface PutOptions {
+  /** Metres above the deck, the wall's foot or the room's floor */
+  y?: number;
+  /** Absolute height instead */
+  abs?: number;
+  scale?: number;
+  /** Multiplies the colours */
+  tint?: THREE.ColorRepresentation;
+  /** false = Patch and aliens walk through it: rubbish, cables, anything flat or hanging */
+  solid?: boolean;
+  /** Extra stretch along the model's own axes, for modules that must fit a gap */
+  stretch?: V3;
+  /** Hide it from the overhead map view: roofs, ceilings, anything that covers what matters. High things are hidden anyway. */
+  over?: boolean;
+  /** Tip about X and roll about Z in degrees, for things that have fallen over */
+  tip?: number;
+  roll?: number;
+}
+
+const RAD = Math.PI / 180;
+
+const turned = (v: V3, m: THREE.Matrix4): V3 => new THREE.Vector3(...v).transformDirection(m).toArray();
+
+/**
+ * A place to put things, in metres: X to the right, Z towards the viewer, Y up. Things that belong together (a
+ * desk with its chair, a barricade, a birthday party) go in one group, so the whole scene can be moved or turned.
+ */
+export class Spot {
+  constructor(
+    protected readonly stage: Stage,
+    readonly frame: THREE.Matrix4,
+    /** Height of the floor at the frame; `null` = follow the deck under each thing */
+    protected readonly floor: number | null,
+    protected readonly wall: WallFrame | null = null,
+    protected readonly room = -1
+  ) {}
+
+  /** World point of a local one */
+  world(x: number, y: number, z: number): THREE.Vector3 {
+    const p = new THREE.Vector3(x, 0, z).applyMatrix4(this.frame);
+    p.y = (this.floor ?? this.stage.deckAt(p.x, p.z)) + y;
+    return p;
+  }
+
+  /** Stands a model at `x`, `z`, turned by `yaw` degrees (0 = its front towards +Z) */
+  put(model: Model, x: number, z: number, yaw = 0, opts: PutOptions = {}): this {
+    this.stage.stamp(model, this.matrix(x, z, yaw, opts), {
+      tint: opts.tint,
+      solid: opts.solid ?? true,
+      low: this.floor ?? this.stage.deckAt(...this.xz(x, z)),
+      room: this.room,
+      over: opts.over ?? false,
+    });
+    if (this.wall) this.stage.fixture(this.wall, model, x, z, yaw, opts);
+    return this;
+  }
+
+  /** The same model several times: `[x, z, yaw?, y?]` */
+  each(model: Model, spots: Array<[number, number, number?, number?]>, opts: PutOptions = {}): this {
+    for (const [x, z, yaw, y] of spots) this.put(model, x, z, yaw ?? 0, { ...opts, y: y ?? opts.y });
+    return this;
+  }
+
+  /** A model that moves. Keep these few: each one is a draw call of its own. */
+  actor(model: Model, x: number, z: number, yaw: number, update: Actor['update'], opts: PutOptions = {}): this {
+    this.stage.addActor(model, this.matrix(x, z, yaw, opts), update, { solid: opts.solid ?? false });
+    return this;
+  }
+
+  /** Lays a print on the deck. `w` metres wide; its height follows from the print. */
+  lay(ref: PrintRef, x: number, z: number, w: number, yaw = 0, opts: { tint?: THREE.ColorRepresentation; y?: number } = {}): this {
+    const m = new Model().print(ref, w, (w * ref.h) / ref.w, { rot: [-90, 0, 0], tint: opts.tint });
+    return this.put(m, x, z, yaw, { y: (opts.y ?? 0) + 0.012 + this.stage.rnd() * 0.006, solid: false });
+  }
+
+  /** Sticks a print on the wall (or any upright plane at `z`), centre `y` metres up */
+  stick(ref: PrintRef, x: number, y: number, w: number, opts: { roll?: number; z?: number; tint?: THREE.ColorRepresentation; glow?: number } = {}): this {
+    const m = new Model().print(ref, w, (w * ref.h) / ref.w, { tint: opts.tint, glow: opts.glow });
+    return this.put(m, x, opts.z ?? 0.014, 0, { y, roll: opts.roll ?? 0, solid: false });
+  }
+
+  /**
+   * Light for the baked grid, `y` metres up. Free at run time, so give every lamp, screen and sign its own.
+   * `aim` is the way it shines, in this spot's axes. See `Model.light` for sensible numbers.
+   */
+  light(x: number, y: number, z: number, color: number, strength: number, reach: number, aim?: V3): this {
+    const p = this.world(x, y, z);
+    this.stage.lights.push({ x: p.x, y: p.y, z: p.z, color, strength, reach, aim: aim && turned(aim, this.frame) });
+    return this;
+  }
+
+  /** Cable, rope or hose between local points, sagging in between */
+  cable(points: V3[], radius = 0.02, mat: Matter = M.rubber(0x14171a), sag = 0): this {
+    const pts: V3[] = [];
+    points.forEach((p, i) => {
+      if (i > 0 && sag > 0) {
+        const q = points[i - 1];
+        pts.push([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 - sag, (p[2] + q[2]) / 2]);
+      }
+      pts.push(p);
+    });
+    return this.put(new Model().tube(pts, radius, mat), 0, 0, 0, { solid: false });
+  }
+
+  /** Something that hums, drips or plays, heard when Patch is near */
+  hum(kind: HumKind, x: number, z: number, level = 1, y = 1.2): this {
+    const p = this.world(x, y, z);
+    this.stage.hums.push({ kind, x: p.x, y: p.y, z: p.z, level });
+    return this;
+  }
+
+  /** A leak that puffs steam towards +Z now and then */
+  vent(x: number, y: number, z = 0): this {
+    const p = this.world(x, y, z);
+    const [nx, , nz] = turned([0, 0, 1], this.frame);
+    this.stage.vents.push({ x: p.x, y: p.y, z: p.z, nx, nz });
+    return this;
+  }
+
+  /** A crew note that can be read here; its text lives in `game/notes`. Put a sheet or datapad model there yourself. */
+  note(id: string, x: number, z: number, y = 0.8): this {
+    const p = this.world(x, y, z);
+    this.stage.notes.push({ id, x: p.x, y: p.y, z: p.z });
+    return this;
+  }
+
+  /** A group inside this one */
+  spot(x: number, z: number, yaw = 0, cb?: (s: Spot) => void): Spot {
+    const m = this.frame.clone().multiply(new THREE.Matrix4().makeRotationY(yaw * RAD).setPosition(x, 0, z));
+    const s = new Spot(this.stage, m, this.floor, null, this.room);
+    cb?.(s);
+    return s;
+  }
+
+  get rnd(): () => number {
+    return this.stage.rnd;
+  }
+
+  private xz(x: number, z: number): [number, number] {
+    const p = new THREE.Vector3(x, 0, z).applyMatrix4(this.frame);
+    return [p.x, p.z];
+  }
+
+  private matrix(x: number, z: number, yaw: number, opts: PutOptions): THREE.Matrix4 {
+    const p = this.world(x, opts.y ?? 0, z);
+    if (opts.abs !== undefined) p.y = opts.abs;
+    const turn = new THREE.Matrix4().extractRotation(this.frame);
+    const s = opts.scale ?? 1;
+    const local = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((opts.tip ?? 0) * RAD, yaw * RAD, (opts.roll ?? 0) * RAD, 'YXZ'));
+    const [ex, ey, ez] = opts.stretch ?? [1, 1, 1];
+    return turn.multiply(local).scale(new THREE.Vector3(s * ex, s * ey, s * ez)).setPosition(p);
+  }
+}
+
+/** A spot against a wall: origin at the wall's foot, X along it, Z out into the hall */
+export class WallSpot extends Spot {
+  /** Metres from the deck to the top of the wall or the roof above it */
+  readonly height: number;
+
+  constructor(stage: Stage, at: WallFrame) {
+    super(stage, new THREE.Matrix4().makeRotationY(Math.atan2(at.nx, at.nz)).setPosition(at.x + at.nx * at.front, 0, at.z + at.nz * at.front), at.baseY, at);
+    this.height = at.topY - at.baseY;
+  }
+}
+
+/**
+ * A room behind a hole in the wall, to look into. Origin on the room's floor in the middle of the opening; the
+ * room runs from z = 0 back to z = -depth and from x = -w/2 to w/2.
+ */
+export class RoomSpot extends Spot {
+  readonly w: number;
+  readonly h: number;
+  readonly depth: number;
+
+  constructor(
+    stage: Stage,
+    readonly fit: FittedRoom,
+    index: number
+  ) {
+    super(stage, new THREE.Matrix4().makeRotationY(Math.atan2(fit.nx, fit.nz)).setPosition(fit.x + fit.nx * fit.back, 0, fit.z + fit.nz * fit.back), fit.floorY, null, index);
+    this.w = fit.roomW;
+    this.h = fit.roomH;
+    this.depth = fit.depth;
+  }
+
+  /**
+   * Floor, ceiling and three walls, and a frame round the opening. Without `glass` the hole is open, so give it a
+   * counter, bars, a rope or a heap of rubble: Patch cannot walk in.
+   */
+  shell(look: { wall: Matter; floor: Matter; ceiling?: Matter; frame?: Matter; glass?: Matter; side?: Matter; skirting?: Matter }): this {
+    const { w, h, depth, fit } = this;
+    const m = new Model();
+    const side = look.side ?? look.wall;
+    m.sheet(w, depth + 0.1, look.floor, { at: [0, 0, 0.1], rot: [-90, 0, 0] });
+    m.sheet(w, h, look.wall, { at: [0, 0, -depth] });
+    for (const s of [-1, 1]) m.sheet(depth, h, side, { at: [(s * w) / 2, 0, -depth / 2], rot: [0, -s * 90, 0] });
+    this.put(new Model().sheet(w, depth + 0.1, look.ceiling ?? look.wall, { at: [0, h, -depth], rot: [90, 0, 0] }), 0, 0, 0, { solid: false, over: true });
+    if (look.skirting) {
+      m.box(w, 0.12, 0.03, look.skirting, { at: [0, 0, -depth + 0.015] });
+      for (const s of [-1, 1]) m.box(0.03, 0.12, depth, look.skirting, { at: [s * (w / 2 - 0.015), 0, -depth / 2] });
+    }
+    // Inside of the wall round the hole
+    const oy = fit.sillY - fit.floorY;
+    const top = oy + fit.openH;
+    const flank = (w - fit.openW) / 2;
+    if (flank > 0.02) for (const s of [-1, 1]) m.sheet(flank, h, side, { at: [s * (fit.openW / 2 + flank / 2), 0, -0.05], rot: [0, 180, 0] });
+    if (oy > 0.02) m.sheet(fit.openW, oy, side, { at: [0, 0, -0.05], rot: [0, 180, 0] });
+    if (h - top > 0.02) m.sheet(fit.openW, h - top, side, { at: [0, top, -0.05], rot: [0, 180, 0] });
+    // The frame swallows the bend of the wall, from behind its deepest point to just proud of its nearest
+    const frame = look.frame ?? M.paint(0x4a5258);
+    const out = fit.front - fit.back + 0.1;
+    const d = out + 0.12;
+    const z = out - d / 2;
+    const j = 0.18;
+    for (const s of [-1, 1]) m.box(j, fit.openH + j * 2, d, frame, { at: [s * (fit.openW / 2 + j / 2 - 0.02), oy - j, z], bevel: 0.025 });
+    m.box(fit.openW, j, d, frame, { at: [0, top - 0.02, z], bevel: 0.025 });
+    m.box(fit.openW + j * 2, j, d + 0.1, frame, { at: [0, oy - j + 0.02, z + 0.05], bevel: 0.025 });
+    if (look.glass) m.box(fit.openW, fit.openH, 0.03, look.glass, { at: [0, oy, z], bevel: 0 });
+    return this.put(m, 0, 0, 0, { solid: false });
+  }
+}
+
+/** One bay of a wall for a wall style to fill: about 3.2 m wide, between two pilasters */
+export interface WallBay extends WallFrame {
+  /** Position along its run, counted from the run's start */
+  index: number;
+  count: number;
+  /** Its width (metres): walls rarely divide evenly, so stretch modules to it */
+  w: number;
+  /** Rise of the deck along it, for walls beside stairs and ramps */
+  slope: number;
+  /** Deck in front of it, not a pit or a drop */
+  footed: boolean;
+  /** Height ranges taken by a room, a drone doorway or a window; keep them clear */
+  taken: Array<[number, number]>;
+  /** Distance to the nearest breach and to the core (metres) */
+  hive: number;
+  core: number;
+  /** Under a tunnel roof */
+  roofed: boolean;
+}
+
+export class Stage {
+  readonly rnd: () => number;
+  readonly lights: StageLight[] = [];
+  readonly hums: StageHum[] = [];
+  readonly notes: Array<{ id: string; x: number; y: number; z: number }> = [];
+  /** Wall points that leak steam */
+  readonly vents: Array<{ x: number; y: number; z: number; nx: number; nz: number }> = [];
+  readonly actors: Actor[] = [];
+  readonly fixtures: Fixture[] = [];
+  readonly obstacles: Obstacle[] = [];
+  readonly group = new THREE.Group();
+  /** Hidden from the overhead map view */
+  readonly overhead = new THREE.Group();
+
+  private readonly chunks = new Map<string, { batch: BatchName; over: boolean; data: MeshData }>();
+  private readonly prints: PrintRef[] = [];
+  private readonly pendingActors: Array<{ model: Model; m: THREE.Matrix4; update: Actor['update'] }> = [];
+  private readonly bounds = new WeakMap<Model, { w: number; y0: number; y1: number; z1: number }>();
+  private stamps = 0;
+
+  constructor(
+    readonly map: SectorDef,
+    readonly terrain: SectorTerrain,
+    readonly runs: WallRun[],
+    private readonly fittedRooms: FittedRoom[],
+    private readonly breaches: Array<{ x: number; z: number }>
+  ) {
+    this.rnd = seededRandom(map.cols * 131 + map.rows * 17 + map.index * 7);
+    this.group.name = `Stage_${map.mapId}`;
+  }
+
+  // ---------------------------------------------------------------- places
+
+  /** Deck height at a world point, or the nearest thing to it over pits and walls */
+  deckAt(x: number, z: number): number {
+    return this.terrain.isWalkable(x, z) ? this.terrain.heightAt(x, z) : 0;
+  }
+
+  /** A spot on the deck, in tile coordinates like the floor plan. `yaw` turns the whole group. */
+  spot(col: number, row: number, yaw = 0, cb?: (s: Spot) => void): Spot {
+    const [x, z] = sectorGridToWorld(this.map, col, row);
+    const s = new Spot(this, new THREE.Matrix4().makeRotationY(yaw * RAD).setPosition(x, 0, z), null);
+    cb?.(s);
+    return s;
+  }
+
+  /** One model on the deck, at a tile */
+  put(model: Model, col: number, row: number, yaw = 0, opts: PutOptions = {}): this {
+    this.spot(col, row).put(model, 0, 0, yaw, opts);
+    return this;
+  }
+
+  /**
+   * A spot against the wall nearest to a tile. `width` is how much of the wall the things in it need: on a curved
+   * wall the origin moves out far enough for something that wide to stand flat.
+   */
+  wall(col: number, row: number, width = 2, cb?: (s: WallSpot) => void): WallSpot {
+    const [x, z] = sectorGridToWorld(this.map, col, row);
+    const s = new WallSpot(this, frameOnWall(this.terrain, this.runs, x, z, width));
+    cb?.(s);
+    return s;
+  }
+
+  /** A room behind the wall that this map's dressing asked for in `rooms`; null when it did not fit there */
+  room(id: string, cb?: (r: RoomSpot) => void): RoomSpot | null {
+    const i = this.fittedRooms.findIndex((r) => r.id === id);
+    if (i < 0) return null;
+    const r = new RoomSpot(this, this.fittedRooms[i], i);
+    cb?.(r);
+    return r;
+  }
+
+  /** Calls `style` for every bay of every wall, in order along each run */
+  eachWall(style: (bay: WallBay, spot: WallSpot) => void, bayWidth = 3.2): void {
+    const [cc, cr] = this.map.coreTiles[0];
+    const [cx, cz] = sectorGridToWorld(this.map, cc, cr);
+    for (const run of this.runs) {
+      for (const b of run.bays(bayWidth)) {
+        const hive = Math.min(...this.breaches.map((g) => Math.hypot(g.x - b.x, g.z - b.z)));
+        const roofed = this.terrain.ceilingAt(b.x + b.nx * 0.6, b.z + b.nz * 0.6) < this.terrain.ceilingY;
+        const bay: WallBay = { ...b, hive, core: Math.hypot(b.x - cx, b.z - cz), roofed };
+        style(bay, new WallSpot(this, bay));
+      }
+    }
+  }
+
+  /** Moving things are drawn on their own and never block the way */
+  addActor(model: Model, m: THREE.Matrix4, update: Actor['update'], opts: { solid: boolean }): void {
+    if (opts.solid) this.takeSolids(model, m);
+    this.takeLights(model, m);
+    this.pendingActors.push({ model, m, update });
+    for (const p of model.prints) this.usePrint(p);
+  }
+
+  // ---------------------------------------------------------------- inside
+
+  stamp(model: Model, m: THREE.Matrix4, opts: { tint?: THREE.ColorRepresentation; solid: boolean; low: number; room: number; over: boolean }): void {
+    const e = m.elements;
+    const over = opts.over || (opts.room < 0 && e[13] - opts.low > OVERHEAD);
+    const tint = opts.tint !== undefined ? new THREE.Color(opts.tint) : null;
+    const slots = model.prints.map((p) => this.usePrint(p));
+    const cell = `${over ? 'o' : 'd'}|${Math.floor(e[12] / CHUNK)},${Math.floor(e[14] / CHUNK)}`;
+    const phase = ((this.stamps++ * 0.618) % 1) * 0.999;
+    for (const b of BATCHES) {
+      if (model.parts[b].verts === 0) continue;
+      const key = `${b}|${cell}`;
+      let c = this.chunks.get(key);
+      if (!c) this.chunks.set(key, (c = { batch: b, over, data: new MeshData() }));
+      c.data.append(model.parts[b], m, { tint, phase, low: opts.low, remap: (i) => slots[i] });
+    }
+    if (opts.solid) this.takeSolids(model, m);
+    this.takeLights(model, m);
+  }
+
+  private takeSolids(model: Model, m: THREE.Matrix4): void {
+    const e = m.elements;
+    const s = Math.hypot(e[0], e[1], e[2]);
+    const sy = Math.hypot(e[4], e[5], e[6]);
+    const sz = Math.hypot(e[8], e[9], e[10]);
+    const yaw = Math.atan2(-e[2], e[0]);
+    const p = new THREE.Vector3();
+    for (const o of model.solids) {
+      p.set(o.x, o.y0, o.z).applyMatrix4(m);
+      this.obstacles.push({ x: p.x, z: p.z, halfW: o.halfW * s, halfD: o.halfD * sz, yaw: o.yaw + yaw, y0: p.y, y1: p.y + (o.y1 - o.y0) * sy });
+    }
+  }
+
+  private takeLights(model: Model, m: THREE.Matrix4): void {
+    const p = new THREE.Vector3();
+    for (const l of model.lights) {
+      p.set(...l.at).applyMatrix4(m);
+      this.lights.push({ x: p.x, y: p.y, z: p.z, color: l.color, strength: l.strength, reach: l.reach, aim: l.aim && turned(l.aim, m) });
+    }
+  }
+
+  private usePrint(ref: PrintRef): number {
+    let i = this.prints.indexOf(ref);
+    if (i < 0) i = this.prints.push(ref) - 1;
+    return i;
+  }
+
+  /** Notes how much of a wall something covers, so wall traps can stand in front of it */
+  fixture(wall: WallFrame, model: Model, x: number, z: number, yaw: number, opts: PutOptions): void {
+    let b = this.bounds.get(model);
+    if (!b) {
+      b = { w: 0, y0: Infinity, y1: -Infinity, z1: 0 };
+      for (const part of [model.parts.solid, model.parts.glass, model.parts.leaf]) {
+        for (let i = 0; i < part.verts; i++) {
+          b.w = Math.max(b.w, Math.abs(part.pos[i * 3]));
+          b.y0 = Math.min(b.y0, part.pos[i * 3 + 1]);
+          b.y1 = Math.max(b.y1, part.pos[i * 3 + 1]);
+          b.z1 = Math.max(b.z1, part.pos[i * 3 + 2]);
+        }
+      }
+      this.bounds.set(model, b);
+    }
+    const s = opts.scale ?? 1;
+    const y = wall.baseY + (opts.y ?? 0);
+    const depth = wall.front + z + b.z1 * s;
+    if (!Number.isFinite(b.y0) || depth < 0.03 || Math.abs(yaw) > 100) return;
+    this.fixtures.push({ x: wall.x + wall.nz * x, z: wall.z - wall.nx * x, nx: wall.nx, nz: wall.nz, halfW: b.w * s, y0: y + b.y0 * s, y1: y + b.y1 * s, depth });
+  }
+
+  /** How far the dressing stands proud of the wall where a trap would go */
+  standoff(x: number, y: number, z: number, reach = 0.95): number {
+    let d = 0;
+    for (const f of this.fixtures) {
+      if (y + reach < f.y0 || y - reach > f.y1) continue;
+      const dx = x - f.x;
+      const dz = z - f.z;
+      if (Math.abs(dx * f.nz - dz * f.nx) > f.halfW + reach || Math.abs(dx * f.nx + dz * f.nz) > 1.6) continue;
+      d = Math.max(d, f.depth);
+    }
+    return d;
+  }
+
+  /** Merges everything into chunks, shades corners, and draws the prints */
+  finish(noise: THREE.Texture, dust: number, track: { geo: (g: THREE.BufferGeometry) => void; mat: (m: THREE.Material) => void; tex: (t: THREE.Texture) => void }): FinishedStage {
+    const chunks = [...this.chunks.values()];
+    const deckShade = bakeShade(this.terrain, this.fittedRooms, chunks.filter((c) => !c.over && (c.batch === 'solid' || c.batch === 'leaf')).map((c) => c.data));
+    track.tex(deckShade);
+    const atlas = buildAtlas(this.prints);
+    track.tex(atlas.texture);
+    const mats = createStageMaterials(noise, atlas.texture, dust);
+    for (const b of BATCHES) track.mat(mats[b]);
+
+    const rects = this.prints.map((p) => atlas.rect(p));
+    let triangles = 0;
+    const mesh = (batch: BatchName, d: MeshData): THREE.Mesh => {
+      for (let i = 0; i < d.verts; i++) {
+        const p = d.print[i];
+        if (p < 0) continue;
+        const r = rects[p];
+        d.uv[i * 2] = r[0] + (r[2] - r[0]) * d.uv[i * 2];
+        d.uv[i * 2 + 1] = r[1] + (r[3] - r[1]) * d.uv[i * 2 + 1];
+      }
+      const geo = toGeometry(d);
+      track.geo(geo);
+      triangles += d.count / 3;
+      const o = new THREE.Mesh(geo, mats[batch]);
+      o.matrixAutoUpdate = false;
+      o.receiveShadow = true;
+      if (batch === 'decal') o.renderOrder = 1;
+      if (batch === 'glass') o.renderOrder = 2;
+      return o;
+    };
+    for (const c of chunks) (c.over ? this.overhead : this.group).add(mesh(c.batch, c.data));
+    this.chunks.clear();
+    const actorGeo = new Map<Model, Array<[BatchName, THREE.Mesh]>>();
+    for (const a of this.pendingActors) {
+      let made = actorGeo.get(a.model);
+      if (!made) {
+        const slots = a.model.prints.map((p) => this.prints.indexOf(p));
+        made = BATCHES.filter((b) => a.model.parts[b].verts > 0).map((b) => {
+          const d = new MeshData();
+          d.append(a.model.parts[b], new THREE.Matrix4(), { remap: (i) => slots[i] });
+          d.fx.forEach((_, i) => i % 4 === 3 && (d.fx[i] = 255));
+          return [b, mesh(b, d)];
+        });
+        actorGeo.set(a.model, made);
+      }
+      const root = new THREE.Group();
+      for (const [, o] of made) {
+        const copy = o.clone();
+        copy.matrixAutoUpdate = false;
+        root.add(copy);
+      }
+      a.m.decompose(root.position, root.quaternion, root.scale);
+      const holder = new THREE.Group();
+      holder.position.copy(root.position);
+      holder.quaternion.copy(root.quaternion);
+      holder.scale.copy(root.scale);
+      root.position.set(0, 0, 0);
+      root.quaternion.identity();
+      root.scale.set(1, 1, 1);
+      holder.add(root);
+      this.group.add(holder);
+      this.actors.push({ object: root, update: a.update });
+    }
+    const view: ActorView = { alert: 0, power: 1, patch: null };
+    return {
+      deckShade,
+      report: `${Math.round(triangles / 1000)}k triangles, ${chunks.length} chunks, ${this.actors.length} moving, ${this.obstacles.length} solids, ${this.lights.length} lights, prints ${atlas.size}`,
+      update: (t, dt, alert, power, patch) => {
+        mats.time.value = t;
+        view.alert = alert;
+        view.power = power;
+        view.patch = patch;
+        for (const a of this.actors) a.update(a.object, t, dt, view);
+      },
+    };
+  }
+}
+
+export interface FinishedStage {
+  /** Contact shadows of the props on the deck, mapped over the whole floor plan */
+  deckShade: THREE.Texture;
+  report: string;
+  update: (t: number, dt: number, alert: number, power: number, patch: THREE.Vector3 | null) => void;
+}
+
+function toGeometry(d: MeshData): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry();
+  const nor = new Int16Array(d.verts * 4);
+  for (let i = 0; i < d.verts; i++) for (let k = 0; k < 3; k++) nor[i * 4 + k] = Math.round(d.nor[i * 3 + k] * 32767);
+  geo.setAttribute('position', new THREE.BufferAttribute(d.pos.slice(0, d.verts * 3), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
+  geo.setAttribute('uv', new THREE.BufferAttribute(d.uv.slice(0, d.verts * 2), 2));
+  geo.setAttribute('aTint', new THREE.BufferAttribute(d.tint.slice(0, d.verts * 4), 4, true));
+  geo.setAttribute('aSurf', new THREE.BufferAttribute(d.surf.slice(0, d.verts * 4), 4, true));
+  geo.setAttribute('aFx', new THREE.BufferAttribute(d.fx.slice(0, d.verts * 4), 4, true));
+  geo.setIndex(new THREE.BufferAttribute(d.verts > 65535 ? d.idx.slice(0, d.count) : new Uint16Array(d.idx.subarray(0, d.count)), 1));
+  geo.computeBoundingSphere();
+  return geo;
+}

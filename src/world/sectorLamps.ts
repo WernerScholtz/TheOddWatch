@@ -4,125 +4,25 @@ import type { SectorMood } from '../graphics/sectorMoods';
 import { createSoftBeamMaterial } from '../graphics/softLight';
 import { type SectorDef, sectorGridToWorld } from '../game/sectors';
 import { Kit, placeAt, seededRandom, tubeThrough } from './kit';
-import type { WallAnchor } from './sectorArchitecture';
+import { type BakedLight, bakeLights } from './lightBake';
+import type { ShipPart, WallAnchor } from './sectorArchitecture';
+import type { StageLight } from './stage/stage';
+import type { FittedRoom } from './stage/wallRuns';
 import type { SectorTerrain } from './terrain';
-
-interface BakedLight {
-  x: number;
-  y: number;
-  z: number;
-  /** Linear RGB, or an emergency beacon when `alarm` */
-  color: THREE.Color;
-  strength: number;
-  reach: number;
-  alarm?: boolean;
-  /** Light with no single source, such as lava: skips the shadow test */
-  soft?: boolean;
-}
 
 export interface SectorLamps {
   group: THREE.Group;
   /** Fixtures above the deck that overhead cameras must see past */
   overhead: THREE.Group;
-  /** Texture for `sectorLight.uSlMap` */
+  /** Makes this sector's light the one every material samples */
   bind: () => void;
   /** 0 = calm, 1 = red alert; `power` is the work light level */
   update: (t: number, dt: number, alert: number) => void;
 }
 
-/** Light samples per tile edge */
-const RES = 2;
-
-/** Accumulates every lamp into one irradiance map; walls and ledges cast soft shadows */
-function bake(sector: SectorDef, terrain: SectorTerrain, lights: BakedLight[]): THREE.DataTexture {
-  const w = sector.cols * RES;
-  const h = sector.rows * RES;
-  const step = sector.tileSize / RES;
-  let data = new Float32Array(w * h * 4);
-  const open = new Uint8Array(w * h);
-  const deck = new Float32Array(w * h);
-  for (let r = 0; r < h; r++) {
-    for (let c = 0; c < w; c++) {
-      const x = (c + 0.5) * step - terrain.halfW;
-      const z = (r + 0.5) * step - terrain.halfD;
-      const kind = terrain.kindAt(x, z);
-      if (kind === 'solid') continue;
-      open[r * w + c] = 1;
-      deck[r * w + c] = kind === 'pit' ? terrain.heightAt(x, z) + 1 : terrain.heightAt(x, z);
-    }
-  }
-  for (const l of lights) {
-    const c0 = Math.max(0, Math.floor((l.x - l.reach + terrain.halfW) / step));
-    const c1 = Math.min(w - 1, Math.ceil((l.x + l.reach + terrain.halfW) / step));
-    const r0 = Math.max(0, Math.floor((l.z - l.reach + terrain.halfD) / step));
-    const r1 = Math.min(h - 1, Math.ceil((l.z + l.reach + terrain.halfD) / step));
-    for (let r = r0; r <= r1; r++) {
-      for (let c = c0; c <= c1; c++) {
-        const i = r * w + c;
-        if (!open[i]) continue;
-        const x = (c + 0.5) * step - terrain.halfW;
-        const z = (r + 0.5) * step - terrain.halfD;
-        const d = Math.hypot(x - l.x, z - l.z);
-        if (d >= l.reach) continue;
-        const y = deck[i] + 0.9;
-        const rise = Math.max(1.4, l.y - y);
-        // Inverse square with a cosine lobe, eased to zero at the reach
-        const edge = 1 - (d / l.reach) * (d / l.reach);
-        const q = (rise * rise) / (d * d + rise * rise);
-        const e = l.strength * Math.pow(q, 1.25) * edge * edge;
-        if (e < 0.004) continue;
-        if (!l.soft && d > 1.2 && !terrain.hasLineOfSight(l.x, l.y - 0.4, l.z, x, y, z)) continue;
-        const p = i * 4;
-        if (l.alarm) data[p + 3] += e;
-        else {
-          data[p] += l.color.r * e;
-          data[p + 1] += l.color.g * e;
-          data[p + 2] += l.color.b * e;
-        }
-      }
-    }
-  }
-
-  // Soften the shadows once, then bleed light into the walls so vertical faces pick it up
-  for (let pass = 0; pass < 4; pass++) {
-    const src = data;
-    data = new Float32Array(src.length);
-    for (let r = 0; r < h; r++) {
-      for (let c = 0; c < w; c++) {
-        const i = r * w + c;
-        const solid = !open[i];
-        if (pass > 0 && !solid) {
-          data.set(src.subarray(i * 4, i * 4 + 4), i * 4);
-          continue;
-        }
-        let n = 0;
-        const sum = [0, 0, 0, 0];
-        for (let dr = -1; dr <= 1; dr++) {
-          for (let dc = -1; dc <= 1; dc++) {
-            const rr = r + dr;
-            const cc = c + dc;
-            if (rr < 0 || cc < 0 || rr >= h || cc >= w) continue;
-            const j = rr * w + cc;
-            const lit = open[j] || src[j * 4] + src[j * 4 + 1] + src[j * 4 + 2] + src[j * 4 + 3] > 0;
-            if (!lit) continue;
-            const k = dr === 0 && dc === 0 ? 4 : dr === 0 || dc === 0 ? 2 : 1;
-            n += k;
-            for (let q = 0; q < 4; q++) sum[q] += src[j * 4 + q] * k;
-          }
-        }
-        if (n > 0) for (let q = 0; q < 4; q++) data[i * 4 + q] = sum[q] / n;
-      }
-    }
-  }
-
-  const half = new Uint16Array(data.length);
-  for (let i = 0; i < data.length; i++) half[i] = THREE.DataUtils.toHalfFloat(Math.min(60, data[i]));
-  const tex = new THREE.DataTexture(half, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
-}
+/** Brightness close to a lamp that gives `strength` at `dist` metres straight ahead */
+const closeUp = (strength: number, dist: number, reach: number, core: number): number =>
+  (strength * (1 + (dist / core) ** 2)) / Math.max(0.05, 1 - (dist / reach) ** 2) ** 2;
 
 /** Hangs, bolts and bakes every lamp in a sector */
 export function buildSectorLamps(
@@ -132,6 +32,8 @@ export function buildSectorLamps(
   anchors: WallAnchor[],
   glowTex: THREE.Texture,
   housing: THREE.Material,
+  /** What the dressing brought: its own lamps, rooms behind the walls, and which of the ship's lamps it does without */
+  own: { lights: StageLight[]; rooms: FittedRoom[]; without: ReadonlySet<ShipPart> },
   track: { geo: (g: THREE.BufferGeometry) => void; mat: (m: THREE.Material) => void; tex: (t: THREE.Texture) => void }
 ): SectorLamps {
   const group = new THREE.Group();
@@ -163,7 +65,7 @@ export function buildSectorLamps(
     }
   }
   tries.sort((a, b) => b[2] - a[2]);
-  for (const [x, z] of tries) {
+  for (const [x, z] of own.without.has('worklights') ? [] : tries) {
     if (spots.some(([a, b]) => Math.hypot(a - x, b - z) < gap)) continue;
     spots.push([x, z]);
     const deck = terrain.heightAt(x, z);
@@ -175,7 +77,8 @@ export function buildSectorLamps(
       kit.add('metal', box, placeAt(x, y, z, 2.7, 0.2, 0.7), 0x2c343e);
       kit.add('lens', box, placeAt(x, y - 0.12, z, 2.3, 0.06, 0.34), color);
       halos.push({ x, y: y - 0.3, z, size: 2.6, color, alarm: false });
-      lights.push({ x, y: y - 0.4, z, color, strength: 0.95 * mood.lamp, reach: 13 });
+      const drop = Math.max(2, y - 0.4 - deck - 0.9);
+      lights.push({ x, y: y - 0.3, z, color, strength: closeUp(0.95 * mood.lamp, drop, 13.5, 3.2), reach: 13.5, core: 3.2, aim: [0, -1, 0] });
       continue;
     }
     const y = Math.min(terrain.ceilingY - 1.2, deck + 9.2 + rnd() * 1.6);
@@ -186,7 +89,7 @@ export function buildSectorLamps(
     overKit.add('metal', cyl, placeAt(x, y - 0.1, z, 1.02, 0.08, 1.02), 0x20262d);
     overKit.add('lens', cyl, placeAt(x, y - 0.12, z, 0.78, 0.08, 0.78), color);
     halos.push({ x, y: y - 0.35, z, size: 4.4, color, alarm: false });
-    lights.push({ x, y, z, color, strength: 1.35 * mood.lamp, reach: 19 });
+    lights.push({ x, y: y - 0.2, z, color, strength: closeUp(1.35 * mood.lamp, y - deck - 0.9, 21, 6.5), reach: 21, core: 6.5, aim: [0, -1, 0] });
     const len = y - deck - 0.1;
     const beam = new THREE.CylinderGeometry(0.75, 3.6, len, 20, 1, true);
     beam.translate(x, deck + 0.1 + len / 2, z);
@@ -204,7 +107,7 @@ export function buildSectorLamps(
     const frame = placeAt(a.x + a.nx * 0.26, y, a.z + a.nz * 0.26, 1, 1, 1, 0, yaw, 0);
     const put = (mat: 'metal' | 'lens' | 'beacon', geo: THREE.BufferGeometry, m: THREE.Matrix4, color: THREE.ColorRepresentation) =>
       kit.add(mat, geo, frame.clone().multiply(m), color);
-    if (used.every(([x, z]) => Math.hypot(x - a.x, z - a.z) > 12)) {
+    if (!own.without.has('sconces') && used.every(([x, z]) => Math.hypot(x - a.x, z - a.z) > 12)) {
       used.push([a.x, a.z]);
       const color = (rnd() < 0.35 ? accent : main).clone();
       put('metal', box, placeAt(0, 0, 0.1, 0.52, 1.0, 0.24), 0x2a323b);
@@ -214,7 +117,7 @@ export function buildSectorLamps(
       const x = a.x + a.nx * 1.0;
       const z = a.z + a.nz * 1.0;
       halos.push({ x: a.x + a.nx * 0.75, y, z: a.z + a.nz * 0.75, size: 3.2, color, alarm: false });
-      lights.push({ x, y: y + 0.2, z, color, strength: 0.72 * mood.lamp, reach: 12 });
+      lights.push({ x, y, z, color, strength: closeUp(0.6 * mood.lamp, 3.4, 13, 2.4), reach: 13, core: 2.4 });
     } else if (beacons.every(([x, z]) => Math.hypot(x - a.x, z - a.z) > 17)) {
       beacons.push([a.x, a.z]);
       put('metal', cyl, placeAt(0, 0, 0.2, 0.2, 0.18, 0.2, Math.PI / 2), 0x2a2f36);
@@ -222,7 +125,7 @@ export function buildSectorLamps(
       const x = a.x + a.nx * 1.0;
       const z = a.z + a.nz * 1.0;
       halos.push({ x: a.x + a.nx * 0.75, y, z: a.z + a.nz * 0.75, size: 3.8, color: new THREE.Color(1, 1, 1), alarm: true });
-      lights.push({ x, y: y + 0.4, z, color: main, strength: 1.3, reach: 21, alarm: true });
+      lights.push({ x, y: y + 0.2, z, color: main, strength: closeUp(1.3, 3.6, 21, 6), reach: 21, core: 6, alarm: true });
     }
   }
 
@@ -234,20 +137,22 @@ export function buildSectorLamps(
       if (terrain.kindAt(x, z) !== 'pit') continue;
       const fill = terrain.layers[terrain.layerIndexAt(x, z)].fill ?? 'abyss';
       const [hex, strength] = glow[fill];
-      lights.push({ x, y: terrain.heightAt(x, z) + 5, z, color: new THREE.Color(hex), strength, reach: 11, soft: true });
+      lights.push({ x, y: terrain.heightAt(x, z) + 1, z, color: new THREE.Color(hex), strength: strength * 1.7, reach: 12, core: 5, soft: true });
     }
   }
   for (const [c, r] of sector.coreTiles) {
     const [x, z] = sectorGridToWorld(sector, c, r);
-    lights.push({ x, y: terrain.heightAt(x, z) + 5, z, color: new THREE.Color(sector.isFinale ? 0xffd27a : 0x4cc8ff), strength: 0.7 / sector.coreTiles.length + 0.12, reach: 17, soft: true });
+    lights.push({ x, y: terrain.heightAt(x, z) + 5, z, color: new THREE.Color(sector.isFinale ? 0xffd27a : 0x4cc8ff), strength: closeUp(0.7 / sector.coreTiles.length + 0.12, 4, 18, 5), reach: 18, core: 5, soft: true });
   }
   for (const s of sector.skylights) {
     const [x, z] = sectorGridToWorld(sector, s.col, s.row);
-    lights.push({ x, y: terrain.heightAt(x, z) + 14, z, color: accent, strength: 0.42, reach: s.radius * sector.tileSize * 1.25, soft: true });
+    const reach = Math.hypot(13, s.radius * sector.tileSize * 1.25);
+    lights.push({ x, y: terrain.heightAt(x, z) + 14, z, color: accent, strength: closeUp(0.42, 13, reach, 13), reach, core: 13, soft: true });
   }
+  for (const l of own.lights) lights.push({ ...l, color: new THREE.Color(l.color), core: l.core ?? l.reach * 0.3 });
 
-  const texture = bake(sector, terrain, lights);
-  track.tex(texture);
+  const field = bakeLights(sector, terrain, own.rooms, lights);
+  track.tex(field.texture);
 
   // ---------------------------------------------------------------- draw
   const lensMat = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -323,7 +228,8 @@ export function buildSectorLamps(
     group,
     overhead,
     bind: () => {
-      sectorLight.uSlMap.value = texture;
+      sectorLight.uSlMap.value = field.texture;
+      sectorLight.uSlRange.value.copy(field.range);
       sectorLight.uSlSize.value.set(terrain.halfW * 2, terrain.halfD * 2);
     },
     update: (t, dt, alert) => {

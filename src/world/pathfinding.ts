@@ -711,9 +711,10 @@ export class DungeonPathfinder {
       const x = this.navToWorldX(nc);
       const z = this.navToWorldZ(nr);
       const kind = terrain.kindAt(x, z);
-      const props = this.propDistance(x, z);
+      const deck = terrain.heightAt(x, z);
+      const props = Math.min(this.propDistance(x, z), terrain.propDistance(x, z, deck + 0.35, deck + 2.4));
       const ground = kind === 'floor' || kind === 'slope' ? Math.min(3.2, terrain.edgeDistance(x, z), props) : 0;
-      const air = kind === 'solid' ? 0 : Math.min(3.2, terrain.wallDistance(x, z), props);
+      const air = kind === 'solid' ? 0 : Math.min(3.2, terrain.wallDistance(x, z), this.propDistance(x, z), terrain.propDistance(x, z, deck + 2, deck + 5));
       this.staticClearance[idx] = Math.max(0, ground);
       this.staticBlocked[idx] = ground <= 0 ? 1 : 0;
       this.airClearance[idx] = Math.max(0, air);
@@ -1770,6 +1771,7 @@ export class DungeonPathfinder {
           rz = p.z + ((rz - p.z) / d) * min;
         }
       }
+      [rx, rz] = this.terrain.pushOutOfProps(rx, rz, circleR, y + 0.35, y + 2);
       const [px, pz] = this.terrain.pushOut(rx, rz, circleR, Math.min(0.7, circleR));
       // Never shoved up onto a higher deck or into a pit
       const cut = !this.terrain.isWalkable(px, pz) || this.terrain.heightAt(px, pz) > y + MAX_STEP_UP;
@@ -1825,6 +1827,7 @@ export class DungeonPathfinder {
         const h = this.terrain.heightAt(px, pz);
         if (h > best && h <= playerY + MAX_STEP_UP) best = h;
       }
+      best = Math.max(best, this.terrain.propTop(x, z, r, playerY + MAX_STEP_UP));
       return best === -Infinity ? playerY : best;
     }
     const halfTile = this.tileSize * 0.5;
@@ -1994,6 +1997,8 @@ export class DungeonPathfinder {
         rx = res.x;
         rz = res.z;
       }
+      // Props no higher than a step are walked onto, and their tops are floor to anyone who jumps up there
+      [rx, rz] = terrain.pushOutOfProps(rx, rz, circleR, playerY + MAX_STEP_UP, playerY + 1.9);
       pushFrom(terrain.wallDistance(rx, rz), terrain.awayFromWall(rx, rz), circleR + 0.3);
       pushFrom(terrain.edgeDistance(rx, rz), terrain.awayFromEdge(rx, rz), circleR + 0.1);
     }

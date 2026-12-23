@@ -1,10 +1,12 @@
 import { MAPS } from '../../src/game/maps';
 import { SECTOR_TILE_SIZE as T, type SectorDef } from '../../src/game/sectors';
-import { SectorTerrain } from '../../src/world/terrain';
+import { dressBlind } from '../../src/world/dressing';
+import { SectorTerrain, getSectorTerrain } from '../../src/world/terrain';
 import { SKETCHES } from './sketches';
 
 /**
- * Walks every gate of every map to its core and prints the distance, or BLOCKED. Run from the repo root:
+ * Walks every gate of every map to its core, around all furniture, and prints the distance, or BLOCKED. Also names
+ * furniture that stands on a gate, the core, a room prop or the player's start. Run from the repo root:
  *   npx esbuild planning/map_revamp/check_routes.ts --bundle --platform=node --outfile=/tmp/check_routes.cjs && node /tmp/check_routes.cjs
  */
 type Pt = [number, number];
@@ -14,9 +16,9 @@ const CLEARANCE = 1.92;
 /** Shut short cuts block this many tiles around their middle */
 const SEAL_RADIUS = 3;
 
-function walk(name: string, map: Pick<SectorDef, 'cols' | 'rows' | 'layout'>, gates: Pt[], core: Pt, seal: Pt[] = []): void {
+function walk(name: string, map: Pick<SectorDef, 'cols' | 'rows' | 'layout'>, gates: Pt[], core: Pt, seal: Pt[] = [], furnished?: SectorTerrain): void {
   const { cols, rows, layout } = map;
-  const terrain = new SectorTerrain({ cols, rows, layout, tileSize: T, ceilingHeight: 30 } as SectorDef);
+  const terrain = furnished ?? new SectorTerrain({ cols, rows, layout, tileSize: T, ceilingHeight: 30 } as SectorDef);
   const w = cols * SUB;
   const h = rows * SUB;
   const height = new Float32Array(w * h).fill(NaN);
@@ -29,7 +31,8 @@ function walk(name: string, map: Pick<SectorDef, 'cols' | 'rows' | 'layout'>, ga
     const z = (r - (rows - 1) / 2) * T;
     if (!terrain.isWalkable(x, z)) continue;
     deck++;
-    room[i] = terrain.edgeDistance(x, z);
+    const y = terrain.heightAt(x, z);
+    room[i] = Math.min(terrain.edgeDistance(x, z), terrain.propDistance(x, z, y + 0.5, y + 2.2, 4));
     if (room[i] > CLEARANCE && !seal.some(([a, b]) => Math.hypot(c - a, r - b) < SEAL_RADIUS)) height[i] = terrain.heightAt(x, z);
   }
 
@@ -65,7 +68,25 @@ function walk(name: string, map: Pick<SectorDef, 'cols' | 'rows' | 'layout'>, ga
 }
 
 console.log('Maps in the game');
-for (const s of MAPS) walk(s.mapId, s, s.spawnTiles, s.coreTiles[0]);
+for (const s of MAPS) {
+  const stage = dressBlind(s);
+  const terrain = getSectorTerrain(s);
+  walk(s.mapId, s, s.spawnTiles, s.coreTiles[0], [], terrain);
+  if (!stage) continue;
+  const world = ([c, r]: Pt): Pt => [(c - (s.cols - 1) / 2) * T, (r - (s.rows - 1) / 2) * T];
+  const keep: Array<[string, Pt, number]> = [
+    ...s.spawnTiles.map((g, i): [string, Pt, number] => [`gate tile ${i + 1}`, g, 4]),
+    ...s.coreTiles.map((g): [string, Pt, number] => ['the core', g, 6]),
+    ...s.props.map((p): [string, Pt, number] => [`room prop ${p.id}`, [p.col, p.row], 1.8]),
+    ['the player start', s.playerSpawnTile, 1.5],
+  ];
+  for (const [what, at, r] of keep) {
+    const [x, z] = world(at);
+    const y = terrain.heightAt(x, z);
+    const d = terrain.propDistance(x, z, y + 0.5, y + 2.2, r);
+    if (d < r) console.log(`  ! furniture ${d.toFixed(1)} m from ${what} at ${at}, keep ${r} m clear`);
+  }
+}
 console.log('\nSketches');
 for (const s of SKETCHES) {
   walk(s.id, s, [...s.gates, ...s.late], s.core);

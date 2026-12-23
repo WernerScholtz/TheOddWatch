@@ -16,12 +16,13 @@ import { buildSectorDecor } from './sectorDecor';
 import { GANTRY_CLEARANCE, findGantrySpans } from './gantries';
 import { getSectorTerrain } from './terrain';
 import { type BayKeepOut, buildDroneBays } from './droneBays';
-import { SECTOR_MOODS } from '../graphics/sectorMoods';
-import { applyWallWear } from '../graphics/surfaceWear';
+import { dressMap, dressingOf, moodOf } from './dressing';
+import { applyWallWear, setDeckShade } from '../graphics/surfaceWear';
 import { sectorGates } from '../game/spawnGates';
 import { type HiveBreaches, buildHiveBreaches } from './hiveBreach';
 import { buildSectorDressing } from './sectorDressing';
 import { buildSectorLamps } from './sectorLamps';
+import type { StageHum } from './stage/stage';
 
 export interface SectorDungeonVisuals extends DungeonVisuals {
   sector: SectorDef;
@@ -38,6 +39,14 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   coreTint: THREE.Color;
   /** Makes this sector's baked lamps the ones every material samples */
   bindLighting: () => void;
+  /** Crew notes that can be read here */
+  notes: Array<{ id: string; x: number; y: number; z: number }>;
+  /** Things that hum, drip or play */
+  hums: StageHum[];
+  /** How far the dressing stands proud of the wall where a trap would go; Infinity on a room's doorway or window */
+  wallStandoff: (x: number, y: number, z: number) => number;
+  /** Size and cost of the dressing, for the console */
+  report: string;
   dispose: () => void;
 }
 
@@ -254,6 +263,8 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     }
   }
   const track = { geo: trackGeo, mat: trackMat, tex: (t: THREE.Texture) => disposablesTex.push(t) };
+  const own = dressingOf(sector);
+  const without = new Set(own?.without ?? []);
   const architecture = buildSectorArchitecture(
     tex,
     sector,
@@ -270,12 +281,16 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       glass: windowGlassMat,
     },
     bayKeepOut,
+    { rooms: own?.rooms ?? [], without },
     track
   );
   group.add(architecture.group);
   raftersGroup.add(architecture.overhead);
   wallSurfaces.push(...architecture.wallSurfaces);
   ceilingSurfaces.push(...architecture.roofSurfaces);
+
+  // Furniture, wall modules and everything that tells a story; from here on the terrain knows what stands where
+  const stage = dressMap(sector, terrain, architecture.runs, architecture.rooms);
 
   const decor = buildSectorDecor(
     tex,
@@ -338,11 +353,11 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
 
   // Sweeping structural ceiling ribs every 14 tiles
   const ribStep = IS_ATRIUM ? 11 : 12;
-  for (let c = 4; c < COLS; c += ribStep) {
+  for (let c = 4; c < COLS && !without.has('ceiling ribs'); c += ribStep) {
     const [wx] = sectorGridToWorld(sector, c, 0);
     ribMats.push(composeMat(wx, CEIL_Y - 0.65, 0, 1.4, 1.5, ARENA_D));
   }
-  for (let r = 6; r < ROWS; r += ribStep) {
+  for (let r = 6; r < ROWS && !without.has('ceiling ribs'); r += ribStep) {
     const [, wz] = sectorGridToWorld(sector, 0, r);
     ribMats.push(composeMat(0, CEIL_Y - 0.65, wz, ARENA_W, 1.5, 1.4));
   }
@@ -563,7 +578,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   }
 
   // ================== HIVE BREACHES ==================
-  const mood = SECTOR_MOODS[sector.id];
+  const mood = moodOf(sector);
   const breachSites = sectorGates(sector).map((g) => ({ ...g, glow: 0xff6a24 }));
   for (const g of breachSites) portals.push({ x: g.x, y: g.y + 3.6, z: g.z, radius: 4.2 });
   const breaches = buildHiveBreaches(
@@ -572,7 +587,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     breachSites,
     sector.index,
     steelFrameMat,
-    (x, z, r) => propColliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.radius + r),
+    (x, z, r) => propColliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.radius + r) || terrain.propDistance(x, z, deckY(x, z), deckY(x, z) + 2, r + 0.1) < r,
     track
   );
   for (const p of breaches.posts) propColliders.push({ shape: 'circle', x: p.x, z: p.z, halfW: p.r, halfD: p.r, radius: p.r });
@@ -633,12 +648,20 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   group.add(coreLight);
 
   // ================== LAMPS & EVERYDAY SHIP CLUTTER ==================
-  const lamps = buildSectorLamps(sector, terrain, mood, architecture.wallAnchors, tex.particleSoft, steelFrameMat, track);
+  const lamps = buildSectorLamps(sector, terrain, mood, architecture.wallAnchors, tex.particleSoft, steelFrameMat, { lights: stage?.lights ?? [], rooms: architecture.rooms, without }, track);
   group.add(lamps.group);
   raftersGroup.add(lamps.overhead);
-  const dressing = buildSectorDressing(tex, sector, terrain, architecture.wallBays, breachSites, track);
-  group.add(dressing.group);
-  raftersGroup.add(dressing.overhead);
+  const clutter = stage ? null : buildSectorDressing(tex, sector, terrain, architecture.wallBays, breachSites, track);
+  if (clutter) {
+    group.add(clutter.group);
+    raftersGroup.add(clutter.overhead);
+  }
+  const props = stage?.finish(tex.noise, own?.dust ?? 0.6, track) ?? null;
+  if (stage && props) {
+    group.add(stage.group);
+    raftersGroup.add(stage.overhead);
+  }
+  setDeckShade(Object.values(zoneMats), props?.deckShade ?? null);
 
   // ================== DRONE HANGAR BAYS ==================
   const droneBays = buildDroneBays(architecture.droneBays, tex.noise, track);
@@ -746,7 +769,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   let alertLevel = 0;
   let breachActivity = 0;
 
-  function update(t: number, dt: number, shieldRatio: number, coreHpRatio: number): void {
+  function update(t: number, dt: number, shieldRatio: number, coreHpRatio: number, patch: THREE.Vector3 | null = null): void {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     spaceExterior.update(t, safeDt);
 
@@ -766,6 +789,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     sporeUniforms.uTime.value = t;
 
     droneBays.update(t, safeDt);
+    props?.update(t, safeDt, alertLevel, 1 - alertLevel * 0.42, patch);
 
     if (activeSurfaceMode === 'wall') {
       wallMat.emissive.setHex(0xff8f28);
@@ -792,7 +816,18 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   return {
     sector,
     spaceExterior,
-    steamVents: dressing.vents,
+    steamVents: clutter?.vents ?? stage?.vents ?? [],
+    notes: stage?.notes ?? [],
+    hums: stage?.hums ?? [],
+    wallStandoff: (x, y, z) => {
+      const onRoom = architecture.rooms.some((r) => {
+        const side = Math.abs((x - r.x) * r.nz - (z - r.z) * r.nx);
+        const out = Math.abs((x - r.x) * r.nx + (z - r.z) * r.nz);
+        return out < 2 && side < r.openW / 2 + 1 && y > r.sillY - 1 && y < r.sillY + r.openH + 1;
+      });
+      return onRoom ? Infinity : (stage?.standoff(x, y, z) ?? 0);
+    },
+    report: `${sector.mapId}: ${props?.report ?? 'no dressing'}`,
     setAlert: (alert, activity) => {
       alertLevel = alert;
       breachActivity = activity;

@@ -1,0 +1,45 @@
+import { SECTOR_MOODS, type SectorMood } from '../../graphics/sectorMoods';
+import type { SectorDef } from '../../game/sectors';
+import { sectorGates } from '../../game/spawnGates';
+import type { MapId } from '../../types';
+import { Stage } from '../stage/stage';
+import { type FittedRoom, WallRun, fitRooms } from '../stage/wallRuns';
+import { type SectorTerrain, getSectorTerrain } from '../terrain';
+import { buildChains } from '../wallChains';
+import { sectorGridToWorld } from '../../game/sectors';
+import type { Dressing } from './dressing';
+import { quarters } from './quarters';
+
+export type { Dressing } from './dressing';
+
+/** Maps without a dressing get the random clutter of `sectorDressing.ts` */
+const DRESSINGS: Partial<Record<MapId, Dressing>> = { quarters };
+
+export const dressingOf = (map: SectorDef): Dressing | null => DRESSINGS[map.mapId] ?? null;
+
+/** Colour script of a map: its sector's, with whatever its dressing changes */
+export function moodOf(map: SectorDef): SectorMood {
+  return { ...SECTOR_MOODS[map.id], ...dressingOf(map)?.mood };
+}
+
+/** Furnishes a map and tells the terrain what now stands in the way. Null for maps without a dressing. */
+export function dressMap(map: SectorDef, terrain: SectorTerrain, runs: WallRun[], rooms: FittedRoom[]): Stage | null {
+  const dressing = dressingOf(map);
+  if (!dressing) {
+    terrain.setObstacles([]);
+    return null;
+  }
+  const stage = new Stage(map, terrain, runs, rooms, sectorGates(map));
+  dressing.dress(stage);
+  terrain.setObstacles(stage.obstacles);
+  return stage;
+}
+
+/** Furnishes a map without drawing it, for tools that only need to know what stands where */
+export function dressBlind(map: SectorDef): Stage | null {
+  const terrain = getSectorTerrain(map);
+  const faces = terrain.faces.filter((f) => f.kind === 'hull' || f.kind === 'bulkhead');
+  const runs = buildChains(faces, () => null).map((c) => new WallRun(terrain, c));
+  const rooms = fitRooms(terrain, runs, dressingOf(map)?.rooms ?? [], (c, r) => sectorGridToWorld(map, c, r));
+  return dressMap(map, terrain, runs, rooms);
+}
