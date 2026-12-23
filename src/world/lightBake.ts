@@ -202,6 +202,8 @@ export function bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fit
     }
   }
 
+  bounce(data, open, w, h, n);
+
   // Soften the shadows once, then bleed light into the walls so that vertical faces pick it up
   const lit = new Uint8Array(open);
   for (let pass = 0; pass < 4; pass++) {
@@ -245,4 +247,53 @@ export function bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fit
   texture.unpackAlignment = 1;
   texture.needsUpdate = true;
   return { texture, range: new THREE.Vector2(y0 - LAYER / 2, 1 / (n * LAYER)) };
+}
+
+/** Share of the light on the deck that comes back up from it */
+const BOUNCE = 0.3;
+
+/** Light that falls on the deck comes back, spread wide: it is what shows walls and ceilings no lamp points at */
+function bounce(data: Float32Array, open: Uint8Array, w: number, h: number, n: number): void {
+  const plane = w * h;
+  let src = new Float32Array(plane * 3);
+  let mass = new Float32Array(plane);
+  for (let i = 0; i < plane; i++) {
+    if (!open[i]) continue;
+    mass[i] = 1;
+    for (let q = 0; q < 3; q++) src[i * 3 + q] = data[i * 4 + q];
+  }
+  // Two passes of a running box blur each way come close to a soft round spread
+  const R = 6;
+  const sweep = (count: number, len: number, at: (line: number, k: number) => number): void => {
+    const out = new Float32Array(src.length);
+    const outMass = new Float32Array(mass.length);
+    for (let line = 0; line < count; line++) {
+      const sum = [0, 0, 0, 0];
+      for (let k = -R; k < len + R; k++) {
+        const add = k + R < len ? at(line, k + R) : -1;
+        const drop = k - R - 1 >= 0 ? at(line, k - R - 1) : -1;
+        for (const [j, sgn] of [[add, 1], [drop, -1]]) {
+          if (j < 0) continue;
+          for (let q = 0; q < 3; q++) sum[q] += src[j * 3 + q] * sgn;
+          sum[3] += mass[j] * sgn;
+        }
+        if (k < 0 || k >= len) continue;
+        const i = at(line, k);
+        for (let q = 0; q < 3; q++) out[i * 3 + q] = sum[q] / (R * 2 + 1);
+        outMass[i] = sum[3] / (R * 2 + 1);
+      }
+    }
+    src = out;
+    mass = outMass;
+  };
+  for (let pass = 0; pass < 2; pass++) {
+    sweep(h, w, (r, c) => r * w + c);
+    sweep(w, h, (c, r) => r * w + c);
+  }
+  for (let i = 0; i < plane; i++) {
+    if (!open[i] || mass[i] < 1e-4) continue;
+    // Halls full of walls lose more of it than open ones
+    const k = BOUNCE / Math.max(mass[i], 0.35);
+    for (let l = 0; l < n; l++) for (let q = 0; q < 3; q++) data[(l * plane + i) * 4 + q] += src[i * 3 + q] * k * (1 - (0.45 * l) / n);
+  }
 }

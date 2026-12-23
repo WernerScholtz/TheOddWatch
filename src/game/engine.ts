@@ -142,6 +142,7 @@ import { CinematicPass } from '../graphics/cinematicPass';
 import { installSectorLighting, sectorLight } from '../graphics/sectorLight';
 import type { PatchGround } from '../entities/patchGait';
 import { moodOf } from '../world/dressing';
+import { benchRows } from '../world/dressing/bench';
 import { buildSectorDungeon, type SectorDungeonVisuals } from '../world/sectorDungeon';
 import type { BreachSite } from '../world/hiveBreach';
 import { gateExit, gateForSpawn, gateSpawnPoint, gateStatuses, gatesForWave, sectorGates, type GateStatus } from './spawnGates';
@@ -892,6 +893,10 @@ export class XenocryptEngine {
       deployToSector: (id: SectorId) => this.deployToSector(id),
       /** Straight to one map, retired or not; it also becomes the chosen map of its sector */
       deployToMap: (id: MapId) => this.deployToMap(id),
+      /** What the prop workbench shows (`?bench=freight`, then `deployToMap('bench')`) */
+      benchRows: () => benchRows,
+      /** Size and cost of this map's furniture */
+      stageReport: () => this.sectorDungeon?.report,
       listMaps: () => MAPS.map((m) => `${m.mapId} (${m.id}): ${m.mapName}, ${m.cols} x ${m.rows}, ${m.waves.length} waves${m.retired ? ', retired' : ''}`),
       openStagingMenu: () => this.openStagingMenu(),
       setShowcaseUnlockAllSectors: (u: boolean) => this.setShowcaseUnlockAllSectors(u),

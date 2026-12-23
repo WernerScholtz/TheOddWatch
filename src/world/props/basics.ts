@@ -1,6 +1,7 @@
 import { M, TINT } from '../stage/matter';
 import { arc, prop, roundRect } from '../stage/model';
 import { FONT, print, scuff, text } from '../stage/prints';
+import type { Samples } from './library';
 
 /** Things found all over the ship. Metres, front to +Z, standing on y = 0. */
 
@@ -178,4 +179,20 @@ export const clock = prop((m, hour: number, minute: number) => {
   hand(hour * 30 + minute / 2, 0.1, 0.012, 0.048);
   hand(minute * 6, 0.15, 0.008, 0.053);
   m.cyl(0.01, 0.014, M.steel(0x9a9d9c), { at: [0, 0, 0.046], rot: [90, 0, 0] });
+});
+
+export const samples = (): Samples => ({
+  'crate long': crate(1.2, 0.8, 0.8, TINT.teal),
+  'crate small': crate(0.8, 0.6, 0.6, TINT.oxide, 1),
+  drum: drum(TINT.navy),
+  jerrycan: jerrycan(TINT.olive),
+  stool: stool(0x5a2a1c),
+  chair: chair(0x9a5a2c),
+  table: table(1.4, 0.8, 0xb9b09a),
+  mug: mug(0xd8d2c0),
+  books: books(0.6, 3),
+  'cage lamp': cageLamp(0xffb870, 3),
+  'cable tray': cableTray(2.4, 4),
+  bracket: bracket(0.6, 0.5),
+  clock: clock(3, 12),
 });

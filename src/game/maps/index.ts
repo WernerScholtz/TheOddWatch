@@ -1,5 +1,6 @@
 import type { MapId, SectorId } from '../../types';
 import { SECTORS, SECTOR_MAP, finalizeSector, makeWaves, type SectorDef } from '../sectors';
+import { BENCH, bench } from './bench';
 import { clover } from './clover';
 import { corner } from './corner';
 import { dock } from './dock';
@@ -20,7 +21,7 @@ import { switchback } from './switchback';
  * To retire a map, set `retired: true` in its file: it disappears from the deck plan, but `deployToMap` and
  * old saves still find it.
  */
-const SPECS: MapSpec[] = [dock, nautilus, switchback, clover, corner, hourglass, quarters, horseshoe, nest, islands];
+const SPECS: MapSpec[] = [dock, nautilus, switchback, clover, corner, hourglass, quarters, horseshoe, nest, islands, ...(BENCH ? [bench] : [])];
 
 function build(spec: MapSpec): SectorDef {
   const { id, sector, name, blurb, retired, plan, waves, palette, cols, rows, ceilingHeight, openGates, lanes } = spec;

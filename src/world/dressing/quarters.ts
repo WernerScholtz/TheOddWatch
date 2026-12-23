@@ -3,6 +3,7 @@ import { M, TINT } from '../stage/matter';
 import type { Dressing } from './dressing';
 
 export const quarters: Dressing = {
+  decks: { plaza: { name: 'lino' }, sanctum: { name: 'boards' }, hive: { name: 'tread' } },
   rooms: [{ id: 'test', at: [18, 11.5], w: 2.6, h: 2.7, depth: 3 }],
   dress(stage) {
     stage.spot(18, 14, 0, (s) => {

@@ -54,7 +54,7 @@ export interface SectorArchitecture {
 }
 
 /** Metres per texture repeat on walls */
-const WALL_UV = 4.2;
+export const WALL_UV = 4.2;
 /** Chunk size (metres) for frustum culling and cheap raycasts */
 const CHUNK = 42;
 

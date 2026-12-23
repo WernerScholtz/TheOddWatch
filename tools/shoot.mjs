@@ -20,6 +20,7 @@ node tools/shoot.mjs [options] [shot ...]
   --wait MS        settle time after deploying (default 1500)
   --hud            keep the HUD in the pictures (hidden by default)
   --perf           print FPS and render cost at every shot
+  --bench NAME     lay out a prop library (src/world/props/library.ts) on the workbench and photograph every row
   --shots FILE     read shots from a file, one per line, # for comments
 
 A shot is  name=COL,ROW,H>COL,ROW,H[@FOV]
@@ -32,7 +33,7 @@ Other shots:
 `;
 
 const args = process.argv.slice(2);
-const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], wait: 1500, hud: false, perf: false, shots: [] };
+const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], wait: 1500, hud: false, perf: false, bench: null, shots: [] };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--help' || a === '-h') {
@@ -47,8 +48,13 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--wait') opt.wait = Number(args[++i]);
   else if (a === '--hud') opt.hud = true;
   else if (a === '--perf') opt.perf = true;
+  else if (a === '--bench') opt.bench = args[++i];
   else if (a === '--shots') opt.shots.push(...readFileSync(args[++i], 'utf8').split('\n').map((l) => l.replace(/(^|\s)#.*$/, '').trim()).filter(Boolean));
   else opt.shots.push(a);
+}
+if (opt.bench) {
+  opt.map = 'bench';
+  opt.url += `${opt.url.includes('?') ? '&' : '?'}bench=${opt.bench}`;
 }
 const [W, H] = opt.size.split('x').map(Number);
 const BROWSERS = [
@@ -154,6 +160,15 @@ try {
     if (out !== undefined) console.log(typeof out === 'string' ? out : JSON.stringify(out, null, 1));
   }
   if (!opt.hud) await run(`const s = document.createElement('style'); s.textContent = '#hud-root, #app > *:not(#game-canvas) { visibility: hidden !important }'; document.head.appendChild(s);`);
+  if (opt.bench) {
+    const rows = await run(`${X} return X.benchRows();`);
+    rows.forEach((r, i) => {
+      const name = `${opt.bench}_${String(i + 1).padStart(2, '0')}`;
+      opt.shots.push(`${name}=${r.shot}`);
+      console.log(`${name}: ${r.names.join(', ')}`);
+    });
+  }
+  console.log(await run(`${X} return X.stageReport?.() ?? '';`));
   mkdirSync(opt.out, { recursive: true });
   for (const shot of opt.shots) {
     const cut = shot.indexOf('=');

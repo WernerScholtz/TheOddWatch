@@ -123,7 +123,7 @@ export function bakeShade(terrain: SectorTerrain, rooms: FittedRoom[], meshes: M
       const z = (r + 0.5) * ch - terrain.halfD;
       let v = 0;
       for (const [dx, dz] of DIRS) v += hidden(x, ground[i], z, dx, dz, false);
-      let open = 1 - (v / 8) * 0.92;
+      let open = Math.pow(1 - (v / 8) * 0.95, 1.5);
       if (top[i] > -Infinity) open = Math.min(open, low[i] - ground[i] < 0.35 ? 0.24 : 0.42);
       deck[i] = Math.round(Math.max(0.16, open) * 255);
     }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createSoftBeamMaterial, createSoftLightPoolTexture } from '../graphics/softLight';
+import { applySurface } from '../graphics/surfaces';
 import type { TextureLibrary } from '../graphics/textures';
 import { type SectorDef, sectorGridToWorld } from '../game/sectors';
 import type {
@@ -11,7 +12,7 @@ import {
   createSpaceExterior,
 } from './spaceExterior';
 import { buildAegisCore } from './aegisCore';
-import { buildSectorArchitecture } from './sectorArchitecture';
+import { WALL_UV, buildSectorArchitecture } from './sectorArchitecture';
 import { buildSectorDecor } from './sectorDecor';
 import { GANTRY_CLEARANCE, findGantrySpans } from './gantries';
 import { getSectorTerrain } from './terrain';
@@ -227,6 +228,12 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     bridge: deckMat(tex.deckGrate, 0xc4ccd2, 1, 0.6),
   };
 
+  const own = dressingOf(sector);
+  const track = { geo: trackGeo, mat: trackMat, tex: (t: THREE.Texture) => disposablesTex.push(t) };
+  for (const [zone, look] of Object.entries(own?.decks ?? {})) applySurface(zoneMats[zone], look, T, track.tex);
+  if (own?.wall) applySurface(wallMat, own.wall, WALL_UV, track.tex);
+  if (own?.ceiling) applySurface(ceilingPanelMat, own.ceiling, T, track.tex);
+
   const laneGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: pal.lightSecondary }));
   const windowGlassMat = trackMat(
     new THREE.MeshPhysicalMaterial({
@@ -262,8 +269,6 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       for (const rad of [28, 25]) bayKeepOut.push({ x: Math.cos(a) * rad * T, z: Math.sin(a) * rad * T, r: 7 });
     }
   }
-  const track = { geo: trackGeo, mat: trackMat, tex: (t: THREE.Texture) => disposablesTex.push(t) };
-  const own = dressingOf(sector);
   const without = new Set(own?.without ?? []);
   const architecture = buildSectorArchitecture(
     tex,
