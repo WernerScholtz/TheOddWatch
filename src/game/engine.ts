@@ -274,8 +274,6 @@ export class XenocryptEngine {
   private soundscapeTimer = 0;
   private hullNoiseTimer = 6;
   private klaxonTimer = 0;
-  private stepDistance = 0;
-  private stepLeft = false;
   private paused = false;
   private keyCaptureActive = false;
   private intentionalPointerUnlock = false;
@@ -618,7 +616,8 @@ export class XenocryptEngine {
     this.lab.setActive(false);
     this.scene.add(this.lab.group);
 
-    this.playerRig = createPlayerRig();
+    this.playerRig = createPlayerRig(() => this.terrain);
+    this.playerRig.onFootPlant = (pos, left, weight) => this.patchFootfall(pos, left, weight);
     this.playerRig.root.position.copy(this.playerPos);
     this.playerRig.setWeapon(this.activeWeapon);
     this.scene.add(this.playerRig.root);
@@ -5183,18 +5182,8 @@ export class XenocryptEngine {
       this.playerKnock.multiplyScalar(Math.pow(0.004, dt));
     }
 
-    const fromX = this.playerPos.x;
-    const fromZ = this.playerPos.z;
     this.movePlayerOnTerrain(nextX, nextZ);
     this.settlePlayerHeight(dt);
-    if (this.playerGrounded && this.dashTimer <= 0) {
-      this.stepDistance += Math.hypot(this.playerPos.x - fromX, this.playerPos.z - fromZ);
-      if (this.stepDistance > 3.3) {
-        this.stepDistance = 0;
-        this.stepLeft = !this.stepLeft;
-        this.sound.playFootstep(this.stepLeft, slowMult >= 1);
-      }
-    }
 
     this.playerRig.root.position.copy(this.playerPos);
 
@@ -5206,7 +5195,6 @@ export class XenocryptEngine {
     }
     this.playerRig.root.rotation.y = this.playerYaw;
     const armPitch = this.tacticalCam ? 0 : THREE.MathUtils.clamp(this.camPitch * 0.85, -0.75, 0.88);
-    this.playerRig.rightArm.rotation.x = armPitch;
 
     const muzzle = this.playerRig.muzzleWorldPos();
     const aimPoint = this.computeAimPoint(muzzle);
@@ -5290,6 +5278,15 @@ export class XenocryptEngine {
       }
     } else {
       this.playerGooDripTimer = 0;
+    }
+  }
+
+  /** One of Patch's boots just came down */
+  private patchFootfall(pos: THREE.Vector3, left: boolean, weight: number): void {
+    if (this.mode !== 'play' || this.director.active) return;
+    this.sound.playFootstep(left, weight);
+    if (weight > 0.6) {
+      this.spawnPuff(pos, this.yAxis, 1, '#8d8a84', 0.16, 0.6 * weight, 0.5, 0.34, 0.13, 0.25);
     }
   }
 
@@ -8611,6 +8608,7 @@ export class XenocryptEngine {
     const fallen = Math.min(1, (XenocryptEngine.REBOOT_SECONDS - this.playerDownTimer) * 3.2);
     root.rotation.x = -1.35 * fallen * fallen;
     root.position.set(this.playerPos.x, this.playerPos.y + 0.25 * fallen, this.playerPos.z);
+    this.playerRig.updateDown();
     if (Math.random() < dt * 7) this.spawnBurst(this.playerPos.x, this.playerPos.y + 0.6, this.playerPos.z, 3, '#8fe6ff', 4);
     this.laserBeamMesh.visible = false;
     this.laserBeamCore.visible = false;

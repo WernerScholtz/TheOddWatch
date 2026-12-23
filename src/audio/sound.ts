@@ -1601,11 +1601,12 @@ export class SoundEngine {
   }
 
   /** PATCH walks on two small rubber feet with very audible servos */
-  public playFootstep(left: boolean, sprint: boolean): void {
-    if (!this.canPlay('step', 110)) return;
+  public playFootstep(left: boolean, weight: number): void {
+    if (!this.canPlay('step', 55)) return;
     const out = this.createVoiceOutput({ gain: 1, pan: left ? -0.08 : 0.08, cutoff: 9000, wet: 0.22, skip: false }, 0.3);
     if (!out) return;
-    const v = sprint ? 1 : 0.7;
+    // He runs on quick short steps, so each one is quieter than a single stomp
+    const v = 0.25 + 0.55 * Math.min(1.2, weight);
     this.oscAt(out.in, 0, randRange(118, 138), 58, 0.07, 'sine', 0.13 * v, 0.002);
     this.noiseAt(out.in, 'pink', 0, 0.045, 1500, 600, 1, 'bandpass', 0.075 * v, 0.002);
     this.metallicPing(out.in, 0.004, left ? 286 : 318, 0.012 * v, 0.12);
