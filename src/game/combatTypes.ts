@@ -347,4 +347,6 @@ export interface SpawnQueueItem {
   species: AlienSpeciesId;
   strain?: AlienStrain | null;
   spawnAt: number;
+  /** Number of the breach it comes out of */
+  gate?: number;
 }

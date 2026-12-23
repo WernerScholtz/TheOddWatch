@@ -1548,6 +1548,27 @@ export class SoundEngine {
     }
   }
 
+  /** A hull plate section groans, tears and is thrown into the room, with something wet behind it */
+  public playBreachOpen(pos: AudioPos): void {
+    if (!this.canPlay('breach', 0, true)) return;
+    // Heard all over the sector: it tells the player where to look
+    const sp = this.getSpatial(pos, 0.8, 34, 400);
+    if (sp.skip) return;
+    const out = this.createVoiceOutput(sp, 4, { drive: 'soft' });
+    if (!out) return;
+    const o = out.in;
+    this.fmAt(o, 0, 62, 118, 41, 60, 220, 0.62, 0.32, 0.12, 900);
+    for (let i = 0; i < 6; i++) this.metallicPing(o, i * 0.09, randRange(170, 420), 0.07, 0.2);
+    const t = 0.55;
+    this.noiseAt(o, 'white', t, 0.09, 6200, 1500, 0.7, 'lowpass', 0.6, 0.001);
+    this.oscAt(o, t, 96, 22, 1.1, 'sine', 0.95, 0.003);
+    this.noiseAt(o, 'brown', t, 1.6, 1700, 70, 0.6, 'lowpass', 0.85, 0.004);
+    // Skin ripping, then plates landing
+    for (let i = 0; i < 5; i++) this.noiseAt(o, 'pink', t + 0.05 + i * 0.075, 0.1, randRange(1500, 2600), 500, 2.6, 'bandpass', 0.28, 0.004);
+    for (let i = 0; i < 8; i++) this.metallicPing(o, t + 0.5 + i * 0.14 + Math.random() * 0.12, randRange(130, 520), 0.12 * Math.pow(0.84, i), 0.45);
+    this.fmAt(o, t + 0.25, 340, 150, 47, 260, 60, 1.5, 0.2, 0.1, 1800);
+  }
+
   /** Something calling to something else, a few rooms away */
   public playFarCall(pos: AudioPos): void {
     if (!this.canPlay('farcall', 2500)) return;

@@ -177,6 +177,8 @@ export interface IntroStage {
   breach: THREE.Vector3;
   /** Unit vector from the breach into the room */
   into: THREE.Vector3;
+  /** The hull gives way */
+  openBreach(): void;
   spawnCrawlers(): void;
   clearCrawlers(): void;
   alarm(on: boolean): void;
@@ -214,7 +216,10 @@ export function introScene(host: CineHost, s: IntroStage): Cutscene {
       {
         dur: 5,
         fadeIn: 0.5,
-        enter: () => host.sting('boom', true),
+        enter: () => {
+          host.sting('boom', true);
+          s.openBreach();
+        },
         tick: (k, t) => {
           host.setPower(t < 0.5 ? 1 : Math.random() < 0.3 ? 0.05 : 0.28 + 0.1 * Math.sin(t * 30));
           host.setGlitch(t < 0.35 ? 0.5 : k > 0.93 ? 0.4 : 0);

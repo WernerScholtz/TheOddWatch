@@ -5,7 +5,7 @@ import { drawSectorBlueprint } from './sectorPlanArt';
 /** Canvas pixels per dungeon tile (CSS scales the canvas down to the HUD frame) */
 const PX = 8;
 
-/** North-up sector map: floor plan, rift portals, the defended Aegis portal, PATCH and live hostiles. */
+/** North-up sector map: floor plan, numbered hive breaches, the defended Aegis portal, PATCH and live hostiles. */
 export class Minimap {
   public readonly el: HTMLDivElement;
   private readonly canvas = document.createElement('canvas');
@@ -38,6 +38,8 @@ export class Minimap {
     const toX = (x: number) => (x / tileSize + cols / 2) * PX;
     const toY = (z: number) => (z / tileSize + rows / 2) * PX;
 
+    this.drawGates(ctx, map, toX, toY);
+
     ctx.fillStyle = '#ff2b3f';
     for (const e of map.enemies) {
       ctx.beginPath();
@@ -63,10 +65,61 @@ export class Minimap {
     ctx.restore();
   }
 
-  /** Floor plan and portals only change with the sector, so they are cached off-screen */
+  /**
+   * Breaches by what they do, told apart by shape as well as brightness: a filled disc with a swelling ring
+   * lets aliens in now, a blinking thick ring is where the next wave comes, a thin ring rests, and a small
+   * barred one is still sealed.
+   */
+  private drawGates(ctx: CanvasRenderingContext2D, map: MinimapSnapshot, toX: (x: number) => number, toY: (z: number) => number): void {
+    const t = performance.now() / 1000;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // Those in use go on top
+    for (const g of [...map.gates].sort((a, b) => Number(a.role !== 'idle') - Number(b.role !== 'idle'))) {
+      const busy = g.role !== 'idle';
+      const r = busy ? 27 : g.open ? 17 : 13;
+      const x = Math.max(r + 5, Math.min(this.canvas.width - r - 5, toX(g.x)));
+      const y = Math.max(r + 5, Math.min(this.canvas.height - r - 5, toY(g.z)));
+      const disc = (radius: number, fill: string | null, stroke: string | null, width = 4) => {
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        if (fill) {
+          ctx.fillStyle = fill;
+          ctx.fill();
+        }
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = width;
+          ctx.stroke();
+        }
+      };
+      if (g.role === 'active') {
+        const k = (t * 0.8) % 1;
+        disc(r + k * 20, null, `rgba(213, 140, 255, ${0.75 * (1 - k)})`, 5);
+        disc(r, '#c56bff', '#1a0a24', 3);
+      } else if (g.role === 'next') {
+        disc(r, 'rgba(18, 8, 26, 0.9)', `rgba(213, 140, 255, ${0.65 + 0.35 * Math.sin(t * 5)})`, 7);
+      } else if (g.open) {
+        disc(r, 'rgba(18, 8, 26, 0.6)', 'rgba(197, 107, 255, 0.6)', 3);
+      } else {
+        disc(r, 'rgba(12, 16, 20, 0.8)', 'rgba(170, 186, 198, 0.75)', 3);
+        ctx.beginPath();
+        ctx.moveTo(x - r * 0.62, y);
+        ctx.lineTo(x + r * 0.62, y);
+        ctx.stroke();
+      }
+      if (busy) {
+        ctx.font = "700 42px 'DIN Condensed', 'Bahnschrift Condensed', 'Bahnschrift', 'Oswald', 'Roboto Condensed', 'Arial Narrow', sans-serif";
+        ctx.fillStyle = g.role === 'active' ? '#16081f' : '#f0dcff';
+        ctx.fillText(String(g.number), x, y + 3);
+      }
+    }
+  }
+
+  /** Floor plan and core only change with the sector, so they are cached off-screen */
   private drawBase(map: MinimapSnapshot): void {
     this.baseTerrain = map.terrain;
-    drawSectorBlueprint(this.base, map.sector, map.terrain, PX);
+    drawSectorBlueprint(this.base, map.sector, map.terrain, PX, false);
     this.canvas.width = this.base.width;
     this.canvas.height = this.base.height;
   }

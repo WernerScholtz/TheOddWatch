@@ -61,6 +61,7 @@ export class PlayHud {
         <div class="ph-pips" data-r="pips"></div>
         <div class="ph-wave-line" data-r="waveLine"></div>
         <div class="ph-next" data-r="next"></div>
+        <div class="ph-from" data-r="from"></div>
         <button class="ph-go interactive" data-act="send-wave" data-r="go"></button>
         <div class="ph-bar horde" data-r="hordeBar"><i data-r="hordeFill"></i></div>
         <div class="ph-boss" data-r="boss"><span data-r="bossName"></span><div class="ph-bar"><i data-r="bossFill"></i></div></div>
@@ -232,6 +233,8 @@ export class PlayHud {
     this.set('next', prep && s.nextWave ? JSON.stringify(s.nextWave) : '', (v) => {
       this.el('next').innerHTML = v ? (s.nextWave?.entries ?? []).map((e) => `<span title="${esc(ALIEN_SPECIES[e.species].name)}">${iconImg(e.species)}<b>${e.count}</b></span>`).join('') : '';
     });
+    const from = s.nextWave?.gates ?? [];
+    this.text('from', prep && from.length > 0 ? `From breach ${from.length > 1 ? `${from.slice(0, -1).join(', ')} and ` : ''}${from[from.length - 1]}` : '');
     this.show('go', prep);
     this.html('go', `<kbd>${formatKeyCode(s.settings.keyboard.sendWave)}</kbd> Start now`);
     const total = s.enemiesAlive + s.enemiesRemainingToSpawn;

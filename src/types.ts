@@ -306,6 +306,8 @@ export interface MinimapSnapshot {
   terrain: SectorTerrain;
   player: { x: number; z: number; yaw: number };
   enemies: Array<{ x: number; z: number; boss: boolean }>;
+  /** Hive breaches: `open` ones have been torn already, `role` says whether this or the coming wave uses them */
+  gates: Array<{ x: number; z: number; number: number; open: boolean; role: 'idle' | 'next' | 'active' }>;
   /** True for a short while after a hostile reaches the defended portal */
   breached: boolean;
 }
@@ -321,7 +323,7 @@ export interface HudSnapshot {
   grenadeReady: number;
   playerDown: number;
   /** What the coming (or current) wave brings, biggest threat last */
-  nextWave: { title: string; entries: Array<{ species: AlienSpeciesId; count: number }> } | null;
+  nextWave: { title: string; entries: Array<{ species: AlienSpeciesId; count: number }>; gates: number[] } | null;
   /** A sentry in reach that could use a fresh magazine */
   rearmReady: boolean;
   /** Wave the player can go back to after losing the core */
