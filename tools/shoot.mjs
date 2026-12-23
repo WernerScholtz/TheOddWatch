@@ -1,0 +1,192 @@
+#!/usr/bin/env node
+/**
+ * Headless camera for the game: opens it in a real GPU browser, deploys to a map, takes pictures and
+ * reports console errors and render cost. See `--help`.
+ */
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const HELP = `
+node tools/shoot.mjs [options] [shot ...]
+
+  --url URL        dev server (default http://127.0.0.1:5173/)
+  --map ID         map to deploy to (see __XENOCRYPT.listMaps()); an old sector id works too
+  --out DIR        where the PNGs go (default ./shots, ignored by git)
+  --size WxH       window size (default 1600x900)
+  --eval JS        run in the page after deploying (repeatable, awaited); its result is printed
+  --script FILE    same, from a file
+  --wait MS        settle time after deploying (default 1500)
+  --hud            keep the HUD in the pictures (hidden by default)
+  --perf           print FPS and render cost at every shot
+  --shots FILE     read shots from a file, one per line, # for comments
+
+A shot is  name=COL,ROW,H>COL,ROW,H[@FOV]
+  camera tile and height above the deck there, then the tile and height it looks at. Heights that
+  start with 'y' are absolute metres. Example: gate=20,12,2.2>35,14,1.5
+Other shots:
+  name=player      the over-the-shoulder view, as played
+  name=map         the tactical map camera
+  name=top         straight down on the whole map, roofs hidden
+`;
+
+const args = process.argv.slice(2);
+const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], wait: 1500, hud: false, perf: false, shots: [] };
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (a === '--help' || a === '-h') {
+    console.log(HELP);
+    process.exit(0);
+  } else if (a === '--url') opt.url = args[++i];
+  else if (a === '--map') opt.map = args[++i];
+  else if (a === '--out') opt.out = args[++i];
+  else if (a === '--size') opt.size = args[++i];
+  else if (a === '--eval') opt.evals.push(args[++i]);
+  else if (a === '--script') opt.evals.push(readFileSync(args[++i], 'utf8'));
+  else if (a === '--wait') opt.wait = Number(args[++i]);
+  else if (a === '--hud') opt.hud = true;
+  else if (a === '--perf') opt.perf = true;
+  else if (a === '--shots') opt.shots.push(...readFileSync(args[++i], 'utf8').split('\n').map((l) => l.replace(/(^|\s)#.*$/, '').trim()).filter(Boolean));
+  else opt.shots.push(a);
+}
+const [W, H] = opt.size.split('x').map(Number);
+const BROWSERS = [
+  process.env.SHOOT_BROWSER,
+  '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+].filter(Boolean);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const profile = mkdtempSync(join(tmpdir(), 'oddwatch-shoot-'));
+const port = 20000 + Math.floor(Math.random() * 30000);
+const browser = spawn(
+  BROWSERS[0],
+  [
+    '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${W},${H}`,
+    '--use-gl=angle', '--use-angle=metal', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--mute-audio',
+    '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', 'about:blank',
+  ],
+  { stdio: 'ignore' }
+);
+const done = (code) => {
+  browser.kill('SIGKILL');
+  setTimeout(() => {
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {}
+    process.exit(code);
+  }, 300);
+};
+process.on('SIGINT', () => done(130));
+process.on('SIGTERM', () => done(143));
+
+async function target() {
+  for (let i = 0; i < 100; i++) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      const page = list.find((t) => t.type === 'page');
+      if (page) return page.webSocketDebuggerUrl;
+    } catch {}
+    await sleep(150);
+  }
+  throw new Error('The browser did not start');
+}
+
+const errors = [];
+let ws;
+let seq = 0;
+const waiting = new Map();
+const send = (method, params = {}) =>
+  new Promise((resolve, reject) => {
+    const id = ++seq;
+    waiting.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+async function run(expression) {
+  const r = await send('Runtime.evaluate', { expression: `(async () => { ${expression} })()`, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  return r.result.value;
+}
+
+try {
+  ws = new WebSocket(await target());
+  await new Promise((r, j) => {
+    ws.onopen = r;
+    ws.onerror = j;
+  });
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id) {
+      const w = waiting.get(d.id);
+      waiting.delete(d.id);
+      if (d.error) w?.reject(new Error(d.error.message));
+      else w?.resolve(d.result);
+    } else if (d.method === 'Runtime.exceptionThrown') {
+      errors.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text);
+    } else if (d.method === 'Runtime.consoleAPICalled' && (d.params.type === 'error' || d.params.type === 'warning')) {
+      errors.push(`${d.params.type}: ${d.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 600)}`);
+    }
+  };
+  await send('Runtime.enable');
+  await send('Page.enable');
+  await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  await send('Page.navigate', { url: opt.url });
+  for (let i = 0; ; i++) {
+    if (await run('return !!window.__XENOCRYPT').catch(() => false)) break;
+    if (i > 400) throw new Error('The game did not start');
+    await sleep(150);
+  }
+  await sleep(500);
+  const X = 'const X = window.__XENOCRYPT; const E = X.engine;';
+  if (opt.map) {
+    const ms = await run(`${X} X.setShowcaseUnlockAllSectors(true); const t = performance.now(); (X.deployToMap ?? X.deployToSector)(${JSON.stringify(opt.map)}); return Math.round(performance.now() - t);`);
+    console.log(`deployed to ${opt.map} in ${ms} ms`);
+    // Skip the arrival scene
+    for (let i = 0; i < 12; i++) {
+      await sleep(150);
+      await run(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ' }));`);
+    }
+  }
+  await sleep(opt.wait);
+  for (const e of opt.evals) {
+    const out = await run(`${X}\n${e}`);
+    if (out !== undefined) console.log(typeof out === 'string' ? out : JSON.stringify(out, null, 1));
+  }
+  if (!opt.hud) await run(`const s = document.createElement('style'); s.textContent = '#hud-root, #app > *:not(#game-canvas) { visibility: hidden !important }'; document.head.appendChild(s);`);
+  mkdirSync(opt.out, { recursive: true });
+  for (const shot of opt.shots) {
+    const cut = shot.indexOf('=');
+    const name = shot.slice(0, cut);
+    const spec = shot.slice(cut + 1);
+    if (spec === 'player') await run(`${X} X.clearCameraDebug(); if (E.tacticalCam) X.toggleTacticalCam();`);
+    else if (spec === 'map') await run(`${X} X.clearCameraDebug(); if (!E.tacticalCam) X.toggleTacticalCam();`);
+    else if (spec === 'top') {
+      await run(`${X} const s = E.activeSector; const h = Math.max(s.rows * 3.2 / 2, s.cols * 3.2 / 2 / ${W / H}) / Math.tan(E.camera.fov * Math.PI / 360) * 1.06; X.setCameraDebug(0, h + 6, 0.01, 0, 0, 0);`);
+    } else {
+      const m = /^([^>]+)>([^@]+)(?:@([\d.]+))?$/.exec(spec);
+      if (!m) throw new Error(`Cannot read the shot "${shot}"`);
+      const pt = (s) => s.split(',').map((v) => v.trim());
+      const [a, b] = [pt(m[1]), pt(m[2])];
+      const p = (v) => `at(${v[0]}, ${v[1]}, ${JSON.stringify(v[2] ?? '1.6')})`;
+      await run(`${X} const at = (c, r, h) => { const [x, z] = E.sGridToWorld(c, r); const y = h.startsWith('y') ? +h.slice(1) : (E.terrain.kindAt(x, z) === 'solid' ? 0 : E.terrain.heightAt(x, z)) + +h; return [x, y, z]; };
+        X.setCameraDebug(...${p(a)}, ...${p(b)}); ${m[3] ? `E.camera.fov = ${m[3]}; E.camera.updateProjectionMatrix();` : ''}`);
+    }
+    await sleep(500);
+    if (opt.perf) {
+      const s = await run(`${X} const t0 = performance.now(); let n = 0; await new Promise((r) => { const f = () => { n++; performance.now() - t0 > 900 ? r() : requestAnimationFrame(f); }; requestAnimationFrame(f); }); return { fps: Math.round(n / ((performance.now() - t0) / 1000)), ...X.getPerfStats() };`);
+      console.log(`${name}: ${s.fps} fps, ${s.calls} calls, ${(s.triangles / 1e6).toFixed(2)} M triangles, render ${s.renderMs} ms, sim ${s.simMs} ms, ${s.geometries} geometries, ${s.textures} textures, ${s.programs} programs`);
+    }
+    const { data } = await send('Page.captureScreenshot', { format: 'png' });
+    const file = join(opt.out, `${name}.png`);
+    writeFileSync(file, Buffer.from(data, 'base64'));
+    console.log(file);
+  }
+  const unique = [...new Set(errors)];
+  console.log(unique.length === 0 ? 'no console errors' : `${unique.length} console messages:\n${unique.join('\n')}`);
+  done(0);
+} catch (e) {
+  console.error(e);
+  if (errors.length) console.error([...new Set(errors)].join('\n'));
+  done(1);
+}
