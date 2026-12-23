@@ -1,4 +1,6 @@
 import type { WeaponId } from '../types';
+import type { StageHum } from '../world/stage/stage';
+import { Ambience } from './ambience';
 import type { SoundName } from './gunfire';
 import { MusicEngine, type MusicScene, type MusicStinger } from './music';
 import { SoundBank } from './soundBank';
@@ -100,6 +102,8 @@ export class SoundEngine {
   private laserRig: LaserRig | null = null;
   private bank: SoundBank | null = null;
   private sentryBus: GainNode | null = null;
+  private ambience: Ambience | null = null;
+  private hums: StageHum[] = [];
   private readonly sentries = new Map<number, SentryVoice>();
   private ambientStarted = false;
   private sceneMixTarget = 1.0;
@@ -219,6 +223,8 @@ export class SoundEngine {
 
     this.sentryBus = ctx.createGain();
     this.sentryBus.connect(sfxDryBus);
+    this.ambience = new Ambience(ctx, gameplayGain);
+    this.ambience.setHums(this.hums);
 
     this.buildNoiseBuffers(ctx);
     this.bank = new SoundBank(ctx);
@@ -234,6 +240,8 @@ export class SoundEngine {
     this.bank?.dispose();
     this.bank = null;
     this.sentryBus = null;
+    this.ambience?.dispose();
+    this.ambience = null;
     this.music?.stop();
     this.music = null;
     if (this.ambientSrc) {
@@ -325,6 +333,13 @@ export class SoundEngine {
     this.rightX = rightX / len;
     this.rightZ = rightZ / len;
     this.updateSentries();
+    this.ambience?.update(x, z, this.rightX, this.rightZ);
+  }
+
+  /** What hums, drips and plays on this map; remembered until the browser lets audio start */
+  public setHums(hums: StageHum[]): void {
+    this.hums = hums;
+    this.ambience?.setHums(hums);
   }
 
   public setSceneMix(mode: 'title' | 'play' | 'staging' | 'upgrades' | 'lab'): void {

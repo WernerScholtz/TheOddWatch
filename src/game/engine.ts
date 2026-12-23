@@ -627,6 +627,7 @@ export class XenocryptEngine {
     this.applySectorMood();
     this.sectorDungeon = buildSectorDungeon(this.tex, this.activeSector);
     this.dungeon = this.sectorDungeon;
+    this.sound.setHums(this.sectorDungeon.hums);
     this.sectorDungeon.bindLighting();
     this.scene.add(this.dungeon.group);
 
@@ -1556,6 +1557,7 @@ export class XenocryptEngine {
 
     this.sectorDungeon = buildSectorDungeon(this.tex, nextSector);
     this.dungeon = this.sectorDungeon;
+    this.sound.setHums(this.sectorDungeon.hums);
     this.gateKey = '';
     this.applySectorMood();
     this.scene.add(this.dungeon.group);
