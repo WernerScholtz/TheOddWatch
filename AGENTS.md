@@ -2,12 +2,12 @@
 
 ## Vision & Requirements
 - **Name**: **The Odd Watch**, first chapter **Clear the Decks**. "Xenocrypt" now names only the vault sector and the in-story company project; `XenocryptEngine` and `__XENOCRYPT` keep their old code names.
-- **Long-term direction**: more playable characters (a human who wakes early, a hunter from the *Predator* universe; private project, not for release), each with their own abilities and upgrades, and later off-ship missions such as a moon with a more offensive style of play. A watch is a crew's shift on duty, and this crew is not the one on the roster.
+- **Long-term direction**: more playable characters (a human who wakes early, an alien hunter; free hobby project, no commercial release planned), each with their own abilities and upgrades, and later off-ship missions such as a moon with a more offensive style of play. A watch is a crew's shift on duty, and this crew is not the one on the roster.
 - **Genre**: 3D 3rd-person dungeon tower defense game (inspired by *Orcs Must Die* meets *Alien* / cosmic bio-horror).
 - **Current Milestone**: Build a **single breathtaking "showcase" level** first (`The Odd Watch: Showcase`), demonstrating the complete aesthetic, mechanics, enemy variety, weapons, barricades, towers, and full upgrade tree.
 - **Player & Weapons**: 3rd-person M-08 maintenance robot "PATCH" with over-the-shoulder aiming, movement, dash, and progressively stronger weapons usable directly by the player (Pulse Pistol, Breach Shotgun, Plasma Rifle, Tri-Beam Laser, Cryo Frost Cannon, Singularity Nova Launcher). All weapons are switchable and inspectable in the showcase.
 - **Enemies (Hyper-Realistic Aliens)**: Highly detailed procedural 3D alien species with wet chitin PBR/clearcoat materials, translucent cranial domes, sinewy anatomy, bioluminescence, articulated limbs, undulating squid tentacles, and smooth procedural animations. Escalating roster:
-  1. **Skitter Drone**: fast arachnid/facehugger-style crawler
+  1. **Skitter Drone**: fast arachnid parasite-style crawler
   2. **Xeno Stalker**: sleek elongated obsidian-domed hunter with inner jaw & bladed tail
   3. **Cephalid Mind-Squid**: hovering translucent ribbed squid horror with 6 sinuous tentacles
   4. **Bile Spitter**: bulbous acid-mortar alien with pulsing caustic sacs

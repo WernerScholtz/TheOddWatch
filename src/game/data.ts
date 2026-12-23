@@ -347,7 +347,7 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     acidColor: '#ff9036',
     bioColor: '#ff7b24',
     description:
-      'Colossal horn-crested beetle-xenomorph clad in layered obsidian siege plating. Heavy frontal armor resists ballistic fire. Target the glowing magma vents or ceiling lasers.',
+      'Colossal horn-crested beetle-like alien clad in layered obsidian siege plating. Heavy frontal armor resists ballistic fire. Target the glowing magma vents or ceiling lasers.',
     traits: ['45% Chitin Armor', 'Glowing Flank Vents', 'Heavy Siege'],
   },
   matriarch: {
