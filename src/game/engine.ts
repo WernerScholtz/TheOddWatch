@@ -149,6 +149,7 @@ import {
   triggerAlienDeathPose,
   updateAlienRigAnimation,
 } from '../entities/aliens';
+import { trapHitsBay } from '../world/droneBays';
 import { CleanupDroneSwarm, type CorpseTarget } from '../entities/cleanupDrones';
 import { createTowerRig, disposeTowerRig } from '../entities/towers';
 import { isLaunchTrap } from '../entities/trapRigs';
@@ -911,6 +912,10 @@ export class XenocryptEngine {
       corpseCount: () => this.aliens.filter((a) => a.dead && !a.corpseDeposited).length,
       activeCleanupDrones: () => this.cleanupSwarm.getActiveDroneCount(),
       deployCleanupDrones: () => this.cleanupSwarm.deploy(),
+      droneBays: () => this.dungeon.droneHatches.map((h) => ({ pos: h.position.toArray(), normal: h.normal.toArray(), open: h.openProgress })),
+      setDroneBaysOpenDebug: (open: boolean) => {
+        for (const h of this.dungeon.droneHatches) h.openTarget = open;
+      },
       killAllAliensDebug: () => {
         for (const a of this.aliens) {
           if (!a.dead) this.damageAlien(a, 999999, true, false, 'player');
@@ -1577,6 +1582,11 @@ export class XenocryptEngine {
       const saved = this.savedSectorTowers.get(nextSector.id);
       if (saved && saved.length > 0) {
         for (const s of saved) {
+          // Saves from before the drone doors moved may have a trap where one now stands: refund it
+          if (s.mountKind === 'wall' && this.dungeon.droneHatches.some((h) => trapHitsBay(h, ...s.worldPos))) {
+            this.scrap += s.investedScrap;
+            continue;
+          }
           const tw = this.placeTowerInternal(
             s.col,
             s.row,
@@ -4221,6 +4231,11 @@ export class XenocryptEngine {
         message = 'Too close to the hive';
         break;
       }
+    }
+
+    if (valid && this.dungeon.droneHatches.some((h) => trapHitsBay(h, px, clampedY, pz))) {
+      valid = false;
+      message = 'The drone doors are in the way';
     }
 
     if (valid) {

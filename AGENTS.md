@@ -56,6 +56,7 @@
   - Never assume the floor is at `y = 0`: use `terrain.heightAt(x, z)`. `alien.pos.y` and a floor tower's `pos.y` are the deck height; `alien.hoverY` is the height above it.
   - Walkers climb steps up to `MAX_STEP_UP`; anything higher needs stairs or a ramp. Floor towers need level deck.
   - Walls, stairs, rails and tunnel roofs come from `sectorArchitecture.ts`, set dressing from `sectorDecor.ts`, ceiling-trap beams from `gantries.ts`, and the blueprint in the minimap and staging dossier from `src/ui/sectorPlanArt.ts`.
+  - Salvage drone doorways (`src/world/droneBays.ts`) are cut into the walls while `sectorArchitecture.ts` builds them. `fitDroneBay` measures the wall and refuses spots that are too curved, low, thin or cramped, so anything new that hangs on tall walls must check `bayOverlaps` (or `trapHitsBay` for wall traps), and anything big that reaches a wall belongs in `bayKeepOut` in `sectorDungeon.ts`. `__XENOCRYPT.droneBays()` lists them and `setDroneBaysOpenDebug(true)` opens them.
   - In the console, `__XENOCRYPT.setCameraDebug(x, y, z, lookX, lookY, lookZ)` / `clearCameraDebug()` place a free camera, and `deployToSector(id)` jumps between maps.
   - Bump `SAVE_VERSION` in `src/game/save.ts` when a layout change would strand saved towers or the player.
 - **Interface**: amber is the ship, phosphor green is instruments, red is trouble. Sentence case, no all-caps labels, no glass cards, nothing under about 13 px. The play HUD (`src/ui/play.css`) and menus (`src/ui/menus.css`) are drawn for 1600 x 900 and scaled with the window.

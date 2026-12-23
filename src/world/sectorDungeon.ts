@@ -3,7 +3,6 @@ import { createSoftBeamMaterial, createSoftLightPoolTexture } from '../graphics/
 import type { TextureLibrary } from '../graphics/textures';
 import { type SectorDef, sectorGridToWorld } from '../game/sectors';
 import type {
-  DroneHatchHandle,
   DungeonVisuals,
   StaticPropCollider,
 } from './dungeon';
@@ -12,10 +11,11 @@ import {
   createSpaceExterior,
 } from './spaceExterior';
 import { buildAegisCore } from './aegisCore';
-import { buildSectorArchitecture, type WallAnchor } from './sectorArchitecture';
+import { buildSectorArchitecture } from './sectorArchitecture';
 import { buildSectorDecor } from './sectorDecor';
 import { GANTRY_CLEARANCE, findGantrySpans } from './gantries';
 import { getSectorTerrain } from './terrain';
+import { type BayKeepOut, buildDroneBays } from './droneBays';
 import { SECTOR_MOODS } from '../graphics/sectorMoods';
 import { applyWallWear } from '../graphics/surfaceWear';
 import { type BreachSite, buildHiveBreaches } from './hiveBreach';
@@ -36,15 +36,6 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   /** Makes this sector's baked lamps the ones every material samples */
   bindLighting: () => void;
   dispose: () => void;
-}
-
-interface InternalDroneHatch extends DroneHatchHandle {
-  leftLeaf: THREE.Mesh;
-  rightLeaf: THREE.Mesh;
-  bayGlowMat: THREE.MeshBasicMaterial;
-  beaconMat: THREE.MeshBasicMaterial;
-  stripMat: THREE.MeshBasicMaterial;
-  innerHalfSlide: number;
 }
 
 function makeInstanced(
@@ -131,6 +122,10 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   const deckY = (x: number, z: number) => (terrain.isWalkable(x, z) ? terrain.heightAt(x, z) : 0);
   const IS_ATRIUM = sector.id === 'atrium';
   const IS_TALL = CEIL_Y >= 24;
+  const tileKeepOut = (col: number, row: number, r: number): BayKeepOut => {
+    const [x, z] = sectorGridToWorld(sector, col, row);
+    return { x, z, r };
+  };
 
   const wallSurfaces: THREE.Object3D[] = [];
   const conduitSurfaces: THREE.Object3D[] = [];
@@ -255,6 +250,21 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   );
 
   // ================== DECKS, CURVED WALLS, STAIRS, TUNNELS & PITS ==================
+  const gantrySpans = findGantrySpans(sector, terrain, IS_ATRIUM ? 14 : 10);
+  // Drone doorways stay clear of the core, the breaches, gantry ends, tall set pieces and the atrium's vault ribs
+  const bayKeepOut: BayKeepOut[] = [
+    ...sector.coreTiles.map(([c, r]) => tileKeepOut(c, r, 22)),
+    ...sector.spawnTiles.map(([c, r]) => tileKeepOut(c, r, 16)),
+    ...sector.props.map((p) => tileKeepOut(p.col, p.row, 6)),
+    ...sector.decor.map((d) => tileKeepOut(d.col, d.row, 6)),
+    ...gantrySpans.flatMap((g) => [{ x: g.x0, z: g.z0, r: 5.6 }, { x: g.x1, z: g.z1, r: 5.6 }]),
+  ];
+  if (IS_ATRIUM) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6 + Math.PI / 12;
+      for (const rad of [28, 25]) bayKeepOut.push({ x: Math.cos(a) * rad * T, z: Math.sin(a) * rad * T, r: 7 });
+    }
+  }
   const track = { geo: trackGeo, mat: trackMat, tex: (t: THREE.Texture) => disposablesTex.push(t) };
   const architecture = buildSectorArchitecture(
     tex,
@@ -271,6 +281,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       laneGlow: laneGlowMat,
       glass: windowGlassMat,
     },
+    bayKeepOut,
     track
   );
   group.add(architecture.group);
@@ -358,7 +369,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   {
     const beams: THREE.Matrix4[] = [];
     const legs: THREE.Matrix4[] = [];
-    for (const g of findGantrySpans(sector, terrain, IS_ATRIUM ? 14 : 10)) {
+    for (const g of gantrySpans) {
       const y = g.deckY + GANTRY_CLEARANCE;
       const len = Math.hypot(g.x1 - g.x0, g.z1 - g.z0);
       const m = composeMat((g.x0 + g.x1) / 2, y + 0.45, (g.z0 + g.z1) / 2, len + 1.6, 0.9, 3.6, Math.atan2(g.z0 - g.z1, g.x1 - g.x0));
@@ -648,64 +659,10 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   group.add(dressing.group);
   raftersGroup.add(dressing.overhead);
 
-  // ================== DRONE HANGAR BAY HATCHES ==================
-  const droneHatches: InternalDroneHatch[] = [];
-  const hatchW = 5.4;
-  const hatchH = 3.6;
-  const hatchSpots: WallAnchor[] = [];
-  const tallWalls = architecture.wallAnchors.filter((a) => a.topY - a.baseY > 9 && Math.hypot(a.x - coreX, a.z - coreZ) > 24);
-  for (const minGap of [60, 40, 24]) {
-    for (const a of tallWalls) {
-      if (hatchSpots.length < 4 && hatchSpots.every((p) => Math.hypot(p.x - a.x, p.z - a.z) > minGap)) hatchSpots.push(a);
-    }
-  }
-  const leafGeo = trackGeo(new THREE.BoxGeometry(hatchW * 0.5 + 0.04, hatchH, 0.16));
-  const leafMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      map: tex.sciFiCeilingPanel.map,
-      normalMap: tex.sciFiCeilingPanel.normalMap,
-      color: 0x9fb0c2,
-      roughness: 0.58,
-      metalness: 0.55,
-    })
-  );
-  hatchSpots.forEach((spot, idx) => {
-    const hGroup = new THREE.Group();
-    const nVec = new THREE.Vector3(spot.nx, 0, spot.nz);
-    hGroup.position.set(spot.x + nVec.x * 0.5, spot.baseY + 6.2, spot.z + nVec.z * 0.5);
-    hGroup.rotation.y = Math.atan2(nVec.x, nVec.z);
-    group.add(hGroup);
-
-    const frame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hatchW + 0.5, hatchH + 0.5, 0.45)), darkIronMat);
-    frame.position.z = -0.18;
-    hGroup.add(frame);
-
-    const bayGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xff9a28, transparent: true, opacity: 0.18 }));
-    const stripMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x38d8ff, transparent: true, opacity: 0.42 }));
-    const beaconMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x1b303a }));
-
-    const leftLeaf = new THREE.Mesh(leafGeo, leafMat);
-    leftLeaf.position.set(-hatchW * 0.25, 0, 0.04);
-    const rightLeaf = new THREE.Mesh(leafGeo, leafMat);
-    rightLeaf.position.set(hatchW * 0.25, 0, 0.04);
-    hGroup.add(leftLeaf, rightLeaf);
-
-    const pos = hGroup.position.clone();
-    droneHatches.push({
-      id: idx,
-      position: pos,
-      normal: nVec,
-      exitPoint: pos.clone().addScaledVector(nVec, 3.8),
-      openTarget: false,
-      openProgress: 0,
-      leftLeaf,
-      rightLeaf,
-      bayGlowMat,
-      beaconMat,
-      stripMat,
-      innerHalfSlide: hatchW * 0.5 + 0.08,
-    });
-  });
+  // ================== DRONE HANGAR BAYS ==================
+  const droneBays = buildDroneBays(architecture.droneBays, tex.noise, track);
+  group.add(droneBays.group);
+  raftersGroup.add(droneBays.overhead);
 
   // ================== VOLUMETRIC SPORE & STARLIGHT MOTES (GPU) ==================
   const sporeCount = IS_ATRIUM ? 620 : 420;
@@ -827,23 +784,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
 
     sporeUniforms.uTime.value = t;
 
-    for (const h of droneHatches) {
-      const target = h.openTarget ? 1 : 0;
-      if (Math.abs(h.openProgress - target) > 0.002) {
-        const rate = h.openTarget ? 3.2 : 1.75;
-        h.openProgress = THREE.MathUtils.clamp(
-          h.openProgress + (target > h.openProgress ? safeDt * rate : -safeDt * rate),
-          0,
-          1
-        );
-      }
-      const ease = h.openProgress * h.openProgress * (3 - 2 * h.openProgress);
-      const baseHalf = hatchW * 0.25;
-      h.leftLeaf.position.x = -baseHalf - ease * h.innerHalfSlide;
-      h.rightLeaf.position.x = baseHalf + ease * h.innerHalfSlide;
-      h.leftLeaf.visible = ease < 0.99;
-      h.rightLeaf.visible = ease < 0.99;
-    }
+    droneBays.update(t, safeDt);
 
     if (activeSurfaceMode === 'wall') {
       wallMat.emissive.setHex(0xff8f28);
@@ -885,7 +826,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     conduitSurfaces,
     propColliders,
     ceilingSurfaces,
-    droneHatches,
+    droneHatches: droneBays.hatches,
     atriumCeilingY: CEIL_Y,
     skylights,
     portals,

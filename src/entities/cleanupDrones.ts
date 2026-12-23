@@ -786,7 +786,7 @@ export class CleanupDroneSwarm {
             d.targetCorpseId = picked.id;
             claimedIds.add(picked.id);
             // Spawn deep inside the recessed 3D hangar tunnel so drones literally emerge out of the bay!
-            d.pos.copy(d.homeHatch.position).addScaledVector(d.homeHatch.normal, -3.2);
+            d.pos.copy(d.homeHatch.dockPoint);
             d.vel.set(0, 0, 0);
             d.yaw = Math.atan2(d.homeHatch.normal.x, d.homeHatch.normal.z);
             d.visible = true;
@@ -954,7 +954,7 @@ export class CleanupDroneSwarm {
         } else {
           // Fly deep into the recessed hangar bay tunnel before depositing & closing doors
           const carryLift = target ? Math.min(0.68, getCarryAttachOffset(target.species) * 0.3) : 0;
-          this.tmpDesired.copy(hatch.position).addScaledVector(hatch.normal, -3.2);
+          this.tmpDesired.copy(hatch.dockPoint);
           this.tmpDesired.y += carryLift;
           this.tmpDesired.sub(d.pos);
           const dist = this.tmpDesired.length();

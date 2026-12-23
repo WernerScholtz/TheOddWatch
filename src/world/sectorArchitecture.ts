@@ -4,6 +4,7 @@ import { applyDeckWear, applyWallWear } from '../graphics/surfaceWear';
 import { type SectorDef, type WindowWallSpan, sectorGridToWorld } from '../game/sectors';
 import type { SectorTerrain, TerrainFace, TerrainPoly } from './terrain';
 import type { PitFill } from './terrainShapes';
+import { type BayKeepOut, type DroneBay, bayAlong, bayCut, bayOverlaps, bayTop, bayUnderside, chooseDroneBays, fitDroneBay } from './droneBays';
 
 /** Everything the decks, curved walls, stairs, tunnels and pits need to be drawn */
 export interface ArchitectureMaterials {
@@ -41,6 +42,8 @@ export interface SectorArchitecture {
   wallAnchors: WallAnchor[];
   /** Midway between ribs: clear panels for lockers, consoles and the like */
   wallBays: WallAnchor[];
+  /** Doorways cut into tall walls for the salvage drones */
+  droneBays: DroneBay[];
   update: (t: number) => void;
 }
 
@@ -218,6 +221,40 @@ function buildChains(faces: TerrainFace[], windowFor: (f: TerrainFace) => Window
   return chains;
 }
 
+/** Cuts a wall segment where drone doorways begin and end; `bay` marks the pieces inside one */
+function splitAtBays(seg: ChainSegment, bays: DroneBay[]): Array<{ seg: ChainSegment; bay: DroneBay | null }> {
+  const f = seg.face;
+  for (const bay of bays) {
+    if (!bayOverlaps(bay, (f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2, 1, bay.y, bay.y) || f.nx * bay.nx + f.nz * bay.nz < 0.5) continue;
+    const { halfW } = bayCut(bay);
+    const ua = bayAlong(bay, seg.a.x, seg.a.z);
+    const ub = bayAlong(bay, seg.b.x, seg.b.z);
+    const cuts = [-halfW, halfW].map((u) => (u - ua) / (ub - ua || 1e-6)).filter((t) => t > 1e-4 && t < 1 - 1e-4);
+    const stops = [0, ...cuts.sort((p, q) => p - q), 1];
+    const mix = (p: number, q: number, t: number) => p + (q - p) * t;
+    const point = (t: number): ChainPoint => {
+      const nx = mix(seg.a.nx, seg.b.nx, t);
+      const nz = mix(seg.a.nz, seg.b.nz, t);
+      const l = Math.hypot(nx, nz) || 1;
+      return { x: mix(seg.a.x, seg.b.x, t), z: mix(seg.a.z, seg.b.z, t), nx: nx / l, nz: nz / l, s: mix(seg.a.s, seg.b.s, t) };
+    };
+    return stops.slice(1).map((t1, i) => {
+      const t0 = stops[i];
+      const a = point(t0);
+      const b = point(t1);
+      const face: TerrainFace = {
+        ...f,
+        x0: a.x, z0: a.z, x1: b.x, z1: b.z,
+        b0: mix(f.b0, f.b1, t0), b1: mix(f.b0, f.b1, t1),
+        t0: mix(f.t0, f.t1, t0), t1: mix(f.t0, f.t1, t1),
+      };
+      const inside = Math.abs(mix(ua, ub, (t0 + t1) / 2)) < halfW;
+      return { seg: { ...seg, face, a, b }, bay: inside ? bay : null };
+    });
+  }
+  return [{ seg, bay: null }];
+}
+
 /** Wall face between two heights; the end heights may differ on slopes */
 function wallQuad(b: MeshBuilder, seg: ChainSegment, y0: [number, number], y1: [number, number], shade: [number, number], out = 0): void {
   if (y1[0] - y0[0] < 0.005 && y1[1] - y0[1] < 0.005) return;
@@ -384,6 +421,8 @@ export function buildSectorArchitecture(
   sector: SectorDef,
   terrain: SectorTerrain,
   mats: ArchitectureMaterials,
+  /** Places the drone doorways must stay clear of */
+  bayKeepOut: BayKeepOut[],
   track: { geo: (g: THREE.BufferGeometry) => void; mat: (m: THREE.Material) => void; tex: (t: THREE.Texture) => void }
 ): SectorArchitecture {
   const group = new THREE.Group();
@@ -595,8 +634,61 @@ export function buildSectorArchitecture(
   };
 
   const wallFaces = terrain.faces.filter((f) => f.kind === 'hull' || f.kind === 'bulkhead');
-  for (const chain of buildChains(wallFaces, windowFor)) {
-    for (const seg of chain.segments) {
+  const wallChains = buildChains(wallFaces, windowFor);
+
+  // Ribs, and the clear panels between them
+  const bayFits: DroneBay[] = [];
+  const wallRibs: Array<{ p: { x: number; z: number; nx: number; nz: number }; y0: number; y1: number }> = [];
+  for (const chain of wallChains) {
+    march(chain, 6.4, (p, seg, u) => {
+      const f = seg.face;
+      const base = f.b0 + (f.b1 - f.b0) * u;
+      const top = f.t0 + (f.t1 - f.t0) * u;
+      if (top - base < 3.4) return;
+      if (seg.window) {
+        const lo = Math.max(seg.window.windowBottomY, base + 0.8);
+        const h = seg.window.windowTopY - lo;
+        ribs.push(boxAt(p, 0.02, lo + h / 2, 0.42, h + 0.6, 0.62));
+        return;
+      }
+      wallRibs.push({ p, y0: base - 0.05, y1: top - 0.15 });
+      wallAnchors.push({ ...p, baseY: base, topY: Math.min(top, terrain.ceilingAt(p.x + p.nx * 0.6, p.z + p.nz * 0.6)) });
+    });
+    march(
+      chain,
+      6.4,
+      (p, seg, u) => {
+        const f = seg.face;
+        const base = f.b0 + (f.b1 - f.b0) * u;
+        const top = f.t0 + (f.t1 - f.t0) * u;
+        const s = u * (seg.b.s - seg.a.s) + seg.a.s;
+        if (seg.window || top - base < 3.4 || s < 2.4) return;
+        const panel = { ...p, baseY: base, topY: Math.min(top, terrain.ceilingAt(p.x + p.nx * 0.6, p.z + p.nz * 0.6)) };
+        wallBays.push(panel);
+        // Drone doorways stay away from windows and the ends of the wall
+        if (s < 5.4 || s > chain.length - 5.4) return;
+        if (bayKeepOut.some((k) => Math.hypot(k.x - p.x, k.z - p.z) < k.r)) return;
+        if (chain.segments.some((o) => o.window && o.b.s > s - 5.6 && o.a.s < s + 5.6)) return;
+        const fit = fitDroneBay(terrain, panel);
+        if (fit) bayFits.push(fit);
+      },
+      0
+    );
+  }
+  const droneBays = chooseDroneBays(bayFits);
+  // Ribs stop at a doorway's frame and carry on above it
+  for (const { p, y0, y1 } of wallRibs) {
+    const bay = droneBays.find((b) => bayOverlaps(b, p.x, p.z, 0.34, y0, y1) && p.nx * b.nx + p.nz * b.nz > 0.5);
+    const spans = bay ? [[y0, bayUnderside(bay) + 0.1], [bayTop(bay) - 0.1, y1]] : [[y0, y1]];
+    for (const [lo, hi] of spans) if (hi - lo > 0.05) ribs.push(boxAt(p, 0.02, (lo + hi) / 2, 0.62, hi - lo, 0.44));
+  }
+  // Lamps and clutter under a doorway stop at its frame
+  for (const a of [...wallAnchors, ...wallBays]) {
+    for (const b of droneBays) if (bayOverlaps(b, a.x, a.z, 0.8, b.y, b.y)) a.topY = Math.min(a.topY, bayUnderside(b) + 0.15);
+  }
+
+  for (const chain of wallChains) {
+    for (const { seg, bay } of chain.segments.flatMap((s) => splitAtBays(s, droneBays))) {
       const f = seg.face;
       const base: [number, number] = [f.b0, f.b1];
       const top: [number, number] = [f.t0, f.t1];
@@ -625,7 +717,11 @@ export function buildSectorArchitecture(
         // A darker foot makes tall walls sit on the deck
         const foot: [number, number] = [base[0] + 2.4, base[1] + 2.4];
         wallQuad(walls, seg, [base[0] - 0.4, base[1] - 0.4], foot, [0.5, 0.94]);
-        wallQuad(walls, seg, foot, top, [0.94, 1]);
+        if (bay) {
+          const { y0, y1 } = bayCut(bay);
+          wallQuad(walls, seg, foot, [y0, y0], [0.94, 0.96]);
+          wallQuad(walls, seg, [y1, y1], top, [0.98, 1]);
+        } else wallQuad(walls, seg, foot, top, [0.94, 1]);
       } else {
         wallQuad(walls, seg, [base[0] - 0.4, base[1] - 0.4], top, [0.6, 1]);
       }
@@ -651,6 +747,7 @@ export function buildSectorArchitecture(
       if (!w && rise > 6.4 && roofY >= CEIL) {
         for (const [y, r, shade] of PIPE_RUNS) {
           if (base[0] + y + r > top[0] - 0.5) continue;
+          if (bay && base[0] + y + r > bayUnderside(bay) && base[0] + y - r < bayCut(bay).y1) continue;
           pipeRun(pipes, seg, [base[0] + y, base[1] + y], r, 0.34 + r, shade);
         }
       }
@@ -661,32 +758,6 @@ export function buildSectorArchitecture(
         if (rise > 3.2) strip(accents, seg, [top[0] - h - 0.06, top[1] - h - 0.06], 0.08, 0.1);
       }
     }
-    march(chain, 6.4, (p, seg, u) => {
-      const f = seg.face;
-      const base = f.b0 + (f.b1 - f.b0) * u;
-      const top = f.t0 + (f.t1 - f.t0) * u;
-      if (top - base < 3.4) return;
-      if (seg.window) {
-        const lo = Math.max(seg.window.windowBottomY, base + 0.8);
-        const h = seg.window.windowTopY - lo;
-        ribs.push(boxAt(p, 0.02, lo + h / 2, 0.42, h + 0.6, 0.62));
-        return;
-      }
-      ribs.push(boxAt(p, 0.02, (base + top) / 2 - 0.1, 0.62, top - base - 0.1, 0.44));
-      wallAnchors.push({ ...p, baseY: base, topY: Math.min(top, terrain.ceilingAt(p.x + p.nx * 0.6, p.z + p.nz * 0.6)) });
-    });
-    march(
-      chain,
-      6.4,
-      (p, seg, u) => {
-        const f = seg.face;
-        const base = f.b0 + (f.b1 - f.b0) * u;
-        const top = f.t0 + (f.t1 - f.t0) * u;
-        if (seg.window || top - base < 3.4 || (u * (seg.b.s - seg.a.s) + seg.a.s) < 2.4) return;
-        wallBays.push({ ...p, baseY: base, topY: Math.min(top, terrain.ceilingAt(p.x + p.nx * 0.6, p.z + p.nz * 0.6)) });
-      },
-      0
-    );
   }
 
   const ledgeFaces = terrain.faces.filter((f) => f.kind === 'cliff' || f.kind === 'pit');
@@ -818,6 +889,7 @@ export function buildSectorArchitecture(
     overhead,
     wallAnchors,
     wallBays,
+    droneBays,
     update: (t) => {
       for (const m of pitMats) m.uniforms.uTime.value = t;
     },

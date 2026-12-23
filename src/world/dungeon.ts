@@ -34,6 +34,14 @@ export interface DroneHatchHandle {
   position: THREE.Vector3;
   normal: THREE.Vector3;
   exitPoint: THREE.Vector3;
+  /** Where drones park, deep inside the hangar */
+  dockPoint: THREE.Vector3;
+  /** Clear doorway, half size */
+  halfW: number;
+  halfH: number;
+  /** Along the normal from `position`: how far the frame stands out, and how deep the hangar goes back */
+  front: number;
+  depth: number;
   openTarget: boolean;
   openProgress: number;
 }
@@ -2105,6 +2113,11 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
       position: pos,
       normal: norm,
       exitPoint,
+      dockPoint: pos.clone().addScaledVector(norm, -3.2),
+      halfW: hatchW * 0.5,
+      halfH: hatchH * 0.5,
+      front: 0.2,
+      depth: bayDepth,
       openTarget: false,
       openProgress: 0,
       group: hGroup,
