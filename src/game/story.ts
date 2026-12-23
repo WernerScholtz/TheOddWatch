@@ -71,7 +71,7 @@ const LINES: Record<string, Line[]> = {
     ['solaris', 'They are coming in by the freight doors, straight for the core. You have sentries, spikes and a very good mop.'],
     ['patch', 'Sentries first. Then spikes where they have to walk. Then, if anyone is left, the mop.', 'build'],
   ],
-  sector_airlock_w2: [['solaris', 'Two doors open this time. Sentries run dry quickly, so stay close enough to feed them.']],
+  sector_airlock_w2: [['solaris', 'They are cutting through the other dock now, the south one. Sentries run dry quickly, so stay close enough to feed them.']],
   sector_airlock_w3: [
     ['solaris', 'Odd. They walked past the food stores, the reactor and two unlocked escape pods.'],
     ['patch', 'Maybe they are lost. Should I put up a sign?', 'idle'],

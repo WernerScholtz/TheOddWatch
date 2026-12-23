@@ -224,6 +224,12 @@
   bottom: -2px;
   font: 700 20px/1 var(--font-display);
 }
+.ph-from {
+  margin-top: 4px;
+  color: #dcb0ff;
+  font: 600 18px/1.2 var(--font-ui);
+}
+.ph-from:empty { display: none; }
 .ph-go {
   display: none;
   margin-top: 6px;

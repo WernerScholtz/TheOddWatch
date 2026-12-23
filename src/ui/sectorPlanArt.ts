@@ -2,6 +2,7 @@ import type { SectorTerrain, TerrainFace } from '../world/terrain';
 import type { PitFill } from '../world/terrainShapes';
 import type { SectorDef } from '../game/sectors';
 import { sectorGridToWorld } from '../game/sectors';
+import { sectorGates } from '../game/spawnGates';
 
 /** Pixels per tile on the deck plan */
 export const BLUEPRINT_PX = 6;
@@ -78,8 +79,8 @@ function drawSectorPlan(ctx: PlanContext, terrain: SectorTerrain, scale: number)
   ctx.restore();
 }
 
-/** Rings for the alien breach portals and the defended Aegis core, at `px` canvas pixels per tile */
-function drawSectorMarkers(ctx: PlanContext, sector: SectorDef, px: number): void {
+/** Rings for the hive breaches (left out where they are drawn live) and the defended Aegis core, at `px` canvas pixels per tile */
+function drawSectorMarkers(ctx: PlanContext, sector: SectorDef, px: number, breaches: boolean): void {
   const ring = (x: number, z: number, radius: number, color: string) => {
     ctx.beginPath();
     ctx.arc((x / sector.tileSize + sector.cols / 2) * px, (z / sector.tileSize + sector.rows / 2) * px, radius * px, 0, Math.PI * 2);
@@ -87,7 +88,7 @@ function drawSectorMarkers(ctx: PlanContext, sector: SectorDef, px: number): voi
     ctx.lineWidth = px * 0.5;
     ctx.stroke();
   };
-  for (const [c, r] of sector.spawnTiles) ring(...sectorGridToWorld(sector, c, r), 1, '#c56bff');
+  if (breaches) for (const g of sectorGates(sector)) ring(g.x + g.nx * 2, g.z + g.nz * 2, 1.6, '#c56bff');
   const n = sector.coreTiles.length;
   const cc = sector.coreTiles.reduce((sum, [c]) => sum + c, 0) / n;
   const cr = sector.coreTiles.reduce((sum, [, r]) => sum + r, 0) / n;
@@ -97,11 +98,11 @@ function drawSectorMarkers(ctx: PlanContext, sector: SectorDef, px: number): voi
 }
 
 /** Sizes `canvas` to the sector at `px` pixels per tile and draws its complete blueprint */
-export function drawSectorBlueprint(canvas: HTMLCanvasElement | OffscreenCanvas, sector: SectorDef, terrain: SectorTerrain, px: number): void {
+export function drawSectorBlueprint(canvas: HTMLCanvasElement | OffscreenCanvas, sector: SectorDef, terrain: SectorTerrain, px: number, breaches = true): void {
   canvas.width = sector.cols * px;
   canvas.height = sector.rows * px;
   const ctx = canvas.getContext('2d') as PlanContext | null;
   if (!ctx) return;
   drawSectorPlan(ctx, terrain, px / sector.tileSize);
-  drawSectorMarkers(ctx, sector, px);
+  drawSectorMarkers(ctx, sector, px, breaches);
 }

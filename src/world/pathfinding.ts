@@ -441,6 +441,8 @@ export class DungeonPathfinder {
   private heapDist = new Float32Array(NAV_COUNT * 2);
   private coreNavIndices: number[] = [];
   private spawnNavIndices: number[] = [];
+  /** Spawn tiles of the breaches in use; null counts all of them */
+  private gateTiles: Array<[number, number]> | null = null;
 
   // Swarm flow steering: one lazily solved potential per size tier & lane (plus airborne)
   private flowFields = new Map<string, SwarmFlowField>();
@@ -537,6 +539,7 @@ export class DungeonPathfinder {
     this.currentMap = sector.grid;
     this.pillarList = sector.pillars;
     this.spawnList = sector.spawnTiles;
+    this.gateTiles = null;
     this.coreList = sector.coreTiles;
     this.northBiasRow = Math.floor(this.navRows * 0.44);
     this.southBiasRow = Math.floor(this.navRows * 0.56);
@@ -1340,9 +1343,22 @@ export class DungeonPathfinder {
     }
   }
 
+  /**
+   * Tells the "is every way sealed" checks which breaches the wave comes through. The flow fields keep
+   * all of them as sources, so routes do not shift when a gate opens or rests.
+   */
+  public setGatesInUse(tiles: Array<[number, number]> | null): void {
+    this.gateTiles = tiles;
+  }
+
+  /** Whether no breach in use has a way through in `field` */
+  private allSealed(field: Float32Array): boolean {
+    const used = this.activeSpawnTiles.flatMap(([c, r], i) => (!this.gateTiles || this.gateTiles.some((t) => t[0] === c && t[1] === r) ? [this.spawnNavIndices[i]] : []));
+    return (used.length > 0 ? used : this.spawnNavIndices).every((idx) => field[idx] >= INF * 0.5);
+  }
+
   public areAllPathsSealed(tier: AlienSizeTier = 'small'): boolean {
-    const f = this.openFields[tier];
-    return this.spawnNavIndices.every((idx) => f[idx] >= INF * 0.5);
+    return this.allSealed(this.openFields[tier]);
   }
 
   public testPlacementSealsPaths(candidate: ObstacleInstance): { sealsAll: boolean; sealsLarge: boolean } {
@@ -1381,12 +1397,12 @@ export class DungeonPathfinder {
     this.obstacles = prevObs;
 
     this.runDijkstra(this.scratchField, this.scratchClearance, 'small', false, 'shortest');
-    const sealsAll = this.spawnNavIndices.every((idx) => this.scratchField[idx] >= INF * 0.5);
+    const sealsAll = this.allSealed(this.scratchField);
 
     let sealsLarge = sealsAll;
     if (!sealsAll) {
       this.runDijkstra(this.scratchField, this.scratchClearance, 'large', false, 'shortest');
-      sealsLarge = this.spawnNavIndices.every((idx) => this.scratchField[idx] >= INF * 0.5);
+      sealsLarge = this.allSealed(this.scratchField);
     }
     return { sealsAll, sealsLarge };
   }
