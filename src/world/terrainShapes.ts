@@ -191,6 +191,14 @@ function boundsOf(points: Pt[], pad: number): [number, number, number, number] {
 
 export type PitFill = 'lava' | 'abyss' | 'water' | 'goo';
 
+/** Colours of what fills a pit, shared by its surface and by whatever splashes out of it */
+export const PIT_LOOK: Record<PitFill, { deep: number; bright: number; glow: number; flow: number }> = {
+  lava: { deep: 0x7a1602, bright: 0xffa132, glow: 0xff5a14, flow: 0.5 },
+  water: { deep: 0x04263c, bright: 0x4fc4e8, glow: 0x1d86b8, flow: 0.32 },
+  abyss: { deep: 0x05020c, bright: 0x5d2bb0, glow: 0x4a1f9a, flow: 0.16 },
+  goo: { deep: 0x10240a, bright: 0x9bff4a, glow: 0x4fae20, flow: 0.24 },
+};
+
 export interface TerrainLayer {
   /** floor: flat deck; slope: stairs/ramp; solid: bulkhead mass; pit: open drop nobody can cross on foot */
   kind: 'floor' | 'slope' | 'solid' | 'pit';

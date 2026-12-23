@@ -31,6 +31,7 @@
 - **Sentries** hold 250 rounds, show them on an LED counter, and reload themselves; standing next to one and pressing `F` swaps the magazine at once. `F` also uses room props.
 - **Keys**: `Q` or right mouse throws a grenade, `E` upgrades the defense you aim at, `Y` turns sell mode on and off (aim at a defense and click to sell it), `G` starts the wave, `M` map, `U`/`Tab` upgrades, `Space` skips a cutscene. All of them are rebindable except `Space` in cutscenes.
 - **Launch traps** throw aliens into walls and pits. Mixed kills (`src/game/combos.ts`) pay bonus scrap.
+- **Splashes** (`src/entities/liquidSplash.ts`): a body that falls into lava, water or goo throws up a crown, a jet, drops, spray and waves on the surface (lava also burns), then sinks and is cleared away by itself. It never counts as a corpse for the salvage drones: `swallow` sets `corpseDeposited` and `sinking`. The abyss is not a liquid and has no splash. All of it runs in shaders from pooled instances, so add effects by writing instances there, not by making materials or lights per splash.
 - **Strains** (`src/game/strains.ts`): Volatile Drone, Ghost Stalker, Alpha. **Difficulty** (`src/game/difficulty.ts`): Cadet, Custodian, Nightmare. **Endless** opens in any held sector.
 - The first wave of a sector waits for the player. Losing costs the wave, not the run (`retryWave`).
 - **Cutscenes** are shot lists in `src/game/cinematics.ts` played by `Director`; captions are drawn by `src/ui/cinemaHud.ts`.
