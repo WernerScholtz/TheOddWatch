@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { AlienSpeciesId } from '../types';
 import type { DroneHatchHandle } from '../world/dungeon';
 import { DRONE_RADIUS, type FlightContact, type FlightLoad, type FlightSpace, type FlightTower } from '../world/flightSpace';
 import { type AlienVisualRig, type RagdollWorld, type SlungAlien, alienGripPoint, slingAlien, stepSlungAlien } from './aliens';
+import { type DroneMood, type DronePose, SalvageDroneRig, WINCH_Y } from './salvageDroneRig';
 
 export const CLEANUP_DRONE_COUNT = 15;
 
@@ -58,9 +58,6 @@ interface CleanupDrone {
   pos: THREE.Vector3;
   vel: THREE.Vector3;
   yaw: number;
-  bodyPitch: number;
-  bodyRoll: number;
-  rotorAngle: number;
   deployDelay: number;
   clawOpen: number;
   targetCorpseId: number | null;
@@ -87,14 +84,12 @@ interface CleanupDrone {
   queued: boolean;
   bumpRest: number;
   hoverPhase: number;
+  /** Work light: colour of its pooled lamp, strength, and what it falls on */
   beamColorHex: number;
   beamIntensity: number;
   beamFloorY: number;
-  beamVisible: boolean;
 }
 
-/** Where the winch cable leaves the hull */
-const WINCH_Y = -0.16;
 /** Heights and distances from which a drone may lower its claw */
 const HOVER_HEIGHTS = [0.3, 1.2, 2.3, 3, 4, 5.2, 6.6];
 const HOVER_RINGS = [0, 1.1, 2, 3, 4.4];
@@ -102,179 +97,6 @@ const HOVER_RINGS = [0, 1.1, 2, 3, 4.4];
 const FAR_RINGS = [...HOVER_RINGS, 6, 8, 10];
 /** How high in the doorway a drone flies, so its load has the rest */
 const DOOR_LIFT = 0.45;
-
-const ROTOR_CORNERS: ReadonlyArray<readonly [number, number]> = [
-  [-1, -1],
-  [1, -1],
-  [-1, 1],
-  [1, 1],
-];
-
-function mergeNormalizedGeometries(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const normalized: THREE.BufferGeometry[] = [];
-  for (const src of parts) {
-    const g = src.index ? src.toNonIndexed() : src.clone();
-    if (!g.getAttribute('normal')) g.computeVertexNormals();
-    if (!g.getAttribute('uv')) {
-      const posAttr = g.getAttribute('position');
-      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(posAttr.count * 2), 2));
-    }
-    for (const name of Object.keys(g.attributes)) {
-      if (name !== 'position' && name !== 'normal' && name !== 'uv') {
-        g.deleteAttribute(name);
-      }
-    }
-    normalized.push(g);
-    src.dispose();
-  }
-  const merged = mergeGeometries(normalized, false);
-  for (const g of normalized) g.dispose();
-  if (!merged) {
-    throw new Error('Failed to merge cleanup drone geometries');
-  }
-  merged.computeBoundingSphere();
-  merged.computeBoundingBox();
-  return merged;
-}
-
-function createSoftFloorPoolTexture(): THREE.CanvasTexture {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const half = size * 0.5;
-  const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
-  grad.addColorStop(0.0, 'rgba(255,255,255,0.85)');
-  grad.addColorStop(0.28, 'rgba(255,255,255,0.48)');
-  grad.addColorStop(0.62, 'rgba(255,255,255,0.14)');
-  grad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.generateMipmaps = false;
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-function createInstancedVolumetricBeamMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    uniforms: {
-      uTime: { value: 0.0 },
-    },
-    vertexShader: `
-      attribute float aPhase;
-      varying vec2 vUv;
-      varying vec3 vNormalView;
-      varying vec3 vViewPos;
-      varying vec3 vColor;
-      varying float vPhase;
-      void main() {
-        vUv = uv;
-        vPhase = aPhase;
-        #ifdef USE_INSTANCING_COLOR
-          vColor = instanceColor;
-        #else
-          vColor = vec3(1.0);
-        #endif
-        vec4 localPos = vec4(position, 1.0);
-        vec3 localNormal = normal;
-        #ifdef USE_INSTANCING
-          localPos = instanceMatrix * localPos;
-          mat3 m = mat3(instanceMatrix);
-          vec3 invScaleSq = vec3(
-            1.0 / max(1e-6, dot(m[0], m[0])),
-            1.0 / max(1e-6, dot(m[1], m[1])),
-            1.0 / max(1e-6, dot(m[2], m[2]))
-          );
-          localNormal = normalize(m * (localNormal * invScaleSq));
-        #endif
-        vec4 mvPos = modelViewMatrix * localPos;
-        vViewPos = -mvPos.xyz;
-        vNormalView = normalize(normalMatrix * localNormal);
-        gl_Position = projectionMatrix * mvPos;
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      varying vec2 vUv;
-      varying vec3 vNormalView;
-      varying vec3 vViewPos;
-      varying vec3 vColor;
-      varying float vPhase;
-      void main() {
-        // vUv.y == 1.0 at drone lens, 0.0 at floor; vColor already carries (color * uOpacity) for additive blend
-        float floorFade = pow(clamp(vUv.y, 0.0, 1.0), 1.55);
-        float lensFade = smoothstep(1.0, 0.9, vUv.y);
-        float edge = abs(dot(normalize(vNormalView), normalize(vViewPos)));
-        float fresnel = pow(edge, 2.0);
-        float haze = 0.84 + 0.16 * sin(vUv.y * 22.0 + (uTime + vPhase) * 3.8);
-        float alpha = floorFade * lensFade * fresnel * haze;
-        if (alpha * max(vColor.r, max(vColor.g, vColor.b)) < 0.002) discard;
-        gl_FragColor = vec4(vColor * (0.9 + 0.45 * vUv.y), alpha);
-      }
-    `,
-  });
-}
-
-function createInstancedThrusterPlumeMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    uniforms: {
-      uTime: { value: 0.0 },
-    },
-    vertexShader: `
-      attribute float aPhase;
-      varying vec2 vUv;
-      varying vec3 vNormalView;
-      varying vec3 vViewPos;
-      varying vec3 vColor;
-      varying float vPhase;
-      void main() {
-        vUv = uv;
-        vPhase = aPhase;
-        #ifdef USE_INSTANCING_COLOR
-          vColor = instanceColor;
-        #else
-          vColor = vec3(1.0);
-        #endif
-        vec4 localPos = vec4(position, 1.0);
-        vec3 localNormal = normal;
-        #ifdef USE_INSTANCING
-          localPos = instanceMatrix * localPos;
-          localNormal = normalize(mat3(instanceMatrix) * localNormal);
-        #endif
-        vec4 mvPos = modelViewMatrix * localPos;
-        vViewPos = -mvPos.xyz;
-        vNormalView = normalize(normalMatrix * localNormal);
-        gl_Position = projectionMatrix * mvPos;
-      }
-    `,
-    fragmentShader: `
-      uniform float uTime;
-      varying vec2 vUv;
-      varying vec3 vNormalView;
-      varying vec3 vViewPos;
-      varying vec3 vColor;
-      varying float vPhase;
-      void main() {
-        float fade = pow(clamp(vUv.y, 0.0, 1.0), 1.8) * smoothstep(1.0, 0.85, vUv.y);
-        float edge = pow(abs(dot(normalize(vNormalView), normalize(vViewPos))), 1.35);
-        float flicker = 0.86 + 0.14 * sin((uTime + vPhase) * 38.0 + vUv.y * 12.0);
-        gl_FragColor = vec4(vColor, fade * edge * flicker);
-      }
-    `,
-  });
-}
 
 function getCarryWeightFactor(species: AlienSpeciesId): number {
   switch (species) {
@@ -311,27 +133,8 @@ export class CleanupDroneSwarm {
   private swarmActive = false;
   private hatchWasOpen: boolean[] = [];
 
-  // Instanced meshes covering ALL 15 drones in 11 main + 1 shadow draw calls (down from 450)
-  private hullMesh: THREE.InstancedMesh;
-  private darkMetalMesh: THREE.InstancedMesh;
-  private stripeMesh: THREE.InstancedMesh;
-  private eyeMesh: THREE.InstancedMesh;
-  private strobeMesh: THREE.InstancedMesh;
-  private rotorMesh: THREE.InstancedMesh;
-  private clawMesh: THREE.InstancedMesh;
-  private cableMesh: THREE.InstancedMesh;
-  private thrusterMesh: THREE.InstancedMesh;
-  private beamMesh: THREE.InstancedMesh;
-  private floorPoolMesh: THREE.InstancedMesh;
-  private instancedMeshes: THREE.InstancedMesh[];
-
-  private thrusterMat: THREE.ShaderMaterial;
-  private beamMat: THREE.ShaderMaterial;
-  private thrusterPhases: Float32Array;
-  private thrusterPhaseAttr: THREE.InstancedBufferAttribute;
-  private beamPhases: Float32Array;
-  private beamPhaseAttr: THREE.InstancedBufferAttribute;
-  private floorPoolTex: THREE.CanvasTexture;
+  private readonly rig = new SalvageDroneRig(CLEANUP_DRONE_COUNT);
+  private readonly pose: DronePose;
 
   // Virtual PointLights captured into DynamicPointLightPool: keeps NUM_SPOT_LIGHTS=0 & NUM_POINT_LIGHTS=8
   // so deploying/retracting drones NEVER triggers WebGL shader recompilations or adds per-pixel spotlight cost.
@@ -345,22 +148,11 @@ export class CleanupDroneSwarm {
   private litCandidates: CleanupDrone[] = [];
   private tmpSep = new THREE.Vector3();
   private tmpDir = new THREE.Vector3();
-  private tmpPos = new THREE.Vector3();
-  private tmpScale = new THREE.Vector3(1, 1, 1);
-  private tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
-  private tmpQuat = new THREE.Quaternion();
-  private tmpBodyMat = new THREE.Matrix4();
-  private tmpLocalMat = new THREE.Matrix4();
-  private tmpSubMat = new THREE.Matrix4();
-  private tmpClawMat = new THREE.Matrix4();
-  private tmpClawQuat = new THREE.Quaternion();
-  private tmpColor = new THREE.Color();
   private tmpHook = new THREE.Vector3();
   private tmpGrip = new THREE.Vector3();
   private tmpSpot = new THREE.Vector3();
   private tmpHover = new THREE.Vector3();
   private tmpBack = new THREE.Vector3();
-  private readonly down = new THREE.Vector3(0, -1, 0);
   private movers: FlightMover[] = [];
   /** Corpses no drone could reach, and when to try them again */
   private givenUp = new Map<number, number>();
@@ -374,6 +166,8 @@ export class CleanupDroneSwarm {
   /** Hover spots take a while to look for, so only one drone does it per frame */
   private mayLook = true;
   private clock = 0;
+  /** Drones on screen in the last frame */
+  private drawn = 0;
 
   // What the carried body being stepped can touch besides the ship itself
   private wedged = false;
@@ -389,162 +183,14 @@ export class CleanupDroneSwarm {
     this.hatchWasOpen = hatches.map(() => false);
     this.hatchNeedsOpen = hatches.map(() => false);
 
-    // Build merged static sub-geometries per material for instanced rendering
-    const geoChassis = new THREE.CylinderGeometry(0.46, 0.56, 0.34, 12);
-
-    const darkParts: THREE.BufferGeometry[] = [];
-    const domeGeo = new THREE.SphereGeometry(0.42, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55);
-    domeGeo.scale(1.0, 0.7, 1.15);
-    domeGeo.translate(0, 0.12, 0);
-    darkParts.push(domeGeo);
-
-    for (const [sx, sz] of ROTOR_CORNERS) {
-      const ang = Math.atan2(sz, sx);
-      const armGeo = new THREE.BoxGeometry(0.52, 0.09, 0.11);
-      armGeo.rotateY(-ang);
-      armGeo.translate(sx * 0.42, 0.06, sz * 0.38);
-      darkParts.push(armGeo);
-
-      const ringGeo = new THREE.TorusGeometry(0.24, 0.04, 6, 14);
-      ringGeo.rotateX(Math.PI / 2);
-      ringGeo.translate(sx * 0.68, 0.04, sz * 0.62);
-      darkParts.push(ringGeo);
-    }
-    const geoDarkMetal = mergeNormalizedGeometries(darkParts);
-
-    const geoStripe = new THREE.TorusGeometry(0.51, 0.045, 6, 16);
-    geoStripe.rotateX(Math.PI / 2);
-    geoStripe.translate(0, 0.02, 0);
-
-    const geoEye = new THREE.SphereGeometry(0.11, 8, 8);
-    geoEye.scale(1.3, 0.7, 0.55);
-    geoEye.translate(0, 0.04, 0.48);
-
-    const geoStrobe = new THREE.SphereGeometry(0.07, 6, 6);
-    geoStrobe.translate(0, 0.42, -0.05);
-
-    // Crossed twin rotor blades merged into a single geometry (4 instances per drone)
-    const bladeA = new THREE.BoxGeometry(0.38, 0.02, 0.06);
-    const bladeB = new THREE.BoxGeometry(0.38, 0.02, 0.06);
-    bladeB.rotateY(Math.PI * 0.5);
-    const geoRotor = mergeNormalizedGeometries([bladeA, bladeB]);
-
-    const geoClaw = new THREE.BoxGeometry(0.08, 0.52, 0.12);
-    geoClaw.translate(0, -0.24, 0);
-    // One metre of winch cable, hanging down from the origin
-    const geoCable = new THREE.CylinderGeometry(0.028, 0.028, 1, 6, 1);
-    geoCable.translate(0, -0.5, 0);
-
-    // Merge all 4 thruster plumes of a drone into a single rigid geometry (1 instance per drone)
-    const plumeParts: THREE.BufferGeometry[] = [];
-    for (const [sx, sz] of ROTOR_CORNERS) {
-      const plumeGeo = new THREE.ConeGeometry(0.14, 0.56, 10, 1, true);
-      plumeGeo.rotateX(Math.PI);
-      plumeGeo.translate(sx * 0.68, -0.24, sz * 0.62);
-      plumeParts.push(plumeGeo);
-    }
-    const geoThrusterQuad = mergeNormalizedGeometries(plumeParts);
-    this.thrusterPhases = new Float32Array(CLEANUP_DRONE_COUNT);
-    this.thrusterPhaseAttr = new THREE.InstancedBufferAttribute(this.thrusterPhases, 1);
-    this.thrusterPhaseAttr.setUsage(THREE.DynamicDrawUsage);
-    geoThrusterQuad.setAttribute('aPhase', this.thrusterPhaseAttr);
-
-    // Volumetric beam cylinder: top lens radius 0.18 at y=0, flares to radius 1.0 at y=-1.0 (floor)
-    const geoBeam = new THREE.CylinderGeometry(0.18, 1.0, 1.0, 20, 1, true);
-    geoBeam.translate(0, -0.5, 0);
-    this.beamPhases = new Float32Array(CLEANUP_DRONE_COUNT);
-    this.beamPhaseAttr = new THREE.InstancedBufferAttribute(this.beamPhases, 1);
-    this.beamPhaseAttr.setUsage(THREE.DynamicDrawUsage);
-    geoBeam.setAttribute('aPhase', this.beamPhaseAttr);
-
-    const geoFloorPool = new THREE.PlaneGeometry(2.0, 2.0);
-    geoFloorPool.rotateX(-Math.PI / 2);
-    this.floorPoolTex = createSoftFloorPoolTexture();
-
-    const matHull = new THREE.MeshStandardMaterial({
-      color: 0xc2ccd6,
-      roughness: 0.38,
-      metalness: 0.62,
-    });
-    const matDarkMetal = new THREE.MeshStandardMaterial({
-      color: 0x202832,
-      roughness: 0.46,
-      metalness: 0.82,
-    });
-    const matAmber = new THREE.MeshStandardMaterial({
-      color: 0xffa828,
-      emissive: new THREE.Color(0x552e04),
-      emissiveIntensity: 0.6,
-      roughness: 0.4,
-      metalness: 0.35,
-    });
-    const matRotor = new THREE.MeshBasicMaterial({
-      color: 0x72d8ff,
-      transparent: true,
-      opacity: 0.65,
-    });
-    const matEye = new THREE.MeshBasicMaterial({ color: 0x4effea });
-    const matStrobe = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const matFloorPool = new THREE.MeshBasicMaterial({
-      map: this.floorPoolTex,
-      color: 0xffffff,
-      transparent: true,
-      opacity: 1.0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-
-    this.thrusterMat = createInstancedThrusterPlumeMaterial();
-    this.beamMat = createInstancedVolumetricBeamMaterial();
-
-    const makeInstanced = (
-      geo: THREE.BufferGeometry,
-      mat: THREE.Material,
-      maxCount: number,
-      options?: { castShadow?: boolean; withColor?: boolean }
-    ): THREE.InstancedMesh => {
-      const im = new THREE.InstancedMesh(geo, mat, maxCount);
-      im.frustumCulled = false;
-      im.castShadow = Boolean(options?.castShadow);
-      im.receiveShadow = false;
-      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      if (options?.withColor) {
-        im.setColorAt(0, this.tmpColor.setHex(0xffffff));
-        if (im.instanceColor) im.instanceColor.setUsage(THREE.DynamicDrawUsage);
-      }
-      im.count = 0;
-      this.group.add(im);
-      return im;
+    this.group.add(this.rig.group);
+    this.pose = {
+      unit: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, mood: 'dock', load: 0, strain: 0,
+      claw: new THREE.Vector3(), clawOpen: 0, look: new THREE.Vector3(), beam: 0, beamFloorY: 0,
     };
 
-    this.hullMesh = makeInstanced(geoChassis, matHull, CLEANUP_DRONE_COUNT, { castShadow: true });
-    this.darkMetalMesh = makeInstanced(geoDarkMetal, matDarkMetal, CLEANUP_DRONE_COUNT);
-    this.stripeMesh = makeInstanced(geoStripe, matAmber, CLEANUP_DRONE_COUNT);
-    this.eyeMesh = makeInstanced(geoEye, matEye, CLEANUP_DRONE_COUNT);
-    this.strobeMesh = makeInstanced(geoStrobe, matStrobe, CLEANUP_DRONE_COUNT, { withColor: true });
-    this.rotorMesh = makeInstanced(geoRotor, matRotor, CLEANUP_DRONE_COUNT * 4);
-    this.clawMesh = makeInstanced(geoClaw, matAmber, CLEANUP_DRONE_COUNT * 2);
-    this.cableMesh = makeInstanced(geoCable, matDarkMetal, CLEANUP_DRONE_COUNT);
-    this.thrusterMesh = makeInstanced(geoThrusterQuad, this.thrusterMat, CLEANUP_DRONE_COUNT, { withColor: true });
-    this.beamMesh = makeInstanced(geoBeam, this.beamMat, CLEANUP_DRONE_COUNT, { withColor: true });
-    this.floorPoolMesh = makeInstanced(geoFloorPool, matFloorPool, CLEANUP_DRONE_COUNT, { withColor: true });
-
-    this.instancedMeshes = [
-      this.hullMesh,
-      this.darkMetalMesh,
-      this.stripeMesh,
-      this.eyeMesh,
-      this.strobeMesh,
-      this.rotorMesh,
-      this.clawMesh,
-      this.cableMesh,
-      this.thrusterMesh,
-      this.beamMesh,
-      this.floorPoolMesh,
-    ];
-
     // Virtual PointLights captured by DynamicPointLightPool, illuminate the floor, barricades & wet-chitin corpses
-    // underneath active searchlight cones with zero shader recompiles and zero extra hardware light budget!
+    // under the busiest drones, with no shader recompiles and no extra hardware lights.
     for (let i = 0; i < CleanupDroneSwarm.REAL_BEAM_LIGHT_COUNT; i++) {
       const light = new THREE.PointLight(0x62e8ff, 0, 15, 1.45);
       light.castShadow = false;
@@ -560,23 +206,9 @@ export class CleanupDroneSwarm {
     }
   }
 
-  /**
-   * Pre-compiles the instanced drone shaders & uploads the floor-pool texture during startup
-   * so deploying the swarm at wave end causes zero WebGL program compilation stalls.
-   */
+  /** Compiles the drone shaders during startup, so deploying the swarm at wave end causes no stall */
   public warmup(renderer: THREE.WebGLRenderer, camera: THREE.Camera, scene: THREE.Scene): void {
-    renderer.initTexture(this.floorPoolTex);
-    this.tmpBodyMat.makeScale(0, 0, 0);
-    this.tmpBodyMat.setPosition(0, -100, 0);
-    for (const im of this.instancedMeshes) {
-      im.setMatrixAt(0, this.tmpBodyMat);
-      im.instanceMatrix.needsUpdate = true;
-      im.count = 1;
-    }
-    renderer.compile(this.group, camera, scene);
-    for (const im of this.instancedMeshes) {
-      im.count = 0;
-    }
+    this.rig.warmup(renderer, camera, scene);
   }
 
   private createDrone(id: number, hatch: DroneHatchHandle, idx: number): CleanupDrone {
@@ -589,9 +221,6 @@ export class CleanupDroneSwarm {
       pos: hatch.position.clone(),
       vel: new THREE.Vector3(),
       yaw: 0,
-      bodyPitch: 0,
-      bodyRoll: 0,
-      rotorAngle: idx * 0.65,
       deployDelay: 0,
       clawOpen: 0.45,
       targetCorpseId: null,
@@ -611,10 +240,9 @@ export class CleanupDroneSwarm {
       queued: false,
       bumpRest: 0,
       hoverPhase: idx * 0.87,
-      beamColorHex: 0x48e8ff,
+      beamColorHex: 0xffd9a0,
       beamIntensity: 0,
       beamFloorY: 0,
-      beamVisible: false,
     };
   }
 
@@ -655,15 +283,10 @@ export class CleanupDroneSwarm {
       d.lost = false;
       d.vel.set(0, 0, 0);
       d.pos.copy(d.homeHatch.position);
-      d.bodyPitch = 0;
-      d.bodyRoll = 0;
       d.beamIntensity = 0;
       d.beamFloorY = 0;
-      d.beamVisible = false;
     }
-    for (const im of this.instancedMeshes) {
-      im.count = 0;
-    }
+    this.rig.clear();
     for (const light of this.beamLights) {
       light.intensity = 0;
       light.position.set(0, -100, 0);
@@ -1063,6 +686,33 @@ export class CleanupDroneSwarm {
     }
   }
 
+  private moodOf(d: CleanupDrone): DroneMood {
+    if (d.strain > 0.9 || (d.stuck > 0.9 && d.state !== 'launching')) return 'stuck';
+    switch (d.state) {
+      case 'launching':
+        return 'launch';
+      case 'seeking':
+        return 'seek';
+      case 'grappling':
+        return 'grab';
+      case 'docking':
+        return 'dock';
+      default:
+        return d.sling ? 'haul' : 'dock';
+    }
+  }
+
+  /** What the sensor head follows: the body on its way out, then the doorway, with an eye on whatever hangs below */
+  private lookFrom(d: CleanupDrone, target: CorpseTarget | null, out: THREE.Vector3): void {
+    if (d.state === 'launching' || d.state === 'docking') {
+      const h = d.state === 'launching' ? d.homeHatch : d.targetHatch;
+      out.copy(d.state === 'launching' ? h.exitPoint : h.dockPoint).addScaledVector(h.normal, d.state === 'launching' ? 8 : -3);
+    } else if (d.state === 'seeking' && target) out.set(target.pos.x, target.corpseY + 0.4, target.pos.z);
+    else if (d.state === 'grappling' || d.state === 'lifting' || d.state === 'dropping' || d.strain > 0.5) out.copy(d.claw).setY(d.claw.y - 0.3);
+    else if (d.sling && (d.clock + d.hoverPhase) % 4.2 < 0.9) out.copy(d.claw);
+    else out.copy(d.targetHatch.position);
+  }
+
   public update(t: number, dt: number, corpses: CorpseTarget[], towers: FlightTower[]): void {
     this.space?.pump(this.swarmActive ? 9 : 3);
     // Fast path when completely idle
@@ -1075,8 +725,9 @@ export class CleanupDroneSwarm {
         }
       }
       if (!anyUndocked) {
-        if (this.hullMesh.count !== 0) {
-          for (const im of this.instancedMeshes) im.count = 0;
+        if (this.drawn > 0) {
+          this.drawn = 0;
+          this.rig.clear();
           for (const light of this.beamLights) {
             light.intensity = 0;
             light.position.set(0, -100, 0);
@@ -1121,15 +772,8 @@ export class CleanupDroneSwarm {
     for (let i = 0; i < hatchNeedsOpen.length; i++) hatchNeedsOpen[i] = false;
     let anyWorking = false;
 
-    this.thrusterMat.uniforms.uTime.value = t;
-    this.beamMat.uniforms.uTime.value = t;
-
-    let bodyCount = 0;
-    let rotorCount = 0;
-    let clawCount = 0;
-    let cableCount = 0;
-    let beamCount = 0;
-    let poolCount = 0;
+    this.rig.begin(t, dt);
+    this.drawn = 0;
     this.litCandidates.length = 0;
 
     for (let di = 0; di < this.drones.length; di++) {
@@ -1144,7 +788,6 @@ export class CleanupDroneSwarm {
 
       if (d.state === 'docked') {
         d.visible = false;
-        d.beamVisible = false;
         d.beamIntensity = 0;
         if (this.swarmActive && unclaimedCount > 0) {
           anyWorking = true;
@@ -1170,6 +813,8 @@ export class CleanupDroneSwarm {
             d.yaw = Math.atan2(d.homeHatch.normal.x, d.homeHatch.normal.z);
             d.visible = true;
             d.state = 'launching';
+            this.rig.rest(d.id - 1);
+            d.claw.set(d.pos.x, d.pos.y + WINCH_Y, d.pos.z);
             d.clock = 0;
             hatchNeedsOpen[d.homeHatch.id] = true;
           }
@@ -1188,7 +833,7 @@ export class CleanupDroneSwarm {
 
       let targetClawOpen = 0.36;
       let targetBeamOpacity = 0.0;
-      let beamColor = 0x48e8ff;
+      let beamColor = 0xffd9a0;
 
       if (d.state === 'launching') {
         const h = d.homeHatch;
@@ -1414,7 +1059,6 @@ export class CleanupDroneSwarm {
           d.homeHatch = h;
           d.state = 'docked';
           d.visible = false;
-          d.beamVisible = false;
           d.beamIntensity = 0;
           continue;
         }
@@ -1437,177 +1081,38 @@ export class CleanupDroneSwarm {
       const deckY = space.groundBelow(d.pos.x, d.pos.y, d.pos.z);
       const beamFloorY = target && !d.sling ? Math.max(deckY, target.corpseY) : deckY;
 
-      // Update drone visual rig transform, bobbing, banking, rotor spin, claws & beams
-      const carrying = d.sling !== null;
-      const bob = Math.sin(t * 4.2 + d.hoverPhase) * (carrying ? 0.09 : 0.06);
-      const drawY = d.pos.y + bob;
-
       const hSpeed = Math.hypot(d.vel.x, d.vel.z);
       if (hSpeed > 0.35) {
-        const targetYaw = Math.atan2(d.vel.x, d.vel.z);
-        let diff = targetYaw - d.yaw;
+        let diff = Math.atan2(d.vel.x, d.vel.z) - d.yaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         d.yaw += diff * Math.min(1, dt * 7);
       }
-
-      // Bank pitch forward / roll slightly under acceleration or heavy alien load
-      const straining = Math.min(1, d.strain);
-      const heavyWobble =
-        (carrying && weightMul < 0.75 ? Math.sin(t * 11 + d.hoverPhase) * 0.06 : 0) + Math.sin(t * 23 + d.hoverPhase) * 0.05 * straining;
-      // Leans into the pull when its load is snagged
-      const forwardPitch = THREE.MathUtils.clamp(hSpeed * 0.028, 0, 0.28) + straining * 0.24;
-      d.bodyPitch = THREE.MathUtils.lerp(d.bodyPitch, forwardPitch + heavyWobble, Math.min(1, dt * 8));
-      d.bodyRoll = THREE.MathUtils.lerp(d.bodyRoll, heavyWobble * 1.4, Math.min(1, dt * 8));
-
-      const spinRate = (carrying ? 32 : 24) + straining * 14;
-      d.rotorAngle += dt * spinRate;
-
       d.clawOpen = THREE.MathUtils.lerp(d.clawOpen, targetClawOpen, Math.min(1, dt * 10));
-
-      // Compose body transform: T(pos) * Ry(yaw) * Rx(bodyPitch) * Rz(bodyRoll)
-      this.tmpPos.set(d.pos.x, drawY, d.pos.z);
-      this.tmpEuler.set(d.bodyPitch, d.yaw, d.bodyRoll, 'YXZ');
-      this.tmpQuat.setFromEuler(this.tmpEuler);
-      this.tmpScale.set(1, 1, 1);
-      this.tmpBodyMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-
-      const bi = bodyCount++;
-      this.hullMesh.setMatrixAt(bi, this.tmpBodyMat);
-      this.darkMetalMesh.setMatrixAt(bi, this.tmpBodyMat);
-      this.stripeMesh.setMatrixAt(bi, this.tmpBodyMat);
-      this.eyeMesh.setMatrixAt(bi, this.tmpBodyMat);
-      this.strobeMesh.setMatrixAt(bi, this.tmpBodyMat);
-
-      const strobeOn = Math.sin(t * 10 + d.hoverPhase) > 0.15;
-      this.tmpColor.setHex(strobeOn ? (carrying ? 0xff5a22 : 0xffc838) : 0x3b2a14);
-      this.strobeMesh.setColorAt(bi, this.tmpColor);
-
-      // 4 thruster plumes (merged quad geometry, additive color pre-scaled by opacity)
-      this.thrusterMesh.setMatrixAt(bi, this.tmpBodyMat);
-      const plumeHex = carrying && weightMul < 0.75 ? 0xff7a22 : carrying ? 0xffb032 : 0x48dfff;
-      const plumeOpacity = carrying ? 0.56 : 0.34;
-      this.tmpColor.setHex(plumeHex).multiplyScalar(plumeOpacity);
-      this.thrusterMesh.setColorAt(bi, this.tmpColor);
-      this.thrusterPhases[bi] = d.hoverPhase;
-
-      // 4 spinning ducted rotors
-      this.tmpEuler.set(0, d.rotorAngle, 0, 'YXZ');
-      this.tmpQuat.setFromEuler(this.tmpEuler);
-      for (let ci = 0; ci < 4; ci++) {
-        const [sx, sz] = ROTOR_CORNERS[ci];
-        this.tmpPos.set(sx * 0.68, 0.05, sz * 0.62);
-        this.tmpLocalMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-        this.tmpSubMat.multiplyMatrices(this.tmpBodyMat, this.tmpLocalMat);
-        this.rotorMesh.setMatrixAt(rotorCount++, this.tmpSubMat);
-      }
-
-      // Winch cable, and the two-fingered claw at the end of it
-      this.tmpHook.set(d.pos.x, drawY + WINCH_Y, d.pos.z);
-      this.tmpDir.copy(d.claw).sub(this.tmpHook);
-      const paidOut = this.tmpDir.length();
-      if (paidOut > 0.06) {
-        this.tmpQuat.setFromUnitVectors(this.down, this.tmpDir.divideScalar(paidOut));
-        this.tmpScale.set(1, paidOut, 1);
-        this.tmpSubMat.compose(this.tmpHook, this.tmpQuat, this.tmpScale);
-        this.cableMesh.setMatrixAt(cableCount++, this.tmpSubMat);
-        this.tmpScale.set(1, 1, 1);
-        this.tmpEuler.set(0, d.yaw, 0, 'YXZ');
-        this.tmpPos.copy(d.claw).addScaledVector(this.tmpDir, -0.3);
-        this.tmpQuat.multiply(this.tmpClawQuat.setFromEuler(this.tmpEuler));
-        this.tmpClawMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-      } else {
-        this.tmpClawMat.copy(this.tmpBodyMat);
-      }
-      const spread = paidOut > 0.06 ? 0.1 : 0.24;
-      for (const side of [-1, 1]) {
-        this.tmpPos.set(side * spread, paidOut > 0.06 ? 0.04 : -0.14, 0);
-        this.tmpEuler.set(0, 0, side * d.clawOpen, 'YXZ');
-        this.tmpQuat.setFromEuler(this.tmpEuler);
-        this.tmpLocalMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-        this.tmpSubMat.multiplyMatrices(this.tmpClawMat, this.tmpLocalMat);
-        this.clawMesh.setMatrixAt(clawCount++, this.tmpSubMat);
-      }
-
-      // Soft volumetric searchlight stretching ALL THE WAY to the floor (fades smoothly to 0!)
-      const activeBeamHeight = Math.max(0.45, drawY - 0.2 - beamFloorY);
-      const beamRadius = 0.35 + activeBeamHeight * 0.42;
-      const desiredVolOpacity = Math.min(0.32, targetBeamOpacity * 0.75);
-      d.beamIntensity = THREE.MathUtils.lerp(d.beamIntensity, desiredVolOpacity, Math.min(1, dt * 8));
+      d.beamIntensity = THREE.MathUtils.lerp(d.beamIntensity, Math.min(0.32, targetBeamOpacity * 0.75), Math.min(1, dt * 8));
       d.beamColorHex = beamColor;
       d.beamFloorY = beamFloorY;
-      d.beamVisible = d.beamIntensity > 0.008 && (d.state === 'seeking' || d.state === 'grappling' || d.state === 'lifting' || d.state === 'returning');
+      if (d.beamIntensity > 0.03 && !space.inHangar(d.pos.x, d.pos.y, d.pos.z)) this.litCandidates.push(d);
 
-      if (d.beamVisible) {
-        const bIdx = beamCount++;
-        this.tmpPos.set(d.pos.x, drawY - 0.2, d.pos.z);
-        this.tmpEuler.set(0, d.yaw, 0, 'YXZ');
-        this.tmpQuat.setFromEuler(this.tmpEuler);
-        this.tmpScale.set(beamRadius, activeBeamHeight, beamRadius);
-        this.tmpSubMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-        this.beamMesh.setMatrixAt(bIdx, this.tmpSubMat);
-        this.tmpColor.setHex(beamColor).multiplyScalar(d.beamIntensity);
-        this.beamMesh.setColorAt(bIdx, this.tmpColor);
-        this.beamPhases[bIdx] = d.hoverPhase;
-
-        // Soft Gaussian floor light-pool decal right beneath the drone
-        const poolOpacity = Math.min(0.55, d.beamIntensity * 1.65);
-        if (poolOpacity > 0.01) {
-          const pIdx = poolCount++;
-          const poolScale = beamRadius * 1.15;
-          this.tmpPos.set(d.pos.x, beamFloorY + 0.05, d.pos.z);
-          this.tmpQuat.identity();
-          this.tmpScale.set(poolScale, poolScale, poolScale);
-          this.tmpSubMat.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
-          this.floorPoolMesh.setMatrixAt(pIdx, this.tmpSubMat);
-          this.tmpColor.setHex(beamColor).multiplyScalar(poolOpacity);
-          this.floorPoolMesh.setColorAt(pIdx, this.tmpColor);
-        }
-
-        if (d.beamIntensity > 0.03) {
-          this.litCandidates.push(d);
-        }
-      }
+      const pose = this.pose;
+      pose.unit = d.id - 1;
+      pose.pos.copy(d.pos);
+      pose.vel.copy(d.vel);
+      pose.yaw = d.yaw;
+      pose.mood = this.moodOf(d);
+      pose.load = d.sling && target ? 1.25 - weightMul : 0;
+      pose.strain = Math.min(1, d.strain);
+      pose.claw.copy(d.claw);
+      pose.clawOpen = d.clawOpen;
+      this.lookFrom(d, target, pose.look);
+      pose.beam = d.beamIntensity;
+      pose.beamFloorY = beamFloorY;
+      this.rig.draw(pose);
+      this.drawn++;
     }
+    this.rig.end();
 
-    // Commit instance counts & dirty flags
-    this.hullMesh.count = bodyCount;
-    this.darkMetalMesh.count = bodyCount;
-    this.stripeMesh.count = bodyCount;
-    this.eyeMesh.count = bodyCount;
-    this.strobeMesh.count = bodyCount;
-    this.thrusterMesh.count = bodyCount;
-    this.rotorMesh.count = rotorCount;
-    this.clawMesh.count = clawCount;
-    this.cableMesh.count = cableCount;
-    this.beamMesh.count = beamCount;
-    this.floorPoolMesh.count = poolCount;
-
-    if (bodyCount > 0) {
-      this.hullMesh.instanceMatrix.needsUpdate = true;
-      this.darkMetalMesh.instanceMatrix.needsUpdate = true;
-      this.stripeMesh.instanceMatrix.needsUpdate = true;
-      this.eyeMesh.instanceMatrix.needsUpdate = true;
-      this.strobeMesh.instanceMatrix.needsUpdate = true;
-      if (this.strobeMesh.instanceColor) this.strobeMesh.instanceColor.needsUpdate = true;
-      this.thrusterMesh.instanceMatrix.needsUpdate = true;
-      if (this.thrusterMesh.instanceColor) this.thrusterMesh.instanceColor.needsUpdate = true;
-      this.thrusterPhaseAttr.needsUpdate = true;
-    }
-    if (rotorCount > 0) this.rotorMesh.instanceMatrix.needsUpdate = true;
-    if (clawCount > 0) this.clawMesh.instanceMatrix.needsUpdate = true;
-    if (cableCount > 0) this.cableMesh.instanceMatrix.needsUpdate = true;
-    if (beamCount > 0) {
-      this.beamMesh.instanceMatrix.needsUpdate = true;
-      if (this.beamMesh.instanceColor) this.beamMesh.instanceColor.needsUpdate = true;
-      this.beamPhaseAttr.needsUpdate = true;
-    }
-    if (poolCount > 0) {
-      this.floorPoolMesh.instanceMatrix.needsUpdate = true;
-      if (this.floorPoolMesh.instanceColor) this.floorPoolMesh.instanceColor.needsUpdate = true;
-    }
-
-    // Assign up to 6 pooled virtual PointLights to the most prominent active searchlight beams
+    // Assign up to 6 pooled virtual PointLights to the busiest work lights
     if (this.litCandidates.length > 1) {
       this.litCandidates.sort((a, b) => {
         const aScore =
@@ -1633,7 +1138,7 @@ export class CleanupDroneSwarm {
         continue;
       }
       light.color.setHex(d.beamColorHex);
-      // Position the pooled light right over the illuminated floor/corpse target so wet chitin & stone shine
+      // Right over the floor or corpse in the work light, so wet chitin and stone shine
       light.position.set(
         d.pos.x + d.vel.x * 0.05,
         Math.min(d.pos.y - 0.35, d.beamFloorY + 1.65),
