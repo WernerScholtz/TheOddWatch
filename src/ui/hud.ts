@@ -2,6 +2,7 @@ import { CinemaHud } from './cinemaHud';
 import { labMarkup, nodeDetailMarkup, pauseMarkup, upgradeTreeMarkup } from './menus';
 import { settingsMarkup, type SettingsTab, type SettingsView } from './settingsMarkup';
 import { deckPlanMarkup, difficultyName, titleMarkup } from './deckPlan';
+import { hudZoom } from '../game/overview';
 import { PlayHud } from './playHud';
 import { SectorPlans } from './sectorPlans';
 import type {
@@ -73,8 +74,7 @@ export class HudRenderer {
   constructor(root: HTMLElement, engine: XenocryptEngine) {
     this.root = root;
     const fit = (): void => {
-      const z = Math.max(0.6, Math.min(1.7, window.innerWidth / 1600, window.innerHeight / 860));
-      document.documentElement.style.setProperty('--ui-zoom', String(z));
+      document.documentElement.style.setProperty('--ui-zoom', String(hudZoom(window.innerWidth, window.innerHeight)));
     };
     fit();
     window.addEventListener('resize', fit);
@@ -260,7 +260,7 @@ export class HudRenderer {
         this.titlePicking,
         snap.totalUpgradeRanks,
         snap.maxUpgradeRanks,
-        snap.savedGame?.sectorId ?? null,
+        snap.savedGame?.mapId ?? null,
         snap.savedGame?.wave ?? null,
         snap.savedGame?.savedAt ?? null,
       ]);
@@ -286,7 +286,7 @@ export class HudRenderer {
     // Intermediate Sector Staging Console: structural cache key preserves slider/scroll focus!
     if (snap.mode === 'staging' || snap.mode === 'upgrades') {
       const clearSig = snap.lastClearReport
-        ? `${snap.lastClearReport.sectorId}|${snap.lastClearReport.grade}|${snap.lastClearReport.bonusScrap}|${snap.lastClearReport.kills}`
+        ? `${snap.lastClearReport.mapId ?? snap.lastClearReport.sectorId}|${snap.lastClearReport.grade}|${snap.lastClearReport.bonusScrap}|${snap.lastClearReport.kills}`
         : '';
       if (clearSig && clearSig !== this.prevClearReportSig) {
         this.prevClearReportSig = clearSig;
@@ -330,7 +330,7 @@ export class HudRenderer {
         snap.settings.graphics.showFps,
         snap.settings.gameplay.aimConvergence,
         kbSig,
-        summaries.map((s) => `${s.id}:${s.unlocked ? 1 : 0}:${s.cleared ? 1 : 0}:${s.bestGrade ?? ''}:${s.savedTowers}`).join(','),
+        summaries.map((s) => [s.unlocked, s.cleared, s.mapId, s.maps]),
       ]);
       if (stagingKey === this.lastKey) return;
       this.lastKey = stagingKey;
@@ -473,7 +473,7 @@ export class HudRenderer {
 
         this.bindActions();
         this.bindStagingControls();
-        this.mountSectorPlan();
+        this.sectorPlans.mount(this.contentEl);
         if (tabId === 'settings') {
           this.bindSettingsControls();
         }
@@ -493,17 +493,10 @@ export class HudRenderer {
 
     this.bindActions();
     this.bindStagingControls();
-    this.mountSectorPlan();
+    this.sectorPlans.mount(this.contentEl);
     if (tabId === 'settings') {
       this.bindSettingsControls();
     }
-  }
-
-  /** The staging markup is rebuilt around the same blueprint canvases */
-  private mountSectorPlan(): void {
-    this.contentEl.querySelectorAll<HTMLElement>('[data-plan]').forEach((slot) => {
-      slot.append(this.sectorPlans.get(slot.dataset.plan as MapId));
-    });
   }
 
   private bindStagingControls(): void {
@@ -533,6 +526,15 @@ export class HudRenderer {
       };
       el.onpointerenter = show;
       el.onfocus = show;
+    });
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-map]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.chooseMap(el.dataset.map as MapId);
+        // The list was drawn anew under the pointer: keep the keyboard where it was
+        this.contentEl.querySelector<HTMLElement>(`[data-map="${el.dataset.map}"]`)?.focus({ preventScroll: true });
+      };
     });
 
     this.contentEl.querySelectorAll<HTMLElement>('[data-select-sector]').forEach((el) => {

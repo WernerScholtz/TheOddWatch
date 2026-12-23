@@ -1,11 +1,12 @@
 import type { HudSnapshot, PatchMood, TowerType, WeaponId } from '../types';
 import { ALIEN_SPECIES, TOWERS, TOWER_MAP, WEAPONS, WEAPON_MAP } from '../game/data';
 import { SECTORS } from '../game/sectors';
+import { hudZoom } from '../game/overview';
 import { formatKeyCode } from '../game/settings';
 import type { XenocryptEngine } from '../game/engine';
 import { ICONS, onIconsReady } from '../graphics/iconStudio';
 import { Minimap } from './minimap';
-import { defenseLegendMarkup } from './defenseMarks';
+import { mapLegendMarkup } from './defenseMarks';
 import { renderPatchPortrait, renderSolarisPortrait } from './portraits';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -110,7 +111,7 @@ export class PlayHud {
     host.replaceChildren(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-r]').forEach((el) => this.els.set(el.dataset.r as string, el));
     this.el('map').replaceWith(this.minimap.el);
-    this.el('legend').innerHTML = defenseLegendMarkup();
+    this.el('legend').innerHTML = mapLegendMarkup();
     this.el('slots').innerHTML =
       TOWERS.map(
         (t) => `<button class="ph-slot" data-build="${t.type}"><kbd>${t.slotKey}</kbd>${iconImg(t.type)}<span class="ph-cost"></span></button>`
@@ -129,7 +130,7 @@ export class PlayHud {
       window.removeEventListener('resize', this.fit);
       return;
     }
-    const z = Math.max(0.6, Math.min(1.7, Math.min(window.innerWidth / 1600, window.innerHeight / 860)));
+    const z = hudZoom(window.innerWidth, window.innerHeight);
     this.root.style.zoom = String(z);
     this.root.style.width = `${window.innerWidth / z}px`;
     this.root.style.height = `${window.innerHeight / z}px`;
@@ -202,7 +203,7 @@ export class PlayHud {
   }
 
   private updateCore(s: HudSnapshot): void {
-    this.text('sector', s.sectorName ?? s.playerZone);
+    this.text('sector', s.placeName ?? s.playerZone);
     this.text('coreNum', num(s.coreHp));
     const k = s.coreHp / Math.max(1, s.coreMaxHp);
     this.fill('coreFill', k);

@@ -51,3 +51,8 @@ export const MAP_MAP = Object.fromEntries(MAPS.map((m) => [m.mapId, m])) as Reco
 export function mapsOf(sector: SectorId): SectorDef[] {
   return MAPS.filter((m) => m.id === sector && !m.retired);
 }
+
+/** What to call a map in one breath: just the sector (`alone`) when it has no other maps */
+export function placeName(m: SectorDef, alone = m.name): string {
+  return MAPS.some((other) => other.id === m.id && other !== m) ? `${m.shortName}: ${m.mapName}` : alone;
+}

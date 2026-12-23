@@ -1,10 +1,11 @@
-import type { HudSnapshot, SectorId, SectorSummaryHud } from '../types';
+import type { HudSnapshot, MapSummaryHud, SectorId, SectorSummaryHud } from '../types';
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from '../game/data';
 import { DIFFICULTIES, DIFFICULTY_MAP } from '../game/difficulty';
 import { renderPatchPortrait, renderSolarisPortrait } from './portraits';
 import { iconImg } from './playHud';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const sentence = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const num = (n: number): string => Math.round(n).toLocaleString('en-US');
 
 /**
@@ -33,6 +34,28 @@ const BRIEF: Record<SectorId, string> = {
   atrium: 'The heart of the ark. If this falls, nothing behind it matters.',
 };
 
+/** 'Cephalid Mind-Squid' is a squid to everyone who has met one */
+const shortSpecies = (name: string): string => name.split(/[ -]/).pop() ?? name;
+
+const defenses = (n: number): string => `${n} ${n === 1 ? 'defense' : 'defenses'}`;
+
+/** The maps of a sector, one drawing each. The pressed one is where Deploy goes */
+function mapChooser(maps: MapSummaryHud[]): string {
+  if (maps.length < 2) return '';
+  const row = (m: MapSummaryHud): string => {
+    const facts = [
+      m.bestGrade ? `<b class="g-${m.bestGrade}">Grade ${m.bestGrade}</b>` : '',
+      m.savedTowers > 0 ? `<span class="stand">${defenses(m.savedTowers)}</span>` : '',
+      `<span>${m.waveCount} waves</span>`,
+    ];
+    return `<li><button data-map="${m.id}" aria-pressed="${m.chosen}" class="${m.chosen ? 'on' : ''}">
+      <span class="dp-art" data-plan="${m.id}"></span>
+      <span class="dp-map-text"><strong>${esc(m.name)}</strong><span class="dp-facts">${facts.join('')}</span><span class="dp-blurb">${esc(m.blurb)}</span></span>
+    </button></li>`;
+  };
+  return `<h4>Choose a map</h4><ul class="dp-maps">${maps.map(row).join('')}</ul>`;
+}
+
 export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: SectorSummaryHud): string {
   const open = (s: SectorSummaryHud): boolean => s.unlocked || Boolean(snap.showcaseAllSectorsUnlocked);
   const drawn = new Set<string>();
@@ -53,17 +76,20 @@ export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: 
     .map((s) => {
       const [x, y, w] = PLACE[s.id];
       const state = s.cleared ? 'held' : open(s) ? (s.isRecommendedNext ? 'open next' : 'open') : 'shut';
-      const note = s.cleared ? `Held, grade ${s.bestGrade ?? 'C'}` : open(s) ? (s.isRecommendedNext ? 'Next' : `${s.waveCount} waves`) : 'Sealed';
-      return `<button class="dp-room ${state}${s.id === sel.id ? ' sel' : ''}" style="left:${x}%;top:${y}%;width:${w}%" data-select-sector="${s.id}" aria-pressed="${s.id === sel.id}"><span class="dp-art" data-plan="${s.mapId}"></span><b>${esc(s.shortName)}</b><small>${note}</small></button>`;
+      const held = s.bestGrade ? `Held, grade ${s.bestGrade}` : s.maps.length > 1 ? 'Held, not on this map' : 'Held';
+      const note = s.cleared ? held : open(s) ? (s.isRecommendedNext ? 'Next' : `${s.waveCount} waves`) : 'Sealed';
+      const sheets = s.maps.length > 2 ? ' pile' : s.maps.length > 1 ? ' pair' : '';
+      return `<button class="dp-room ${state}${sheets}${s.id === sel.id ? ' sel' : ''}" style="left:${x}%;top:${y}%;width:${w}%" data-select-sector="${s.id}" aria-pressed="${s.id === sel.id}"><span class="dp-art" data-plan="${s.mapId}"></span><b>${esc(s.shortName)}</b><small>${note}</small></button>`;
     })
     .join('');
 
+  const several = (id: SectorId): boolean => (all.find((s) => s.id === id)?.maps.length ?? 0) > 1;
   const r = snap.lastClearReport;
   const report = r
     ? `<div class="dp-report">
         <div class="dp-grade g-${r.grade}">${r.grade}</div>
         <div>
-          <h3>${esc(r.sectorName)} is ours</h3>
+          <h3>${esc(r.sectorName)} is ours${several(r.sectorId) && r.mapName ? `<small>${esc(r.mapName)}</small>` : ''}</h3>
           <p class="dp-nums"><b>${r.kills}</b> aliens <b>${Math.round(r.coreHpPct)}%</b> core left <b>${Math.floor(r.durationSec / 60)}:${String(Math.round(r.durationSec % 60)).padStart(2, '0')}</b> on the clock <b class="gold">+${num(r.bonusScrap)}</b> scrap</p>
           <div class="dp-said">${r.debriefSpeaker === 'patch' ? renderPatchPortrait('happy') : renderSolarisPortrait()}<p>${esc(r.debriefText)}</p></div>
         </div>
@@ -81,6 +107,13 @@ export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: 
   const ready = open(sel);
   const gear = [...sel.unlocksWeapons.map((w) => [iconImg('w:' + w), WEAPON_MAP[w].shortName]), ...sel.unlocksTowers.map((t) => [iconImg(t), TOWER_MAP[t].shortName])];
   const endless = sel.cleared || snap.showcaseAllSectorsUnlocked;
+  const map = sel.maps.find((m) => m.chosen);
+  // The chooser already lists these for every map
+  const facts = [
+    sel.maps.length > 1 ? '' : `${sel.waveCount} waves`,
+    sel.maps.length > 1 || sel.savedTowers === 0 ? '' : `${defenses(sel.savedTowers)} still standing`,
+    map && map.endlessBest > 0 ? `endless record wave ${map.endlessBest}` : '',
+  ].filter(Boolean);
   return `
     <div class="dp">
       <section class="dp-map">
@@ -96,16 +129,16 @@ export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: 
       </section>
 
       <aside class="dp-brief">
-        <p class="dp-where">Sector ${sel.index + 1} of ${all.length}</p>
         <h2>${esc(sel.name)}</h2>
         <p class="dp-line">${BRIEF[sel.id]}</p>
-        <h4>Expect</h4>
-        <ul class="dp-foes">${sel.enemyPreview.map((id) => `<li>${iconImg(id)}<span>${esc(ALIEN_SPECIES[id].name)}</span></li>`).join('')}</ul>
-        ${gear.length > 0 ? `<h4>You get</h4><ul class="dp-gear">${gear.map(([i, n]) => `<li>${i}<span>${esc(n)}</span></li>`).join('')}</ul>` : ''}
-        <h4>In the room</h4>
-        <p class="dp-props">${sel.propLabels.map((p) => esc(p.charAt(0) + p.slice(1).toLowerCase())).join(', ')}</p>
+        ${mapChooser(sel.maps)}
+        <div class="dp-kit">
+          <section><h4>Expect</h4><ul class="dp-foes">${sel.enemyPreview.map((id) => `<li title="${esc(ALIEN_SPECIES[id].name)}">${iconImg(id)}<span>${esc(shortSpecies(ALIEN_SPECIES[id].name))}</span></li>`).join('')}</ul></section>
+          ${gear.length > 0 ? `<section><h4>You get</h4><ul class="dp-gear">${gear.map(([i, n]) => `<li>${i}<span>${esc(n)}</span></li>`).join('')}</ul></section>` : ''}
+        </div>
+        <p class="dp-props"><span>In the room</span> ${esc(sentence(sel.propLabels.join(', ').toLowerCase()))}</p>
         <div class="dp-go">
-          <p>${sel.waveCount} waves${sel.savedTowers > 0 ? `, ${sel.savedTowers} defenses still standing` : ''}</p>
+          ${facts.length > 0 ? `<p>${sentence(facts.join(', '))}</p>` : ''}
           ${
             ready
               ? `<button class="mbtn big" data-act="deploy-selected">Deploy</button>${endless ? `<button class="mbtn" data-act="deploy-endless" title="No last wave. See how far you get.">Endless</button>` : ''}`
@@ -135,7 +168,7 @@ export function titleMarkup(snap: HudSnapshot, picking: boolean): string {
         <button class="tt-back" data-title-view="main">Back</button>
       </div>`
     : `<nav class="tt-menu">
-        ${save ? `<button class="lead" data-act="continue-game">Continue<small>${esc(save.sectorShortName)}, wave ${save.wave}</small></button>` : ''}
+        ${save ? `<button class="lead" data-act="continue-game">Continue<small>${esc(save.placeName)}, wave ${save.wave}</small></button>` : ''}
         <button class="${save ? '' : 'lead'}" data-title-view="new">New game</button>
         <button data-act="open-staging">Deck plan</button>
         <button data-act="open-tree">Upgrades</button>

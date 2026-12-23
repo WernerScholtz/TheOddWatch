@@ -250,21 +250,22 @@
 .ph-right {
   right: 24px;
   top: 22px;
-  width: 288px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
 }
+/* Its width follows the shape of the map: see minimap.ts */
 .ph .minimap {
-  width: 100%;
   padding: 0;
   border: 0;
   background: rgba(6, 8, 9, 0.55);
 }
 .ph .minimap-alert {
   font: 700 19px var(--font-display);
-  letter-spacing: 0;
-  text-transform: none;
 }
 .ph-guns {
   display: none;
+  width: 288px;
   margin-top: 12px;
   padding: 8px 10px 9px;
   border-radius: 5px;
@@ -314,22 +315,38 @@
 .ph-gunrow.load b { font-size: 13px; }
 .ph-gunrow.load i { background: rgba(255, 174, 74, 0.5); }
 
-/* Key to the marks, only while the large map is up */
+/* The large map takes the middle of the screen, and the place of the minimap. Panels that move for it are
+   listed in game/overview.ts, which keeps the decks clear of them: change both together */
 .ph-legend {
   position: absolute;
-  left: 28px;
-  top: 190px;
+  left: 50%;
+  top: 10px;
   display: none;
-  flex-direction: column;
-  gap: 4px;
-  padding: 9px 14px 9px 9px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+  width: 880px;
+  padding: 5px 14px 6px;
+  transform: translateX(-50%);
   background: var(--ink);
   font-size: 15px;
 }
 .ph.tactical .ph-legend { display: flex; }
 .ph.tactical.over .ph-legend { display: none; }
-.ph-legend span { display: flex; align-items: center; gap: 9px; }
-.ph-legend img { width: 20px; height: 20px; }
+.ph-legend span { display: flex; align-items: center; gap: 6px; }
+.ph-legend img { width: 24px; height: 24px; }
+.ph.tactical .ph-right { display: none; }
+.ph.tactical .ph-wave {
+  left: auto;
+  right: 24px;
+  width: 288px;
+  transform: none;
+  text-align: right;
+}
+.ph.tactical :is(.ph-pips, .ph-next) { justify-content: flex-end; }
+.ph.tactical .ph-bar.horde.on { width: 100%; margin-right: 0; }
+.ph.tactical .ph-tower { top: auto; bottom: 250px; }
+.ph.tactical :is(.ph-warn, .ph-prompt) { top: auto; bottom: 160px; }
 
 /* Announcements */
 .ph-banner {

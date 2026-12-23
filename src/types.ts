@@ -84,6 +84,9 @@ export interface SectorSummaryHud {
 export interface SectorClearReport {
   sectorId: SectorId;
   sectorName: string;
+  /** The map it was held on. Missing in reports from saves older than the second maps */
+  mapId?: MapId;
+  mapName?: string;
   nextSectorId: SectorId | null;
   nextSectorName: string | null;
   wavesCleared: number;
@@ -479,6 +482,8 @@ export interface HudSnapshot {
   totalSectors?: number;
   sectorName?: string;
   sectorShortName?: string;
+  /** Sector and map in one line, see `placeName` */
+  placeName?: string;
   sectorAreaSqm?: number;
   totalPlayableAreaSqm?: number;
   areaMultiplier?: number;

@@ -347,6 +347,53 @@ export class SectorTerrain {
     return { ...base, nx: nx * s, ny: 0, nz: nz * s, kind: 'wall' };
   }
 
+  /**
+   * The same for a ray that comes down from above the hull, as on the large map. Full-height walls are drawn
+   * from the inside only, so the eye goes through their backs, and tunnel roofs are taken off: this finds the
+   * deck, ledge or wall face that is seen there.
+   */
+  public raycastFromAbove(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxDist: number): TerrainHit | null {
+    if (dy > -0.05) return null;
+    const stride = 0.2;
+    const end = Math.min(maxDist, (this.minY - 0.5 - oy) / dy);
+    let inRoom = false;
+    for (let t = Math.max(0, (this.ceilingY - oy) / dy); t < end; t += stride) {
+      const li = this.layerIndexAt(ox + dx * t, oz + dz * t);
+      const top = this.layerHeight(li, ox + dx * t, oz + dz * t);
+      if (top > this.ceilingY - 0.05) {
+        if (!inRoom) continue;
+      } else if (oy + dy * t > top) {
+        inRoom = true;
+        continue;
+      }
+      // Came in below the deck, so this is the outside of the hull
+      if (!inRoom) return null;
+      // Went under between the last step and this one: onto the deck, or into the side of something
+      let a = Math.max(0, t - stride);
+      let b = t;
+      for (let i = 0; i < 8; i++) {
+        const m = (a + b) / 2;
+        const x = ox + dx * m;
+        const z = oz + dz * m;
+        if (oy + dy * m > this.layerHeight(this.layerIndexAt(x, z), x, z)) a = m;
+        else b = m;
+      }
+      const x = ox + dx * a;
+      const y = oy + dy * a;
+      const z = oz + dz * a;
+      const at = this.layerIndexAt(x, z);
+      if (Math.abs(y - this.layerHeight(at, x, z)) < 0.12) {
+        const [sx, sz] = this.slopeNormal(at, x, z);
+        const l = Math.hypot(sx, 1, sz);
+        return { x, y, z, dist: a, nx: sx / l, ny: 1 / l, nz: sz / l, kind: 'floor' };
+      }
+      const [nx, nz] = this.gradient(this.faceD, x, z);
+      const s = nx * dx + nz * dz > 0 ? -1 : 1;
+      return { x, y, z, dist: a, nx: nx * s, ny: 0, nz: nz * s, kind: 'wall' };
+    }
+    return null;
+  }
+
   public hasLineOfSight(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
     const dx = x1 - x0;
     const dy = y1 - y0;
