@@ -150,7 +150,8 @@ import {
   updateAlienRigAnimation,
 } from '../entities/aliens';
 import { trapHitsBay } from '../world/droneBays';
-import { CleanupDroneSwarm, type CorpseTarget } from '../entities/cleanupDrones';
+import { FlightSpace } from '../world/flightSpace';
+import { CleanupDroneSwarm, type CorpseTarget, type FlightMover } from '../entities/cleanupDrones';
 import { createTowerRig, disposeTowerRig } from '../entities/towers';
 import { isLaunchTrap } from '../entities/trapRigs';
 import { createPlayerRig, type PlayerVisualRig } from '../entities/player';
@@ -198,6 +199,8 @@ export class XenocryptEngine {
   private lab: SpecimenLab;
   private playerRig: PlayerVisualRig;
   private cleanupSwarm!: CleanupDroneSwarm;
+  private flightSpace!: FlightSpace;
+  private readonly flightMovers: FlightMover[] = [];
   /** Camera pinned by the debug API until cleared */
   private debugCam: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
   private corpseTargetsScratch: CorpseTarget[] = [];
@@ -646,14 +649,15 @@ export class XenocryptEngine {
           disposeAlienRig(removed.rig);
         }
       },
-      onEvent: (kind, pos) => {
-        if (kind === 'hatch_open') this.sound.playDroneHatch(pos);
+      onEvent: (kind, pos, force = 0) => {
+        if (kind === 'bump') {
+          this.sound.playCarcassBump(pos, force);
+          if (force > 0.3) this.spawnBurst(pos.x, pos.y, pos.z, 2 + Math.round(force * 4), '#ffb45a', 3.2);
+        } else if (kind === 'hatch_open') this.sound.playDroneHatch(pos);
         else if (kind === 'grab') this.sound.playDronePickup(pos);
         else if (kind === 'deposit') this.sound.playDroneDeposit(pos);
       },
-      deckAt: (x, z) => this.groundY(x, z),
-      ceilingAt: (x, z) => this.terrain.ceilingAt(x, z),
-      slideAlongWalls: (x, z) => this.pathfinder.resolveAirCollisions(x, z, 0.9),
+      movers: () => this.listFlightMovers(),
     });
     this.gameplayGroup.add(this.cleanupSwarm.group);
 
@@ -820,7 +824,7 @@ export class XenocryptEngine {
     // Pre-compile instanced cleanup drone shaders & floor-pool texture against active graphics settings
     this.cleanupSwarm.warmup(this.renderer, this.camera, this.scene);
     this.lightPool.captureLights(this.dungeon.group, { excludeRoot: this.lab.group });
-    this.cleanupSwarm.setHatches(this.dungeon.droneHatches);
+    this.chartFlightSpace();
     const existingSave = loadSaveGame();
     // Always open on the title: audio needs a click anyway, and "Continue" is one press away
     if (existingSave) this.savedGameSummary = buildSaveSummary(existingSave);
@@ -1529,7 +1533,7 @@ export class XenocryptEngine {
     this.lightPool.captureLights(this.dungeon.group, {
       excludeRoot: this.lab.group,
     });
-    this.cleanupSwarm.setHatches(this.dungeon.droneHatches);
+    this.chartFlightSpace();
     this.pathfinder.configureForSector(nextSector);
 
     // Position Patch cleanly at this sector's spawn terrace
@@ -2144,6 +2148,55 @@ export class XenocryptEngine {
     };
     this.aliens.push(entity);
     return entity;
+  }
+
+  /** Scans the active sector for everything a drone could fly into, and points the swarm at its doorways */
+  private chartFlightSpace(): void {
+    const sector = this.activeSector;
+    const dungeon = this.dungeon as SectorDungeonVisuals;
+    const atrium = sector.isFinale;
+    let x = 0;
+    let z = 0;
+    for (const [c, r] of sector.coreTiles) {
+      const [wx, wz] = sectorGridToWorld(sector, c, r);
+      x += wx / sector.coreTiles.length;
+      z += wz / sector.coreTiles.length;
+    }
+    const deck = this.terrain.heightAt(x, z);
+    // The core's rings and the vault's warp ring turn, so they count as solid all the way round
+    const posts = [{ x, z, r: atrium ? 6.4 : 4.6, y0: deck, y1: deck + (atrium ? 11 : 8.2) }];
+    const balls: Array<{ x: number; y: number; z: number; r: number }> = [];
+    if (sector.id === 'xenocrypt') {
+      const [bx, bz] = sectorGridToWorld(sector, 35.5, 26.5);
+      balls.push({ x: bx, y: 19.4, z: bz, r: 10.2 });
+    }
+    this.flightSpace = new FlightSpace(this.terrain, dungeon.group, dungeon.droneHatches, {
+      skip: new Set<THREE.Object3D>([dungeon.spaceExterior.group, dungeon.buildGhost, dungeon.spores, ...dungeon.wallSurfaces]),
+      balls,
+      posts,
+    });
+    this.cleanupSwarm.setHatches(dungeon.droneHatches, this.flightSpace);
+  }
+
+  /** Living aliens and Patch, as upright capsules that drones and their loads keep out of */
+  private listFlightMovers(): FlightMover[] {
+    const list = this.flightMovers;
+    let n = 0;
+    const put = (x: number, y: number, z: number, r: number, h: number): void => {
+      const m = (list[n++] ??= { x: 0, y: 0, z: 0, r: 0, h: 0 });
+      m.x = x;
+      m.y = y;
+      m.z = z;
+      m.r = r;
+      m.h = h;
+    };
+    for (const a of this.aliens) {
+      if (a.dead) continue;
+      put(a.pos.x, a.pos.y + a.hoverY + a.ai.airOffsetY + (a.flying ? 1 : 0), a.pos.z, a.radius, Math.max(a.radius * 2, ALIEN_SPECIES[a.species].height));
+    }
+    if (this.mode === 'play') put(this.playerPos.x, this.playerPos.y, this.playerPos.z, 0.6, 2);
+    list.length = n;
+    return list;
   }
 
   public clearAliens(): void {
@@ -4626,7 +4679,7 @@ export class XenocryptEngine {
         this.corpseTargetsScratch.push(a);
       }
     }
-    this.cleanupSwarm.update(this.elapsed, sdt, this.corpseTargetsScratch);
+    this.cleanupSwarm.update(this.elapsed, sdt, this.corpseTargetsScratch, this.towers);
     this.updateProjectiles(sdt);
     this.updateVortices(sdt);
     this.corePortals.update(sdt, this.elapsed);

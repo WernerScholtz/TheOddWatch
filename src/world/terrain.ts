@@ -148,6 +148,12 @@ export class SectorTerrain {
     return i < 0 ? this.ceilingY : this.roofs[i].y;
   }
 
+  /** Tunnel roof slab over a point */
+  public roofAt(x: number, z: number): TerrainRoof | null {
+    const i = this.roofIndexAt(x, z);
+    return i < 0 ? null : this.roofs[i];
+  }
+
   public isWalkable(x: number, z: number): boolean {
     const k = this.kindAt(x, z);
     return k === 'floor' || k === 'slope';

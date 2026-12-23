@@ -1810,6 +1810,15 @@ export class SoundEngine {
     this.noiseAt(out.in, 'pink', 0.02, 0.12, 1400, 640, 2.0, 'bandpass', 0.07, 0.006);
   }
 
+  /** A carried body knocks against something, or grates along it. `force` runs from 0 to 1. */
+  public playCarcassBump(pos: AudioPos | undefined, force: number): void {
+    if (!this.canPlay('carcass_bump', 110, false)) return;
+    const out = this.createVoiceOutput(this.getSpatial(pos, 0.16), 0.16 + force * 0.26);
+    if (!out) return;
+    this.oscAt(out.in, 0, 92 + force * 40, 46, 0.13, 'sine', 0.2, 0.004);
+    this.noiseAt(out.in, 'pink', 0, 0.1 + force * 0.1, 900 + force * 700, 300, 1.6, 'bandpass', 0.12, 0.005);
+  }
+
   // ===================== PATCH & RADIO COMMS =====================
 
   private dualChirp(

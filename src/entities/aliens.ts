@@ -4573,6 +4573,51 @@ function clampParticleStep(p: VerletParticle, maxStep: number): void {
   }
 }
 
+/** Set while a ragdoll that hangs from a drone is being stepped: its limbs feel the ride and touch the ship */
+let slung: {
+  world: RagdollWorld;
+  /** Pull on the limbs (m/s²) in the rig's own frame, as the body speeds up, slows down and falls */
+  ax: number;
+  ay: number;
+  az: number;
+  /** The rig's place in the world */
+  x: number;
+  y: number;
+  z: number;
+  cos: number;
+  sin: number;
+} | null = null;
+const limbContact: RagdollContact = { nx: 0, ny: 1, nz: 0 };
+
+function dragParticle(p: VerletParticle, dt: number): void {
+  if (!slung) return;
+  p.pos.x += slung.ax * dt * dt;
+  p.pos.y += slung.ay * dt * dt;
+  p.pos.z += slung.az * dt * dt;
+}
+
+function collideParticle(p: VerletParticle): void {
+  if (!slung) return;
+  const { cos, sin } = slung;
+  let x = slung.x + p.pos.x * cos + p.pos.z * sin;
+  let y = slung.y + p.pos.y;
+  let z = slung.z - p.pos.x * sin + p.pos.z * cos;
+  let hit = false;
+  for (let i = 0; i < 2; i++) {
+    const d = slung.world.contact(x, y, z, p.radius, limbContact);
+    if (d <= 0) break;
+    hit = true;
+    x += limbContact.nx * d;
+    y += limbContact.ny * d;
+    z += limbContact.nz * d;
+  }
+  if (!hit) return;
+  const wx = x - slung.x;
+  const wz = z - slung.z;
+  p.pos.set(wx * cos - wz * sin, y - slung.y, wx * sin + wz * cos);
+  p.prev.lerp(p.pos, 0.4);
+}
+
 function createVerletParticle(pos: THREE.Vector3, radius: number, invMass = 1): VerletParticle {
   return {
     pos: pos.clone(),
@@ -4874,6 +4919,7 @@ function stepTentacleRagdoll(
         p.pos.x += vx;
         p.pos.y += vy + gravStep;
         p.pos.z += vz;
+        dragParticle(p, subDt);
       }
     }
 
@@ -4934,6 +4980,7 @@ function stepTentacleRagdoll(
         }
       }
     }
+    if (slung) for (const ch of sys.chains) for (let i = 1; i < ch.nodes.length; i++) collideParticle(ch.nodes[i]);
   }
 
   for (let ci = 0; ci < sys.chains.length; ci++) {
@@ -5714,7 +5761,9 @@ function stepLimbRagdolls(
         tp.pos.x += tvx + (chain.curlBias > 0 ? -chain.splayDir.x * 7.5 * chain.curlBias * subDt * subDt : chain.splayDir.x * (tOnFloor ? 0.0 : 2.6 * subDt * subDt));
         tp.pos.y += tvy + gravStep;
         tp.pos.z += tvz + (chain.curlBias > 0 ? -chain.splayDir.z * 3.0 * chain.curlBias * subDt * subDt : chain.splayDir.z * (tOnFloor ? 0.0 : 2.6 * subDt * subDt));
+        dragParticle(tp, subDt);
       }
+      dragParticle(k, subDt);
 
       for (let iter = 0; iter < 3; iter++) {
         tmpVecA.subVectors(k.pos, hipRoot);
@@ -5752,6 +5801,8 @@ function stepLimbRagdolls(
           }
         }
       }
+      collideParticle(k);
+      if (chain.tip) collideParticle(chain.tip);
     }
 
     tmpVecA.subVectors(chain.knee.pos, hipRoot);
@@ -5811,6 +5862,7 @@ function stepHeadRagdoll(rig: AlienVisualRig, headState: HeadRagdollState, dt: n
   tp.pos.x += vx + headState.tiltBias.x * (onFloor ? 0 : 4.2 * dt * dt);
   tp.pos.y += vy - 20.0 * dt * dt;
   tp.pos.z += vz + headState.tiltBias.z * (onFloor ? 0 : 4.2 * dt * dt);
+  dragParticle(tp, dt);
 
   tmpVecA.subVectors(tp.pos, neckRoot);
   const d = tmpVecA.length();
@@ -5826,6 +5878,7 @@ function stepHeadRagdoll(rig: AlienVisualRig, headState: HeadRagdollState, dt: n
     const d2 = tmpVecA.length();
     if (d2 > 1e-4) tp.pos.copy(neckRoot).addScaledVector(tmpVecA, headState.len / d2);
   }
+  collideParticle(tp);
 
   tmpVecA.subVectors(tp.pos, neckRoot);
   if (tmpVecA.lengthSq() > 1e-6) {
@@ -5880,6 +5933,7 @@ function stepTailRagdoll(rig: AlienVisualRig, tail: TailRagdollState, dt: number
       p.pos.x += vx + curl;
       p.pos.y += vy + gravStep;
       p.pos.z += vz;
+      dragParticle(p, subDt);
     }
 
     for (let iter = 0; iter < 4; iter++) {
@@ -5898,6 +5952,7 @@ function stepTailRagdoll(rig: AlienVisualRig, tail: TailRagdollState, dt: number
         }
       }
     }
+    for (let i = 1; i < tail.nodes.length; i++) collideParticle(tail.nodes[i]);
   }
 
   rig.root.updateMatrixWorld(true);
@@ -6031,6 +6086,256 @@ function applyRagdollDeathStep(rig: AlienVisualRig, dt: number, p: number): numb
   void tmpVecE;
   void tmpEuler;
   return maxSubSpeed;
+}
+
+export interface RagdollContact {
+  nx: number;
+  ny: number;
+  nz: number;
+}
+
+/** Whatever a loose body can bump into */
+export interface RagdollWorld {
+  /** How deep a ball sits in something solid (0 = clear), with the way out */
+  contact: (x: number, y: number, z: number, r: number, out: RagdollContact) => number;
+}
+
+/** The torso of a dead alien as one rigid body in the world; head, limbs, tail and tentacles trail from it */
+export interface SlungAlien {
+  /** Centre of mass */
+  pos: THREE.Vector3;
+  quat: THREE.Quaternion;
+  vel: THREE.Vector3;
+  spin: THREE.Vector3;
+  /** Balls that touch things, relative to the centre of mass and unrotated */
+  balls: Array<{ at: THREE.Vector3; r: number }>;
+  /** Torso origin seen from the centre of mass */
+  origin: THREE.Vector3;
+  /** Where the claw holds on */
+  grip: THREE.Vector3;
+  invInertia: number;
+  yaw: number;
+  /** Height of the centre of mass over the rig's root */
+  lift: number;
+  /** 0..0.5: how far it is crushed together to get through a gap */
+  squeeze: number;
+  /** Strongest bump of the last step (m/s), where, and whether anything is touching */
+  bump: number;
+  bumpAt: THREE.Vector3;
+  touching: boolean;
+}
+
+/** Top of the torso as it lies: where a claw takes hold */
+export function alienGripPoint(rig: AlienVisualRig, out: THREE.Vector3): THREE.Vector3 {
+  let main = rig.ragdollBodySpheres?.[0];
+  for (const b of rig.ragdollBodySpheres ?? []) if (b.radius > main!.radius) main = b;
+  if (!main) return out.copy(rig.root.position);
+  out.copy(main.center).multiply(rig.body.scale).applyEuler(rig.body.rotation).add(rig.body.position).multiply(rig.root.scale);
+  out.applyEuler(rig.root.rotation).add(rig.root.position);
+  out.y += main.radius * 0.7 * rig.root.scale.y;
+  return out;
+}
+
+/** Turns a settled corpse into a loose body that can be lifted. `side` (-1..1) shifts the grip off centre. */
+export function slingAlien(rig: AlienVisualRig, side: number): SlungAlien {
+  const rd = rig.ragdoll;
+  const root = rig.root;
+  const yaw = tmpEuler.setFromQuaternion(root.quaternion, 'YXZ').y;
+  const upright = new THREE.Quaternion().setFromAxisAngle(tmpRootYAxis.set(0, 1, 0), yaw);
+  const tilt = upright.clone().invert().multiply(root.quaternion);
+  const bodyQuat = upright.clone().multiply(tilt).multiply(tmpBodyQuat.setFromEuler(rig.body.rotation));
+  const bodyPos = rig.body.position.clone().multiply(root.scale).applyQuaternion(root.quaternion).add(root.position);
+
+  const s = rig.body.scale;
+  const spheres = rig.ragdollBodySpheres ?? [{ center: new THREE.Vector3(0, 0.6, 0), radius: 0.5 }];
+  const com = new THREE.Vector3();
+  let mass = 0;
+  let main = 0;
+  spheres.forEach((b, i) => {
+    const m = b.radius ** 3;
+    com.addScaledVector(b.center, m);
+    mass += m;
+    if (b.radius > spheres[main].radius) main = i;
+  });
+  com.divideScalar(mass).multiply(s);
+  const balls = spheres.map((b) => ({ at: b.center.clone().multiply(s).sub(com), r: b.radius * 0.94 }));
+  let inertia = 0;
+  spheres.forEach((b, i) => (inertia += (b.radius ** 3 / mass) * (0.4 * b.radius * b.radius + balls[i].at.lengthSq())));
+
+  // Held by whichever side of the torso faces up, a little off centre so it hangs crooked
+  const inv = bodyQuat.clone().invert();
+  const grip = new THREE.Vector3(side * 0.45, 0.85, side * 0.2).normalize().applyQuaternion(inv).multiplyScalar(balls[main].r).add(balls[main].at);
+  const pos = com.clone().applyQuaternion(bodyQuat).add(bodyPos);
+
+  // The root stops leaning and moves under the centre of mass, taking the loose parts along
+  const lift = pos.y - root.position.y;
+  const shift = new THREE.Vector3(root.position.x - pos.x, 0, root.position.z - pos.z).applyQuaternion(upright.clone().invert());
+  const move = (p: VerletParticle): void => {
+    p.pos.applyQuaternion(tilt).add(shift);
+    p.prev.applyQuaternion(tilt).add(shift);
+  };
+  if (rd) {
+    for (const ch of [...rd.legs, ...rd.arms]) {
+      move(ch.knee);
+      if (ch.tip) move(ch.tip);
+      ch.splayDir.multiplyScalar(0.3);
+    }
+    if (rd.head) move(rd.head.tip);
+    rd.tail?.nodes.forEach(move);
+  }
+  if (rig.ragdollTentacles) for (const ch of rig.ragdollTentacles.chains) ch.nodes.forEach(move);
+  rig.deathSettled = false;
+
+  return {
+    pos,
+    quat: bodyQuat,
+    vel: new THREE.Vector3(),
+    spin: new THREE.Vector3(side * 1.1, side * 0.8, -side * 0.7),
+    balls,
+    origin: com.clone().negate(),
+    grip,
+    invInertia: 1 / Math.max(0.02, inertia),
+    yaw,
+    lift,
+    squeeze: 0,
+    bump: 0,
+    bumpAt: new THREE.Vector3(),
+    touching: false,
+  };
+}
+
+const slungHit: RagdollContact = { nx: 0, ny: 1, nz: 0 };
+const slungR = new THREE.Vector3();
+const slungN = new THREE.Vector3();
+const slungAxis = new THREE.Vector3();
+const slungFrom = new THREE.Vector3();
+const slungQ0 = new THREE.Quaternion();
+const slungDq = new THREE.Quaternion();
+const slungVel0 = new THREE.Vector3();
+
+/** Turns a body by a small rotation vector */
+function turnBody(q: THREE.Quaternion, v: THREE.Vector3): void {
+  const a = v.length();
+  if (a < 1e-8) return;
+  q.premultiply(slungDq.setFromAxisAngle(slungAxis.copy(v).divideScalar(a), Math.min(a, 0.6)));
+}
+
+/** Pushes the point `r` (from the centre of mass) by `depth` along `n`, moving and turning the body */
+function nudgeBody(b: SlungAlien, r: THREE.Vector3, n: THREE.Vector3, depth: number): void {
+  slungFrom.crossVectors(r, n);
+  const wRot = slungFrom.lengthSq() * b.invInertia;
+  const push = depth / (1 + wRot);
+  b.pos.addScaledVector(n, push);
+  turnBody(b.quat, slungFrom.multiplyScalar(push * b.invInertia));
+}
+
+/**
+ * Moves a slung body for one frame: gravity, the cable it hangs from (when there is one), and everything it
+ * bumps into. The claw at `hook` never gives way; a snagged body leaves the cable stretched, which the drone feels.
+ */
+export function stepSlungAlien(
+  rig: AlienVisualRig,
+  b: SlungAlien,
+  dt: number,
+  world: RagdollWorld,
+  hook: THREE.Vector3 | null,
+  cable: number
+): void {
+  if (dt <= 0) return;
+  const steps = Math.max(2, Math.ceil(dt / 0.006));
+  const h = dt / steps;
+  slungVel0.copy(b.vel);
+  b.bump = 0;
+  b.touching = false;
+  const start = slungR.clone();
+  const q0 = slungQ0.clone();
+  for (let s = 0; s < steps; s++) {
+    b.vel.y -= 19 * h;
+    b.vel.multiplyScalar(1 - 0.35 * h);
+    b.spin.multiplyScalar(1 - 1.5 * h);
+    start.copy(b.pos);
+    q0.copy(b.quat);
+    b.pos.addScaledVector(b.vel, h);
+    turnBody(b.quat, slungR.copy(b.spin).multiplyScalar(h));
+
+    for (let it = 0; it < 3; it++) {
+      if (hook) {
+        slungR.copy(b.grip).applyQuaternion(b.quat);
+        slungN.copy(hook).sub(b.pos).sub(slungR);
+        const d = slungN.length();
+        if (d > cable) nudgeBody(b, slungR, slungN.divideScalar(d), Math.min(0.03, d - cable));
+      }
+      for (const ball of b.balls) {
+        slungR.copy(ball.at).applyQuaternion(b.quat);
+        const r = ball.r * (1 - b.squeeze);
+        const depth = world.contact(b.pos.x + slungR.x, b.pos.y + slungR.y, b.pos.z + slungR.z, r, slungHit);
+        if (depth <= 0) continue;
+        slungN.set(slungHit.nx, slungHit.ny, slungHit.nz);
+        if (it === 0) {
+          const hard = -(b.vel.dot(slungN) + slungAxis.crossVectors(b.spin, slungR).dot(slungN));
+          if (hard > b.bump) {
+            b.bump = hard;
+            b.bumpAt.copy(b.pos).add(slungR).addScaledVector(slungN, -r);
+          }
+          b.touching = true;
+        }
+        slungR.addScaledVector(slungN, -r);
+        // Eased out rather than popped free, so a body that starts in a pile does not jump
+        nudgeBody(b, slungR, slungN, Math.min(depth, 0.08));
+        // Scraping along slows it down
+        slungR.copy(b.pos).sub(start);
+        slungR.addScaledVector(slungN, -slungR.dot(slungN));
+        b.pos.addScaledVector(slungR, -0.12);
+      }
+    }
+
+    b.vel.copy(b.pos).sub(start).divideScalar(h);
+    const speed = b.vel.length();
+    if (speed > 16) b.vel.multiplyScalar(16 / speed);
+    slungDq.copy(b.quat).multiply(q0.invert());
+    const w = slungDq.w < 0 ? -1 : 1;
+    b.spin.set(slungDq.x, slungDq.y, slungDq.z).multiplyScalar((2 * w) / h);
+    const turn = b.spin.length();
+    if (turn > 9) b.spin.multiplyScalar(9 / turn);
+    b.quat.normalize();
+  }
+
+  // ---------------------------------------------------------------- show it
+  if ((rig.crushSquash ?? 0) > 0.01) {
+    // A flattened body falls back into shape as it is picked up
+    rig.crushSquash = (rig.crushSquash ?? 0) * Math.exp(-dt * 3);
+    const sy = THREE.MathUtils.lerp(1, Math.min(0.58, getCrushMinScaleY(rig.species) * 1.18), rig.crushSquash);
+    const sxz = Math.min(1.42, 1 / Math.sqrt(Math.max(0.24, sy)));
+    rig.root.scale.set(sxz, sy, sxz);
+  } else rig.root.scale.setScalar(1);
+  const root = rig.root;
+  root.position.set(b.pos.x, b.pos.y - b.lift, b.pos.z);
+  root.rotation.set(0, b.yaw, 0);
+  tmpBodyInvQuat.setFromAxisAngle(tmpRootYAxis.set(0, 1, 0), -b.yaw);
+  rig.body.position.copy(b.origin).applyQuaternion(b.quat).applyQuaternion(tmpBodyInvQuat);
+  rig.body.position.y += b.lift;
+  rig.body.position.divide(root.scale);
+  rig.body.quaternion.copy(tmpBodyInvQuat).multiply(b.quat);
+
+  const rd = rig.ragdoll;
+  if (!rd) return;
+  // Limbs lag behind changes of speed and trail a little in the wind
+  const pull = slungVel0.sub(b.vel).divideScalar(dt).addScaledVector(b.vel, -1.1);
+  const most = pull.length();
+  if (most > 55) pull.multiplyScalar(55 / most);
+  pull.applyQuaternion(tmpBodyInvQuat);
+  const cos = Math.cos(b.yaw);
+  const sin = Math.sin(b.yaw);
+  slung = { world, ax: pull.x, ay: pull.y, az: pull.z, x: root.position.x, y: root.position.y, z: root.position.z, cos, sin };
+  const ground = rig.deathGroundY;
+  rig.deathGroundY = -1e4;
+  if (rd.head) stepHeadRagdoll(rig, rd.head, dt);
+  stepLimbRagdolls(rig, rig.legs, rd.legs, dt);
+  stepLimbRagdolls(rig, rig.arms, rd.arms, dt);
+  if (rd.tail) stepTailRagdoll(rig, rd.tail, dt);
+  if (rig.ragdollTentacles?.group.visible) stepTentacleRagdoll(rig, rig.ragdollTentacles, dt);
+  rig.deathGroundY = ground;
+  slung = null;
 }
 
 export interface AlienTacticalPose {

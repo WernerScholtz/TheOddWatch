@@ -42,6 +42,9 @@ export interface DroneHatchHandle {
   /** Along the normal from `position`: how far the frame stands out, and how deep the hangar goes back */
   front: number;
   depth: number;
+  /** The hangar deck ends this far behind the doors; past it an open chute drops `shaft` metres */
+  lip: number;
+  shaft: number;
   openTarget: boolean;
   openProgress: number;
 }
@@ -2118,6 +2121,8 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
       halfH: hatchH * 0.5,
       front: 0.2,
       depth: bayDepth,
+      lip: bayDepth,
+      shaft: 0,
       openTarget: false,
       openProgress: 0,
       group: hGroup,

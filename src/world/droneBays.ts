@@ -22,7 +22,10 @@ const MIN_CENTRE_Y = 5.5;
 const PROUD = 0.88;
 /** Hangar depth behind the doors, and how deep drones park in it */
 const DEPTH = 4.8;
-const DOCK = 3.2;
+const DOCK = 2.95;
+/** The hangar deck ends here; behind it an open chute takes bodies, and drones between flights, out of sight */
+const LIP = 1.35;
+const SHAFT = 3.7;
 /** The open leaves slide this far to each side, inside the wall */
 const POCKET = HALF_W * 2 + 0.2;
 /** Wall left standing above the doorway's centre: the frame, and a strip over it */
@@ -293,7 +296,16 @@ export function buildDroneBays(
     // ---------------------------------------------------------------- hangar
     const z0 = b.door - 0.12;
     const mid = z0 - DEPTH / 2;
-    addIn(box, placeAt(0, -HALF_H - 0.15, mid, OUTER_W * 2, 0.2, DEPTH), 0x2c3136);
+    const deck = LIP + z0 - b.door;
+    addIn(box, placeAt(0, -HALF_H - 0.15, z0 - deck / 2, OUTER_W * 2, 0.2, deck), 0x2c3136);
+    addIn(box, placeAt(0, -HALF_H + 0.0, z0 - deck + 0.08, HALF_W * 2, 0.06, 0.16), AMBER);
+    // Chute
+    const low = -HALF_H - SHAFT / 2;
+    const run = DEPTH - deck;
+    addIn(box, placeAt(0, low - 0.15, z0 - deck + 0.1, OUTER_W * 2, SHAFT, 0.2), 0x1b1f23);
+    addIn(box, placeAt(0, low - 0.15, z0 - DEPTH, OUTER_W * 2, SHAFT, 0.2), 0x1b1f23);
+    addIn(box, placeAt(0, -HALF_H - SHAFT - 0.1, z0 - deck - run / 2, OUTER_W * 2, 0.2, run), 0x0c0e10);
+    for (const s of [-1, 1]) addIn(box, placeAt(s * (HALF_W + 0.15), low - 0.15, z0 - deck - run / 2, 0.2, SHAFT, run), 0x1b1f23);
     addIn(box, placeAt(0, HALF_H + 0.15, mid, OUTER_W * 2, 0.2, DEPTH), 0x23282d);
     addIn(box, placeAt(0, 0, z0 - DEPTH, OUTER_W * 2, OUTER_H * 2, 0.2), 0x3a4147);
     for (const s of [-1, 1]) {
@@ -303,10 +315,9 @@ export function buildDroneBays(
         addIn(box, placeAt(s * (HALF_W - 0.02), 0, z, 0.18, HALF_H * 2 + 0.1, 0.26), IRON);
         addIn(panel, placeAt(s * (HALF_W + 0.05), 0, z - 0.8, 1.05, 2.6, 0.04, 0, (-s * Math.PI) / 2), STEEL);
       }
-      addIn(box, placeAt(s * 1.5, -HALF_H + 0.0, mid, 0.14, 0.12, DEPTH), STEEL);
-      // Parking cradles on the back wall
+      addIn(box, placeAt(s * 1.5, -HALF_H + 0.0, z0 - deck / 2, 0.14, 0.12, deck), STEEL);
+      // Service panels on the back wall
       addIn(box, placeAt(s * 1.3, 0.2, z0 - DEPTH + 0.2, 1.3, 1.5, 0.16), IRON);
-      addIn(box, placeAt(s * 1.3, -0.62, z0 - DEPTH + 0.42, 1.3, 0.1, 0.5), STEEL);
     }
     for (let i = 0; i < 3; i++) addIn(box, placeAt(0, HALF_H - 0.02, z0 - 0.7 - i * 1.6, HALF_W * 2, 0.18, 0.26), IRON);
 
@@ -362,7 +373,9 @@ export function buildDroneBays(
       halfW: HALF_W,
       halfH: HALF_H,
       front: b.front - b.door,
-      depth: DEPTH,
+      depth: DEPTH - 0.2,
+      lip: LIP,
+      shaft: SHAFT,
       openTarget: false,
       openProgress: 0,
       leaves,
