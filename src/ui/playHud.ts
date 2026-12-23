@@ -5,7 +5,7 @@ import { formatKeyCode } from '../game/settings';
 import type { XenocryptEngine } from '../game/engine';
 import { ICONS, onIconsReady } from '../graphics/iconStudio';
 import { Minimap } from './minimap';
-import { MotionTracker } from './tracker';
+import { defenseLegendMarkup } from './defenseMarks';
 import { renderPatchPortrait, renderSolarisPortrait } from './portraits';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -21,7 +21,6 @@ const MAX_GUNS = 6;
 export class PlayHud {
   private readonly root: HTMLDivElement;
   private readonly minimap = new Minimap();
-  private readonly tracker = new MotionTracker();
   private readonly cache = new Map<string, string>();
   private readonly els = new Map<string, HTMLElement>();
   private readonly combos = new Map<number, HTMLElement>();
@@ -71,6 +70,7 @@ export class PlayHud {
         <div class="ph-guns" data-r="guns"><div class="ph-guns-head"><span>Sentry link</span><span data-r="gunsNote"></span></div></div>
       </section>
 
+      <div class="ph-legend" data-r="legend" aria-label="Map key"></div>
       <div class="ph-banner" data-r="banner"></div>
       <div class="ph-feed" data-r="feed"></div>
       <div class="ph-streak" data-r="streak"><span data-r="streakNum"></span><div class="ph-bar"><i data-r="streakFill"></i></div></div>
@@ -81,7 +81,6 @@ export class PlayHud {
       <div class="ph-tower" data-r="tower"></div>
 
       <section class="ph-patch" aria-label="Patch">
-        <div data-r="tracker"></div>
         <div class="ph-vitals">
           <div class="ph-face" data-r="face"></div>
           <div class="ph-hp"><div class="ph-bar hp"><i data-r="hpFill"></i></div><span data-r="hpNum"></span></div>
@@ -110,7 +109,7 @@ export class PlayHud {
     host.replaceChildren(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-r]').forEach((el) => this.els.set(el.dataset.r as string, el));
     this.el('map').replaceWith(this.minimap.el);
-    this.el('tracker').replaceWith(this.tracker.el);
+    this.el('legend').innerHTML = defenseLegendMarkup();
     this.el('slots').innerHTML =
       TOWERS.map(
         (t) => `<button class="ph-slot" data-build="${t.type}"><kbd>${t.slotKey}</kbd>${iconImg(t.type)}<span class="ph-cost"></span></button>`
@@ -316,7 +315,6 @@ export class PlayHud {
   }
 
   private updatePatch(s: HudSnapshot): void {
-    this.tracker.update(s);
     const k = s.playerMaxHp > 0 ? s.playerHp / s.playerMaxHp : 0;
     this.fill('hpFill', k);
     this.text('hpNum', String(s.playerHp));

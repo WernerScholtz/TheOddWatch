@@ -301,11 +301,26 @@ export interface ComputedModifiers {
   unlockedWeaponMaxTier: number;
 }
 
+/** How a placed defense is marked on the maps */
+export type DefenseGroup = 'barricade' | 'turret' | 'floorTrap' | 'mounted';
+
+export interface DefenseMark {
+  id: number;
+  group: DefenseGroup;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** A barricade close to breaking */
+  damaged: boolean;
+}
+
 export interface MinimapSnapshot {
   sector: SectorDef;
   terrain: SectorTerrain;
   player: { x: number; z: number; yaw: number };
   enemies: Array<{ x: number; z: number; boss: boolean }>;
+  defenses: DefenseMark[];
   /** True for a short while after a hostile reaches the defended portal */
   breached: boolean;
 }
@@ -327,8 +342,6 @@ export interface HudSnapshot {
   /** Wave the player can go back to after losing the core */
   retryWave: number | null;
   sentries: Array<{ id: number; tier: number; ammo: number; max: number; reload: number; firing: boolean }>;
-  tracker: Array<{ x: number; z: number; big: boolean }>;
-  trackerNearest: number | null;
   maxWaves: number;
   endless: boolean;
   endlessBest: number;

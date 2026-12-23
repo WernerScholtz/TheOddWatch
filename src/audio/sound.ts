@@ -1512,17 +1512,6 @@ export class SoundEngine {
     });
   }
 
-  /** Motion tracker: a flat tick for the sweep, a rising blip when something is on it */
-  public playTrackerPing(dist: number): void {
-    const out = this.createVoiceOutput({ gain: 1, pan: 0, cutoff: 20000, wet: 0.12, skip: false }, 0.4, { ui: true });
-    if (!out) return;
-    const k = clamp(1 - dist / 32, 0, 1);
-    this.oscAt(out.in, 0, 92, 70, 0.05, 'sine', 0.14, 0.002);
-    const f = 760 + 620 * k;
-    this.oscAt(out.in, 0.03, f, f * 1.03, 0.11, 'triangle', 0.035 + 0.05 * k, 0.004);
-    this.oscAt(out.in, 0.03, f * 2.01, f * 2.05, 0.07, 'sine', 0.012 + 0.014 * k, 0.004);
-  }
-
   /** The hull settling, pipes knocking, valves letting go: never the same twice */
   public playHullNoise(pos: AudioPos): void {
     if (!this.canPlay('hull', 1200)) return;

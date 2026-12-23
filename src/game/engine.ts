@@ -12,6 +12,7 @@ import type {
   GameMode,
   HudSnapshot,
   MinimapSnapshot,
+  DefenseMark,
   MountKind,
   PatchMood,
   SectorClearReport,
@@ -21,6 +22,7 @@ import type {
   WeaponId,
   WingId,
 } from '../types';
+import { defenseGroup, drawDefenseOverlay, isBarricadeDamaged } from '../ui/defenseMarks';
 import {
   ALIEN_SPECIES,
   ALIEN_SPECIES_ORDER,
@@ -268,7 +270,6 @@ export class XenocryptEngine {
 
   private mode: GameMode = 'title';
   private soundscapeTimer = 0;
-  private trackerPingTimer = 0;
   private hullNoiseTimer = 6;
   private klaxonTimer = 0;
   private stepDistance = 0;
@@ -4776,7 +4777,7 @@ export class XenocryptEngine {
     else this.renderer.render(this.scene, this.camera);
   }
 
-  /** Picks the score, the tracker pings and the noises the ship makes on its own */
+  /** Picks the score and the noises the ship makes on its own */
   private updateSoundscape(dt: number): void {
     this.soundscapeTimer -= dt;
     if (this.soundscapeTimer <= 0) {
@@ -4801,14 +4802,6 @@ export class XenocryptEngine {
     }
     if (this.mode !== 'play' || this.paused || this.director.active || this.gameOver || this.victory) return;
 
-    this.trackerPingTimer -= dt;
-    if (this.waveActive && this.trackerPingTimer <= 0) {
-      let nearest = Infinity;
-      for (const a of this.aliens) if (!a.dead) nearest = Math.min(nearest, Math.hypot(a.pos.x - this.playerPos.x, a.pos.z - this.playerPos.z));
-      this.trackerPingTimer = nearest < 32 ? 0.5 + nearest / 32 : 0.6;
-      // Up close the guns do the talking
-      if (nearest > 5 && nearest < 32) this.sound.playTrackerPing(nearest);
-    }
     this.hullNoiseTimer -= dt;
     if (this.hullNoiseTimer <= 0) {
       this.hullNoiseTimer = 7 + Math.random() * 13;
@@ -9882,6 +9875,19 @@ export class XenocryptEngine {
     if (this.mode !== 'play' || this.director.active) return;
 
     const proj = this.tmpOverlayProj;
+    if (this.tacticalCam) {
+      drawDefenseOverlay(
+        ctx,
+        this.buildDefenseMarks(),
+        (x, y, z) => {
+          proj.set(x, y, z).project(this.camera);
+          return proj.z > 1 ? null : [(proj.x * 0.5 + 0.5) * w, (-proj.y * 0.5 + 0.5) * h];
+        },
+        THREE.MathUtils.clamp(Math.min(w / 1600, h / 860), 0.6, 1.7),
+        this.aimedTowerId,
+        this.removeMode ? this.hoveredRemoveTowerId : null
+      );
+    }
     for (const a of this.aliens) {
       if (a.dead || a.opacity < 0.4) continue;
       if (a.hp >= a.maxHp && a.slowTimer <= 0 && a.stunTimer <= 0 && a.crushPhase === 'none' && a.species !== 'matriarch') continue;
@@ -9962,25 +9968,6 @@ export class XenocryptEngine {
 
   private getCurrentPlayerZone(): string {
     return this.activeSector.shortName;
-  }
-
-  /** Motion tracker contacts, relative to the way PATCH faces: x right, z ahead, in metres */
-  private buildTracker(): Pick<HudSnapshot, 'tracker' | 'trackerNearest'> {
-    const tracker: HudSnapshot['tracker'] = [];
-    let nearest = Infinity;
-    if (this.mode === 'play') {
-      const s = Math.sin(this.camYaw);
-      const c = Math.cos(this.camYaw);
-      for (const a of this.aliens) {
-        if (a.dead) continue;
-        const dx = a.pos.x - this.playerPos.x;
-        const dz = a.pos.z - this.playerPos.z;
-        const d = Math.hypot(dx, dz);
-        nearest = Math.min(nearest, d);
-        if (d < 46) tracker.push({ x: dx * c - dz * s, z: -dx * s - dz * c, big: a.maxHp > 700 });
-      }
-    }
-    return { tracker, trackerNearest: Number.isFinite(nearest) ? nearest : null };
   }
 
   private describeWave(): HudSnapshot['nextWave'] {
@@ -10115,7 +10102,6 @@ export class XenocryptEngine {
       sentries: this.towers
         .filter((t) => t.type === 'sentry')
         .map((t) => ({ id: t.id, tier: t.tier, ammo: Math.ceil(t.ammo), max: t.ammoMax, reload: t.reloadTimer / XenocryptEngine.SENTRY_RELOAD_SECONDS, firing: t.cooldown > 0 && t.muzzleFlashTimer > -0.4 && t.reloadTimer <= 0 && t.recoilVel !== 0 })),
-      ...this.buildTracker(),
       gameOver: this.gameOver && !this.director.active,
       victory: this.victory && !this.director.active,
       fps: this.fps,
@@ -10173,8 +10159,21 @@ export class XenocryptEngine {
       terrain: this.terrain,
       player: { x: this.playerPos.x, z: this.playerPos.z, yaw: this.playerYaw },
       enemies,
+      defenses: this.buildDefenseMarks(),
       breached: this.coreBreachTimer > 0,
     };
+  }
+
+  private buildDefenseMarks(): DefenseMark[] {
+    return this.towers.map((t) => ({
+      id: t.id,
+      group: defenseGroup(t.type, t.mountKind),
+      x: t.pos.x,
+      y: t.pos.y,
+      z: t.pos.z,
+      yaw: t.yaw,
+      damaged: isBarricadeDamaged(t.type, t.hp, t.maxHp),
+    }));
   }
 
   private emitHud(): void {

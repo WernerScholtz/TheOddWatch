@@ -24,12 +24,13 @@
 - Pre-built showcase killbox demonstrating barricades, traps, and every tower type in action, plus live placement/upgrade/selling.
 - Dedicated **Specimen Lab** turntable inspector inside the live 3D scene to examine all 6 alien species up close with animation and lighting toggles.
 - Full interactive **Upgrade Tree** overlay (`U` / `Tab`) with live stat effects and a Showcase "Unlock All" toggle.
-- Tactical overview map camera (`M`), HUD minimap with live hostiles and portal-breach flash, and wave escalation controls (`Send Next Wave`, `Boss Showcase`, `All-Species Surge`).
+- Tactical overview map camera (`M`), HUD minimap with live hostiles, placed defenses and portal-breach flash, and wave escalation controls (`Send Next Wave`, `Boss Showcase`, `All-Species Surge`).
 
 ## How it plays now
 - See [planning/production_overhaul.md](planning/production_overhaul.md) for the full map of systems, interface rules and balance targets.
 - **Sentries** hold 250 rounds, show them on an LED counter, and reload themselves; standing next to one and pressing `F` swaps the magazine at once. `F` also uses room props.
 - **Keys**: `Q` or right mouse throws a grenade, `E` upgrades the defense you aim at, `Y` turns sell mode on and off (aim at a defense and click to sell it), `G` starts the wave, `M` map, `U`/`Tab` upgrades, `Space` skips a cutscene. All of them are rebindable except `Space` in cutscenes.
+- **Map marks** (`src/ui/defenseMarks.ts`): the minimap and the large map (with a key on the left) tell defenses apart by shape, not colour alone: barricade a solid amber square at its real footprint, turret a triangle, floor trap a cross, wall or ceiling trap a hollow diamond.
 - **Launch traps** throw aliens into walls and pits. Mixed kills (`src/game/combos.ts`) pay bonus scrap.
 - **Strains** (`src/game/strains.ts`): Volatile Drone, Ghost Stalker, Alpha. **Difficulty** (`src/game/difficulty.ts`): Cadet, Custodian, Nightmare. **Endless** opens in any held sector.
 - The first wave of a sector waits for the player. Losing costs the wave, not the run (`retryWave`).

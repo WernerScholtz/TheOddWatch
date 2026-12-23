@@ -7,7 +7,7 @@ feeling of a few survivors behind automatic guns while something comes down the 
 1. **Title**: lamp-lit logo over the live atrium. Continue, new game (three difficulties), deck plan, upgrades, lab, settings.
 2. **Opening**: the ark in space, the empty bay, the hull giving way, Patch waking up (`src/game/cinematics.ts`).
 3. **Prep**: the first wave of a sector waits for the player. Later waves count down and `G` starts them early.
-4. **Wave**: motion tracker, sentry round counters, adaptive score. New species and strains get a short introduction.
+4. **Wave**: minimap with hostiles and defenses, sentry round counters, adaptive score. New species and strains get a short introduction.
 5. **Held**: the last kill plays in slow motion, then a report card and new gear on the deck plan.
 6. **Lost**: the core failing, then "Try wave N again" with the scrap and traps you had when it started.
 7. **After**: endless waves in any sector you hold.
@@ -25,7 +25,7 @@ feeling of a few survivors behind automatic guns while something comes down the 
 | Strains | `game/strains.ts` | Volatile Drone, Ghost Stalker, Alpha |
 | Cutscenes | `game/cinematics.ts`, `world/exteriorSet.ts` (sky, planet, sun), `world/arkShip.ts` (the ship), `ui/cinemaHud.ts` | `Space` skips; the game is held or slowed per shot |
 | Music | `audio/music.ts` | Synthesised, step-sequenced, follows wave intensity |
-| HUD | `ui/playHud.ts`, `ui/tracker.ts`, `ui/minimap.ts`, `graphics/iconStudio.ts` | Icons are photographs of the real 3D rigs, taken at start-up |
+| HUD | `ui/playHud.ts`, `ui/minimap.ts`, `ui/defenseMarks.ts`, `graphics/iconStudio.ts` | Icons are photographs of the real 3D rigs, taken at start-up. The minimap and the large map mark every defense by shape: barricade a solid amber square at its real footprint (dark hole when nearly broken), turret a triangle, floor trap a cross, wall or ceiling trap a hollow diamond |
 | Menus | `ui/deckPlan.ts`, `ui/menus.ts`, `ui/settingsMarkup.ts`, `ui/menus.css` | Title, ship map, upgrade tree, lab, settings, pause |
 | Script | `game/story.ts` | Radio lines per sector and wave; the lullaby mystery builds from sector 1 to 8 |
 

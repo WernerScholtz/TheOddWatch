@@ -1,15 +1,21 @@
 import type { MinimapSnapshot } from '../types';
 import type { SectorTerrain } from '../world/terrain';
+import { barricadeCorners, drawBarricadeFill, drawBarricadeRim, drawDefenseGlyph } from './defenseMarks';
 import { drawSectorBlueprint } from './sectorPlanArt';
 
 /** Canvas pixels per dungeon tile (CSS scales the canvas down to the HUD frame) */
 const PX = 8;
+/** Width of the map in the HUD layout, in CSS pixels (see `.ph-right` in play.css) */
+const SHOWN_WIDTH = 288;
 
-/** North-up sector map: floor plan, rift portals, the defended Aegis portal, PATCH and live hostiles. */
+/** North-up sector map: floor plan, rift portals, the defended Aegis portal, defenses, PATCH and live hostiles. */
 export class Minimap {
   public readonly el: HTMLDivElement;
   private readonly canvas = document.createElement('canvas');
   private readonly base = document.createElement('canvas');
+  /** Defenses change rarely, so they are drawn once and reused until `signature` moves */
+  private readonly defenses = document.createElement('canvas');
+  private signature = '';
   private readonly alert = document.createElement('div');
   private baseTerrain: SectorTerrain | null = null;
   private breached = false;
@@ -33,6 +39,8 @@ export class Minimap {
     if (!ctx) return;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.drawImage(this.base, 0, 0);
+    this.drawDefenses(map);
+    ctx.drawImage(this.defenses, 0, 0);
 
     const { cols, rows, tileSize } = map.sector;
     const toX = (x: number) => (x / tileSize + cols / 2) * PX;
@@ -61,6 +69,38 @@ export class Minimap {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+  }
+
+  private drawDefenses(map: MinimapSnapshot): void {
+    let signature = map.sector.id;
+    for (const d of map.defenses) {
+      signature += `|${d.group[0]}${d.x.toFixed(1)},${d.z.toFixed(1)}`;
+      if (d.group === 'barricade') signature += `,${d.yaw.toFixed(2)}${d.damaged ? '!' : ''}`;
+    }
+    if (signature === this.signature) return;
+    this.signature = signature;
+
+    // Assigning the size also clears the layer
+    this.defenses.width = this.base.width;
+    this.defenses.height = this.base.height;
+    const ctx = this.defenses.getContext('2d');
+    if (!ctx) return;
+    const { cols, rows, tileSize } = map.sector;
+    const at = (x: number, z: number): [number, number] => [(x / tileSize + cols / 2) * PX, (z / tileSize + rows / 2) * PX];
+    /** Canvas pixels per pixel on screen, so marks are the same size in every sector */
+    const unit = this.base.width / SHOWN_WIDTH;
+
+    for (const d of map.defenses) {
+      if (d.group === 'barricade') continue;
+      const [x, y] = at(d.x, d.z);
+      drawDefenseGlyph(ctx, d.group, x, y, (d.group === 'floorTrap' ? 6 : 7.5) * unit);
+    }
+    // Barricades go on top: they decide which routes are open
+    const walls = map.defenses
+      .filter((d) => d.group === 'barricade')
+      .map((d) => ({ damaged: d.damaged, corners: barricadeCorners(d).map(([x, z]) => at(x, z)) }));
+    for (const w of walls) drawBarricadeRim(ctx, w.corners, unit);
+    for (const w of walls) drawBarricadeFill(ctx, w.corners, w.damaged);
   }
 
   /** Floor plan and portals only change with the sector, so they are cached off-screen */

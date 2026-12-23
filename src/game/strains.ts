@@ -37,7 +37,7 @@ export const STRAINS: Record<AlienStrain, StrainDef> = {
     speed: 1.08,
     bounty: 1.8,
     scale: 1,
-    note: 'Bends light around its hide. Sentries cannot see it, but the motion tracker can.',
+    note: 'Bends light around its hide. Sentries cannot see it, but the map can.',
     weakness: 'Fire, frost, sealant or a single hit breaks the cloak for a moment.',
   },
   alpha: {
