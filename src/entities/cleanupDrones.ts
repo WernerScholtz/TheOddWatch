@@ -304,7 +304,7 @@ export class CleanupDroneSwarm {
   private beamPhaseAttr: THREE.InstancedBufferAttribute;
   private floorPoolTex: THREE.CanvasTexture;
 
-  // Virtual PointLights captured into DynamicPointLightPool — keeps NUM_SPOT_LIGHTS=0 & NUM_POINT_LIGHTS=8
+  // Virtual PointLights captured into DynamicPointLightPool: keeps NUM_SPOT_LIGHTS=0 & NUM_POINT_LIGHTS=8
   // so deploying/retracting drones NEVER triggers WebGL shader recompilations or adds per-pixel spotlight cost.
   private beamLights: THREE.PointLight[] = [];
   private static readonly REAL_BEAM_LIGHT_COUNT = 6;
@@ -482,7 +482,7 @@ export class CleanupDroneSwarm {
       this.floorPoolMesh,
     ];
 
-    // Virtual PointLights captured by DynamicPointLightPool — illuminate the floor, barricades & wet-chitin corpses
+    // Virtual PointLights captured by DynamicPointLightPool, illuminate the floor, barricades & wet-chitin corpses
     // underneath active searchlight cones with zero shader recompiles and zero extra hardware light budget!
     for (let i = 0; i < CleanupDroneSwarm.REAL_BEAM_LIGHT_COUNT; i++) {
       const light = new THREE.PointLight(0x62e8ff, 0, 15, 1.45);

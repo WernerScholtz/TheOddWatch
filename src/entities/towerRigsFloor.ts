@@ -164,7 +164,7 @@ function makeMesh(
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// 1. BARRICADE — Heavy Sloped Composite Blast Bulkhead / Aegis Bastion
+// 1. BARRICADE: Heavy Sloped Composite Blast Bulkhead / Aegis Bastion
 //    Footprint strictly <= ±1.54 (TILE_SIZE * 0.9625)
 // ═════════════════════════════════════════════════════════════════════════════
 export function buildBarricadeRig(
@@ -553,7 +553,7 @@ export function buildBarricadeRig(
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// 2. ARC STUN PYLON — High-Voltage Tesla Storm Spire
+// 2. ARC STUN PYLON: High-Voltage Tesla Storm Spire
 //    NOTE: engine.ts rotates haloRings around BOTH Y and Z on `arc`!
 //    Only high free-floating orbital gimbal rings above the dome go in haloRings.
 // ═════════════════════════════════════════════════════════════════════════════
@@ -883,7 +883,7 @@ export function buildArcRig(
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// 3. CRYO SLOW VENT — Cryogenic Containment Obelisk & LN2 Mist Emitter
+// 3. CRYO SLOW VENT: Cryogenic Containment Obelisk & LN2 Mist Emitter
 //    Footprint <= ±1.5; haloRings rotate around Y ONLY.
 // ═════════════════════════════════════════════════════════════════════════════
 export function buildCryoRig(
@@ -1185,7 +1185,7 @@ export function buildCryoRig(
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// 4. RAIL OBELISK — Full Articulated Twin-Rail Electromagnetic Gauss Cannon
+// 4. RAIL OBELISK: Full Articulated Twin-Rail Electromagnetic Gauss Cannon
 //    Matches sentry gimbal quality: yaw C-yoke, pitchPivot, recoilGroup, flash.
 //    NOTE: haloRings rotate around Y ONLY, so only horizontal pedestal halo!
 // ═════════════════════════════════════════════════════════════════════════════
@@ -1657,7 +1657,7 @@ export function buildRailRig(
       recoilGroup.add(shroud);
     }
 
-    // Static magnetic accelerator coil frames (NEVER in haloRings — avoids Y-axis clipping!)
+    // Static magnetic accelerator coil frames (NEVER in haloRings, avoids Y-axis clipping!)
     const coilPositions = tier === 3 ? [1.62, 2.52] : [1.86];
     for (const cz of coilPositions) {
       const coilFrame = makeMesh(new THREE.TorusGeometry(0.35, 0.042, 8, 16), accentMat, false, false);
@@ -1719,7 +1719,7 @@ export function buildRailRig(
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// 5. SPIKE TRAP — Flush Armored Recessed Grate & Impaling Spear Bed
+// 5. SPIKE TRAP: Flush Armored Recessed Grate & Impaling Spear Bed
 //    engine.ts moves spikeBed.position.y between -1.35 (recessed) and 0.05 (up).
 //    Spike local tips stay <= 1.38..1.44 so they hide beneath the grate lip!
 // ═════════════════════════════════════════════════════════════════════════════

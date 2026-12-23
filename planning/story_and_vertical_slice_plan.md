@@ -1,10 +1,10 @@
-# XENOCRYPT: *The Last Custodian* — Story & 3-Wing Vertical Slice Plan
+# XENOCRYPT: *The Last Custodian*, Story & 3-Wing Vertical Slice Plan
 
 ## 1. Vision & Creative Direction
-- **Setting**: **USV *Aegis-IX*** — a colossal, cathedral-scale deep-space ark carrying **40,000 cryo-sleeping colonists**.
+- **Setting**: **USV *Aegis-IX***, a colossal, cathedral-scale deep-space ark carrying **40,000 cryo-sleeping colonists**.
 - **Tone**: **Heartwarming & witty sci-fi** (*WALL-E* meets *Alien*): scary, wet-obsidian bio-horror contrasted against an earnest, fiercely loyal little maintenance robot fighting to protect his ship and "40,000 loud roommates."
-- **Protagonist**: **M-08 "PATCH"** — a completely redesigned, expressive custodial/welding robot replacing the generic armored trooper in `src/entities/player.ts`.
-- **Ship AI**: **`SOLARIS`** — warm, lightly glitching shipboard AI who guides Patch through live radio banter, unlocks wings, bolts illegal weapons onto his tool arm, and reacts to chaos.
+- **Protagonist**: **M-08 "PATCH"**, a completely redesigned, expressive custodial/welding robot replacing the generic armored trooper in `src/entities/player.ts`.
+- **Ship AI**: **`SOLARIS`**, warm, lightly glitching shipboard AI who guides Patch through live radio banter, unlocks wings, bolts illegal weapons onto his tool arm, and reacts to chaos.
 - **Persistent Ship Architecture**: One expanding spaceship centered on a monumental high-ceiling **Grand Aegis Atrium**. New wings unlock live behind sliding armored bulkheads while **every previously placed barricade, turret, spike plate, wall saw, and ceiling rig remains active and keeps defending**.
 
 > Existing Showcase tools (`T` tactical cam, `U`/`Tab` Upgrade Tree, Specimen Lab, `Unlock All`, wave triggers) stay intact. Story mode unlocks weapons/wings cleanly as you play, while Showcase overrides remain available anytime for testing and inspection.
@@ -13,11 +13,11 @@
 
 ## 2. Full Campaign Storyline (3-Act Mystery)
 
-1. **Act I — *A Hull Breach***: An unscheduled drop out of slipstream tears open the starboard hull. What looks like a standard parasitic stowaway outbreak turns out to be coordinated—something is *cutting* through specific bulkheads rather than blindly feeding.
-2. **Act II — *The Xenocrypt Secret***: Hidden beneath the engine keel is a clandestine corporate vault—**Project XENOCRYPT**—containing a dormant alien *Star-Egg*. The ship's **Aegis Core** bio-quantum dream net is accidentally broadcasting the exact lullaby frequency of a newborn Hive Queen. **The aliens aren't invading to eat the crew—they're coming to reclaim a royal cradle.**
-3. **Act III — *The Quiet Stars***: Earth's frontier beacon stopped answering 11 years ago. The *Aegis-IX* may hold the **last living human minds in the galaxy**. The **Brood Matriarch** wakes beneath the hull and tears straight toward the Grand Atrium.
-   - *Ending A — Sacrifice Memory Core*: Patch channels the emergency jump through his own drive, saving all 40,000 humans and Solaris, awakening centuries later with a cracked lens and a kid handing him a new sticker.
-   - *Ending B — Secret Ending ("Clean Sweep")*: Unlock all 3 Upgrade Tree capstones and keep every wing's traps operational to route the surge through the ship's defense grid—saving both the crew and Patch.
+1. **Act I: *A Hull Breach***: An unscheduled drop out of slipstream tears open the starboard hull. What looks like a standard parasitic stowaway outbreak turns out to be coordinated: something is *cutting* through specific bulkheads rather than blindly feeding.
+2. **Act II: *The Xenocrypt Secret***: Hidden beneath the engine keel is a clandestine corporate vault, **Project XENOCRYPT**, containing a dormant alien *Star-Egg*. The ship's **Aegis Core** bio-quantum dream net is accidentally broadcasting the exact lullaby frequency of a newborn Hive Queen. **The aliens aren't invading to eat the crew: they're coming to reclaim a royal cradle.**
+3. **Act III: *The Quiet Stars***: Earth's frontier beacon stopped answering 11 years ago. The *Aegis-IX* may hold the **last living human minds in the galaxy**. The **Brood Matriarch** wakes beneath the hull and tears straight toward the Grand Atrium.
+   - *Ending A: Sacrifice Memory Core*: Patch channels the emergency jump through his own drive, saving all 40,000 humans and Solaris, awakening centuries later with a cracked lens and a kid handing him a new sticker.
+   - *Ending B: Secret Ending ("Clean Sweep")*: Unlock all 3 Upgrade Tree capstones and keep every wing's traps operational to route the surge through the ship's defense grid, saving both the crew and Patch.
 
 ### Full 7-Wing Spaceship Roadmap
 | Level | Ship Wing Unlocked | New Alien Threat | New Weapon | New Defenses Unlocked |
@@ -50,17 +50,17 @@ flowchart LR
 
 ## 4. Implementation Milestones
 
-### Milestone 1 — Complete M-08 "PATCH" Robot Redesign
+### Milestone 1: Complete M-08 "PATCH" Robot Redesign
 **Target**: `src/entities/player.ts`, `src/graphics/textures.ts`
 
 Replace the current boxy humanoid trooper with a distinctive, high-charm industrial robot (~1.6m tall) built with clearcoat PBR materials and custom canvas decals:
 - **Rounded Industrial Chassis**: Enameled safety-yellow & ceramic-white rounded torso shell (`MeshPhysicalMaterial` + clearcoat + subtle scratches/grime normal/roughness maps), stamped stencil **`M-08`**, hazard trim bands, and a tiny cheerful **band-aid / smiley sticker decal** on his chest plate.
 - **Expressive Oversized Optical Visor**: Recessed dark smoked glass faceplate with twin glowing LED eyes drawn onto a dynamic `CanvasTexture` for live mood expressions:
-  - `idle` — friendly rounded cyan eyes with periodic blinks & curious tilt
-  - `combat` — angled determined amber/cyan eyes
-  - `hit` / `dash` — surprised wide rings / squinted speed arcs
-  - `build` — focused reticle/sparkle eyes while inspecting placements
-  - `happy` — curved `^ ^` cheerful crescents after wave clears, prop triggers, or upgrades
+  - `idle`: friendly rounded cyan eyes with periodic blinks & curious tilt
+  - `combat`: angled determined amber/cyan eyes
+  - `hit` / `dash`: surprised wide rings / squinted speed arcs
+  - `build`: focused reticle/sparkle eyes while inspecting placements
+  - `happy`: curved `^ ^` cheerful crescents after wave clears, prop triggers, or upgrades
 - **Articulated Silhouette & Charm Props**:
   - Compact chunky reverse-joint hydraulic legs with wide magnetic floor boots
   - Left utility gripper arm that animates holding a tiny holographic wrench/scanner ring in build mode
@@ -71,18 +71,18 @@ Replace the current boxy humanoid trooper with a distinctive, high-charm industr
 
 ---
 
-### Milestone 2 — Persistent 3-Wing Expanding Spaceship & Dynamic Unlocking
+### Milestone 2: Persistent 3-Wing Expanding Spaceship & Dynamic Unlocking
 **Target**: `src/types.ts`, `src/game/data.ts`, `src/world/dungeon.ts`, `src/world/pathfinding.ts`
 
 Re-architect the vertical slice around **3 dramatically distinct, interconnected spaceship zones** using a data-driven `SHIP_WINGS` registry (so Wings 3–7 plug into the same unlock architecture later):
 
-1. **Grand Aegis Atrium (Center Hub — Open at Start)**
+1. **Grand Aegis Atrium (Center Hub, Open at Start)**
    - Massive **high-ceiling vaulted rotunda (~22m tall)** towering above the standard wing corridors for dramatic vertical scale.
    - Multi-level upper catwalks, glowing skylight observation shafts, hanging golden-amber reactor chandeliers, suspended transit crossings over chasm trenches, and the central monumental **Aegis Core** altar.
    - Dedicated elevated ceiling trap hardpoints spanning vertical sightlines.
-2. **Wing 1: Cargo Airlock & Hive Breach (West — Open at Start)**
+2. **Wing 1: Cargo Airlock & Hive Breach (West, Open at Start)**
    - Weathered industrial amber steel deck, hazard-striped bay doors, stacked freight pallets, torn shipping crates, flickering emergency strobes, and creeping wet green alien biomass around the breached airlock spawn portals.
-3. **Wing 2: Cryo Foundry & Med-Bay (North-West / North — Sealed Behind Sliding Bulkhead, Unlocks Live in Act II)**
+3. **Wing 2: Cryo Foundry & Med-Bay (North-West / North, Sealed Behind Sliding Bulkhead, Unlocks Live in Act II)**
    - Frosted ice-blue tiled surgical & sleeper chamber, rows of illuminated **cryo-pods containing sleeping colonist silhouettes**, overhead liquid-nitrogen piping, sterile glass quarantine dividers, misting floor vents, and a cracked pod leaking bioluminescent slime (the Act II Stalker flank).
    - **Live Bulkhead Animation**: Heavy two-leaf armored blast door framed in amber/red chevron strobes physically slides apart with pneumatic hiss, steam bursts, and warm light spill when Act II begins.
 
@@ -94,7 +94,7 @@ Re-architect the vertical slice around **3 dramatically distinct, interconnected
 
 ---
 
-### Milestone 3 — Rich Environmental Dressing & All 6 Interactive Tactical Props
+### Milestone 3: Rich Environmental Dressing & All 6 Interactive Tactical Props
 **Target**: `src/world/props.ts` *(new module)*, `src/world/dungeon.ts`, `src/game/engine.ts`
 
 Use **`KeyF`** to interact with nearby props (`KeyE` remains reserved for upgrading towers to avoid keybind conflicts). Add diegetic floating world prompts (`[F] VENT AIRLOCK`), glowing status beacons, and visual cooldown rings on every device.
@@ -110,27 +110,27 @@ Use **`KeyF`** to interact with nearby props (`KeyE` remains reserved for upgrad
 | **Aegis Repair & Boost Terminal** | Grand Atrium | Restores a burst of Patch HP + nearby barricade HP and overcharges nearby turrets (+35% fire rate for 8s) | Golden energy pulse wave across the floor, turret halo arcs, Patch happy chime |
 
 **Rich Storytelling Props (Non-Interactive Dressing)**:
-- **Airlock**: stacked shipping containers, tipped pallet jack, dangling amber work lights, *"SECTOR 09 — MIND THE GAP"* stencil, spilled coffee mug & crushed mini vacuum-cart near Patch's spawn.
+- **Airlock**: stacked shipping containers, tipped pallet jack, dangling amber work lights, *"SECTOR 09: MIND THE GAP"* stencil, spilled coffee mug & crushed mini vacuum-cart near Patch's spawn.
 - **Grand Atrium**: arched support ribs reaching 22m high, hanging brass/steel chandelier coils, holographic ship-status monolith, suspended monorail track stub, potted artificial palms (with a little `"M-08"` watering label), floor drains and grating over the abyss.
 - **Cryo Med-Bay**: glowing vertical/horizontal cryo-pods with frosted glass & misty interiors, medical monitor screens, biohazard storage lockers, cracked containment tank with green ooze trail, kid's crayon drawing taped near a sleeping pod wall.
 
 ---
 
-### Milestone 4 — Story Engine, `SOLARIS` + `PATCH` Radio HUD & Progressive Unlocks
+### Milestone 4: Story Engine, `SOLARIS` + `PATCH` Radio HUD & Progressive Unlocks
 **Target**: `src/game/story.ts` *(new module)*, `src/ui/hud.ts`, `src/styles.css`, `src/game/data.ts`
 
 - **Lightweight Non-Blocking Radio Comms System (`src/game/story.ts`)**:
   - Bottom-left / top-center translucent sci-fi comms card displaying speaker portrait (`PATCH` animated SVG eye-face matching his current mood, or `SOLARIS` golden-cyan waveform orb), witty short line, subtle chime SFX, and auto-dismiss timer.
   - Never freezes combat or blocks the crosshair.
 - **3-Act Vertical Slice Progression**:
-  - **Act I — "First Sweep"** *(Airlock + Atrium Open)*: *Skitter Drones* rush the breach. Patch starts with **MK-I Pulse Pistol**, **Blast Barricade**, **Gatling Sentry**, and **Impale Spike Trap**.
-  - **Act II — "Cold Sleep"** *(Wing 2 Bulkhead Slides Open Live)*: Alert triggers as **Cryo Foundry & Med-Bay** opens automatically between waves (plus a Showcase button to toggle/unlock Wing 2 anytime). *Xeno Stalkers* flank from the cracked cryo-pod. Unlocks **M41 Breach Shotgun**, **Cryo Slow Vent**, and **Wall Sawblade Ripper**.
-  - **Act III — "Cross-Deck Surge"** *(Both Wings Active Simultaneously)*: Introduces **Bile Spitter**, **Cephalid Mind-Squid**, **Carapace Juggernaut** escalation (and optional **Brood Matriarch** boss showcase beat).
+  - **Act I: "First Sweep"** *(Airlock + Atrium Open)*: *Skitter Drones* rush the breach. Patch starts with **MK-I Pulse Pistol**, **Blast Barricade**, **Gatling Sentry**, and **Impale Spike Trap**.
+  - **Act II: "Cold Sleep"** *(Wing 2 Bulkhead Slides Open Live)*: Alert triggers as **Cryo Foundry & Med-Bay** opens automatically between waves (plus a Showcase button to toggle/unlock Wing 2 anytime). *Xeno Stalkers* flank from the cracked cryo-pod. Unlocks **M41 Breach Shotgun**, **Cryo Slow Vent**, and **Wall Sawblade Ripper**.
+  - **Act III: "Cross-Deck Surge"** *(Both Wings Active Simultaneously)*: Introduces **Bile Spitter**, **Cephalid Mind-Squid**, **Carapace Juggernaut** escalation (and optional **Brood Matriarch** boss showcase beat).
 - **Quarantine Notebook Flavor**: Reframe the **Specimen Lab** title/flavor text as **Patch's Quarantine Field Guide** with witty custodial notes alongside the alien stats.
 
 ---
 
-### Milestone 5 — Procedural Audio & Polish
+### Milestone 5: Procedural Audio & Polish
 **Target**: `src/audio/sound.ts`
 
 Add cozy-meets-tactical Web Audio SFX:

@@ -639,7 +639,7 @@ export function stepAlienAI(ai: AlienAIState, ctx: AlienAIContext): AlienAIStepR
         }
       }
     } else if (species === 'stalker') {
-      // Stalker almost NEVER walks in a straight line — serpentine weave is its natural gait!
+      // Stalker almost NEVER walks in a straight line: serpentine weave is its natural gait!
       options.push({ intent: 'advance', score: 0.28 + urgency * 1.9 + (rallied ? 1.1 : 0) });
       options.push({ intent: 'weave', score: 1.55 + (1 - urgency) * 0.35 + localThreat * 0.18 });
 
@@ -747,7 +747,7 @@ export function stepAlienAI(ai: AlienAIState, ctx: AlienAIContext): AlienAIStepR
         }
       }
     } else if (species === 'juggernaut') {
-      // Unstoppable siege brute — deliberately contrasts nimble aliens!
+      // Unstoppable siege brute: deliberately contrasts nimble aliens!
       options.push({ intent: 'advance', score: 1.65 + urgency * 0.8 });
 
       if (ai.braceCd <= 0 && ai.recentDamage > ctx.maxHp * 0.08 && ctx.hp / ctx.maxHp > 0.12) {

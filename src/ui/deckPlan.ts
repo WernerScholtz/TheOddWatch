@@ -118,7 +118,15 @@ export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: 
 
 export function titleMarkup(snap: HudSnapshot, picking: boolean): string {
   const save = snap.savedGame;
-  const logo = [...'XENOCRYPT'].map((c) => `<span>${c}</span>`).join('');
+  // Each tube strikes at its own moment; the A never quite settles
+  const strike = [0.15, 0.95, 0.55, 1.25, 0.15, 1.6, 0.95, 0.55, 1.25, 0.15, 1.6];
+  let lamp = 0;
+  const logo = ['THE', 'ODD', 'WATCH']
+    .map((word) => {
+      const letters = [...word].map((c) => `<span${c === 'A' ? ' class="faulty"' : ''} style="--d:${strike[lamp++]}s">${c}</span>`);
+      return `<span class="tt-word" aria-hidden="true">${letters.join('')}</span>`;
+    })
+    .join('');
   const body = picking
     ? `<div class="tt-pick">
         <h2>How bad is it out there?</h2>
@@ -136,8 +144,7 @@ export function titleMarkup(snap: HudSnapshot, picking: boolean): string {
       </nav>`;
   return `
     <div class="tt interactive">
-      <h1 class="tt-logo" aria-label="Xenocrypt">${logo}</h1>
-      <p class="tt-sub">The Last Custodian</p>
+      <h1 class="tt-logo" aria-label="The Odd Watch">${logo}</h1>
       ${body}
     </div>`;
 }

@@ -14,10 +14,10 @@ import { SECTORS, SECTOR_MAP } from './sectors';
 
 /**
  * Bump SAVE_VERSION whenever a major update changes the game's state shape.
- * Old/incompatible saves are simply discarded — no migration logic needed.
+ * Old/incompatible saves are simply discarded: no migration logic needed.
  */
 export const SAVE_VERSION = 3;
-const SAVE_STORAGE_KEY = 'xenocrypt.save.v1';
+const SAVE_STORAGE_KEY = 'oddwatch.save.v1';
 
 export interface SavedTower {
   col: number;

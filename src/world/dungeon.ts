@@ -254,7 +254,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   subDeck.receiveShadow = true;
   group.add(subDeck);
 
-  // Hidden drone bay hatch definitions — declared before wall generation so REAL cutouts are carved in the wall!
+  // Hidden drone bay hatch definitions: declared before wall generation so REAL cutouts are carved in the wall!
   const hatchW = 6.2;
   const hatchH = 4.0;
   const innerWallOffset = TILE_SIZE * 0.54 - 0.425; // exact inner face of wallEdgeGeo
@@ -521,7 +521,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   }
 
   // ================== THEMED ROOM LANDMARKS & LIGHTING ==================
-  // ROOM 1: HIVE BREACH ATRIUM — Twin swirling Alien Rift Portals!
+  // ROOM 1: HIVE BREACH ATRIUM, Twin swirling Alien Rift Portals!
   const portalShaderMat = new THREE.ShaderMaterial({
     transparent: true,
     side: THREE.DoubleSide,
@@ -586,7 +586,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   hiveLight.position.set(hx, 6.5, hz);
   group.add(hiveLight);
 
-  // ROOM 2: CRYO FOUNDRY LAB — Towering liquid-nitrogen containment vats, cracked pods & Cryo Breach Portal!
+  // ROOM 2: CRYO FOUNDRY LAB, Towering liquid-nitrogen containment vats, cracked pods & Cryo Breach Portal!
   const cryoVatMat = new THREE.MeshPhysicalMaterial({
     map: tex.frostCrystal.map,
     normalMap: tex.frostCrystal.normalMap,
@@ -710,7 +710,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   cryoLight.position.set(crx, 7.2, crz);
   group.add(cryoLight);
 
-  // ROOM 3: MAGMA SMELTER VAULT — Glowing slag lava grates & roaring blast furnaces!
+  // ROOM 3: MAGMA SMELTER VAULT, Glowing slag lava grates & roaring blast furnaces!
   const lavaMat = new THREE.MeshBasicMaterial({ color: 0xff5e18 });
   for (const col of [14.5, 17.5, 20.5]) {
     const [mx, mz] = gridToWorld(col, 15.6);
@@ -733,7 +733,7 @@ export function buildDungeon(tex: TextureLibrary): DungeonVisuals {
   smelterLight.position.set(smx, 7.2, smz);
   group.add(smelterLight);
 
-  // ROOM 4: AEGIS SANCTUM — Monumental Reactor Altar!
+  // ROOM 4: AEGIS SANCTUM, Monumental Reactor Altar!
   const [cx0, cz0] = gridToWorld(CORE_TILES[0][0], CORE_TILES[0][1]);
   const [cx1, cz1] = gridToWorld(CORE_TILES[1][0], CORE_TILES[1][1]);
   const coreX = (cx0 + cx1) * 0.5;

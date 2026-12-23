@@ -22,7 +22,7 @@ export const STORY_ACTS: StoryActDef[] = [
     act: 2,
     roman: 'II',
     title: 'COLD SLEEP',
-    subtitle: 'Cryo Med-Bay bulkheads unsealed — guard the 40,000 sleepers.',
+    subtitle: 'Cryo Med-Bay bulkheads unsealed. Guard the 40,000 sleepers.',
     unlockedWings: ['airlock', 'atrium', 'cryo'],
     waveRange: [2, 3],
   },

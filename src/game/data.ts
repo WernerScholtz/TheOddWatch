@@ -138,11 +138,11 @@ export function getZoneDisplayName(z: TileZone): string {
     case 'cryo':
       return 'CRYO FOUNDRY & MED-BAY';
     case 'smelter':
-      return 'GRAND AEGIS ATRIUM — SMELTER DECK';
+      return 'GRAND AEGIS ATRIUM: SMELTER DECK';
     case 'plaza':
-      return 'GRAND AEGIS ATRIUM — OVERPASS';
+      return 'GRAND AEGIS ATRIUM: OVERPASS';
     case 'sanctum':
-      return 'GRAND AEGIS ATRIUM — CORE SANCTUM';
+      return 'GRAND AEGIS ATRIUM: CORE SANCTUM';
     default:
       return 'USV AEGIS-IX';
   }
@@ -347,7 +347,7 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     acidColor: '#ff9036',
     bioColor: '#ff7b24',
     description:
-      'Colossal horn-crested beetle-xenomorph clad in layered obsidian siege plating. Heavy frontal armor resists ballistic fire—target the glowing magma vents or ceiling lasers.',
+      'Colossal horn-crested beetle-xenomorph clad in layered obsidian siege plating. Heavy frontal armor resists ballistic fire. Target the glowing magma vents or ceiling lasers.',
     traits: ['45% Chitin Armor', 'Glowing Flank Vents', 'Heavy Siege'],
   },
   matriarch: {
@@ -401,7 +401,7 @@ export const WEAPONS: WeaponSpec[] = [
     emissive: '#38c8ff',
     unlockCost: 0,
     unlockShortTag: 'START',
-    unlockEventLabel: 'Act I — Starting Sidearm',
+    unlockEventLabel: 'Act I: Starting Sidearm',
     description: 'High-velocity kinetic sidearm tuned for crisp weakpoint shots.',
     pierce: 1,
   },
@@ -422,7 +422,7 @@ export const WEAPONS: WeaponSpec[] = [
     emissive: '#ff8a24',
     unlockCost: 120,
     unlockShortTag: 'CRYO',
-    unlockEventLabel: 'Act II — Cryo Med-Bay Bulkhead Unlock',
+    unlockEventLabel: 'Act II: Cryo Med-Bay Bulkhead Unlock',
     knockback: 3.6,
     description: 'Seven flechette shells with punishing close-range knockback.',
   },
@@ -443,7 +443,7 @@ export const WEAPONS: WeaponSpec[] = [
     emissive: '#10e8a4',
     unlockCost: 240,
     unlockShortTag: 'WAVE 3',
-    unlockEventLabel: 'Clear Wave 2 / Act III — Cross-Deck Surge',
+    unlockEventLabel: 'Clear Wave 2 / Act III: Cross-Deck Surge',
     pierce: 1,
     description: 'Superheated plasma carbine shredding chitin armor with rapid cyan bolts.',
   },
@@ -464,7 +464,7 @@ export const WEAPONS: WeaponSpec[] = [
     emissive: '#ff1f5a',
     unlockCost: 360,
     unlockShortTag: 'WAVE 4',
-    unlockEventLabel: 'Clear Wave 3 / Wave 4 — Abyssal Convergence',
+    unlockEventLabel: 'Clear Wave 3 / Wave 4: Abyssal Convergence',
     isContinuous: true,
     pierce: 8,
     description: 'Sustained coherent thermal lance that slices through entire alien columns.',
@@ -538,7 +538,7 @@ export const TOWERS: TowerSpec[] = [
     blocksGround: true,
     accentColor: '#f5a623',
     unlockShortTag: 'START',
-    unlockEventLabel: 'Act I — Starting Defense',
+    unlockEventLabel: 'Act I: Starting Defense',
     description: 'Place & rotate freely to reroute aliens. Gaps too narrow for wide aliens force reroutes or breaching!',
     tierNames: ['Steel Blast Wall', 'Tesla-Wired Barricade', 'Aegis Plasma Barrier'],
   },
@@ -559,7 +559,7 @@ export const TOWERS: TowerSpec[] = [
     blocksGround: true,
     accentColor: '#ffb74d',
     unlockShortTag: 'START',
-    unlockEventLabel: 'Act I — Starting Defense',
+    unlockEventLabel: 'Act I: Starting Defense',
     description: 'Place freely anywhere on floors. Gimbaled autocannon tracking ground and airborne aliens. Upgrade Rotary Multi-Barrels in the Fortress tree for multi-barrel rapid fire.',
     tierNames: ['MK-I Autocannon Sentry', 'MK-II Reinforced Sentry', 'MK-III Plasma Vulcan'],
   },
@@ -580,7 +580,7 @@ export const TOWERS: TowerSpec[] = [
     blocksGround: true,
     accentColor: '#48c8ff',
     unlockShortTag: 'WAVE 3',
-    unlockEventLabel: 'Clear Wave 2 / Act III — Cross-Deck Surge',
+    unlockEventLabel: 'Clear Wave 2 / Act III: Cross-Deck Surge',
     description: 'Place freely anywhere on floors. Fires branching lightning arcs that chain and stun aliens.',
     tierNames: ['Tesla Stun Coil', 'Chain Storm Spire', 'Hyperion Arc Conduit'],
   },
@@ -601,7 +601,7 @@ export const TOWERS: TowerSpec[] = [
     blocksGround: true,
     accentColor: '#72f6ff',
     unlockShortTag: 'CRYO',
-    unlockEventLabel: 'Act II — Cryo Med-Bay Bulkhead Unlock',
+    unlockEventLabel: 'Act II: Cryo Med-Bay Bulkhead Unlock',
     description: 'Place freely anywhere on floors. Radiates liquid-nitrogen frost pulses that chill swarms.',
     tierNames: ['Nitrogen Vent Node', 'Blizzard Emitter', 'Absolute Zero Pylon'],
   },
@@ -622,7 +622,7 @@ export const TOWERS: TowerSpec[] = [
     blocksGround: true,
     accentColor: '#ff527a',
     unlockShortTag: 'WAVE 5',
-    unlockEventLabel: 'Clear Wave 4 / Wave 5 — Brood Matriarch Prep',
+    unlockEventLabel: 'Clear Wave 4 / Wave 5: Brood Matriarch Prep',
     description: 'Place & rotate freely anywhere on floors. Heavy armor-piercing siege lance covering long lanes.',
     tierNames: ['Slug Rail Obelisk', 'Gauss Siege Lance', 'Nova Beam Spire'],
   },
@@ -643,7 +643,7 @@ export const TOWERS: TowerSpec[] = [
     blocksGround: false,
     accentColor: '#8dff5e',
     unlockShortTag: 'START',
-    unlockEventLabel: 'Act I — Starting Trap',
+    unlockEventLabel: 'Act I: Starting Trap',
     description: 'Place & rotate freely anywhere on solid floors. Skewers ground aliens without blocking paths.',
     tierNames: ['Pneumatic Grate', 'Hydraulic Impale', 'Acid-Barbed Harrow'],
   },
@@ -665,7 +665,7 @@ export const TOWERS: TowerSpec[] = [
     blocksGround: false,
     accentColor: '#d0e8ff',
     unlockShortTag: 'CRYO',
-    unlockEventLabel: 'Act II — Cryo Med-Bay Bulkhead Unlock',
+    unlockEventLabel: 'Act II: Cryo Med-Bay Bulkhead Unlock',
     description: 'Place & angle freely on any wall or pillar. Fires spinning tungsten buzzsaws across hallways.',
     tierNames: ['Ripper Slot', 'Twin Disc Launcher', 'Vortex Saw Bank'],
   },
@@ -686,7 +686,7 @@ export const TOWERS: TowerSpec[] = [
     blocksGround: false,
     accentColor: '#ff7b29',
     unlockShortTag: 'WAVE 3',
-    unlockEventLabel: 'Clear Wave 2 / Act III — Cross-Deck Surge',
+    unlockEventLabel: 'Clear Wave 2 / Act III: Cross-Deck Surge',
     description: 'Place & angle freely on any wall or pillar. Blasts wide superheated flame cones across rooms.',
     tierNames: ['Thermal Nozzle', 'Plasma Flamer Bank', 'Hellfire Wall Array'],
   },
@@ -707,7 +707,7 @@ export const TOWERS: TowerSpec[] = [
     blocksGround: false,
     accentColor: '#ff3878',
     unlockShortTag: 'WAVE 4',
-    unlockEventLabel: 'Clear Wave 3 / Wave 4 — Abyssal Convergence',
+    unlockEventLabel: 'Clear Wave 3 / Wave 4: Abyssal Convergence',
     description: 'Mounts to ceilings, weapon gantries & tunnel roofs. Sweeps armor-melting beams onto bridges.',
     tierNames: ['Gantry Laser', 'Twin Sweeper Pod', 'Orbital Lance Rig'],
   },
@@ -728,7 +728,7 @@ export const TOWERS: TowerSpec[] = [
     blocksGround: false,
     accentColor: '#ffd166',
     unlockShortTag: 'WAVE 5',
-    unlockEventLabel: 'Clear Wave 4 / Wave 5 — Brood Matriarch Prep',
+    unlockEventLabel: 'Clear Wave 4 / Wave 5: Brood Matriarch Prep',
     description: 'Mounts to weapon gantries & tunnel roofs. Slams hydraulic crush-plates onto the floor below.',
     tierNames: ['Drop Hammer', 'Seismic Piston Press', 'Abyssal Annihilator'],
   },
@@ -770,7 +770,7 @@ export const TOWERS: TowerSpec[] = [
     blocksGround: false,
     accentColor: '#c98a3a',
     unlockShortTag: 'CRYO',
-    unlockEventLabel: 'Act II — Cryo Med-Bay Bulkhead Unlock',
+    unlockEventLabel: 'Act II: Cryo Med-Bay Bulkhead Unlock',
     description: 'Hull sealant that never sets. Drags everything on foot to a crawl, and burns for seconds once lit.',
     tierNames: ['Hull Sealant', 'Contact Adhesive', 'Pyrolytic Resin'],
   },
@@ -791,7 +791,7 @@ export const TOWERS: TowerSpec[] = [
     blocksGround: false,
     accentColor: '#ff5a3c',
     unlockShortTag: 'SMELTER',
-    unlockEventLabel: 'Magma Smelter — Demolition Locker',
+    unlockEventLabel: 'Magma Smelter: Demolition Locker',
     description: 'Proximity demolition charge. Waits for a crowd, throws it across the hall, then prints a fresh one.',
     tierNames: ['Demolition Charge', 'Shaped Charge', 'Thermobaric Charge'],
   },
@@ -812,7 +812,7 @@ export const TOWERS: TowerSpec[] = [
     blocksGround: false,
     accentColor: '#ffc24a',
     unlockShortTag: 'HYDRO',
-    unlockEventLabel: 'Hydroponics — Cargo Handling Override',
+    unlockEventLabel: 'Hydroponics: Cargo Handling Override',
     description: 'A docking ram bolted to the wall. Punches whatever walks past clean off a bridge.',
     tierNames: ['Docking Ram', 'Hydraulic Ram', 'Siege Ram'],
   },

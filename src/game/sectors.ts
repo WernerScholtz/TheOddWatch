@@ -1195,7 +1195,7 @@ export const SECTORS: SectorDef[] = [
     }
   ),
 
-  // ================= SECTOR 8 (FINALE): GRAND STARLIGHT ATRIUM — 50m HIGH CEILING! (7 waves) =================
+  // ================= SECTOR 8 (FINALE): GRAND STARLIGHT ATRIUM, 50m HIGH CEILING! (7 waves) =================
   finalizeSector(
     {
       id: 'atrium',

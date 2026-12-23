@@ -130,7 +130,9 @@
   color: #f3f6f4;
 }
 .cine-logo span {
-  animation: cine-letter 2.6s calc(0.25s + (var(--i) * 7 - 27) * (var(--i) * 7 - 27) * 0.0011s) cubic-bezier(0.2, 0.7, 0.1, 1) both;
+  /* Keeps the spaces between words from collapsing */
+  white-space: pre;
+  animation: cine-letter 2.6s calc(0.25s + (var(--i) * 5 - 30) * (var(--i) * 5 - 30) * 0.0011s) cubic-bezier(0.2, 0.7, 0.1, 1) both;
 }
 .cine-cap.cine-title .cine-kicker {
   margin-top: 22px;

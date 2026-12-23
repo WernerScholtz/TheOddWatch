@@ -209,7 +209,7 @@ export function introScene(host: CineHost, s: IntroStage): Cutscene {
         enter: () => host.sting('title'),
         // Under the shaded belly, so the title reads against dark hull
         cam: (k) => ({ pos: mix(V(258, -50, 56), V(186, -60, 86), k), look: mix(V(66, 11, 0), V(46, 5, 0), k), fov: 50 }),
-        caption: { kind: 'title', title: 'XENOCRYPT', kicker: 'The Last Custodian' },
+        caption: { kind: 'title', title: 'THE ODD WATCH', kicker: 'Clear the decks' },
       },
       {
         dur: 5,

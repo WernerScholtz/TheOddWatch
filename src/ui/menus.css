@@ -125,32 +125,46 @@
 }
 .tt-logo {
   display: flex;
-  gap: 22px;
-  margin-left: -4px;
-  font-size: 148px;
-  line-height: 0.8 !important;
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 0 0 48px -4px;
+  font-size: 176px;
+  line-height: 0.86 !important;
   color: #f4f1e8;
 }
-.tt-logo span {
-  opacity: 0;
-  animation: tt-lamp 2.6s linear forwards;
+.tt-word {
+  display: flex;
+  gap: 5px;
 }
-.tt-logo span:nth-child(5) { animation-delay: 0.15s; }
-.tt-logo span:nth-child(3), .tt-logo span:nth-child(7) { animation-delay: 0.55s; }
-.tt-logo span:nth-child(1), .tt-logo span:nth-child(8) { animation-delay: 0.95s; }
-.tt-logo span:nth-child(4), .tt-logo span:nth-child(6) { animation-delay: 1.25s; }
-.tt-logo span:nth-child(2), .tt-logo span:nth-child(9) { animation-delay: 1.6s; }
+.tt-word:first-child {
+  margin: 0 0 4px 4px;
+  color: var(--dim);
+  font-size: 62px;
+}
+.tt-word span {
+  opacity: 0;
+  animation: tt-lamp 2.6s linear var(--d) forwards;
+}
+.tt-word span.faulty {
+  animation:
+    tt-lamp 2.6s linear var(--d) forwards,
+    tt-fault 4.2s linear 5s infinite;
+}
+@keyframes tt-fault {
+  0%, 86%, 90%, 100% { opacity: 1; }
+  87%, 89% { opacity: 0.25; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tt-word span.faulty {
+    animation: tt-lamp 2.6s linear var(--d) forwards;
+  }
+}
 /* Tubes striking: a stutter, then steady */
 @keyframes tt-lamp {
   0%, 3%, 8%, 11% { opacity: 0; }
   4%, 7%, 12%, 15% { opacity: 0.75; }
   16%, 22% { opacity: 0.12; }
   24%, 100% { opacity: 1; }
-}
-.tt-sub {
-  margin: 22px 0 46px;
-  color: var(--amber);
-  font-size: 27px;
 }
 .tt-menu {
   display: flex;

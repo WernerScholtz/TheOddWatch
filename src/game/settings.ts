@@ -202,8 +202,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   },
 };
 
-const STORAGE_KEY = 'xenocrypt.settings.v1';
-const FPS_LEGACY_KEY = 'xenocrypt.showFps';
+const STORAGE_KEY = 'oddwatch.settings.v1';
+const FPS_LEGACY_KEY = 'oddwatch.showFps';
 /** Bumped when a default key binding changes, so stored copies of the old default follow along */
 const KEYMAP_REV = 2;
 
