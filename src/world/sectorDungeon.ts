@@ -517,7 +517,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
 
   // ================== THEMED ARCHITECTURAL SIGNATURES ==================
   const animatedSignatures: Array<(t: number) => void> = [];
-  if (sector.id === 'bridge') {
+  if (sector.mapId === 'bridge') {
     const holoMat = trackMat(
       new THREE.MeshBasicMaterial({
         color: 0x56e8ff,
@@ -536,7 +536,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       starMap.rotation.y = t * 0.28;
       starMap.rotation.x = Math.sin(t * 0.2) * 0.12;
     });
-  } else if (sector.id === 'xenocrypt') {
+  } else if (sector.mapId === 'xenocrypt') {
     // Monumental floating rotating violet Warp Ring monolith above the central dais!
     const [wx, wz] = sectorGridToWorld(sector, 35.5, 26.5);
     const ringMat = trackMat(

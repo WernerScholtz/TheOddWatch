@@ -8,6 +8,7 @@ import type {
   AlienAnimState,
   DifficultyId,
   HudSnapshot,
+  MapId,
   SectorId,
   SectorSummaryHud,
 } from '../types';
@@ -18,7 +19,6 @@ import {
   WEAPONS,
 } from '../game/data';
 import {
-  SECTORS,
   TOTAL_CAMPAIGN_WAVES,
 } from '../game/sectors';
 import {
@@ -362,44 +362,7 @@ export class HudRenderer {
   }
 
   private getSectorSummaries(snap: HudSnapshot): SectorSummaryHud[] {
-    if (snap.sectorSummaries && snap.sectorSummaries.length > 0) {
-      return snap.sectorSummaries;
-    }
-    const unlockedSet = new Set<SectorId>(snap.unlockedSectors ?? ['airlock']);
-    const clearedSet = new Set<SectorId>(snap.clearedSectors ?? []);
-    const unlockAll = Boolean(snap.showcaseAllSectorsUnlocked);
-    const recommended = SECTORS.find((s) => !clearedSet.has(s.id) && (unlockAll || unlockedSet.has(s.id)))?.id ?? 'atrium';
-    return SECTORS.map((s) => ({
-      id: s.id,
-      index: s.index,
-      name: s.name,
-      shortName: s.shortName,
-      subtitle: s.subtitle,
-      accentColor: s.accentColor,
-      ceilingHeight: s.ceilingHeight,
-      waveCount: s.waves.length,
-      bestGrade: null,
-      bestWavesCleared: 0,
-      unlocked: unlockAll || s.defaultUnlocked || unlockedSet.has(s.id),
-      cleared: clearedSet.has(s.id),
-      isCurrent: snap.sectorId === s.id,
-      isRecommendedNext: s.id === recommended,
-      isFinale: s.isFinale,
-      savedTowers: 0,
-      walkableSqm: s.walkableSqm,
-      bboxSqm: s.bboxSqm,
-      deckX: s.deckX,
-      deckY: s.deckY,
-      deckW: s.deckW,
-      deckH: s.deckH,
-      connections: s.connections,
-      enemyPreview: s.enemyPreview,
-      unlocksWeapons: s.unlocksWeaponsOnEnter,
-      unlocksTowers: s.unlocksTowersOnEnter,
-      propLabels: s.props.map((p) => p.label),
-      hasSpaceWindows: s.hasSpaceWindows,
-      hasHullAliens: s.hasHullAliens,
-    }));
+    return snap.sectorSummaries ?? [];
   }
 
   private resolveStagingSector(snap: HudSnapshot, summaries: SectorSummaryHud[]): SectorId {
@@ -539,7 +502,7 @@ export class HudRenderer {
   /** The staging markup is rebuilt around the same blueprint canvases */
   private mountSectorPlan(): void {
     this.contentEl.querySelectorAll<HTMLElement>('[data-plan]').forEach((slot) => {
-      slot.append(this.sectorPlans.get(slot.dataset.plan as SectorId));
+      slot.append(this.sectorPlans.get(slot.dataset.plan as MapId));
     });
   }
 

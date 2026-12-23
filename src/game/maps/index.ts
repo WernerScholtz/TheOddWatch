@@ -1,0 +1,53 @@
+import type { MapId, SectorId } from '../../types';
+import { SECTORS, SECTOR_MAP, finalizeSector, makeWaves, type SectorDef } from '../sectors';
+import { clover } from './clover';
+import { corner } from './corner';
+import { dock } from './dock';
+import { horseshoe } from './horseshoe';
+import { hourglass } from './hourglass';
+import { islands } from './islands';
+import { nautilus } from './nautilus';
+import { nest } from './nest';
+import { quarters } from './quarters';
+import type { MapSpec } from './spec';
+import { switchback } from './switchback';
+
+/**
+ * Every map in the game. A sector is a place on the ship, with its look, story, gear and unlock rules; it can
+ * have several maps, and the player chooses one on the deck plan. The first map of a sector shares its id and
+ * lives in `sectors.ts` and `sectorPlans.ts`; the others have a file each in this folder.
+ *
+ * To retire a map, set `retired: true` in its file: it disappears from the deck plan, but `deployToMap` and
+ * old saves still find it.
+ */
+const SPECS: MapSpec[] = [dock, nautilus, switchback, clover, corner, hourglass, quarters, horseshoe, nest, islands];
+
+function build(spec: MapSpec): SectorDef {
+  const { id, sector, name, blurb, retired, plan, waves, palette, cols, rows, ceilingHeight, openGates, lanes } = spec;
+  const base = SECTOR_MAP[sector];
+  return finalizeSector(
+    {
+      ...base,
+      cols,
+      rows,
+      ceilingHeight,
+      openGates,
+      lanes,
+      palette: { ...base.palette, ...palette },
+      hasSpaceWindows: spec.hasSpaceWindows ?? base.hasSpaceWindows,
+      waves: makeWaves(waves),
+    },
+    plan,
+    { id, name, blurb, retired }
+  );
+}
+
+/** First maps in campaign order, then the rest */
+export const MAPS: SectorDef[] = [...SECTORS, ...SPECS.map(build)];
+
+export const MAP_MAP = Object.fromEntries(MAPS.map((m) => [m.mapId, m])) as Record<MapId, SectorDef>;
+
+/** The maps a player can choose from in a sector */
+export function mapsOf(sector: SectorId): SectorDef[] {
+  return MAPS.filter((m) => m.id === sector && !m.retired);
+}

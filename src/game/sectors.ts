@@ -1,6 +1,7 @@
 import type {
   AlienSpeciesId,
   InteractivePropKind,
+  MapId,
   SectorId,
   SectorTheme,
   TileZone,
@@ -8,7 +9,7 @@ import type {
   WeaponId,
 } from '../types';
 import { rasterizeLayout, type SectorLayout } from '../world/terrainShapes';
-import { SECTOR_PLANS, type DecorPlacement } from './sectorPlans';
+import { SECTOR_PLANS, type DecorPlacement, type SectorPlan } from './sectorPlans';
 
 export const SECTOR_TILE_SIZE = 3.2;
 // Legacy Sector 09 (36x18 @ 3.2m) baseline for honest area multiplier reporting
@@ -20,6 +21,8 @@ export interface SectorWaveEntry {
   count: number;
   interval: number;
   delay: number;
+  /** Breaches only this group comes through; without it the group is dealt out over the gates of the wave */
+  gates?: number[];
 }
 
 export interface SectorWaveDef {
@@ -80,8 +83,28 @@ export interface SectorPalette {
   spacePalette: 'nebula_blue' | 'cryo_cyan' | 'amber_dust' | 'bio_emerald' | 'violet_void' | 'starlight_gold';
 }
 
+/** Another way to the core, for aliens that would rather not take the shortest one */
+export interface MapLane {
+  name: string;
+  /** Middle line in tiles, and how far to each side it reaches */
+  points: Array<[number, number]>;
+  width: number;
+}
+
+/**
+ * One playable map. `id` is the sector it belongs to, which decides its look, its story, its gear and its
+ * place in the campaign. `mapId` tells the maps of a sector apart; see `maps/index.ts`.
+ */
 export interface SectorDef {
   id: SectorId;
+  mapId: MapId;
+  /** Short name in the map chooser, and one line about how it plays */
+  mapName: string;
+  mapBlurb: string;
+  /** Hidden from the deck plan, but still there for the console and old saves */
+  retired: boolean;
+  /** Routes that some aliens prefer. Undefined = the old split into a north and a south half. */
+  lanes?: MapLane[];
   index: number; // 0..7
   name: string;
   shortName: string;
@@ -159,16 +182,16 @@ function countWalkableTiles(grid: TileZone[][]): number {
 // Sector Wave Generators (5-7 escalating waves per room = 46 waves total!)
 // ============================================================================
 
-function makeWaves(
-  specs: Array<{
-    title: string;
-    hpScale?: number;
-    speedScale?: number;
-    bountyScale?: number;
-    gates: number[];
-    entries: SectorWaveEntry[];
-  }>
-): SectorWaveDef[] {
+export interface WaveSpec {
+  title: string;
+  hpScale?: number;
+  speedScale?: number;
+  bountyScale?: number;
+  gates: number[];
+  entries: SectorWaveEntry[];
+}
+
+export function makeWaves(specs: WaveSpec[]): SectorWaveDef[] {
   return specs.map((s, i) => ({
     number: i + 1,
     title: s.title,
@@ -181,6 +204,10 @@ function makeWaves(
 }
 
 type PlannedFields =
+  | 'mapId'
+  | 'mapName'
+  | 'mapBlurb'
+  | 'retired'
   | 'layout'
   | 'decor'
   | 'grid'
@@ -200,14 +227,32 @@ interface SectorBase extends Omit<SectorDef, PlannedFields> {
   props: Array<Omit<SectorPropPlacement, 'col' | 'row' | 'targetCol' | 'targetRow'>>;
 }
 
-/** Joins a sector's rules & palette with its floor plan from `sectorPlans.ts` */
-function finalizeSector(base: SectorBase): SectorDef {
-  const plan = SECTOR_PLANS[base.id];
+const FIRST_MAPS: Record<SectorId, [string, string]> = {
+  airlock: ['Freight yard', 'Two docks, a gallery and a tunnel, one sorting lane.'],
+  cryo: ['Sleeper hall', 'Pods in rows, a frozen canal and three ways round it.'],
+  smelter: ['Casting floor', 'Decks over the lava, joined by bridges.'],
+  hydroponics: ['Garden deck', 'Ponds, planters and paths that keep crossing.'],
+  commons: ['Amphitheatre', 'A round stage with the core behind it.'],
+  bridge: ['Command deck', 'Consoles in tiers under a wall of stars.'],
+  xenocrypt: ['The vault', 'A sealed ring round something that should have stayed sealed.'],
+  atrium: ['Grand atrium', 'Four gates, one heart, fifty metres of air.'],
+};
+
+/** Joins a sector's rules & palette with a floor plan */
+export function finalizeSector(
+  base: SectorBase,
+  plan: SectorPlan = SECTOR_PLANS[base.id],
+  map: { id: MapId; name: string; blurb: string; retired?: boolean } = { id: base.id, name: FIRST_MAPS[base.id][0], blurb: FIRST_MAPS[base.id][1] }
+): SectorDef {
   const grid = rasterizeLayout(plan.layout, base.cols, base.rows);
   const walkableTiles = countWalkableTiles(grid);
   const tileArea = base.tileSize * base.tileSize;
   return {
     ...base,
+    mapId: map.id,
+    mapName: map.name,
+    mapBlurb: map.blurb,
+    retired: map.retired ?? false,
     layout: plan.layout,
     decor: plan.decor,
     grid,
@@ -218,7 +263,7 @@ function finalizeSector(base: SectorBase): SectorDef {
     playerStartYaw: plan.playerStartYaw,
     skylights: plan.skylights,
     windowWalls: plan.windows.map((w, i) => ({
-      id: `${base.id}_win_${i}`,
+      id: `${map.id}_win_${i}`,
       side: w.side,
       start: w.start,
       end: w.end,
@@ -238,6 +283,7 @@ function finalizeSector(base: SectorBase): SectorDef {
   };
 }
 
+/** The first map of every sector, in campaign order. All maps: `maps/index.ts`. */
 export const SECTORS: SectorDef[] = [
   // ================= SECTOR 1: CARGO AIRLOCK & DOCKING BAY (5 waves) =================
   finalizeSector(

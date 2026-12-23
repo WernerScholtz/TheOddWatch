@@ -2,6 +2,7 @@ import type {
   AlienSpeciesId,
   AlienStrain,
   DifficultyId,
+  MapId,
   MountKind,
   SectorClearReport,
   SectorId,
@@ -10,13 +11,15 @@ import type {
 } from '../types';
 import type { RoutePreference } from '../world/pathfinding';
 import { ALIEN_SPECIES, TOWER_MAP, UPGRADE_TREE, WEAPON_MAP } from './data';
+import { MAP_MAP } from './maps';
 import { SECTORS, SECTOR_MAP } from './sectors';
 
 /**
  * Bump SAVE_VERSION whenever a major update changes the game's state shape.
- * Old/incompatible saves are simply discarded: no migration logic needed.
+ * Old/incompatible saves are simply discarded. The one exception: version 3 kept one map per sector under the
+ * sector's id, which is still the id of its first map, so those saves are read as they are.
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const SAVE_STORAGE_KEY = 'oddwatch.save.v1';
 
 export interface SavedTower {
@@ -63,18 +66,21 @@ export interface SaveGameData {
   savedAt: number;
   mode: 'play' | 'staging' | 'upgrades';
   activeSectorId: SectorId;
+  activeMapId: MapId;
+  /** Chosen map per sector, where that is not the first one */
+  chosenMaps: Partial<Record<SectorId, MapId>>;
   activeSectorWave: number;
   unlockedSectors: SectorId[];
   clearedSectors: SectorId[];
-  sectorBestGrade: Partial<Record<SectorId, 'S' | 'A' | 'B' | 'C'>>;
-  sectorBestWaves: Partial<Record<SectorId, number>>;
+  bestGrade: Partial<Record<MapId, 'S' | 'A' | 'B' | 'C'>>;
+  bestWaves: Partial<Record<MapId, number>>;
   showcaseAllSectorsUnlocked: boolean;
   lastClearReport: SectorClearReport | null;
   difficulty?: DifficultyId;
   endless?: boolean;
   /** Creatures and sectors whose introduction has played */
   seen?: string[];
-  endlessBest?: Partial<Record<SectorId, number>>;
+  endlessBest?: Partial<Record<MapId, number>>;
   scrap: number;
   kills: number;
   score: number;
@@ -102,7 +108,7 @@ export interface SaveGameData {
   unlockedWeapons: WeaponId[];
   unlockedTowers: TowerType[];
   upgradeRanks: Record<string, number>;
-  savedSectorTowers: Partial<Record<SectorId, SavedTower[]>>;
+  savedTowers: Partial<Record<MapId, SavedTower[]>>;
 }
 
 export interface SavedGameSummary {
@@ -124,11 +130,27 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
+/** Gives a version 3 save the names of today */
+function upgradeV3(raw: Record<string, unknown>): void {
+  if (raw.version !== 3) return;
+  raw.version = SAVE_VERSION;
+  raw.activeMapId = raw.activeSectorId;
+  raw.chosenMaps = {};
+  raw.bestGrade = raw.sectorBestGrade;
+  raw.bestWaves = raw.sectorBestWaves;
+  raw.savedTowers = raw.savedSectorTowers;
+  delete raw.sectorBestGrade;
+  delete raw.sectorBestWaves;
+  delete raw.savedSectorTowers;
+}
+
 function isValidSaveData(raw: unknown): raw is SaveGameData {
   if (!isPlainObject(raw)) return false;
+  upgradeV3(raw);
   if (raw.version !== SAVE_VERSION) return false;
   if (raw.mode !== 'play' && raw.mode !== 'staging' && raw.mode !== 'upgrades') return false;
   if (typeof raw.activeSectorId !== 'string' || !(raw.activeSectorId in SECTOR_MAP)) return false;
+  if (typeof raw.activeMapId !== 'string' || MAP_MAP[raw.activeMapId as MapId]?.id !== raw.activeSectorId) return false;
   if (
     !isFiniteNum(raw.activeSectorWave) ||
     !isFiniteNum(raw.scrap) ||
@@ -153,7 +175,8 @@ function isValidSaveData(raw: unknown): raw is SaveGameData {
   ) {
     return false;
   }
-  if (!isPlainObject(raw.upgradeRanks) || !isPlainObject(raw.savedSectorTowers)) return false;
+  if (!isPlainObject(raw.upgradeRanks) || !isPlainObject(raw.savedTowers)) return false;
+  if (!isPlainObject(raw.chosenMaps) || !isPlainObject(raw.bestGrade) || !isPlainObject(raw.bestWaves)) return false;
 
   // Verify referenced IDs still match current game definitions
   for (const id of raw.unlockedSectors) {
@@ -171,8 +194,11 @@ function isValidSaveData(raw: unknown): raw is SaveGameData {
   for (const [k, v] of Object.entries(raw.upgradeRanks)) {
     if (!UPGRADE_TREE.some((n) => n.id === k) || !isFiniteNum(v)) return false;
   }
-  for (const [sectorId, list] of Object.entries(raw.savedSectorTowers)) {
-    if (!(sectorId in SECTOR_MAP) || !Array.isArray(list)) return false;
+  for (const [sectorId, mapId] of Object.entries(raw.chosenMaps)) {
+    if (MAP_MAP[mapId as MapId]?.id !== sectorId) return false;
+  }
+  for (const [mapId, list] of Object.entries(raw.savedTowers)) {
+    if (!(mapId in MAP_MAP) || !Array.isArray(list)) return false;
     for (const tw of list) {
       if (!isPlainObject(tw) || typeof tw.type !== 'string' || !(tw.type in TOWER_MAP)) return false;
     }
@@ -220,7 +246,7 @@ export function clearSaveGame(): void {
 }
 
 export function buildSaveSummary(data: SaveGameData): SavedGameSummary {
-  const sector = SECTOR_MAP[data.activeSectorId];
+  const sector = MAP_MAP[data.activeMapId];
   return {
     savedAt: data.savedAt,
     sectorId: data.activeSectorId,

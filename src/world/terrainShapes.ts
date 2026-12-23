@@ -304,3 +304,16 @@ export function rasterizeLayout(layout: SectorLayout, cols: number, rows: number
     })
   );
 }
+
+function mirrorShape(s: Shape, w: number): Shape {
+  return { sdf: (c, r) => s.sdf(w - c, r), box: [w - s.box[2], s.box[1], w - s.box[0], s.box[3]] };
+}
+
+/** The same floor plan with east and west swapped, on a map of `cols` tiles */
+export function mirrorLayout(layout: SectorLayout, cols: number): SectorLayout {
+  const w = cols - 1;
+  return {
+    layers: layout.layers.map((l) => ({ ...l, shape: mirrorShape(l.shape, w), along: l.along && ((c: number, r: number) => l.along!(w - c, r)) })),
+    roofs: layout.roofs.map((r) => ({ ...r, shape: mirrorShape(r.shape, w) })),
+  };
+}

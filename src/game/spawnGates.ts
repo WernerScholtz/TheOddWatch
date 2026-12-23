@@ -1,10 +1,10 @@
-import type { SectorId } from '../types';
+import type { MapId } from '../types';
 import { getSectorTerrain } from '../world/terrain';
 import { sectorGridToWorld, type SectorDef, type SectorWaveDef } from './sectors';
 
 /**
  * The hive breaches of a sector as numbered gates. Which gates a wave uses is written down in
- * `sectors.ts` (`gates` on every wave), so a sector plays the same on every run. Everything here follows
+ * `sectors.ts` and `maps/` (`gates` on every wave, and on a group that wants its own), so a map plays the same on every run. Everything here follows
  * from the sector and the wave alone: nothing about gates needs saving.
  */
 export interface SpawnGate {
@@ -50,10 +50,10 @@ export function clusterSpawnTiles(tiles: Array<[number, number]>): Array<{ tiles
   return clusters;
 }
 
-const cache = new Map<SectorId, SpawnGate[]>();
+const cache = new Map<MapId, SpawnGate[]>();
 
 export function sectorGates(sector: SectorDef): SpawnGate[] {
-  let gates = cache.get(sector.id);
+  let gates = cache.get(sector.mapId);
   if (!gates) {
     const terrain = getSectorTerrain(sector);
     gates = clusterSpawnTiles(sector.spawnTiles).map((cl, i) => {
@@ -65,7 +65,7 @@ export function sectorGates(sector: SectorDef): SpawnGate[] {
       const z = sz - nz * back;
       return { ...cl, number: i + 1, x, y: terrain.heightAt(sx, sz), z, nx, nz, depth: terrain.wallDistance(x, z), apron: back };
     });
-    cache.set(sector.id, gates);
+    cache.set(sector.mapId, gates);
   }
   return gates;
 }
@@ -79,7 +79,7 @@ export function gatesForWave(sector: SectorDef, wave: number): number[] {
   return waveDef(sector, wave).gates;
 }
 
-/** Deals the aliens of a wave out over its gates; `entry` keeps groups from all starting at the same one */
+/** Deals a group out over its gates (its own, or those of the wave); `entry` keeps groups from all starting at the same one */
 export function gateForSpawn(gates: number[], entry: number, index: number): number {
   return gates[(entry + index) % gates.length];
 }

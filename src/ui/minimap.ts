@@ -74,7 +74,7 @@ export class Minimap {
   }
 
   private drawDefenses(map: MinimapSnapshot): void {
-    let signature = map.sector.id;
+    let signature: string = map.sector.mapId;
     for (const d of map.defenses) {
       signature += `|${d.group[0]}${d.x.toFixed(1)},${d.z.toFixed(1)}`;
       if (d.group === 'barricade') signature += `,${d.yaw.toFixed(2)}${d.damaged ? '!' : ''}`;

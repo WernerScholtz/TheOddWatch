@@ -54,7 +54,7 @@ export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: 
       const [x, y, w] = PLACE[s.id];
       const state = s.cleared ? 'held' : open(s) ? (s.isRecommendedNext ? 'open next' : 'open') : 'shut';
       const note = s.cleared ? `Held, grade ${s.bestGrade ?? 'C'}` : open(s) ? (s.isRecommendedNext ? 'Next' : `${s.waveCount} waves`) : 'Sealed';
-      return `<button class="dp-room ${state}${s.id === sel.id ? ' sel' : ''}" style="left:${x}%;top:${y}%;width:${w}%" data-select-sector="${s.id}" aria-pressed="${s.id === sel.id}"><span class="dp-art" data-plan="${s.id}"></span><b>${esc(s.shortName)}</b><small>${note}</small></button>`;
+      return `<button class="dp-room ${state}${s.id === sel.id ? ' sel' : ''}" style="left:${x}%;top:${y}%;width:${w}%" data-select-sector="${s.id}" aria-pressed="${s.id === sel.id}"><span class="dp-art" data-plan="${s.mapId}"></span><b>${esc(s.shortName)}</b><small>${note}</small></button>`;
     })
     .join('');
 

@@ -15,7 +15,35 @@ export type SectorId =
   | 'xenocrypt'
   | 'atrium';
 
+/** Each sector has a first map, which shares its id, and may have more */
+export type MapId =
+  | SectorId
+  | 'dock'
+  | 'nautilus'
+  | 'switchback'
+  | 'clover'
+  | 'corner'
+  | 'horseshoe'
+  | 'nest'
+  | 'hourglass'
+  | 'islands'
+  | 'quarters';
+
 export type SectorTheme = SectorId;
+
+/** One map of a sector as the menus show it */
+export interface MapSummaryHud {
+  id: MapId;
+  name: string;
+  blurb: string;
+  waveCount: number;
+  bestGrade: 'S' | 'A' | 'B' | 'C' | null;
+  bestWavesCleared: number;
+  endlessBest: number;
+  savedTowers: number;
+  /** The one that Deploy goes to */
+  chosen: boolean;
+}
 
 export interface SectorSummaryHud {
   id: SectorId;
@@ -47,6 +75,10 @@ export interface SectorSummaryHud {
   propLabels: string[];
   hasSpaceWindows: boolean;
   hasHullAliens: boolean;
+  /** The map Deploy goes to; everything above that depends on the layout is about this one */
+  mapId: MapId;
+  /** Every map of the sector that is not retired, the first one first */
+  maps: MapSummaryHud[];
 }
 
 export interface SectorClearReport {
@@ -442,6 +474,7 @@ export interface HudSnapshot {
   shutterClosed?: boolean;
   // Campaign / 8-sector ship staging telemetry
   sectorId?: SectorId;
+  mapId?: MapId;
   sectorIndex?: number;
   totalSectors?: number;
   sectorName?: string;

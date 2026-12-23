@@ -1,4 +1,5 @@
-import { SECTORS, SECTOR_TILE_SIZE as T, type SectorDef } from '../../src/game/sectors';
+import { MAPS } from '../../src/game/maps';
+import { SECTOR_TILE_SIZE as T, type SectorDef } from '../../src/game/sectors';
 import { SectorTerrain } from '../../src/world/terrain';
 import { SKETCHES } from './sketches';
 
@@ -64,7 +65,7 @@ function walk(name: string, map: Pick<SectorDef, 'cols' | 'rows' | 'layout'>, ga
 }
 
 console.log('Maps in the game');
-for (const s of SECTORS) walk(s.id, s, s.spawnTiles, s.coreTiles[0]);
+for (const s of MAPS) walk(s.mapId, s, s.spawnTiles, s.coreTiles[0]);
 console.log('\nSketches');
 for (const s of SKETCHES) {
   walk(s.id, s, [...s.gates, ...s.late], s.core);

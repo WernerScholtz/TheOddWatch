@@ -16,6 +16,7 @@ import type {
   MountKind,
   PatchMood,
   SectorClearReport,
+  MapId,
   SectorId,
   SectorSummaryHud,
   TowerType,
@@ -47,6 +48,7 @@ import {
   sectorWorldToGrid,
   type SectorDef,
 } from './sectors';
+import { MAPS, MAP_MAP, mapsOf } from './maps';
 import { UpgradeState } from './upgrades';
 import {
   RadioQueueController,
@@ -221,9 +223,11 @@ export class XenocryptEngine {
   private activeSectorWave = 1;
   private unlockedSectors = new Set<SectorId>(['airlock']);
   private clearedSectors = new Set<SectorId>();
-  private sectorBestGrade = new Map<SectorId, 'S' | 'A' | 'B' | 'C'>();
-  private sectorBestWaves = new Map<SectorId, number>();
-  private savedSectorTowers = new Map<SectorId, SavedTower[]>();
+  private bestGrade = new Map<MapId, 'S' | 'A' | 'B' | 'C'>();
+  private bestWaves = new Map<MapId, number>();
+  private savedTowers = new Map<MapId, SavedTower[]>();
+  /** Which map Deploy goes to, for sectors where that is not the first one */
+  private chosenMaps = new Map<SectorId, MapId>();
   private hasActiveRun = false;
   private autoSaveTimer = 0;
   private static readonly AUTO_SAVE_INTERVAL_SEC = 5;
@@ -428,7 +432,7 @@ export class XenocryptEngine {
   private slowMo = 0;
   /** Seconds left before a held sector hands over to the deck plan */
   private sectorHeldTimer = 0;
-  private endlessBest = new Map<SectorId, number>();
+  private endlessBest = new Map<MapId, number>();
   private playerMaxHp = 150;
   private playerSlowAmount = 0;
   private playerSlowTimer = 0;
@@ -876,6 +880,9 @@ export class XenocryptEngine {
       toggleCryoWing: () => this.toggleCryoWing(),
       setCryoWingUnlocked: (u: boolean, instant?: boolean) => this.applyCryoWingState(u, !!instant, false),
       deployToSector: (id: SectorId) => this.deployToSector(id),
+      /** Straight to one map, retired or not; it also becomes the chosen map of its sector */
+      deployToMap: (id: MapId) => this.deployToMap(id),
+      listMaps: () => MAPS.map((m) => `${m.mapId} (${m.id}): ${m.mapName}, ${m.cols} x ${m.rows}, ${m.waves.length} waves${m.retired ? ', retired' : ''}`),
       openStagingMenu: () => this.openStagingMenu(),
       setShowcaseUnlockAllSectors: (u: boolean) => this.setShowcaseUnlockAllSectors(u),
       saveGame: () => this.saveGame(),
@@ -1166,7 +1173,7 @@ export class XenocryptEngine {
   }
 
   private saveActiveSectorTowers(): void {
-    this.savedSectorTowers.set(this.activeSector.id, this.serializeActiveTowers());
+    this.savedTowers.set(this.activeSector.mapId, this.serializeActiveTowers());
   }
 
   private saveGame(): void {
@@ -1192,23 +1199,13 @@ export class XenocryptEngine {
       this.saveActiveSectorTowers();
     }
 
-    const savedSectorTowers: Partial<Record<SectorId, SavedTower[]>> = {};
-    for (const [sectorId, list] of this.savedSectorTowers.entries()) {
-      savedSectorTowers[sectorId] = list.map((t) => ({
+    const savedTowers: Partial<Record<MapId, SavedTower[]>> = {};
+    for (const [mapId, list] of this.savedTowers.entries()) {
+      savedTowers[mapId] = list.map((t) => ({
         ...t,
         worldPos: [t.worldPos[0], t.worldPos[1], t.worldPos[2]],
         mountNormal: [t.mountNormal[0], t.mountNormal[1], t.mountNormal[2]],
       }));
-    }
-
-    const sectorBestGrade: Partial<Record<SectorId, 'S' | 'A' | 'B' | 'C'>> = {};
-    for (const [sectorId, grade] of this.sectorBestGrade.entries()) {
-      sectorBestGrade[sectorId] = grade;
-    }
-
-    const sectorBestWaves: Partial<Record<SectorId, number>> = {};
-    for (const [sectorId, waves] of this.sectorBestWaves.entries()) {
-      sectorBestWaves[sectorId] = waves;
     }
 
     const aliens: SavedAlien[] = [];
@@ -1245,17 +1242,19 @@ export class XenocryptEngine {
       savedAt: Date.now(),
       mode: saveMode,
       activeSectorId: this.activeSector.id,
+      activeMapId: this.activeSector.mapId,
+      chosenMaps: this.chosenMapsRecord(),
       activeSectorWave: this.activeSectorWave,
       unlockedSectors: Array.from(this.unlockedSectors),
       clearedSectors: Array.from(this.clearedSectors),
-      sectorBestGrade,
-      sectorBestWaves,
+      bestGrade: Object.fromEntries(this.bestGrade),
+      bestWaves: Object.fromEntries(this.bestWaves),
       showcaseAllSectorsUnlocked: this.showcaseAllSectorsUnlocked,
       lastClearReport: this.lastClearReport,
       difficulty: this.difficulty,
       endless: this.endless,
       seen: Array.from(this.seenIntros),
-      endlessBest: Object.fromEntries(this.endlessBest) as Partial<Record<SectorId, number>>,
+      endlessBest: Object.fromEntries(this.endlessBest),
       scrap: this.scrap,
       kills: this.kills,
       score: this.score,
@@ -1283,7 +1282,7 @@ export class XenocryptEngine {
       unlockedWeapons: Array.from(this.unlockedWeapons),
       unlockedTowers: Array.from(this.unlockedTowers),
       upgradeRanks: { ...this.upgrades.ranks },
-      savedSectorTowers,
+      savedTowers,
     };
 
     this.commitSave(data);
@@ -1300,19 +1299,16 @@ export class XenocryptEngine {
     this.unlockedSectors = new Set<SectorId>(data.unlockedSectors);
     this.unlockedSectors.add('airlock');
     this.clearedSectors = new Set<SectorId>(data.clearedSectors);
-    this.sectorBestGrade = new Map<SectorId, 'S' | 'A' | 'B' | 'C'>(
-      Object.entries(data.sectorBestGrade) as Array<[SectorId, 'S' | 'A' | 'B' | 'C']>
-    );
-    this.sectorBestWaves = new Map<SectorId, number>(
-      Object.entries(data.sectorBestWaves) as Array<[SectorId, number]>
-    );
+    this.bestGrade = new Map(Object.entries(data.bestGrade) as Array<[MapId, 'S' | 'A' | 'B' | 'C']>);
+    this.bestWaves = new Map(Object.entries(data.bestWaves) as Array<[MapId, number]>);
+    this.chosenMaps = new Map(Object.entries(data.chosenMaps) as Array<[SectorId, MapId]>);
     this.showcaseAllSectorsUnlocked = Boolean(data.showcaseAllSectorsUnlocked);
     this.lastClearReport = data.lastClearReport ?? null;
-    this.savedSectorTowers = new Map<SectorId, SavedTower[]>();
-    for (const [sectorId, list] of Object.entries(data.savedSectorTowers) as Array<[SectorId, SavedTower[]]>) {
+    this.savedTowers = new Map<MapId, SavedTower[]>();
+    for (const [mapId, list] of Object.entries(data.savedTowers) as Array<[MapId, SavedTower[]]>) {
       if (Array.isArray(list)) {
-        this.savedSectorTowers.set(
-          sectorId,
+        this.savedTowers.set(
+          mapId,
           list.map((t) => ({
             ...t,
             worldPos: [t.worldPos[0], t.worldPos[1], t.worldPos[2]],
@@ -1342,7 +1338,7 @@ export class XenocryptEngine {
     this.difficulty = data.difficulty && data.difficulty in DIFFICULTY_MAP ? data.difficulty : 'custodian';
     this.endless = Boolean(data.endless);
     this.seenIntros = new Set(data.seen ?? []);
-    this.endlessBest = new Map(Object.entries(data.endlessBest ?? {}) as Array<[SectorId, number]>);
+    this.endlessBest = new Map(Object.entries(data.endlessBest ?? {}) as Array<[MapId, number]>);
     this.scrap = Math.max(0, data.scrap);
     this.kills = Math.max(0, Math.round(data.kills));
     this.score = Math.max(0, data.score);
@@ -1358,7 +1354,7 @@ export class XenocryptEngine {
     this.paused = false;
     this.sound.setPaused(false);
     this.restoreProgress(data);
-    this.loadSectorWorld(data.activeSectorId, {
+    this.loadSectorWorld(data.activeMapId, {
       savePrevious: false,
       restoreTowers: true,
       unlockGear: false,
@@ -1496,13 +1492,13 @@ export class XenocryptEngine {
   }
 
   private loadSectorWorld(
-    sectorId: SectorId,
+    mapId: MapId,
     opts?: { savePrevious?: boolean; restoreTowers?: boolean; unlockGear?: boolean }
   ): void {
     const savePrev = opts?.savePrevious ?? true;
     const restoreTowers = opts?.restoreTowers ?? true;
     const unlockGear = opts?.unlockGear ?? true;
-    const nextSector = SECTOR_MAP[sectorId] ?? SECTOR_MAP.airlock;
+    const nextSector = MAP_MAP[mapId] ?? MAP_MAP.airlock;
     this.sectorHeldTimer = 0;
     this.cineSealed = false;
     this.pendingRun = null;
@@ -1606,7 +1602,7 @@ export class XenocryptEngine {
     }
 
     if (restoreTowers) {
-      const saved = this.savedSectorTowers.get(nextSector.id);
+      const saved = this.savedTowers.get(nextSector.mapId);
       if (saved && saved.length > 0) {
         for (const s of saved) {
           // Saves from before the drone doors moved or the breaches were solid may have a trap where one now stands: refund it
@@ -1654,13 +1650,41 @@ export class XenocryptEngine {
     return this.clearedSectors.has('atrium') ? 'atrium' : null;
   }
 
+  /** The map Deploy goes to in a sector */
+  private mapFor(sectorId: SectorId): SectorDef {
+    const chosen = MAP_MAP[this.chosenMaps.get(sectorId) ?? sectorId];
+    return chosen && !chosen.retired ? chosen : (mapsOf(sectorId)[0] ?? SECTOR_MAP[sectorId]);
+  }
+
+  private chosenMapsRecord(): Partial<Record<SectorId, MapId>> {
+    return Object.fromEntries([...this.chosenMaps].filter(([sectorId, mapId]) => mapId !== sectorId));
+  }
+
+  /** Picks the map a sector will be played on. Nothing loads until the player deploys. */
+  public chooseMap(mapId: MapId): void {
+    const def = MAP_MAP[mapId];
+    if (!def || def.retired || this.mapFor(def.id) === def) return;
+    this.chosenMaps.set(def.id, mapId);
+    if (this.pendingRun) this.pendingRun = { ...this.pendingRun, chosenMaps: this.chosenMapsRecord() };
+    this.sound.playUiClick();
+    this.saveGame();
+    this.emitHud();
+  }
+
+  private savedTowerCount(m: SectorDef): number {
+    if (m === this.activeSector && this.mode === 'play') return this.towers.length;
+    return this.savedTowers.get(m.mapId)?.length ?? 0;
+  }
+
+  /** Best wave count over all maps of a sector */
+  private sectorBestWaves(sectorId: SectorId): number {
+    return MAPS.reduce((best, m) => (m.id === sectorId ? Math.max(best, this.bestWaves.get(m.mapId) ?? 0) : best), 0);
+  }
+
   private buildSectorSummaries(): SectorSummaryHud[] {
     const recNext = this.getRecommendedNextSector();
-    return SECTORS.map((s) => {
-      const savedCount =
-        s.id === this.activeSector.id && this.mode === 'play'
-          ? this.towers.length
-          : this.savedSectorTowers.get(s.id)?.length ?? 0;
+    return SECTORS.map((first) => {
+      const s = this.mapFor(first.id);
       return {
         id: s.id,
         index: s.index,
@@ -1670,14 +1694,14 @@ export class XenocryptEngine {
         accentColor: s.accentColor,
         ceilingHeight: s.ceilingHeight,
         waveCount: s.waves.length,
-        bestGrade: this.sectorBestGrade.get(s.id) ?? null,
-        bestWavesCleared: this.sectorBestWaves.get(s.id) ?? 0,
+        bestGrade: this.bestGrade.get(s.mapId) ?? null,
+        bestWavesCleared: this.bestWaves.get(s.mapId) ?? 0,
         unlocked: this.isSectorUnlocked(s.id),
         cleared: this.clearedSectors.has(s.id),
         isCurrent: s.id === (this.pendingRun?.activeSectorId ?? this.activeSector.id),
         isRecommendedNext: s.id === recNext,
         isFinale: s.isFinale,
-        savedTowers: savedCount,
+        savedTowers: this.savedTowerCount(s),
         walkableSqm: s.walkableSqm,
         bboxSqm: s.bboxSqm,
         deckX: s.deckX,
@@ -1691,6 +1715,18 @@ export class XenocryptEngine {
         propLabels: s.props.map((p) => p.label),
         hasSpaceWindows: s.hasSpaceWindows,
         hasHullAliens: s.hasHullAliens,
+        mapId: s.mapId,
+        maps: mapsOf(s.id).map((m) => ({
+          id: m.mapId,
+          name: m.mapName,
+          blurb: m.mapBlurb,
+          waveCount: m.waves.length,
+          bestGrade: this.bestGrade.get(m.mapId) ?? null,
+          bestWavesCleared: this.bestWaves.get(m.mapId) ?? 0,
+          endlessBest: this.endlessBest.get(m.mapId) ?? 0,
+          savedTowers: this.savedTowerCount(m),
+          chosen: m === s,
+        })),
       };
     });
   }
@@ -1717,30 +1753,38 @@ export class XenocryptEngine {
     this.emitHud();
   }
 
+  /** To the map of a sector that is chosen on the deck plan */
   public deployToSector(sectorId: SectorId, endless = false): void {
+    if (SECTOR_MAP[sectorId]) this.deployToMap(this.mapFor(sectorId).mapId, endless);
+  }
+
+  /** To one particular map, which also becomes the chosen one of its sector */
+  public deployToMap(mapId: MapId, endless = false): void {
     this.sound.unlock();
-    const def = SECTOR_MAP[sectorId];
+    const def = MAP_MAP[mapId];
     if (!def) return;
+    const sectorId = def.id;
     if (!this.isSectorUnlocked(sectorId)) {
       this.showBanner(`Hold ${def.requiresSectors.map((r) => SECTOR_MAP[r].shortName).join(' and ')} first`, '#ff5c72');
       this.emitHud();
       return;
     }
 
-    const switchingSector = this.activeSector.id !== sectorId || this.mode !== 'play';
+    this.chosenMaps.set(sectorId, mapId);
+    const switchingSector = this.activeSector.mapId !== mapId || this.mode !== 'play';
     this.gameOver = false;
     this.victory = false;
     this.paused = false;
     this.sound.setPaused(false);
 
     if (switchingSector || this.activeSectorWave > def.waves.length) {
-      this.loadSectorWorld(sectorId, { savePrevious: this.mode === 'play', restoreTowers: true, unlockGear: true });
+      this.loadSectorWorld(mapId, { savePrevious: this.mode === 'play', restoreTowers: true, unlockGear: true });
       this.wave = 1;
       this.activeSectorWave = 1;
       this.sectorStartElapsed = this.elapsed;
       this.sectorScrapEarned = 0;
       this.sectorKills = 0;
-      if (!this.clearedSectors.has(sectorId) && def.startingScrapBonus > 0 && (this.sectorBestWaves.get(sectorId) ?? 0) === 0) {
+      if (!this.clearedSectors.has(sectorId) && def.startingScrapBonus > 0 && this.sectorBestWaves(sectorId) === 0) {
         this.scrap += def.startingScrapBonus;
       }
       this.waveActive = false;
@@ -1754,8 +1798,10 @@ export class XenocryptEngine {
     this.sound.playSectorDeploy();
     this.hasActiveRun = true;
     this.setMode('play');
-    const firstVisit = switchingSector && !this.seenIntros.has(`sector:${sectorId}`);
-    this.seenIntros.add(`sector:${sectorId}`);
+    // The arrival scene plays once per map; a first map keeps the key it had when there was only one
+    const seenKey = `sector:${mapId}`;
+    const firstVisit = switchingSector && !this.seenIntros.has(seenKey);
+    this.seenIntros.add(seenKey);
     if (!firstVisit) this.radio.enqueueOnce(`sector_${sectorId}_intro`, { replace: true });
     this.showBanner(
       def.name,
@@ -2195,7 +2241,7 @@ export class XenocryptEngine {
     // The core's rings and the vault's warp ring turn, so they count as solid all the way round
     const posts = [{ x, z, r: atrium ? 6.4 : 4.6, y0: deck, y1: deck + (atrium ? 11 : 8.2) }];
     const balls: Array<{ x: number; y: number; z: number; r: number }> = [];
-    if (sector.id === 'xenocrypt') {
+    if (sector.mapId === 'xenocrypt') {
       const [bx, bz] = sectorGridToWorld(sector, 35.5, 26.5);
       balls.push({ x: bx, y: 19.4, z: bz, r: 10.2 });
     }
@@ -2827,9 +2873,10 @@ export class XenocryptEngine {
     this.endlessBest.clear();
     this.unlockedSectors = new Set<SectorId>(['airlock']);
     this.clearedSectors.clear();
-    this.sectorBestGrade.clear();
-    this.sectorBestWaves.clear();
-    this.savedSectorTowers.clear();
+    this.bestGrade.clear();
+    this.bestWaves.clear();
+    this.savedTowers.clear();
+    this.chosenMaps.clear();
     this.lastClearReport = null;
     this.showcaseAllSectorsUnlocked = false;
     this.upgrades.reset();
@@ -2909,7 +2956,7 @@ export class XenocryptEngine {
           species: e.species,
           strain: strainForSpawn(this.activeSector.index, this.activeSectorWave, e.species, i),
           spawnAt: e.delay + (i * e.interval * e.count) / count,
-          gate: gateForSpawn(def.gates, entry, i),
+          gate: gateForSpawn(e.gates ?? def.gates, entry, i),
         });
       }
     });
@@ -5864,10 +5911,10 @@ export class XenocryptEngine {
       const bonus = Math.round((200 + this.activeSectorWave * 95 + sector.index * 80) * this.activeWaveBountyScale);
       this.scrap += bonus;
       this.sectorScrapEarned += bonus;
-      const prevBest = this.sectorBestWaves.get(sector.id) ?? 0;
-      if (this.activeSectorWave > prevBest) this.sectorBestWaves.set(sector.id, this.activeSectorWave);
+      const prevBest = this.bestWaves.get(sector.mapId) ?? 0;
+      if (this.activeSectorWave > prevBest) this.bestWaves.set(sector.mapId, this.activeSectorWave);
 
-      if (this.endless) this.endlessBest.set(sector.id, Math.max(this.endlessBest.get(sector.id) ?? 0, this.activeSectorWave));
+      if (this.endless) this.endlessBest.set(sector.mapId, Math.max(this.endlessBest.get(sector.mapId) ?? 0, this.activeSectorWave));
       if (this.endless || this.activeSectorWave < sectorWaves.length) {
         this.showBanner(
           `Wave ${this.activeSectorWave} held. +${bonus} scrap`,
@@ -5900,9 +5947,9 @@ export class XenocryptEngine {
         const corePct = Math.round((this.coreHp / Math.max(1, this.coreMaxHp)) * 100);
         const grade: 'S' | 'A' | 'B' | 'C' = corePct >= 90 ? 'S' : corePct >= 70 ? 'A' : corePct >= 45 ? 'B' : 'C';
         const gradeRank = { S: 4, A: 3, B: 2, C: 1 };
-        const prevG = this.sectorBestGrade.get(sector.id);
+        const prevG = this.bestGrade.get(sector.mapId);
         if (!prevG || gradeRank[grade] > gradeRank[prevG]) {
-          this.sectorBestGrade.set(sector.id, grade);
+          this.bestGrade.set(sector.mapId, grade);
         }
 
         let nextSectorId: SectorId | null = null;
@@ -10175,7 +10222,7 @@ export class XenocryptEngine {
       wave: this.activeSectorWave,
       maxWaves: this.activeSector.waves.length,
       endless: this.endless,
-      endlessBest: this.endlessBest.get(this.activeSector.id) ?? 0,
+      endlessBest: this.endlessBest.get(this.activeSector.mapId) ?? 0,
       difficulty: this.difficulty,
       waveActive: this.waveActive || this.sectorHeldTimer > 0,
       wavePrepRemaining: this.wavePrepRemaining,
@@ -10269,6 +10316,7 @@ export class XenocryptEngine {
       patchMood: this.patchMood,
       shutterClosed: this.shutterActiveTimer > 0,
       sectorId: this.pendingRun?.activeSectorId ?? this.activeSector.id,
+      mapId: this.pendingRun?.activeMapId ?? this.activeSector.mapId,
       sectorIndex: this.activeSector.index,
       totalSectors: SECTORS.length,
       sectorName: this.activeSector.name,
@@ -10280,7 +10328,7 @@ export class XenocryptEngine {
       sectorWave: this.activeSectorWave,
       sectorMaxWaves: this.activeSector.waves.length,
       totalWavesCompleted:
-        SECTORS.reduce((acc, s) => acc + (this.clearedSectors.has(s.id) ? s.waves.length : this.sectorBestWaves.get(s.id) ?? 0), 0),
+        SECTORS.reduce((acc, s) => acc + (this.clearedSectors.has(s.id) ? s.waves.length : this.sectorBestWaves(s.id)), 0),
       totalCampaignWaves: TOTAL_CAMPAIGN_WAVES,
       sectorSummaries: this.buildSectorSummaries(),
       unlockedSectors: Array.from(this.unlockedSectors),
