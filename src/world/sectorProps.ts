@@ -6,6 +6,8 @@ import type { InteractivePropKind, PropPromptInfo, WingId } from '../types';
 import type { PropAnchorDef } from '../game/shipLayout';
 import type { SectorDef } from '../game/sectors';
 import { sectorGridToWorld } from '../game/sectors';
+import { dressingOf } from './dressing';
+import { hangingLoad, loadHeight } from './props/loads';
 import { getSectorTerrain } from './terrain';
 import type {
   CargoDropState,
@@ -402,10 +404,13 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
         })
       );
       const crate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.8, 2.9, 2.8)), crateMat);
-      const hoverY = Math.min(targetPos.y + 11.5, sector.ceilingHeight - 3.5);
+      const hoverY = loadHeight(targetPos.y, sector.ceilingHeight);
       crate.position.set(targetPos.x, hoverY, targetPos.z);
       crate.castShadow = true;
-      group.add(crate);
+      // Furnished maps hang something worth looking at here (`props/loads.ts`)
+      if (!dressingOf(sector)) group.add(crate);
+      hangingLoad.y = hoverY;
+      hangingLoad.rest = hoverY;
 
       let crateY = hoverY;
       let crateVy = 0;
@@ -456,6 +461,7 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
           cargoDropState.falling = false;
           cargoDropState.hitFloor = false;
         }
+        hangingLoad.y = crate.position.y;
       };
     } else if (def.kind === 'cryo_valve') {
       const mistMat = trackMat(

@@ -11,14 +11,16 @@ const BOTTOM = curve([[14, 50], [26, 52], [38, 49], [50, 51], [57, 53]]);
 
 function layout() {
   const L = new LayoutBuilder();
-  L.pit('lava', -2.2, path(curve([[6, 20.6], [18, 21], [32, 18.6], [43.6, 19.4]]), 9.4));
-  L.pit('lava', -2.2, path(curve([[20, 41], [32, 40.6], [44, 39.4], [57, 40]]), 9.4));
-  L.floor('smelter', 4.8, path(TOP, 7.4), circle(8, 9, 5.4));
+  // The lava reaches the feet of the terraces, so that all three runs look out over each other
+  L.pit('lava', -2.2, path(curve([[10.4, 20.8], [18, 21], [32, 18.6], [43.6, 19.4]]), 14.5));
+  L.pit('lava', -2.2, path(curve([[20, 40.6], [32, 40.4], [44, 39.8], [56.4, 40]]), 17), circle(60.4, 44.4, 4.6), circle(55.4, 46.4, 3));
+  L.floor('smelter', 4.8, path(TOP, 7.4));
+  L.floor('hive', 4.8, circle(8, 9, 5.4));
   L.floor('smelter', 4.8, path(arcPoints(46, 19, 9.2, -90, -20), 7));
   L.floor('smelter', 2.4, path(arcPoints(46, 19, 9.2, 20, 90), 7), path(MIDDLE, 7.4));
   L.stairs('bridge', 4.8, 2.4, arcPoints(46, 19, 9.2, -22, 14), 7);
   L.floor('smelter', 2.4, path(arcPoints(15, 40.4, 9.6, 270, 205), 7));
-  L.floor('smelter', 0, path(arcPoints(15, 40.4, 9.6, 160, 90), 7), path(BOTTOM, 7.4));
+  L.floor('plaza', 0, path(arcPoints(15, 40.4, 9.6, 160, 90), 7), path(BOTTOM, 7.4));
   L.stairs('bridge', 2.4, 0, arcPoints(15, 40.4, 9.6, 207, 170), 7);
   // Crane bridges over the lava
   L.stairs('bridge', 4.8, 2.4, [[21, 14], [22.6, 26.2]], 3.8);
@@ -26,10 +28,12 @@ function layout() {
   L.floor('sanctum', 2.4, circle(63, 54, 7));
   L.stairs('sanctum', 0, 2.4, [[51.4, 51.6], [57.8, 53]], 6);
   // Side furnace gate
-  L.floor('smelter', 2.4, circle(58.4, 29, 4.2), path([[58, 29], [48, 28.4]], 4.4));
-  L.solid(circle(32, 9, 1.7), 9);
-  L.solid(circle(29, 29, 1.7), 7);
-  L.solid(circle(27, 51.4, 1.7), 5);
+  L.floor('hive', 2.4, circle(58.4, 29, 4.2));
+  L.floor('smelter', 2.4, path([[56, 29], [48, 28.4]], 4.4));
+  // Three piers, dressed as blast furnaces
+  L.solid(circle(32, 9, 1.3), 9);
+  L.solid(circle(29, 29, 1.3), 6.6);
+  L.solid(circle(27, 51.4, 1.3), 4.2);
   return L.build();
 }
 
@@ -39,7 +43,7 @@ export const switchback: MapSpec = {
   name: 'Casting line',
   blurb: 'Three runs stacked over lava, tied together by two crane bridges. Every bridge you leave open saves them minutes.',
   cols: 72,
-  rows: 62,
+  rows: 64,
   ceilingHeight: 22,
   openGates: [1],
   lanes: [{ name: 'round the bends', points: [...TOP, ...arcPoints(46, 19, 9.2, -90, 90), ...MIDDLE, ...arcPoints(15, 40.4, 9.6, 270, 90), ...BOTTOM], width: 7 }],
@@ -120,6 +124,9 @@ export const switchback: MapSpec = {
       sm_shutter: { at: [48.8, 30.8], target: [44, 29.4] },
       sm_repair: { at: [58.6, 57.4], target: [57, 53] },
     },
+    views: [
+      { col: 50, row: 40.4, radius: 9 },
+    ],
     decor: [],
   },
 };

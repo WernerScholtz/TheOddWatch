@@ -23,11 +23,13 @@ import { hourglass } from './hourglass';
 import { hydroponics } from './hydroponics';
 import { nautilus } from './nautilus';
 import { quarters } from './quarters';
+import { switchback } from './switchback';
+import { hangingLoad, loadHeight, loadHook, loadOf } from '../props/loads';
 
 export type { Dressing } from './dressing';
 
 /** Maps without a dressing get the random clutter of `sectorDressing.ts` */
-const DRESSINGS: Partial<Record<MapId, Dressing>> = { airlock, atrium, bridge, clover, commons, corner, cryo, dock, horseshoe, hourglass, hydroponics, nautilus, quarters };
+const DRESSINGS: Partial<Record<MapId, Dressing>> = { airlock, atrium, bridge, clover, commons, corner, cryo, dock, horseshoe, hourglass, hydroponics, nautilus, quarters, switchback };
 
 if (BENCH) DRESSINGS['bench' as MapId] = benchDressing(BENCH);
 
@@ -47,6 +49,14 @@ export function dressMap(map: SectorDef, terrain: SectorTerrain, runs: WallRun[]
   }
   const stage = new Stage(map, terrain, runs, rooms, sectorGates(map));
   dressing.dress(stage);
+  for (const p of map.props) {
+    if (p.kind !== 'cargo_drop') continue;
+    const s = stage.spot(p.targetCol, p.targetRow, 24);
+    const deck = terrain.heightAt(...sectorGridToWorld(map, p.targetCol, p.targetRow));
+    const y = loadHeight(deck, map.ceilingHeight);
+    s.put(loadHook(Math.max(1, map.ceilingHeight - y - 4.4)), 0, 0, 0, { abs: y + 3.5, solid: false, over: true });
+    s.actor(loadOf(map.id), 0, 0, 0, (o) => void (o.position.y = hangingLoad.y - hangingLoad.rest), { abs: y, over: true });
+  }
   terrain.setObstacles(stage.obstacles);
   return stage;
 }
