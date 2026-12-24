@@ -27,6 +27,10 @@ Working rules from Werner: one subagent at a time at most, prefer working inline
 
 "Furnished" means: walls, ceiling, edges, rooms, scenes, notes, light and colour are in, `check_routes` is clean, no console errors, 80 fps or more in the pictures. All of them have been played from the first to the last wave by a script and checked in the in-app browser (see below).
 
+## After the maps
+
+Performance, four playable characters ([../characters.md](../characters.md)) and chapter two ([../shore_leave.md](../shore_leave.md)) are done as well. What to look at first is in [for_werner.md](for_werner.md).
+
 ## Recipe for one map
 
 1. Read its layout: new maps in `src/game/maps/<id>.ts`, the eight old ones in `src/game/sectorPlans.ts`. Take the plan with `tools/dressing/shots/plan.txt` (see Commands).

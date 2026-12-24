@@ -85,11 +85,32 @@ A shaft wound with galleries, and on every ledge cradles, thousands, each made o
 - The bucket is `src/entities/hive/bucket.ts`. It stands on the core tiles; `pathfinder` is told when they move.
 - Dressing, walls, props and prints work as in [map_revamp/dressing_guide.md](map_revamp/dressing_guide.md).
 
+## Balance, as the bot sees it
+
+`tools/play/mission_play.js` plays like a decent player who does not dodge: 49 upgrades, nine defenses a stage, 400 damage a second. Seconds per stage, and in brackets how often it fell over:
+
+| | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| The Guest | 71 (0) | 82 (0) | 202 (4) | 179 (2) |
+| Low Tide | 113 (1) | 177 (0) | 238 (2) | 214 (4) |
+| The Nursery | 246 (6) | 190 (5) | 292 (11) | |
+
+- `hp` of a stage is for what walks. What is rooted has the same factor times `tough` (nests 0.6 to 0.9). The First Mother has 35 % of what the table says, and defenses do a fifth to her: somebody has to come and see her in person.
+- A nest further than 36 m from the player, that nobody has shot at for eight seconds, takes more than twice as long between litters. So one nest at a time is a plan, and it is meant to be.
+- When a stage is won, defenses with nothing left to guard within 46 m are folded up and paid back in full.
+
+## Things that went wrong once
+
+- A floor painted over the end of a ramp leaves a step of a metre. It looks like nothing and seals the way for everything on foot. Ramps go on last, and `tools/play/mission_routes.js` says whether every nest reaches the bucket.
+- What is rooted is laid out before the stage starts, so its health must not come from the wave that runs (`host.stage`).
+- Walkers push the player out of the ring of a harp. That is on purpose, but a script that stands still loses.
+
 ## Status
 
-- [ ] Mission code, nests, stalks, lashes, bucket, doors
-- [ ] The Guest
-- [ ] Low Tide
-- [ ] The Nursery and the First Mother
-- [ ] Star chart page, story, scenes, all four voices
-- [ ] Played through by script and by hand, balanced
+- [x] Mission code, nests, stalks, lashes, bucket, doors
+- [x] The Guest
+- [x] Low Tide
+- [x] The Nursery and the First Mother
+- [x] Star chart page, story, scenes, all four voices, notes to find, specimens in the lab
+- [x] Played through by script, balanced by a bot
+- [ ] Played by hand, by somebody with thumbs

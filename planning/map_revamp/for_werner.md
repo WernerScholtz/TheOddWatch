@@ -39,3 +39,26 @@ clearer idea. `retired: true` in its file is all it takes.
 - A Matriarch may walk for minutes, but never alone for more than 15 seconds.
 - Bounties per map follow the length of the walk.
 - Saves from before keep everything but the traps that no longer have a wall or floor: those are refunded.
+
+
+# What came after the maps
+
+## Four on the watch
+
+The title screen and the deck plan let you choose who is on shift. Patch is there from the start, the others join as sectors are held (the showcase switch brings all of them). Each has their own gun in slot 1, their own `Q` and `Shift`, their own branch in the upgrade tree and their own talk on every map. [planning/characters.md](../characters.md) has all of it.
+
+- **Mags Rourke** in Duchess, her walking forklift: rivets that nail aliens to the deck, a ram, cheap defenses.
+- **Oona Marchetti**, who welds: her torch hurts aliens and mends defenses, and her scrap animals fight.
+- **Walks-After**, the hunter who has been following the queens for nine hundred years: a bow, a line to swing from, marks on prey.
+
+Try the hunter on `islands` or `switchback`, and Mags wherever there is a pit.
+
+## Shore leave
+
+A second page next to the deck plan, open once the atrium is held (or with the showcase switch). Three landings where you attack: Crumb rides along in the mop bucket, and the bucket is the core. From the console: `__XENOCRYPT.deployToMap('gullet')`, `'lowtide'`, `'cradle'`. The design is in [planning/shore_leave.md](../shore_leave.md).
+
+Not sure about, and only a person can say:
+
+- Whether the camp is ever in danger. The bot never lost Crumb with nine defenses round him. If it feels too safe, raise `hp` in the stage.
+- Whether walking with the bucket (Low Tide, stage 3) is tense or slow.
+- Whether the end works. It is meant to.

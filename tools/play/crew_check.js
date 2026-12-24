@@ -21,7 +21,7 @@ let seed = 4711;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const key = (type, code, repeat = false) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code, repeat }));
 const tap = (code) => { key('keydown', code); key('keyup', code); };
-for (const k of ['drone', 'stalker', 'squid', 'spitter', 'juggernaut', 'matriarch', 'strain:volatile', 'strain:ghost', 'strain:alpha']) E.seenIntros.add(k);
+for (const k of ['drone', 'stalker', 'squid', 'spitter', 'juggernaut', 'matriarch', 'brood', 'stalk', 'lash', 'mother', 'strain:volatile', 'strain:ghost', 'strain:alpha']) E.seenIntros.add(k);
 X.unlockAllWeapons();
 const draw = E.renderFrame;
 let dealt = 0;
@@ -30,8 +30,11 @@ const hurt = E.damageAlien;
 E.damageAlien = function (a, ...rest) { const b = Math.max(0, a.hp); const out = hurt.call(this, a, ...rest); dealt += b - Math.max(0, a.hp); const k = rest.find((v) => v && typeof v === 'object' && (v.key || v.kind)); const name = `${rest[3]} ${k?.key ?? k?.kind ?? ''}`; by[name] = (by[name] ?? 0) + Math.round(b - Math.max(0, a.hp)); return out; };
 for (const who of opt.who) {
   X.setCharacter(who);
-  E.activeSectorWave = E.wave = opt.wave;
-  E.startWave(opt.wave);
+  const wave = Math.min(opt.wave, E.activeSector.waves.length);
+  E.activeSectorWave = E.wave = wave;
+  E.waveActive = false;
+  E.mission?.prepare(wave, true);
+  E.startWave(wave);
   // Company from the start, not after a minute's walk
   const crowd = () => { for (let n = 0; n < 9; n++) { const a = rnd() * 6.283, d = 7 + rnd() * 9, x = E.playerPos.x + Math.cos(a) * d, z = E.playerPos.z + Math.sin(a) * d; if (E.terrain.isWalkable(x, z)) E.spawnAlien(['drone', 'drone', 'drone', 'stalker', 'squid', 'juggernaut'][Math.floor(rnd() * 6)], x, z); } };
   const r = (found[who] = { kills: 0, ability: 0, dash: 0, hooked: 0, hung: 0, down: 0, lost: 0, damage: 0, onTarget: 0, near: 0, lowest: 99, farthest: 0, msPerStep: 0 });
