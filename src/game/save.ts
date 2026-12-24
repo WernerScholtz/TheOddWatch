@@ -11,7 +11,7 @@ import type {
 } from '../types';
 import type { RoutePreference } from '../world/pathfinding';
 import { ALIEN_SPECIES, TOWER_MAP, UPGRADE_TREE, WEAPON_MAP } from './data';
-import { MAP_MAP } from './maps';
+import { MAP_MAP, placeName } from './maps';
 import { SECTORS, SECTOR_MAP } from './sectors';
 
 /**
@@ -115,6 +115,9 @@ export interface SavedGameSummary {
   savedAt: number;
   sectorId: SectorId;
   sectorShortName: string;
+  mapId: MapId;
+  /** Sector and map in one line */
+  placeName: string;
   wave: number;
   maxWaves: number;
   scrap: number;
@@ -251,6 +254,8 @@ export function buildSaveSummary(data: SaveGameData): SavedGameSummary {
     savedAt: data.savedAt,
     sectorId: data.activeSectorId,
     sectorShortName: sector.shortName,
+    mapId: sector.mapId,
+    placeName: placeName(sector, sector.shortName),
     wave: Math.max(1, data.endless ? Math.round(data.activeSectorWave) : Math.min(sector.waves.length, Math.round(data.activeSectorWave))),
     maxWaves: sector.waves.length,
     scrap: Math.floor(data.scrap),

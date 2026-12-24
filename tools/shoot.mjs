@@ -17,6 +17,10 @@ node tools/shoot.mjs [options] [shot ...]
   --size WxH       window size (default 1600x900)
   --eval JS        run in the page after deploying (repeatable, awaited); its result is printed
   --script FILE    same, from a file
+                   Both know X (the debug API), E (the engine), wait(ms), press('KeyF', holdMs) for a real key
+                   press, mouse(x, y) to move the pointer (a third argument of true clicks there) and
+                   click('css selector')
+  --store K=V      put a value in localStorage before the game starts (repeatable)
   --wait MS        settle time after deploying (default 1500)
   --hud            keep the HUD in the pictures (hidden by default)
   --perf           print FPS and render cost at every shot
@@ -30,10 +34,11 @@ Other shots:
   name=player      the over-the-shoulder view, as played
   name=map         the tactical map camera
   name=top         straight down on the whole map, roofs hidden
+  name=now         whatever is on the screen, such as a menu a script opened
 `;
 
 const args = process.argv.slice(2);
-const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], wait: 1500, hud: false, perf: false, bench: null, shots: [] };
+const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], store: [], wait: 1500, hud: false, perf: false, bench: null, shots: [] };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--help' || a === '-h') {
@@ -45,6 +50,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--size') opt.size = args[++i];
   else if (a === '--eval') opt.evals.push(args[++i]);
   else if (a === '--script') opt.evals.push(readFileSync(args[++i], 'utf8'));
+  else if (a === '--store') opt.store.push(args[++i]);
   else if (a === '--wait') opt.wait = Number(args[++i]);
   else if (a === '--hud') opt.hud = true;
   else if (a === '--perf') opt.perf = true;
@@ -144,6 +150,26 @@ async function run(expression) {
   return r.result.value;
 }
 
+const KEYS = { Escape: ['Escape', 27], Space: [' ', 32], Enter: ['Enter', 13], Tab: ['Tab', 9], ShiftLeft: ['Shift', 16] };
+async function input(job) {
+  if (job.code) {
+    const letter = /^(?:Key|Digit)(.)$/.exec(job.code)?.[1];
+    const [key, vk] = KEYS[job.code] ?? [letter?.toLowerCase() ?? job.code, letter?.charCodeAt(0) ?? 0];
+    const ev = { code: job.code, key, windowsVirtualKeyCode: vk };
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...ev });
+    await sleep(job.ms);
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...ev });
+  } else {
+    const at = { x: job.x, y: job.y };
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
+    if (job.down) {
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...at });
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...at });
+    }
+  }
+  await run(`window.__shootDone.get(${job.id})?.(); window.__shootDone.delete(${job.id});`);
+}
+
 try {
   ws = new WebSocket(await target());
   await new Promise((r, j) => {
@@ -157,6 +183,8 @@ try {
       waiting.delete(d.id);
       if (d.error) w?.reject(new Error(d.error.message));
       else w?.resolve(d.result);
+    } else if (d.method === 'Runtime.bindingCalled') {
+      void input(JSON.parse(d.params.payload));
     } else if (d.method === 'Runtime.exceptionThrown') {
       errors.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text);
     } else if (d.method === 'Runtime.consoleAPICalled' && (d.params.type === 'error' || d.params.type === 'warning')) {
@@ -168,6 +196,10 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   // The profile is kept, the saved game is not
   await send('Storage.clearDataForOrigin', { origin: new URL(opt.url).origin, storageTypes: 'local_storage,indexeddb' });
+  if (opt.store.length > 0) {
+    const pairs = opt.store.map((p) => [p.slice(0, p.indexOf('=')), p.slice(p.indexOf('=') + 1)]);
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `for (const [k, v] of ${JSON.stringify(pairs)}) localStorage.setItem(k, v);` });
+  }
   await send('Page.navigate', { url: opt.url });
   for (let i = 0; ; i++) {
     if (await run('return !!window.__XENOCRYPT').catch(() => false)) break;
@@ -175,7 +207,12 @@ try {
     await sleep(150);
   }
   await sleep(500);
-  const X = 'const X = window.__XENOCRYPT; const E = X.engine;';
+  // Real input events, asked for from inside the page through a binding
+  await send('Runtime.addBinding', { name: '__shootInput' });
+  await run(`window.__shootDone = new Map(); window.__shootAsk = (job) => new Promise((r) => { const id = Math.random(); window.__shootDone.set(id, r); window.__shootInput(JSON.stringify({ id, ...job })); });`);
+  const X = `const X = window.__XENOCRYPT; const E = X.engine; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const press = (code, ms = 60) => window.__shootAsk({ code, ms }); const mouse = (x, y, down = false) => window.__shootAsk({ x, y, down });
+    const click = (sel) => { const el = document.querySelector(sel); if (!el) throw new Error('Nothing to click: ' + sel); el.scrollIntoView({ block: 'nearest' }); const b = el.getBoundingClientRect(); return window.__shootAsk({ x: b.x + b.width / 2, y: b.y + b.height / 2, down: true }); };`;
   if (opt.map) {
     const ms = await run(`${X} X.setShowcaseUnlockAllSectors(true); const t = performance.now(); (X.deployToMap ?? X.deployToSector)(${JSON.stringify(opt.map)}); return Math.round(performance.now() - t);`);
     console.log(`deployed to ${opt.map} in ${ms} ms`);
@@ -205,7 +242,8 @@ try {
     const cut = shot.indexOf('=');
     const name = shot.slice(0, cut);
     const spec = shot.slice(cut + 1);
-    if (spec === 'player') await run(`${X} X.clearCameraDebug(); if (E.tacticalCam) X.toggleTacticalCam();`);
+    if (spec === 'now') await run('');
+    else if (spec === 'player') await run(`${X} X.clearCameraDebug(); if (E.tacticalCam) X.toggleTacticalCam();`);
     else if (spec === 'map') await run(`${X} X.clearCameraDebug(); if (!E.tacticalCam) X.toggleTacticalCam();`);
     else if (spec === 'top') {
       await run(`${X} const s = E.activeSector; const h = Math.max(s.rows * 3.2 / 2, s.cols * 3.2 / 2 / ${W / H}) / Math.tan(E.camera.fov * Math.PI / 360) * 1.06; X.setCameraDebug(0, h + 6, 0.01, 0, 0, 0);`);

@@ -334,8 +334,8 @@
 /* ---------- Deck plan ---------- */
 .dp {
   display: grid;
-  grid-template-columns: 1fr 400px;
-  gap: 40px;
+  grid-template-columns: 1fr 470px;
+  gap: 36px;
   height: 100%;
 }
 .dp-map {
@@ -380,7 +380,9 @@
   padding: 8px 8px 9px !important;
   border-radius: 4px;
   background: #15191a !important;
-  box-shadow: inset 0 0 0 1px #59605f;
+  --ring: inset 0 0 0 1px #59605f;
+  --sheets: 0 0 #0000;
+  box-shadow: var(--ring), var(--sheets);
   line-height: 1.15 !important;
   transform: translate(-50%, -50%);
   transition: box-shadow 0.12s ease-out, filter 0.12s ease-out;
@@ -412,6 +414,13 @@
   color: var(--dim);
   font-size: 16px;
 }
+/* One more sheet under the drawing for every other map of the sector, up to two */
+.dp-room.pair {
+  --sheets: 5px 5px 0 -1px #15191a, 5px 5px 0 0 #59605f;
+}
+.dp-room.pile {
+  --sheets: 5px 5px 0 -1px #15191a, 5px 5px 0 0 #59605f, 10px 10px 0 -1px #15191a, 10px 10px 0 0 #59605f;
+}
 .dp-room.held small {
   color: var(--green);
 }
@@ -425,10 +434,10 @@
   color: var(--dim);
 }
 .dp-room.next {
-  box-shadow: inset 0 0 0 2px #a87436;
+  --ring: inset 0 0 0 2px #a87436;
 }
 .dp-room.sel {
-  box-shadow: inset 0 0 0 3px var(--amber), 0 8px 26px rgba(0, 0, 0, 0.6);
+  --ring: inset 0 0 0 3px var(--amber);
 }
 .dp-map:has(.dp-report) .dp-art {
   height: 52px;
@@ -447,35 +456,104 @@
   flex-direction: column;
   overflow-y: auto;
 }
-.dp-where {
-  color: var(--dim);
-}
 .dp-brief h2 {
-  margin: 2px 0 12px;
-  font-size: 44px;
+  margin: 2px 0 8px;
+  font-size: 38px;
 }
 .dp-line {
   color: #d9dcd6;
-  font-size: 21px;
+  font-size: 19px;
   line-height: 1.35;
 }
 .dp-brief h4,
 .dp-loot h4 {
-  margin: 20px 0 7px;
+  margin: 10px 0 5px;
   color: var(--dim);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 500;
+}
+.dp-maps {
+  display: grid;
+  gap: 5px;
+  list-style: none;
+}
+.dp-maps button {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 70px;
+  padding: 5px 12px 6px 8px;
+  border-radius: 3px;
+  background: #171b1c;
+  box-shadow: inset 0 0 0 1px #363c3d;
+  text-align: left;
+  transition: background 0.12s ease-out;
+}
+.dp-maps button:hover {
+  background: #232829;
+}
+.dp-maps button.on {
+  background: #2a2216;
+  box-shadow: inset 0 0 0 2px var(--amber);
+}
+.dp-maps .dp-art {
+  height: 62px;
+  margin: 0;
+}
+.dp-maps button:not(.on) .dp-art {
+  opacity: 0.75;
+}
+.dp-map-text {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1px 12px;
+}
+.dp-maps strong {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.dp-maps .on strong {
+  color: #ffd9a6;
+}
+.dp-facts {
+  display: flex;
+  gap: 11px;
+  color: var(--dim);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.dp-facts b { font-weight: 600; }
+.dp-facts .g-S { color: var(--amber); }
+.dp-facts .g-A { color: var(--green); }
+.dp-facts .g-B { color: var(--bone); }
+.dp-facts .g-C { color: #c98b74; }
+.dp-facts .stand { color: var(--bone); }
+.dp-blurb {
+  width: 100%;
+  color: #c3c8c2;
+  font-size: 15px;
+  line-height: 1.25;
+}
+.dp-kit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 26px;
 }
 .dp-foes,
 .dp-gear {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
   list-style: none;
 }
 .dp-foes li,
 .dp-gear li {
-  font-size: 15px;
+  width: 62px;
+  font-size: 14px;
   line-height: 1.15;
   text-align: center;
 }
@@ -483,20 +561,25 @@
 .dp-gear img {
   display: block;
   width: 100%;
-  height: 74px;
-  margin-bottom: 4px;
+  height: 50px;
+  margin-bottom: 3px;
+  border-radius: 3px;
   object-fit: contain;
 }
 .dp-foes img {
-  border-radius: 3px;
   background: radial-gradient(circle at 50% 40%, #3a2523, #17100f);
 }
 .dp-gear img {
-  border-radius: 3px;
   background: radial-gradient(circle at 50% 40%, #3a3427, #15130e);
 }
 .dp-props {
+  margin-top: 9px;
   color: #d9dcd6;
+  font-size: 16px;
+}
+.dp-props span {
+  margin-right: 6px;
+  color: var(--dim);
 }
 .dp-go {
   position: sticky;
@@ -505,9 +588,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px 12px;
   margin-top: auto;
-  padding-top: 20px;
+  padding-top: 9px;
 }
 .dp-go p,
 .dp-go small {
@@ -541,6 +624,11 @@
 .dp-grade.g-C { color: #c98b74; }
 .dp-report h3 {
   font: 700 29px/1 var(--font-display);
+}
+.dp-report h3 small {
+  margin-left: 14px;
+  color: var(--dim);
+  font: 500 19px/1 var(--font-ui);
 }
 .dp-nums {
   margin: 4px 0 8px;

@@ -24,12 +24,15 @@ import { type HiveBreaches, buildHiveBreaches } from './hiveBreach';
 import { buildSectorDressing } from './sectorDressing';
 import { buildSectorLamps } from './sectorLamps';
 import type { StageHum } from './stage/stage';
+import { type NoteSpot, noteSpots } from './noteSpots';
 
 export interface SectorDungeonVisuals extends DungeonVisuals {
   sector: SectorDef;
   spaceExterior: SpaceExteriorSystem;
   /** Wall points that leak steam */
   steamVents: Array<{ x: number; y: number; z: number; nx: number; nz: number }>;
+  /** Where the crew's notes lie; the texts are in game/notes */
+  notes: NoteSpot[];
   /** Alert level (0 calm .. 1 red alert) and whether aliens are still on their way through the breaches (0..1) */
   setAlert: (alert: number, activity: number) => void;
   /** The gates the aliens come through: their state, and everything solid about them */
@@ -40,8 +43,6 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   coreTint: THREE.Color;
   /** Makes this sector's baked lamps the ones every material samples */
   bindLighting: () => void;
-  /** Crew notes that can be read here */
-  notes: Array<{ id: string; x: number; y: number; z: number }>;
   /** Things that hum, drip or play */
   hums: StageHum[];
   /** How far the dressing stands proud of the wall where a trap would go; Infinity on a room's doorway or window */
@@ -822,7 +823,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     sector,
     spaceExterior,
     steamVents: clutter?.vents ?? stage?.vents ?? [],
-    notes: stage?.notes ?? [],
+    notes: [...(stage?.notes ?? []), ...noteSpots(sector, terrain)],
     hums: stage?.hums ?? [],
     wallStandoff: (x, y, z) => {
       const onRoom = architecture.rooms.some((r) => {

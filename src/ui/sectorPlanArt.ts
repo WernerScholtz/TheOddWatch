@@ -4,8 +4,45 @@ import type { SectorDef } from '../game/sectors';
 import { sectorGridToWorld } from '../game/sectors';
 import { sectorGates } from '../game/spawnGates';
 
-/** Pixels per tile on the deck plan */
-export const BLUEPRINT_PX = 6;
+/** Longest side of a deck plan blueprint, in canvas pixels */
+export const BLUEPRINT_PX = 760;
+
+/** The part of the world a drawing covers, in metres: the decks and pits plus a margin, not the empty tiles around them */
+export interface PlanFrame {
+  x0: number;
+  z0: number;
+  w: number;
+  d: number;
+  /** Canvas pixels per metre */
+  scale: number;
+  /** Line and ring widths grow with the map, so a long dock and a small crew deck read alike at the same size */
+  weight: number;
+}
+
+/** Room for the breach rings, which reach out over the hull */
+const MARGIN = 6;
+/** Widest side of the plans the line widths were drawn for */
+const STANDARD_SPAN = 230;
+
+/** Frames a map so that its longest side is `longest` canvas pixels */
+export function framePlan(terrain: SectorTerrain, longest: number): PlanFrame {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let z0 = Infinity;
+  let z1 = -Infinity;
+  for (const p of terrain.polys) {
+    if (p.layer < 0 || terrain.layers[p.layer].kind === 'solid') continue;
+    for (const [x, z] of p.points) {
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      z0 = Math.min(z0, z);
+      z1 = Math.max(z1, z);
+    }
+  }
+  const w = x1 - x0 + MARGIN * 2;
+  const d = z1 - z0 + MARGIN * 2;
+  return { x0: x0 - MARGIN, z0: z0 - MARGIN, w, d, scale: longest / Math.max(w, d), weight: Math.max(w, d * 1.3) / STANDARD_SPAN };
+}
 
 type PlanContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -25,9 +62,9 @@ function deckColor(y: number, lo: number, hi: number, roofed: boolean): string {
 
 /**
  * Draws a sector's floor plan as a deck blueprint: terraces shaded by height, banded stairs, darkened
- * tunnels, pits, and bright hull lines. `scale` is canvas pixels per world meter, origin at the arena centre.
+ * tunnels, pits, and bright hull lines.
  */
-function drawSectorPlan(ctx: PlanContext, terrain: SectorTerrain, scale: number): void {
+function drawSectorPlan(ctx: PlanContext, terrain: SectorTerrain, frame: PlanFrame): void {
   let lo = Infinity;
   let hi = -Infinity;
   for (const l of terrain.layers) {
@@ -37,8 +74,8 @@ function drawSectorPlan(ctx: PlanContext, terrain: SectorTerrain, scale: number)
   }
 
   ctx.save();
-  ctx.scale(scale, scale);
-  ctx.translate(terrain.halfW, terrain.halfD);
+  ctx.scale(frame.scale, frame.scale);
+  ctx.translate(-frame.x0, -frame.z0);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
@@ -70,7 +107,7 @@ function drawSectorPlan(ctx: PlanContext, terrain: SectorTerrain, scale: number)
       ctx.lineTo(f.x1, f.z1);
     }
     ctx.strokeStyle = color;
-    ctx.lineWidth = width;
+    ctx.lineWidth = width * frame.weight;
     ctx.stroke();
   };
   lines(['riser'], 'rgba(190, 236, 255, 0.5)', 0.22);
@@ -79,30 +116,44 @@ function drawSectorPlan(ctx: PlanContext, terrain: SectorTerrain, scale: number)
   ctx.restore();
 }
 
-/** Rings for the hive breaches (left out where they are drawn live) and the defended Aegis core, at `px` canvas pixels per tile */
-function drawSectorMarkers(ctx: PlanContext, sector: SectorDef, px: number, breaches: boolean): void {
-  const ring = (x: number, z: number, radius: number, color: string) => {
-    ctx.beginPath();
-    ctx.arc((x / sector.tileSize + sector.cols / 2) * px, (z / sector.tileSize + sector.rows / 2) * px, radius * px, 0, Math.PI * 2);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = px * 0.5;
-    ctx.stroke();
-  };
-  if (breaches) for (const g of sectorGates(sector)) ring(g.x + g.nx * 2, g.z + g.nz * 2, 1.6, '#c56bff');
+/** Middle of the core, in world x and z */
+export function coreCentre(sector: SectorDef): [number, number] {
   const n = sector.coreTiles.length;
   const cc = sector.coreTiles.reduce((sum, [c]) => sum + c, 0) / n;
   const cr = sector.coreTiles.reduce((sum, [, r]) => sum + r, 0) / n;
-  const [x, z] = sectorGridToWorld(sector, cc, cr);
-  ring(x, z, 2, '#4effce');
-  ring(x, z, 0.75, '#4effce');
+  return sectorGridToWorld(sector, cc, cr);
 }
 
-/** Sizes `canvas` to the sector at `px` pixels per tile and draws its complete blueprint */
-export function drawSectorBlueprint(canvas: HTMLCanvasElement | OffscreenCanvas, sector: SectorDef, terrain: SectorTerrain, px: number, breaches = true): void {
-  canvas.width = sector.cols * px;
-  canvas.height = sector.rows * px;
+/** Rings for the hive breaches (left out where they are drawn live) and the defended Aegis core */
+function drawSectorMarkers(ctx: PlanContext, sector: SectorDef, frame: PlanFrame, breaches: boolean): void {
+  const ring = (x: number, z: number, radius: number, color: string) => {
+    ctx.beginPath();
+    ctx.arc((x - frame.x0) * frame.scale, (z - frame.z0) * frame.scale, radius * frame.weight * frame.scale, 0, Math.PI * 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.6 * frame.weight * frame.scale;
+    ctx.stroke();
+  };
+  if (breaches) for (const g of sectorGates(sector)) ring(g.x + g.nx * 2, g.z + g.nz * 2, 5.1, '#c56bff');
+  const [x, z] = coreCentre(sector);
+  ring(x, z, 6.4, '#4effce');
+  ring(x, z, 2.4, '#4effce');
+}
+
+/** Draws the complete blueprint of a map, `longest` canvas pixels on its longest side, and returns what it covers */
+export function drawSectorBlueprint(
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  sector: SectorDef,
+  terrain: SectorTerrain,
+  longest: number,
+  breaches = true
+): PlanFrame {
+  const frame = framePlan(terrain, longest);
+  canvas.width = Math.round(frame.w * frame.scale);
+  canvas.height = Math.round(frame.d * frame.scale);
   const ctx = canvas.getContext('2d') as PlanContext | null;
-  if (!ctx) return;
-  drawSectorPlan(ctx, terrain, px / sector.tileSize);
-  drawSectorMarkers(ctx, sector, px, breaches);
+  if (ctx) {
+    drawSectorPlan(ctx, terrain, frame);
+    drawSectorMarkers(ctx, sector, frame, breaches);
+  }
+  return frame;
 }

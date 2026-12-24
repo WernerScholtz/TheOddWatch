@@ -1,11 +1,14 @@
 import type { HudSnapshot, PatchMood, TowerType, WeaponId } from '../types';
 import { ALIEN_SPECIES, TOWERS, TOWER_MAP, WEAPONS, WEAPON_MAP } from '../game/data';
 import { SECTORS } from '../game/sectors';
+import { hudZoom } from '../game/overview';
 import { formatKeyCode } from '../game/settings';
 import type { XenocryptEngine } from '../game/engine';
 import { ICONS, onIconsReady } from '../graphics/iconStudio';
 import { Minimap } from './minimap';
-import { defenseLegendMarkup } from './defenseMarks';
+import { mapLegendMarkup } from './defenseMarks';
+import { findNote } from '../game/notes';
+import { fitNote, noteMarkup } from './noteSheet';
 import { renderPatchPortrait, renderSolarisPortrait } from './portraits';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -13,7 +16,6 @@ const num = (n: number): string => Math.round(n).toLocaleString('en-US');
 
 export const iconImg = (id: string, cls = ''): string => `<img class="${cls}" data-icon="${id}" src="${ICONS.get(id) ?? ''}" alt="" draggable="false">`;
 
-const sentence = (t: string): string => t.charAt(0) + t.slice(1).toLowerCase();
 const PLACES: Record<string, string> = { floor: 'Floor', wall: 'Wall', ceiling: 'Ceiling' };
 const MAX_GUNS = 6;
 
@@ -76,6 +78,7 @@ export class PlayHud {
       <div class="ph-feed" data-r="feed"></div>
       <div class="ph-streak" data-r="streak"><span data-r="streakNum"></span><div class="ph-bar"><i data-r="streakFill"></i></div></div>
 
+      <div class="ph-note" data-r="note"></div>
       <div class="ph-prompt" data-r="prompt"></div>
       <div class="ph-warn" data-r="warn"></div>
       <div class="ph-radio" data-r="radio"></div>
@@ -110,7 +113,7 @@ export class PlayHud {
     host.replaceChildren(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-r]').forEach((el) => this.els.set(el.dataset.r as string, el));
     this.el('map').replaceWith(this.minimap.el);
-    this.el('legend').innerHTML = defenseLegendMarkup();
+    this.el('legend').innerHTML = mapLegendMarkup();
     this.el('slots').innerHTML =
       TOWERS.map(
         (t) => `<button class="ph-slot" data-build="${t.type}"><kbd>${t.slotKey}</kbd>${iconImg(t.type)}<span class="ph-cost"></span></button>`
@@ -129,7 +132,7 @@ export class PlayHud {
       window.removeEventListener('resize', this.fit);
       return;
     }
-    const z = Math.max(0.6, Math.min(1.7, Math.min(window.innerWidth / 1600, window.innerHeight / 860)));
+    const z = hudZoom(window.innerWidth, window.innerHeight);
     this.root.style.zoom = String(z);
     this.root.style.width = `${window.innerWidth / z}px`;
     this.root.style.height = `${window.innerHeight / z}px`;
@@ -202,7 +205,7 @@ export class PlayHud {
   }
 
   private updateCore(s: HudSnapshot): void {
-    this.text('sector', s.sectorName ?? s.playerZone);
+    this.text('sector', s.placeName ?? s.playerZone);
     this.text('coreNum', num(s.coreHp));
     const k = s.coreHp / Math.max(1, s.coreMaxHp);
     this.fill('coreFill', k);
@@ -402,11 +405,10 @@ export class PlayHud {
 
   private updatePrompts(s: HudSnapshot): void {
     const key = formatKeyCode(s.settings.keyboard.interact);
-    const p = s.nearbyProp;
-    let prompt = '';
-    if (s.rearmReady) prompt = `<kbd>${key}</kbd> Swap the sentry's magazine`;
-    else if (p) prompt = p.ready ? `<kbd>${key}</kbd> ${esc(sentence(p.label))}` : `<span class="wait">${esc(sentence(p.label))} ${p.activeRemaining > 0.05 ? `running, ${Math.ceil(p.activeRemaining)} s` : `ready in ${Math.ceil(p.cooldownRemaining)} s`}</span>`;
+    const to = s.interact;
+    const prompt = !to ? '' : to.ready ? `<kbd>${key}</kbd> ${esc(to.label)}` : `<span class="wait">${esc(to.label)} ${esc(to.wait ?? '')}</span>`;
     this.html('prompt', prompt);
+    this.set('note', s.openNote ? `${s.openNote.map}/${s.openNote.id}/${key}` : '', () => this.showNote(s, key));
 
     let warn = '';
     let tone = '';
@@ -434,6 +436,14 @@ export class PlayHud {
       el.innerHTML = `<button class="ph-call ${r.speaker} interactive" data-act="dismiss-radio" title="Dismiss">${patch ? renderPatchPortrait(mood) : renderSolarisPortrait()}<span><strong>${patch ? 'Patch' : 'Solaris'}</strong>${esc(r.text)}</span></button>`;
       this.bind(el);
     });
+  }
+
+  private showNote(s: HudSnapshot, key: string): void {
+    const el = this.el('note');
+    const note = s.openNote && findNote(s.openNote.map, s.openNote.id);
+    this.root.classList.toggle('reading', Boolean(note));
+    el.innerHTML = note ? `${noteMarkup(note)}<span class="ph-note-key"><kbd>${key}</kbd> Put it back</span>` : '';
+    fitNote(el);
   }
 
   private updateTower(s: HudSnapshot): void {

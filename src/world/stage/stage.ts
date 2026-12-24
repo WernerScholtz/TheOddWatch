@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { type SectorDef, sectorGridToWorld } from '../../game/sectors';
 import { seededRandom } from '../kit';
+import type { NoteSpot } from '../noteSpots';
 import type { Obstacle, SectorTerrain } from '../terrain';
 import { bakeShade } from './shade';
 import { type BatchName, BATCHES, M, type Matter, createStageMaterials } from './matter';
@@ -184,10 +185,17 @@ export class Spot {
     return this;
   }
 
-  /** A crew note that can be read here; its text lives in `game/notes`. Put a sheet or datapad model there yourself. */
-  note(id: string, x: number, z: number, y = 0.8): this {
-    const p = this.world(x, y, z);
-    this.stage.notes.push({ id, x: p.x, y: p.y, z: p.z });
+  /**
+   * A crew note to read here; its text is the note of the same id in `game/notes/<mapId>.ts`. It lies at height `y`
+   * with its foot towards +Z, or with `wall` hangs there facing +Z, its middle at `y`. `drawn` when a prop of yours
+   * already shows the thing to read.
+   */
+  note(id: string, x: number, z: number, opts: { y?: number; yaw?: number; wall?: boolean; drawn?: boolean } = {}): this {
+    const p = this.world(x, opts.y ?? (opts.wall ? 1.6 : 0), z);
+    const yaw = (opts.yaw ?? 0) * RAD;
+    const [nx, , nz] = turned([Math.sin(yaw), 0, Math.cos(yaw)], this.frame);
+    const spot: NoteSpot = { id, x: p.x, y: p.y, z: p.z, drawn: opts.drawn };
+    this.stage.notes.push(opts.wall ? { ...spot, nx, nz } : { ...spot, yaw: Math.atan2(nx, nz) });
     return this;
   }
 
@@ -311,7 +319,7 @@ export class Stage {
   readonly rnd: () => number;
   readonly lights: StageLight[] = [];
   readonly hums: StageHum[] = [];
-  readonly notes: Array<{ id: string; x: number; y: number; z: number }> = [];
+  readonly notes: NoteSpot[] = [];
   /** Wall points that leak steam */
   readonly vents: Array<{ x: number; y: number; z: number; nx: number; nz: number }> = [];
   readonly actors: Actor[] = [];

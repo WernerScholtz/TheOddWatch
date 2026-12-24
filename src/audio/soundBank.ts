@@ -23,6 +23,7 @@ const TAKES: Partial<Record<SoundName, number>> = {
   mag_launch: 2,
   hit: 5,
   hit_crit: 3,
+  paper: 3,
 };
 
 /** Renders the weapon sounds in small steps once audio is allowed, and hands out a different take each time */

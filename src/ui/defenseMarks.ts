@@ -1,6 +1,7 @@
 import { TOWER_MAP } from '../game/data';
 import type { DefenseGroup, DefenseMark, MountKind, TowerType } from '../types';
 import { getTowerFootprintSpec } from '../world/pathfinding';
+import { drawAlienMark, drawCoreMark, drawGateMark, drawPatchMark } from './mapMarks';
 
 /**
  * Map marks for placed defenses, shared by the minimap, the large map and its legend.
@@ -143,22 +144,30 @@ export function drawDefenseOverlay(
 }
 
 /** Legend for the large map, with each shape drawn by the same code as the marks */
-export function defenseLegendMarkup(): string {
+export function mapLegendMarkup(): string {
   const icon = (draw: (ctx: CanvasRenderingContext2D) => void): string => {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 40;
+    canvas.width = canvas.height = 48;
     const ctx = canvas.getContext('2d');
     if (ctx) draw(ctx);
     return `<img src="${canvas.toDataURL()}" alt="">`;
   };
-  const square: Point[] = [[8, 8], [32, 8], [32, 32], [8, 32]];
+  const square: Point[] = [[11, 11], [37, 11], [37, 37], [11, 37]];
   const block = (damaged: boolean) =>
     icon((ctx) => {
       drawBarricadeRim(ctx, square, 3);
       drawBarricadeFill(ctx, square, damaged);
     });
-  const glyph = (group: Exclude<DefenseGroup, 'barricade'>) => icon((ctx) => drawDefenseGlyph(ctx, group, 20, 20, 30));
+  const glyph = (group: Exclude<DefenseGroup, 'barricade'>) => icon((ctx) => drawDefenseGlyph(ctx, group, 24, 24, 34));
+  const gate = (role: 'idle' | 'next' | 'active', open: boolean) => icon((ctx) => drawGateMark(ctx, { role, open, number: 1 }, 24, 24, role === 'idle' ? 1.9 : 1.5, 0.3));
   return [
+    [icon((ctx) => drawPatchMark(ctx, 23, 24, -Math.PI / 2, 2)), 'Patch'],
+    [icon((ctx) => drawCoreMark(ctx, 24, 24, 2)), 'Core'],
+    [icon((ctx) => drawAlienMark(ctx, 24, 24, false, 2.4)), 'Alien'],
+    [gate('active', true), 'Breach in use'],
+    [gate('next', true), 'Next breach'],
+    [gate('idle', true), 'Quiet breach'],
+    [gate('idle', false), 'Sealed breach'],
     [block(false), 'Barricade'],
     [block(true), 'Damaged barricade'],
     [glyph('turret'), 'Turret'],
