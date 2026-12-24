@@ -1,8 +1,8 @@
 /**
  * Plays maps by itself, faster than real time, and writes down what goes wrong.
  *
- *   node tools/shoot.mjs --url http://localhost:5190/ --map dock --out shots/_p \\
- *     --eval "window.__autoplayOptions = { maps: ['dock'], fight: false }" \\
+ *   node tools/shoot.mjs --url http://localhost:5190/ --map dock --out shots/_p \
+ *     --eval "window.__autoplayOptions = { maps: ['dock'], fight: false }" \
  *     --script tools/play/autoplay.js --eval "return await window.__autoplayRun"
  *   In a browser tab: load it as a script and read window.__autoplay when `done` is true.
  *   Editing a source file reloads the page. For long runs use a build: npm run build, npx vite preview --port 5191.
