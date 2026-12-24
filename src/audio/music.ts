@@ -131,6 +131,7 @@ export class MusicEngine {
   private scene: MusicScene = 'off';
   private pending: MusicScene | null = null;
   private intensity = 0;
+  private playedIntensity = -1;
   private step = 0;
   private nextTime = 0;
   private timer = 0;
@@ -212,12 +213,16 @@ export class MusicEngine {
   /** 0 = a few stragglers, 1 = everything at once */
   public setIntensity(v: number): void {
     this.intensity += (Math.max(0, Math.min(1, v)) - this.intensity) * 0.2;
-    if (this.scene === 'combat' || this.scene === 'boss') this.applyLevels(this.ctx.currentTime, 0.8);
+    // Called every frame: only a change that can be heard is worth another entry in the schedule
+    if (this.scene === 'combat' && Math.abs(this.intensity - this.playedIntensity) > 0.03) {
+      this.applyLevels(this.ctx.currentTime, 0.8);
+    }
   }
 
   private applyLevels(t: number, tau: number): void {
     const score = this.scene === 'off' ? null : SCORES[this.scene];
     const x = this.scene === 'combat' ? this.intensity : 1;
+    this.playedIntensity = this.intensity;
     for (const l of LAYERS) {
       let v = score ? score.levels[l] : 0;
       if (this.scene === 'combat') {

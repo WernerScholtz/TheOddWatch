@@ -120,10 +120,22 @@ export class SoundEngine {
   private rightZ = 0;
 
   public muted = false;
+  private wokenAt = 0;
+
+  /**
+   * False while the browser holds the sound back (no click yet, no loudspeaker). Its clock stands still then, and
+   * everything scheduled piles up: a few minutes of that and each frame takes a tenth of a second. A clock that was
+   * only just woken gets the benefit of the doubt.
+   */
+  private get running(): boolean {
+    return this.ctx !== null && (this.ctx.state === 'running' || performance.now() - this.wokenAt < 1200);
+  }
 
   public unlock(): void {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') {
+        // Asked for on every shot: only the first of a row counts as waking it
+        if (performance.now() - this.wokenAt > 60000) this.wokenAt = performance.now();
         void this.ctx.resume();
       }
       return;
@@ -136,6 +148,7 @@ export class SoundEngine {
 
     const ctx = new AudioCtx();
     this.ctx = ctx;
+    this.wokenAt = performance.now();
 
     // Master chain: mixBus -> sceneGain -> DC/sub-rumble highpass -> limiter -> masterGain -> destination
     const mixBus = ctx.createGain();
@@ -551,7 +564,7 @@ export class SoundEngine {
   }
 
   private canPlay(key: string, minIntervalMs: number, priority = false): boolean {
-    if (!this.ctx || !this.sfxDryBus || this.muted) return false;
+    if (!this.ctx || !this.sfxDryBus || this.muted || !this.running) return false;
     if (!priority && this.activeVoices >= this.maxVoices) return false;
     const now = performance.now();
     const prev = this.cooldowns.get(key);
@@ -815,7 +828,7 @@ export class SoundEngine {
   /** Plays one take from the bank through a voice of its own, a touch faster or slower every time */
   private playTake(name: SoundName, sp: SpatialParams, gain: number, options?: { rate?: number; delay?: number; ui?: boolean }): void {
     const ctx = this.ctx;
-    if (!ctx || !this.bank) return;
+    if (!ctx || !this.bank || !this.running) return;
     const buffer = this.bank.get(name);
     const rate = (options?.rate ?? 1) * randRange(0.965, 1.035);
     const delay = options?.delay ?? 0;
@@ -836,7 +849,7 @@ export class SoundEngine {
    */
   public fireSentry(id: number, pos: AudioPos, barrels: 1 | 3 | 6, interval: number): void {
     const ctx = this.ctx;
-    if (!ctx || !this.bank || !this.sentryBus || !this.reverbSend || this.muted || this.paused) return;
+    if (!ctx || !this.bank || !this.sentryBus || !this.reverbSend || this.muted || this.paused || !this.running) return;
     const now = ctx.currentTime;
     // Frames do not land exactly on the shot, so it holds on a little past the next one
     const until = now + interval + 0.075;
@@ -888,7 +901,7 @@ export class SoundEngine {
 
   /** Keeps each running gun where it stands as the camera turns, and lets go of those that have stopped */
   private updateSentries(): void {
-    if (!this.ctx || this.sentries.size === 0) return;
+    if (!this.ctx || this.sentries.size === 0 || !this.running) return;
     const now = this.ctx.currentTime;
     for (const [id, v] of this.sentries) {
       if (now >= v.until - 0.02) this.endSentry(id, v, now < v.until + 0.2);
@@ -981,7 +994,7 @@ export class SoundEngine {
   }
 
   public updatePlayerLaser(active: boolean, hitting: boolean, widthMult = 1): void {
-    if (!active || this.muted || !this.ctx || !this.sfxDryBus) {
+    if (!active || this.muted || !this.ctx || !this.sfxDryBus || !this.running) {
       if (this.laserRig?.active) {
         this.stopLaserInternal(this.muted);
         if (!this.muted) this.playTake('beam_cut', this.getSpatial(undefined, 0.12), 0.42);
