@@ -156,6 +156,29 @@ const VERTEX_MAIN = `
 }
 `;
 
+/**
+ * When leaves are thinned out. `fine`: a leaf one metre long is left alone up to this distance, a smaller one
+ * proportionally less, which is about three pixels. `least`: share that always stays. `fade`: a leaf shrinks away
+ * while the share drops by this much. `lens`: the lens `fine` was measured with.
+ */
+export const LEAF = { fine: 230, least: 0.08, fade: 1.2, lens: 1.66 } as const;
+
+const LEAF_PARS = `
+attribute vec4 aLeaf;
+`;
+
+const LEAF_THINNING = `
+if ( aLeaf.w > 255.5 ) {
+  vec3 off = aLeaf.xyz * 0.001;
+  float far = distance( ( modelMatrix * vec4( position - off, 1.0 ) ).xyz, cameraPosition ) * ${LEAF.lens.toFixed(3)} / projectionMatrix[ 1 ][ 1 ];
+  float share = max( ${LEAF.least.toFixed(3)}, ${LEAF.fine.toFixed(1)} * 0.01 * floor( aLeaf.w / 256.0 ) / far );
+  if ( share < 1.0 ) {
+    float left = 1.0 - smoothstep( share, share * ${LEAF.fade.toFixed(3)}, mod( aLeaf.w, 256.0 ) / 255.0 );
+    transformed += off * ( left / sqrt( min( 1.0, share * 1.075 ) ) - 1.0 );
+  }
+}
+`;
+
 const FRAGMENT_PARS = `
 uniform sampler2DArray uDetail;
 uniform sampler2D uNoise;
@@ -174,6 +197,8 @@ varying vec3 vRawNormal;
 const float ST_SCALE[14] = float[14]( 0.8,  0.9,   1.1,   1.6,   1.6,   1.4,   0.8,   4.5,   1.2,   0.7,   0.7,   0.7,   1.0,   1.1 );
 const float ST_BUMP[14]  = float[14]( 0.7,  0.55,  1.0,   0.5,   0.7,   0.9,   0.7,   0.45,  0.4,   0.35,  0.9,   1.2,   0.7,   1.3 );
 const float ST_TONE[14]  = float[14]( 0.18, 0.35,  0.5,   0.1,   0.25,  0.75,  0.95,  0.35,  0.2,   0.04,  0.55,  0.7,   0.5,   1.1 );
+// Read these, not the varyings: at the rim of a far, thin triangle a varying runs past its corners, below black
+vec4 stTint; float stMetal; vec3 stGlow;
 vec4 stDetail; vec4 stBig; vec4 stMid; float stEdge; float stChip; float stDust; float stGrime; bool stPrint; vec4 stInk;
 vec3 stBump( vec3 n, vec3 pos, vec2 st, vec2 d ) {
   vec3 q0 = dFdx( pos ), q1 = dFdy( pos );
@@ -189,14 +214,17 @@ vec3 stBump( vec3 n, vec3 pos, vec2 st, vec2 d ) {
 
 const MAP_FRAGMENT = `
 {
+  stTint = clamp( vTint, 0.0, 1.0 );
+  stMetal = clamp( vSurf.z, 0.0, 1.0 );
+  stGlow = clamp( vGlow, 0.0, 8.0 );
   int kind = int( vSurf.x + 0.5 );
   stPrint = kind >= 14;
   vec3 wp = vSlPos;
   stBig = texture2D( uNoise, vec2( wp.x * 0.05 + wp.y * 0.031, wp.z * 0.05 + wp.y * 0.043 ) );
   stMid = texture2D( uNoise, vec2( wp.x * 0.31 + wp.y * 0.19, wp.z * 0.31 - wp.y * 0.23 ) );
   stEdge = smoothstep( 0.03, 0.22, 1.0 - length( vRawNormal ) );
-  float wear = vSurf.y;
-  vec3 col = vTint.rgb;
+  float wear = clamp( vSurf.y, 0.0, 1.0 );
+  vec3 col = stTint.rgb;
   stChip = 0.0;
   if ( stPrint ) {
     stInk = texture2D( uPrints, vMetric );
@@ -229,10 +257,13 @@ const MAP_FRAGMENT = `
   stDust = smoothstep( 0.55, 0.98, up ) * uDust * smoothstep( 0.2, 0.62, stMid.g * 0.5 + stBig.b * 0.45 );
   if ( kind == 11 ) stDust = 0.0;
   col = mix( col, vec3( 0.24, 0.225, 0.2 ), stDust * 0.42 );
-  float ao = vTint.a;
+  float ao = stTint.a;
   diffuseColor.rgb = col * ao;
 }
 `;
+
+/** Most of a print is the clear film round it: no need to light what nobody sees */
+const CLEAR_FILM = 'if ( diffuseColor.a < 0.002 ) discard;\n';
 
 const NORMAL_FRAGMENT = `
 if ( !stPrint ) {
@@ -248,30 +279,30 @@ function dressShader(mat: THREE.MeshStandardMaterial, batch: BatchName, shared: 
     injectSectorLight(shader);
     Object.assign(shader.uniforms, shared);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\n' + VERTEX_PARS)
-      .replace('#include <begin_vertex>', VERTEX_MAIN);
+      .replace('#include <common>', '#include <common>\n' + VERTEX_PARS + (batch === 'leaf' ? LEAF_PARS : ''))
+      .replace('#include <begin_vertex>', VERTEX_MAIN + (batch === 'leaf' ? LEAF_THINNING : ''));
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAGMENT_PARS)
-      .replace('#include <map_fragment>', MAP_FRAGMENT + (batch === 'glass' ? 'diffuseColor.a = clamp( vSurf.z + stGrime * 0.35 + stDust * 0.3, 0.0, 0.95 );\n' : ''))
+      .replace('#include <map_fragment>', MAP_FRAGMENT + (batch === 'glass' ? 'diffuseColor.a = clamp( stMetal + stGrime * 0.35 + stDust * 0.3, 0.0, 0.95 );\n' : batch === 'decal' ? CLEAR_FILM : ''))
       .replace(
         '#include <roughnessmap_fragment>',
         `float roughnessFactor = clamp( ( stPrint ? 0.62 : vRough ) + ( stDetail.b - 0.5 ) * 0.3 + stGrime * 0.22 + stDust * 0.4 - stChip * 0.12, 0.05, 1.0 );`
       )
       .replace(
         '#include <metalnessmap_fragment>',
-        `float metalnessFactor = ${batch === 'glass' ? '0.0' : 'stPrint ? 0.0 : vSurf.z'};
+        `float metalnessFactor = ${batch === 'glass' ? '0.0' : 'stPrint ? 0.0 : stMetal'};
         metalnessFactor = mix( metalnessFactor, 0.85, stChip ) * ( 1.0 - max( stDust * 0.7, stGrime * 0.5 ) );`
       )
       .replace('#include <normal_fragment_maps>', NORMAL_FRAGMENT)
       .replace(
         '#include <emissivemap_fragment>',
-        `if ( vGlow.r + vGlow.g + vGlow.b > 0.0 ) {
+        `if ( stGlow.r + stGlow.g + stGlow.b > 0.0 ) {
           float roll = vScan > 0.5 ? 0.86 + 0.14 * sin( vSlPos.y * 260.0 ) - 0.1 * smoothstep( 0.92, 1.0, fract( vSlPos.y * 0.5 - uStageTime * 0.21 ) ) : 1.0;
-          totalEmissiveRadiance += vGlow * ( stPrint ? stInk.rgb * stInk.a : vec3( 1.0 ) ) * roll;
+          totalEmissiveRadiance += stGlow * ( stPrint ? stInk.rgb * stInk.a : vec3( 1.0 ) ) * roll;
         }`
       )
       // What stands in a corner gets less of the sky and the reflections too
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular *= vTint.a * vTint.a;\nreflectedLight.directSpecular *= 0.35 + 0.65 * vTint.a;');
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectSpecular *= stTint.a * stTint.a;\nreflectedLight.directSpecular *= 0.35 + 0.65 * stTint.a;');
   };
 }
 

@@ -79,7 +79,7 @@ export interface DungeonVisuals {
   setBuildSurfaceMode: (mode: 'none' | 'wall' | 'ceiling' | 'floor') => void;
   setCryoWingUnlocked: (unlocked: boolean, instant?: boolean) => void;
   setShutterClosed: (closed: boolean) => void;
-  update: (t: number, dt: number, shieldRatio: number, coreHpRatio: number, patch?: THREE.Vector3 | null) => void;
+  update: (t: number, dt: number, shieldRatio: number, coreHpRatio: number, patch?: THREE.Vector3 | null, eye?: THREE.Vector3) => void;
 }
 
 export function buildDungeon(tex: TextureLibrary): DungeonVisuals {

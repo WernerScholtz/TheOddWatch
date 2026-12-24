@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type {
   AlienAnimState,
   AlienSpeciesId,
@@ -146,6 +145,7 @@ import { CorePortals } from '../world/corePortals';
 import { AmmoCounter, CasingPool, LaserSights } from '../entities/sentryKit';
 import { photographArsenal } from '../graphics/iconStudio';
 import { AirPass } from '../graphics/airPass';
+import { GlowPass } from '../graphics/glowPass';
 import { CinematicPass } from '../graphics/cinematicPass';
 import { installSectorLighting, sectorLight } from '../graphics/sectorLight';
 import type { PatchGround } from '../entities/patchGait';
@@ -205,7 +205,7 @@ export class XenocryptEngine {
   private overlayCtx: CanvasRenderingContext2D;
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
-  private bloomPass: UnrealBloomPass | null = null;
+  private bloomPass: GlowPass | null = null;
   private airPass: AirPass | null = null;
   private cinePass: CinematicPass | null = null;
   private keyDirLight!: THREE.DirectionalLight;
@@ -1186,23 +1186,17 @@ export class XenocryptEngine {
       composer.addPass(air);
       this.airPass = air;
       // Bloom is a wide Gaussian blur; half-resolution cuts all 11 blur passes by 4x pixels with identical look
-      const bloom = new UnrealBloomPass(
+      const bloom = new GlowPass(
         new THREE.Vector2(Math.max(1, Math.floor(size.x * 0.5)), Math.max(1, Math.floor(size.y * 0.5))),
         0.22,
         0.5,
         0.92
       );
-      // One NaN or infinite pixel would be blurred into a black box over the whole screen
-      const highPass = bloom.materialHighPassFilter;
-      highPass.fragmentShader = highPass.fragmentShader.replace(
-        'vec4 texel = texture2D( tDiffuse, vUv );',
-        `vec4 texel = texture2D( tDiffuse, vUv );
-        if ( any( isnan( texel ) ) || any( isinf( texel ) ) ) texel = vec4( 0.0 );`
-      );
       composer.addPass(bloom);
       const cine = new CinematicPass();
       cine.setSize(size.x, size.y);
       cine.air = air;
+      cine.bloom = bloom;
       composer.addPass(cine);
       this.cinePass = cine;
       this.applySectorMood();
@@ -5249,7 +5243,7 @@ export class XenocryptEngine {
       const spawning = this.waveActive && this.spawnQueue.length > 0 ? 1 : 0;
       this.sectorDungeon.setAlert(alert, spawning);
     }
-    this.sectorDungeon?.update(this.elapsed, dt, shieldRatio, this.coreHp / Math.max(1, this.coreMaxHp), this.playerPos);
+    this.sectorDungeon?.update(this.elapsed, dt, shieldRatio, this.coreHp / Math.max(1, this.coreMaxHp), this.playerPos, this.camera.position);
     if (this.cinePower < 1) sectorLight.uSlPower.value *= this.cinePower;
   }
 

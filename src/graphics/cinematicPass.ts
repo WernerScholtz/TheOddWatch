@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { AirPass } from './airPass';
+import type { GlowPass } from './glowPass';
 import type { SectorMood } from './sectorMoods';
 
 /**
@@ -33,10 +34,15 @@ export class CinematicPass extends Pass {
     uAir: { value: 0 },
     uAirSize: { value: new THREE.Vector2(1, 1) },
     uClip: { value: new THREE.Vector2(0.25, 1600) },
+    /** Finished glow of `GlowPass`, and whether there is one this frame */
+    tGlow: { value: null as THREE.Texture | null },
+    uGlow: { value: 0 },
   };
 
   /** Haze and corner shade, laid over the picture here */
   public air: AirPass | null = null;
+  /** Bloom, added here */
+  public bloom: GlowPass | null = null;
 
   private readonly material: THREE.RawShaderMaterial;
   private readonly quad: FullScreenQuad;
@@ -63,8 +69,8 @@ export class CinematicPass extends Pass {
         uniform sampler2D tDiffuse;
         uniform float uTime, uAspect, uSaturation, uContrast, uVignette, uGrain, uAberration, uDanger, uFade, uGlitch;
         uniform vec3 uShadows, uHighlights, uDangerColor;
-        uniform sampler2D tAir, tDepth;
-        uniform float uAir;
+        uniform sampler2D tAir, tDepth, tGlow;
+        uniform float uAir, uGlow;
         uniform vec2 uAirSize, uClip;
         varying vec2 vUv;
         #include <tonemapping_pars_fragment>
@@ -105,6 +111,7 @@ export class CinematicPass extends Pass {
           float r2 = dot( c, c );
           vec2 shift = c * r2 * ( uAberration * 6.0 + uDanger * 0.012 + uGlitch * 0.05 );
           vec3 col = vec3( texture2D( tDiffuse, uv + shift ).r, texture2D( tDiffuse, uv ).g, texture2D( tDiffuse, uv - shift ).b );
+          if ( uGlow > 0.5 ) col += texture2D( tGlow, uv ).rgb;
           if ( uAir > 0.5 ) {
             vec4 air = airAt( uv );
             col = col * air.a + air.rgb;
@@ -169,6 +176,9 @@ export class CinematicPass extends Pass {
       this.uniforms.tDepth.value = readBuffer.depthTexture;
       this.uniforms.uAirSize.value.set(air.result.width, air.result.height);
     }
+    const glow = this.bloom?.enabled ? this.bloom.glow : null;
+    this.uniforms.uGlow.value = glow ? 1 : 0;
+    this.uniforms.tGlow.value = glow;
     this.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.quad.render(renderer);

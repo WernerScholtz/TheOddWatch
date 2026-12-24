@@ -789,9 +789,9 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   let alertLevel = 0;
   let breachActivity = 0;
 
-  function update(t: number, dt: number, shieldRatio: number, coreHpRatio: number, patch: THREE.Vector3 | null = null): void {
+  function update(t: number, dt: number, shieldRatio: number, coreHpRatio: number, patch: THREE.Vector3 | null = null, eye?: THREE.Vector3): void {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
-    spaceExterior.update(t, safeDt);
+    spaceExterior.update(t, safeDt, eye);
 
     lamps.update(t, safeDt, alertLevel);
     breaches.update(t, safeDt, breachActivity);

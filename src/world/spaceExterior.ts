@@ -19,7 +19,8 @@ export interface SpaceExteriorSystem {
   group: THREE.Group;
   setPalette: (palette: SectorPalette['spacePalette']) => void;
   setHullAliensVisible: (visible: boolean) => void;
-  update: (t: number, dt: number, shipCenter?: THREE.Vector3) => void;
+  /** `eye`: where the camera is; what crawls outside is only drawn while a window shows it */
+  update: (t: number, dt: number, eye?: THREE.Vector3) => void;
   dispose: () => void;
 }
 
@@ -1134,13 +1135,31 @@ export function createSpaceExterior(
     alienRoot.visible = visible;
   }
 
-  function update(t: number, dt: number, shipCenter?: THREE.Vector3): void {
+  // ---- Which hull aliens can be seen at all: each is a few dozen draw calls behind a wall
+  const isWall = (x: number, z: number): boolean => terrain.kindAt(x, z) === 'solid' && terrain.heightAt(x, z) > terrain.ceilingY - 5;
+  /** Whether a straight line over the floor plan from the camera reaches a point just inside a window */
+  const clear = (eye: THREE.Vector3, x: number, z: number): boolean => {
+    const n = Math.ceil(Math.hypot(x - eye.x, z - eye.z) / 0.8);
+    for (let i = 1; i < n; i++) if (isWall(eye.x + ((x - eye.x) * i) / n, eye.z + ((z - eye.z) * i) / n)) return false;
+    return true;
+  };
+  const inSight = (actor: ExteriorAlienActor, eye: THREE.Vector3): boolean => {
+    if (eye.y > terrain.ceilingY || isWall(eye.x, eye.z)) return true;
+    // Through a window one sees along the hull too, further for whatever keeps its distance
+    const wide = actor.spanHalfLen + (actor.kind === 'crawler' ? 5 : 20);
+    for (let k = -4; k <= 4; k++) {
+      const along = (k / 4) * wide;
+      const x = actor.wallCenter.x + actor.wallTangent.x * along - actor.wallNormal.x * 1.6;
+      const z = actor.wallCenter.z + actor.wallTangent.z * along - actor.wallNormal.z * 1.6;
+      if (!isWall(x, z) && clear(eye, x, z)) return true;
+    }
+    return false;
+  };
+  let nextLook = 0;
+
+  function update(t: number, dt: number, eye?: THREE.Vector3): void {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     skyUniforms.uTime.value = t;
-
-    if (shipCenter) {
-      skyDome.position.copy(shipCenter);
-    }
 
     // Drift & slowly rotate the ringed gas giant + moon across the horizon
     planetSphere.rotation.y = t * 0.025;
@@ -1223,7 +1242,18 @@ export function createSpaceExterior(
 
     // Animate exterior hull-crawlers, swimming Mind-Squids & backlit Matriarch silhouette
     if (alienRoot.visible) {
+      if (eye && exteriorActors.length > 0) {
+        nextLook = (nextLook + 1) % exteriorActors.length;
+        const actor = exteriorActors[nextLook];
+        actor.holder.visible = inSight(actor, eye);
+        if (!actor.holder.visible) {
+          actor.strikeTimer = 0;
+          actor.impactDecal.visible = false;
+          if (actor.sparkLight) actor.sparkLight.visible = false;
+        }
+      }
       for (const actor of exteriorActors) {
+        if (!actor.holder.visible) continue;
         if (actor.kind === 'crawler') {
           const sweep = Math.sin(t * actor.speed + actor.phase);
           const sweepDir = Math.cos(t * actor.speed + actor.phase) >= 0 ? 1 : -1;

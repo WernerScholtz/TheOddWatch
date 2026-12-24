@@ -13,6 +13,11 @@ export interface Pose {
   scale?: number | V3;
 }
 
+/** Size of a run of triangles that nobody has measured yet */
+export const LOOSE = -1;
+/** A lamp is still seen this many times further away than an unlit thing of its size */
+const GLOW_CARRIES = 12;
+
 /** Growable vertex and index arrays for one batch */
 export class MeshData {
   pos = new Float32Array(512 * 3);
@@ -29,15 +34,70 @@ export class MeshData {
   count = 0;
   /**
    * Runs of triangles that belong to one part, as [end, size, end, size, ...]: `size` is half its longest side in
-   * metres. From far away the stage draws only the large parts; `Infinity` is always drawn.
+   * metres. From far away the stage draws only the large parts; `Infinity` is always drawn, `LOOSE` was never measured.
    */
   readonly spans: number[] = [];
 
   /** Closes the run of triangles since the last one */
   span(from: number, size: number): void {
     const last = this.spans.length ? this.spans[this.spans.length - 2] : 0;
-    if (from > last) this.spans.push(from, Infinity);
+    if (from > last) this.spans.push(from, LOOSE);
     if (this.count > from) this.spans.push(this.count, size);
+  }
+
+  /** Calls `each` for every piece of connected triangles from index `from` to `to`, as long as it was built in one go */
+  eachPiece(from: number, to: number, each: (from: number, to: number, firstVert: number, lastVert: number) => void): void {
+    let start = from;
+    let lo = Infinity;
+    let hi = -1;
+    for (let i = from; i < to; i += 3) {
+      const a = Math.min(this.idx[i], this.idx[i + 1], this.idx[i + 2]);
+      const b = Math.max(this.idx[i], this.idx[i + 1], this.idx[i + 2]);
+      if (hi >= 0 && (a > hi || b < lo)) {
+        each(start, i, lo, hi);
+        start = i;
+        lo = a;
+        hi = b;
+      } else {
+        lo = Math.min(lo, a);
+        hi = Math.max(hi, b);
+      }
+    }
+    if (hi >= 0) each(start, to, lo, hi);
+  }
+
+  /** Half the longest side of the box round some vertices */
+  extent(first: number, last: number): number {
+    let size = 0;
+    for (let k = 0; k < 3; k++) {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let v = first; v <= last; v++) {
+        const x = this.pos[v * 3 + k];
+        if (x < lo) lo = x;
+        if (x > hi) hi = x;
+      }
+      size = Math.max(size, hi - lo);
+    }
+    return size / 2;
+  }
+
+  /** Gives a size to whatever was written straight into the arrays */
+  measure(): void {
+    const old = this.spans.splice(0);
+    let from = 0;
+    const loose = (to: number): void =>
+      this.eachPiece(from, to, (_a, b, v0, v1) => {
+        let glows = false;
+        for (let v = v0; v <= v1 && !glows; v++) glows = this.surf[v * 4 + 3] > 0;
+        this.spans.push(b, this.extent(v0, v1) * (glows ? GLOW_CARRIES : 1));
+      });
+    for (let i = 0; i < old.length; i += 2) {
+      if (old[i + 1] === LOOSE) loose(old[i]);
+      else this.spans.push(old[i], old[i + 1]);
+      from = old[i];
+    }
+    if (from < this.count) loose(this.count);
   }
 
   private room(v: number, i: number): void {
@@ -137,11 +197,11 @@ export class MeshData {
     }
     const from = this.count;
     this.verts += o.verts;
-    if (this.spans.length ? this.spans[this.spans.length - 2] < from : from > 0) this.spans.push(from, Infinity);
+    if (this.spans.length ? this.spans[this.spans.length - 2] < from : from > 0) this.spans.push(from, LOOSE);
     const k = Math.cbrt(Math.abs(m.determinant()));
-    for (let i = 0; i < o.spans.length; i += 2) this.spans.push(from + o.spans[i], o.spans[i + 1] * k);
+    for (let i = 0; i < o.spans.length; i += 2) this.spans.push(from + o.spans[i], o.spans[i + 1] === LOOSE ? LOOSE : o.spans[i + 1] * k);
     this.count += o.count;
-    if ((o.spans[o.spans.length - 2] ?? 0) < o.count) this.spans.push(this.count, Infinity);
+    if ((o.spans[o.spans.length - 2] ?? 0) < o.count) this.spans.push(this.count, LOOSE);
   }
 }
 
@@ -706,7 +766,7 @@ export class Model {
         if (v > hi[k]) hi[k] = v;
       }
       const scale = Math.cbrt(Math.abs(m.determinant()));
-      g.span(fromIdx, mat.glow > 0 || mat.kind === 'leaf' ? Infinity : (Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2) * scale);
+      g.span(fromIdx, mat.kind === 'leaf' ? Infinity : (Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2) * scale * (mat.glow > 0 ? GLOW_CARRIES : 1));
     }
     for (let i = from; i < g.verts; i++) {
       const x = g.pos[i * 3];
@@ -766,6 +826,7 @@ export function prop<A extends unknown[]>(build: (m: Model, ...args: A) => void)
     if (!m) {
       m = new Model();
       build(m, ...args);
+      m.parts.solid.measure();
       made.set(key, m);
     }
     return m;

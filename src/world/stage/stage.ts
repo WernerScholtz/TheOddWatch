@@ -4,8 +4,8 @@ import { seededRandom } from '../kit';
 import type { NoteSpot } from '../noteSpots';
 import type { Obstacle, SectorTerrain } from '../terrain';
 import { bakeShade } from './shade';
-import { type BatchName, BATCHES, M, type Matter, createStageMaterials } from './matter';
-import { MeshData, Model, type V3 } from './model';
+import { type BatchName, BATCHES, LEAF, M, type Matter, createStageMaterials, kindIndex } from './matter';
+import { LOOSE, MeshData, Model, type V3 } from './model';
 import { type PrintRef, buildAtlas } from './prints';
 import { type FittedRoom, type WallFrame, type WallRun, frameOnWall } from './wallRuns';
 
@@ -541,8 +541,13 @@ export class Stage {
     };
     for (const c of chunks) {
       const levels = c.batch === 'solid' ? largeFirst(c.data) : null;
+      const leaves = c.batch === 'leaf' ? lastingFirst(c.data) : null;
       const o = mesh(c.batch, c.data);
       if (levels) thinOut(o, levels);
+      if (leaves) {
+        o.geometry.setAttribute('aLeaf', new THREE.BufferAttribute(leaves.about, 4));
+        thinLeaves(o, leaves.steps);
+      }
       (c.over ? this.overhead : this.group).add(o);
     }
     this.chunks.clear();
@@ -608,6 +613,7 @@ function largeFirst(d: MeshData): Array<[number, number]> {
     from = d.spans[i];
   }
   if (from < d.count) runs.push({ from, to: d.count, size: Infinity });
+  for (const r of runs) if (r.size === LOOSE) r.size = Infinity;
   runs.sort((a, b) => (a.size === b.size ? a.from - b.from : b.size - a.size));
   const idx = new Uint32Array(d.count);
   const steps: Array<[number, number]> = [];
@@ -628,6 +634,8 @@ function largeFirst(d: MeshData): Array<[number, number]> {
 }
 
 const eye = new THREE.Vector3();
+/** Roughness of `STEM` in props/leafKit.ts, 0..15: a stalk that grows thicker would show */
+const STALK_ROUGH = 11;
 
 /** Leaves small parts out of a chunk that is far away: the same mesh and the same draw call, only a shorter index */
 function thinOut(o: THREE.Mesh, steps: Array<[number, number]>): void {
@@ -637,6 +645,68 @@ function thinOut(o: THREE.Mesh, steps: Array<[number, number]>): void {
     const least = d < DETAIL_NEAR ? 0 : d * DETAIL;
     let i = steps.length - 1;
     while (i > 0 && steps[i][0] < least) i--;
+    o.geometry.setDrawRange(0, steps[i][1]);
+  };
+}
+
+/**
+ * Sorts the leaves of a chunk by the distance at which each may go. From far away most leaves are smaller than a pixel;
+ * then only a share of them is drawn, picked at random, and those grow until the crown is as dense as before. The
+ * vertex shader does the growing and shrinking leaf by leaf (`LEAF_THINNING` in matter.ts), so nothing pops.
+ * `about` holds for every vertex the way from the middle of its leaf (mm), and size and rank of the leaf.
+ */
+function lastingFirst(d: MeshData): { about: Int16Array; steps: Array<[number, number]> } {
+  const about = new Int16Array(d.verts * 4);
+  const plain = kindIndex('leaf');
+  const pieces: Array<{ from: number; to: number; reach: number }> = [];
+  let dice = 1;
+  d.eachPiece(0, d.count, (from, to, v0, v1) => {
+    const rough = d.surf[v0 * 4 + 1] >> 4;
+    const size = d.extent(v0, v1) * 2;
+    // Stalks, sheets of paper and whole hedges stay as they are
+    if (to - from > 120 || size > 1.2 || size < 0.01 || d.surf[v0 * 4] !== plain || rough === STALK_ROUGH) {
+      pieces.push({ from, to, reach: Infinity });
+      return;
+    }
+    dice = (dice * 16807) % 2147483647;
+    const rank = dice % 256;
+    const mid = [0, 0, 0];
+    for (let v = v0; v <= v1; v++) for (let k = 0; k < 3; k++) mid[k] += d.pos[v * 3 + k];
+    const n = v1 - v0 + 1;
+    const cm = Math.min(127, Math.max(1, Math.round(size * 100)));
+    for (let v = v0; v <= v1; v++) {
+      for (let k = 0; k < 3; k++) about[v * 4 + k] = Math.round((d.pos[v * 3 + k] - mid[k] / n) * 1000);
+      about[v * 4 + 3] = cm * 256 + rank;
+    }
+    const share = rank / 255;
+    pieces.push({ from, to, reach: share <= LEAF.least * LEAF.fade ? Infinity : (LEAF.fine * cm * 0.01 * LEAF.fade) / share });
+  });
+  pieces.sort((a, b) => (a.reach === b.reach ? a.from - b.from : b.reach - a.reach));
+  const idx = new Uint32Array(d.count);
+  const steps: Array<[number, number]> = [];
+  let n = 0;
+  let bound = Infinity;
+  for (const p of pieces) {
+    if (p.reach < bound * 0.9 || (bound === Infinity && p.reach !== Infinity)) {
+      steps.push([bound, n]);
+      bound = p.reach;
+    }
+    idx.set(d.idx.subarray(p.from, p.to), n);
+    n += p.to - p.from;
+  }
+  steps.push([bound, n]);
+  d.idx = idx;
+  return { about, steps };
+}
+
+/** Leaves out the leaves that `LEAF_THINNING` has shrunk to nothing from where the camera is */
+function thinLeaves(o: THREE.Mesh, steps: Array<[number, number]>): void {
+  o.geometry.computeBoundingBox();
+  const box = o.geometry.boundingBox!;
+  o.onBeforeRender = (_r, _s, camera) => {
+    const d = (box.distanceToPoint(eye.setFromMatrixPosition(camera.matrixWorld)) * LEAF.lens) / camera.projectionMatrix.elements[5];
+    let i = steps.length - 1;
+    while (i > 0 && steps[i][0] < d) i--;
     o.geometry.setDrawRange(0, steps[i][1]);
   };
 }

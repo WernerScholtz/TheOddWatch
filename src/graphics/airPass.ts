@@ -8,8 +8,11 @@ uniform vec2 uClip, uSlope;
 float slDepth( float d ) { return uClip.x * uClip.y / ( uClip.y - d * ( uClip.y - uClip.x ) ); }
 `;
 
+/** Dots of a picture up to which the air is worked out at half its size */
+const FULL_AIR = 1600 * 900;
+
 /**
- * The air in the halls, and the shade in the corners. Works at half resolution from the depth of the finished picture:
+ * The air in the halls, and the shade in the corners. Works at half resolution or less from the depth of the finished picture:
  *
  * - Haze: walks along every line of sight through the baked light grid (`world/lightBake.ts`) and adds up the light it
  *   meets, so the air glows round lamps, under signs and out of lit doorways, and walls cut it off. Nothing is drawn as
@@ -168,9 +171,11 @@ export class AirPass extends Pass {
     this.walk.uniforms.uTime.value = time % 4000;
   }
 
+  /** Half size on an ordinary screen. Haze is soft: a picture with more dots needs only a little more of them here. */
   override setSize(width: number, height: number): void {
-    const w = Math.max(1, Math.ceil(width / 2));
-    const h = Math.max(1, Math.ceil(height / 2));
+    const step = 2 * Math.pow(Math.max(1, (width * height) / FULL_AIR), 0.3);
+    const w = Math.max(1, Math.ceil(width / step));
+    const h = Math.max(1, Math.ceil(height / step));
     this.raw.setSize(w, h);
     this.result.setSize(w, h);
     this.walk.uniforms.uTexel.value.set(1 / w, 1 / h);
