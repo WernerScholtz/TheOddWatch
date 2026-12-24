@@ -135,8 +135,8 @@ export const horseshoe: MapSpec = {
     ],
     windows: [
       { side: 'south', start: 20, end: 52, edge: 62, depth: 8, bottomY: 6.4, topY: 20, hero: true },
-      { side: 'west', start: 18, end: 44, edge: 10, depth: 5, bottomY: 6.4, topY: 20 },
-      { side: 'east', start: 24, end: 44, edge: 62, depth: 5, bottomY: 6.4, topY: 20 },
+      { side: 'west', start: 30, end: 46, edge: 10, depth: 5, bottomY: 6.4, topY: 20 },
+      { side: 'east', start: 29, end: 46, edge: 62, depth: 5, bottomY: 6.4, topY: 20 },
     ],
     props: {
       br_shutter: { at: [21.8, 38], target: [19, 34] },

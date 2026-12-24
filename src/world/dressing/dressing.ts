@@ -1,3 +1,4 @@
+import type { FloorWindowLook } from '../floorWindow';
 import type { SurfaceLook } from '../../graphics/surfaces';
 import type { SectorMood } from '../../graphics/sectorMoods';
 import type { ShipPart } from '../sectorArchitecture';
@@ -19,6 +20,8 @@ export interface EdgeLook {
 export interface PitLook {
   /** Colours of the water: far down, where it catches the light, and what it throws on the walls */
   water?: { deep: number; bright: number; glow: number; flow: number };
+  /** An abyss that is a window in the bottom of the ship */
+  window?: FloorWindowLook;
   /** False for banks one can see are banks. Pits still stop everybody who should be stopped. */
   rails?: boolean;
 }

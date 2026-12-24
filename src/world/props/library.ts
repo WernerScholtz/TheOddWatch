@@ -37,6 +37,7 @@ import { samples as scraps } from './scrapAnimals';
 import { samples as speakers } from './speaker';
 import { samples as street } from './street';
 import { samples as vault } from './vault';
+import { samples as well } from './well';
 
 /** What a prop file shows on the workbench: single props by name, or a small scene. `width` in metres for scenes. */
 export type Samples = Record<string, Model | { width: number; build: (s: Spot) => void }>;
@@ -82,6 +83,7 @@ export const LIBRARIES: Record<string, Library> = {
   coil: { samples: coil.samples },
   farm: { samples: farm.samples },
   hospital: { samples: hospital.samples },
+  well: { samples: well },
   'walls-berths': { samples: berths.samples },
   'walls-burrow': { samples: burrow.samples, walls: burrow.walls },
   markings: { samples: markings },

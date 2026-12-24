@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { TextureLibrary } from '../graphics/textures';
+import { floorWindowMaterial } from './floorWindow';
 import type { EdgeLook, PitLook } from './dressing/dressing';
 import { applySurface } from '../graphics/surfaces';
 import { applyDeckWear, applyWallWear, setDeckTime } from '../graphics/surfaceWear';
@@ -352,7 +353,10 @@ export function buildSectorArchitecture(
   applyWallWear(pipeMat, tex.noise, 1);
   applyWallWear(cliffMat, tex.noise, 1);
   const edges = wish.edges;
-  const pitLook = (fill: PitFill): LiquidLook => (fill === 'water' && wish.pits?.water) || PIT_LOOK[fill];
+  const pitLook = (fill: PitFill): LiquidLook => {
+    if (fill === 'water' && wish.pits?.water) return wish.pits.water;
+    return fill === 'abyss' && wish.pits?.window ? { ...PIT_LOOK.abyss, glow: wish.pits.window.glow ?? 0x0c1a2c } : PIT_LOOK[fill];
+  };
   const rails = wish.pits?.rails !== false;
   if (edges) applySurface(cliffMat, edges.face, WALL_UV, track.tex);
   const seepMat = keep(
@@ -438,7 +442,7 @@ export function buildSectorArchitecture(
   const roofSurfaces: THREE.Object3D[] = undersides.build(mats.roofPanel, group);
   const pitMats: THREE.ShaderMaterial[] = [];
   for (const [fill, b] of pits) {
-    const m = keep(pitMaterial(fill, pitLook(fill)));
+    const m = keep(wish.pits?.window && fill === 'abyss' ? floorWindowMaterial(wish.pits.window) : pitMaterial(fill, pitLook(fill)));
     pitMats.push(m);
     b.build(m, group, false);
   }
