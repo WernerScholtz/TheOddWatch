@@ -260,9 +260,10 @@ export class RoomSpot extends Spot {
 
   /**
    * Floor, ceiling and three walls, and a frame round the opening. Without `glass` the hole is open, so give it a
-   * counter, bars, a rope or a heap of rubble: Patch cannot walk in.
+   * counter, bars, a rope or a heap of rubble: Patch cannot walk in. `proud` brings the frame that much further
+   * out, to stand before a wall style.
    */
-  shell(look: { wall: Matter; floor: Matter; ceiling?: Matter; frame?: Matter; glass?: Matter; side?: Matter; skirting?: Matter }): this {
+  shell(look: { wall: Matter; floor: Matter; ceiling?: Matter; frame?: Matter; glass?: Matter; side?: Matter; skirting?: Matter; proud?: number }): this {
     const { w, h, depth, fit } = this;
     const m = new Model();
     const side = look.side ?? look.wall;
@@ -283,10 +284,10 @@ export class RoomSpot extends Spot {
     if (h - top > 0.02) m.sheet(fit.openW, h - top, side, { at: [0, top, -0.05], rot: [0, 180, 0] });
     // The frame swallows the bend of the wall, from behind its deepest point to just proud of its nearest
     const frame = look.frame ?? M.paint(0x4a5258);
-    const out = fit.front - fit.back + 0.1;
+    const out = fit.front - fit.back + 0.1 + (look.proud ?? 0);
     const d = out + 0.12;
     const z = out - d / 2;
-    const j = 0.18;
+    const j = look.proud ? 0.22 : 0.18;
     for (const s of [-1, 1]) m.box(j, fit.openH + j * 2, d, frame, { at: [s * (fit.openW / 2 + j / 2 - 0.02), oy - j, z], bevel: 0.025 });
     m.box(fit.openW, j, d, frame, { at: [0, top - 0.02, z], bevel: 0.025 });
     m.box(fit.openW + j * 2, j, d + 0.1, frame, { at: [0, oy - j + 0.02, z + 0.05], bevel: 0.025 });

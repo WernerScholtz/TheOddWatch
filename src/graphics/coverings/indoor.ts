@@ -223,7 +223,7 @@ const parquet: Recipe = {
   relief: 0.007,
   colors: [0x80572f],
   shuffle: { kind: 'herring', w: PW, h: 0.5 },
-  worn: { color: 0x9c8263, amount: 0.6, rough: 0.6 },
+  worn: { color: 0x8a6e4e, amount: 0.42, rough: 0.6 },
   make([a]) {
     const grain = fibres(3, 64, 3);
     const ring = clouds(5, 5, 5);
