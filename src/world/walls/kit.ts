@@ -168,6 +168,13 @@ function holesOf(b: WallBay): Hole[] {
   return out;
 }
 
+/** Whether a room, a window or a drone doorway runs right through a joint between two heights: no post or lamp there */
+export const cutThrough = (j: Joint, y0: number, y1: number): boolean => {
+  const [l, r] = j.bays;
+  const at = (h: Hole): boolean => h.y0 < y1 - 0.01 && h.y1 > y0 + 0.01;
+  return !!(l?.holes.some((h) => at(h) && h.x1 > l.w / 2 - 0.12) || r?.holes.some((h) => at(h) && h.x0 < 0.12 - r.w / 2));
+};
+
 /** Whether nothing of a bay is cut out between two heights */
 export const isClear = (b: Bay, y0: number, y1: number): boolean => b.holes.every((h) => h.y1 <= y0 + 0.01 || h.y0 >= y1 - 0.01);
 

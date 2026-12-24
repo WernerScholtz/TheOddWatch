@@ -4,7 +4,7 @@ import { M, type Matter } from '../stage/matter';
 import { type Model, type V3, prop } from '../stage/model';
 import type { Stage, WallBay } from '../stage/stage';
 import {
-  type Bay, type Joint, type LampState, PROFILE, type Rect, archHole, around, bars, bulb, cableRun, dealer, fielded, fill, front, isClear, lampState, lying, minus, moulding, nowAndThen, pane,
+  type Bay, type Joint, type LampState, PROFILE, type Rect, archHole, around, bars, bulb, cableRun, cutThrough, dealer, fielded, fill, front, isClear, lampState, lying, minus, moulding, nowAndThen, pane,
   rectHole, scar, slab, snap, spread, studs, survey, wreck,
 } from './kit';
 import {
@@ -1023,23 +1023,25 @@ export function officerWalls(stage: Stage, opts: OfficerOptions = {}): void {
     const two = j.h >= UPPER + 2.2;
     const gH = snap(two ? GROUND : Math.min(GROUND, j.h - 0.45), 0.1);
     const inner = j.kind === 'inner';
+    const low = !cutThrough(j, 0, gH);
+    const high = two && !cutThrough(j, UPPER, UPPER + STOREY);
     const zOff = inner ? 0.1 : 0;
     const accent = !inner && j.kind === 'flat' && accentPierNow();
     if (j.kind === 'outer') {
       const k = Math.max(0.18, (D + 0.08) / Math.max(0.5, Math.cos((Math.abs(j.bend) * Math.PI) / 360)));
       j.spot.put(officerCorner(snap(two ? Math.min(UPPER + STOREY, j.h - 0.55) : gH, 0.1), snap(Math.min(0.55, k), 0.05), p), 0, 0, 0, { solid: false });
     } else if (accent) {
-      j.spot.put(officerPier(gH, p), 0, zOff, 0, { solid: false });
-      if (two) j.spot.put(officerPier(snap(Math.min(STOREY, j.h - UPPER - 0.55), 0.1), p), 0, zOff, 0, { y: UPPER, solid: false });
+      if (low) j.spot.put(officerPier(gH, p), 0, zOff, 0, { solid: false });
+      if (high) j.spot.put(officerPier(snap(Math.min(STOREY, j.h - UPPER - 0.55), 0.1), p), 0, zOff, 0, { y: UPPER, solid: false });
     } else {
-      j.spot.put(officerPilaster(gH, p), 0, zOff, 0, { solid: false });
-      if (two) j.spot.put(officerPilaster(snap(Math.min(STOREY, j.h - UPPER - 0.55), 0.1), p), 0, zOff, 0, { y: UPPER, solid: false });
+      if (low) j.spot.put(officerPilaster(gH, p), 0, zOff, 0, { solid: false });
+      if (high) j.spot.put(officerPilaster(snap(Math.min(STOREY, j.h - UPPER - 0.55), 0.1), p), 0, zOff, 0, { y: UPPER, solid: false });
     }
-    if (j.footed && !inner && lampNow()) {
+    if (low && j.footed && !inner && lampNow()) {
       const st = lampState(rnd, j.harm ? 0.45 : 0.14);
       j.spot.put(brassSconce(st, p), 0, D + (accent ? 0.145 : 0.08), 0, { y: Math.min(2.35, gH - 0.65), solid: false });
     }
-    if (two && !inner && lampNow()) {
+    if (high && !inner && lampNow()) {
       j.spot.put(brassSconce(lampState(rnd, 0.25), p), 0, D + (accent ? 0.145 : 0.08), 0, { y: UPPER + 1.85, solid: false });
     }
   }

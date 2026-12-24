@@ -4,7 +4,7 @@ import { M, type Matter } from '../stage/matter';
 import { type Model, type V3, prop } from '../stage/model';
 import type { Stage, WallBay } from '../stage/stage';
 import {
-  type Bay, type Joint, type LampState, PROFILE, type Rect, archHole, around, bars, bulb, bush, cableRun, cover, dealer, fielded, fill, front, isClear, joints, lampState, leaves, lying, minus, moulding, nowAndThen, pane,
+  type Bay, type Joint, type LampState, PROFILE, type Rect, archHole, around, bars, bulb, bush, cableRun, cover, cutThrough, dealer, fielded, fill, front, isClear, joints, lampState, leaves, lying, minus, moulding, nowAndThen, pane,
   rectHole, rowOf, scar, slab, snap, spread, streaks, studs, survey, valve, wallPipe, wreck,
 } from './kit';
 import { greenBoard, greenCondensation, greenDial, greenDuskView, greenHiveArt, greenSign } from './greenhousePrints';
@@ -848,17 +848,19 @@ export function greenhouseWalls(stage: Stage, opts: GreenhouseOptions = {}): voi
     const two = j.h >= UPPER + 2.2;
     const gH = snap(two ? GROUND : Math.min(GROUND, j.h - 0.42), 0.1);
     const inner = j.kind === 'inner';
+    const low = !cutThrough(j, 0, gH);
+    const high = two && !cutThrough(j, UPPER, UPPER + STOREY);
     const zOff = inner ? 0.1 : 0;
     const accent = !inner && j.kind === 'flat' && accentNow();
     if (j.kind === 'outer') {
       const k = Math.max(0.18, (D + 0.08) / Math.max(0.5, Math.cos((Math.abs(j.bend) * Math.PI) / 360)));
       j.spot.put(greenCorner(snap(two ? Math.min(UPPER + STOREY, j.h - 0.5) : gH, 0.1), snap(Math.min(0.54, k), 0.05), p), 0, 0, 0, { solid: false });
     } else if (accent) {
-      j.spot.put(greenPier(gH, p), 0, zOff, 0, { solid: false });
-      if (two) j.spot.put(greenPier(snap(Math.min(STOREY, j.h - UPPER - 0.5), 0.1), p), 0, zOff, 0, { y: UPPER, solid: false });
+      if (low) j.spot.put(greenPier(gH, p), 0, zOff, 0, { solid: false });
+      if (high) j.spot.put(greenPier(snap(Math.min(STOREY, j.h - UPPER - 0.5), 0.1), p), 0, zOff, 0, { y: UPPER, solid: false });
     } else {
-      j.spot.put(greenColumn(gH, p), 0, zOff, 0, { solid: false });
-      if (two) j.spot.put(greenColumn(snap(Math.min(STOREY, j.h - UPPER - 0.5), 0.1), p), 0, zOff, 0, { y: UPPER, solid: false });
+      if (low) j.spot.put(greenColumn(gH, p), 0, zOff, 0, { solid: false });
+      if (high) j.spot.put(greenColumn(snap(Math.min(STOREY, j.h - UPPER - 0.5), 0.1), p), 0, zOff, 0, { y: UPPER, solid: false });
     }
   }
 }

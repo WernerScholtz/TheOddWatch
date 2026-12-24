@@ -4,7 +4,7 @@ import { M, type Matter } from '../stage/matter';
 import { type Model, type V3, prop, roundRect } from '../stage/model';
 import type { Stage, WallBay } from '../stage/stage';
 import {
-  type Bay, type Joint, type LampState, PROFILE, type Rect, around, bars, bulb, cableRun, cover, dealer, fielded, fill, front, isClear, joints, lampState, louvre, minus, moulding, nowAndThen, pane,
+  type Bay, type Joint, type LampState, PROFILE, type Rect, around, bars, bulb, cableRun, cover, cutThrough, dealer, fielded, fill, front, isClear, joints, lampState, louvre, minus, moulding, nowAndThen, pane,
   rectHole, scar, slab, snap, spread, studs, survey, tiles, valve, wallPipe, wreck,
 } from './kit';
 import {
@@ -794,17 +794,19 @@ export function clinicWalls(stage: Stage, opts: ClinicOptions = {}): void {
     const two = j.h >= UPPER + 2.0;
     const gH = snap(two ? GROUND : Math.min(GROUND, j.h - 0.36), 0.1);
     const inner = j.kind === 'inner';
+    const low = !cutThrough(j, 0, gH);
+    const high = two && !cutThrough(j, UPPER, UPPER + STOREY);
     const zOff = inner ? 0.08 : 0;
     const accent = !inner && j.kind === 'flat' && accentNow();
     if (j.kind === 'outer') {
       const k = Math.max(0.16, (D + 0.06) / Math.max(0.5, Math.cos((Math.abs(j.bend) * Math.PI) / 360)));
       j.spot.put(clinicCorner(snap(two ? Math.min(UPPER + STOREY, j.h - 0.46) : gH, 0.1), snap(Math.min(0.52, k), 0.05), p), 0, 0, 0, { solid: false });
     } else if (accent) {
-      j.spot.put(clinicPier(gH, p), 0, zOff, 0, { solid: false });
-      if (two) j.spot.put(clinicPier(snap(Math.min(STOREY, j.h - UPPER - 0.46), 0.1), p), 0, zOff, 0, { y: UPPER, solid: false });
+      if (low) j.spot.put(clinicPier(gH, p), 0, zOff, 0, { solid: false });
+      if (high) j.spot.put(clinicPier(snap(Math.min(STOREY, j.h - UPPER - 0.46), 0.1), p), 0, zOff, 0, { y: UPPER, solid: false });
     } else {
-      j.spot.put(clinicPost(gH, p), 0, zOff, 0, { solid: false });
-      if (two) j.spot.put(clinicPost(snap(Math.min(STOREY, j.h - UPPER - 0.46), 0.1), p), 0, zOff, 0, { y: UPPER, solid: false });
+      if (low) j.spot.put(clinicPost(gH, p), 0, zOff, 0, { solid: false });
+      if (high) j.spot.put(clinicPost(snap(Math.min(STOREY, j.h - UPPER - 0.46), 0.1), p), 0, zOff, 0, { y: UPPER, solid: false });
     }
   }
 }

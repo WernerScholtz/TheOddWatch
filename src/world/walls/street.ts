@@ -3,7 +3,7 @@ import { type Model, type V3, prop } from '../stage/model';
 import type { Stage, WallBay } from '../stage/stage';
 import type { Samples } from '../props/library';
 import {
-  type Bay, type Joint, type LampState, PROFILE, type Rect, archHole, around, bars, bulb, bush, cableRun, cover, dealer, fielded, fill, front, isClear, joints, lampState, leaves, louvre, lying, minus, moulding, nowAndThen, pane,
+  type Bay, type Joint, type LampState, PROFILE, type Rect, archHole, around, bars, bulb, bush, cableRun, cover, cutThrough, dealer, fielded, fill, front, isClear, joints, lampState, leaves, louvre, lying, minus, moulding, nowAndThen, pane,
   rectHole, rowOf, scar, shipAbove, slab, snap, spread, streaks, studs, survey, tiles, valve, wallPipe, wreck,
 } from './kit';
 import {
@@ -1066,6 +1066,7 @@ export function streetWalls(stage: Stage, opts: StreetOptions = {}): void {
     }
     const top = Math.max(l ? topOf(l) : 0, r ? topOf(r) : 0);
     const h = snap(top, 0.1);
+    if (cutThrough(j, 0, top)) return;
     if (j.kind === 'outer') {
       const k = Math.max(0.16, (D + 0.08) / Math.max(0.5, Math.cos((Math.abs(j.bend) * Math.PI) / 360)));
       j.spot.put(cornerColumn(h, snap(Math.min(0.55, k), 0.05), p), 0, 0, 0, { solid: false });

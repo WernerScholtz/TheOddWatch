@@ -4,7 +4,7 @@ import { type Model, type V3, prop, roundRect } from '../stage/model';
 import { FONT, print, scuff, text } from '../stage/prints';
 import type { Stage, WallBay } from '../stage/stage';
 import {
-  type Bay, type Joint, type LampState, PROFILE, type Rect, archHole, around, bush, cableRun, cover, dealer, fielded, fill, front, isClear, lampState, minus, moulding, nowAndThen, pane,
+  type Bay, type Joint, type LampState, PROFILE, type Rect, archHole, around, bush, cableRun, cover, cutThrough, dealer, fielded, fill, front, isClear, lampState, minus, moulding, nowAndThen, pane,
   rectHole, scar, shipAbove, slab, snap, studs, survey, wallPipe, wreck,
 } from './kit';
 import { D, GROUND, type Gap, STOREY, UPPER, WARM, archTrim, brass, drainPipe, gallery, iron, sash, underLamp } from './street';
@@ -477,6 +477,8 @@ export interface CabinOptions {
   galleries?: number;
   /** Bays between two lamps */
   lamps?: [number, number];
+  /** Bays between two doors, at least and at most */
+  doors?: [number, number];
 }
 
 /** Corridors of the crew quarters: cabin doors on two floors between papered walls */
@@ -484,7 +486,7 @@ export function cabinWalls(stage: Stage, opts: CabinOptions = {}): void {
   const rnd = stage.rnd;
   const paints = opts.paints ?? CABINS;
   const walls = dealer(rnd, CABIN_WALLS, 5);
-  const door = nowAndThen(rnd, 2, 3);
+  const door = nowAndThen(rnd, ...(opts.doors ?? [2, 4]));
   const lampNow = nowAndThen(rnd, ...(opts.lamps ?? [2, 4]));
   let who = Math.floor(rnd() * 12);
   let last = -1;
@@ -566,14 +568,16 @@ export function cabinWalls(stage: Stage, opts: CabinOptions = {}): void {
     const two = j.h > 7.5;
     const top = two ? GROUND : Math.min(GROUND, j.h - 0.35);
     const clear = j.bays.every((b) => !b || isClear(b, 0, top));
+    const low = !cutThrough(j, 0, top);
+    const high = two && !cutThrough(j, UPPER, UPPER + STOREY);
     const inner = j.kind === 'inner';
     // Every second flat joint is left bare unless the wall bends there
     if (j.kind !== 'flat' || Math.abs(j.bend) > 2 || at % 2 === 0 || !clear) {
-      j.spot.put(cabinPost(snap(top, 0.1), p), 0, inner ? 0.1 : 0, 0, { solid: false });
-      if (two) j.spot.put(cabinPost(snap(Math.min(STOREY, j.h - UPPER - 0.35), 0.1), p), 0, inner ? 0.1 : 0, 0, { y: UPPER, solid: false });
+      if (low) j.spot.put(cabinPost(snap(top, 0.1), p), 0, inner ? 0.1 : 0, 0, { solid: false });
+      if (high) j.spot.put(cabinPost(snap(Math.min(STOREY, j.h - UPPER - 0.35), 0.1), p), 0, inner ? 0.1 : 0, 0, { y: UPPER, solid: false });
       if (j.kind === 'outer') j.spot.put(drainPipe(snap(top, 0.1), p.trim), 0, D + 0.12, 0, { solid: false });
-      if (j.footed && !inner && lampNow()) j.spot.put(tulipLamp(1 + (at % 2), lampState(rnd, j.harm ? 0.5 : 0.12)), 0, D + 0.052, 0, { y: 2.05, solid: false });
-      if (two && !inner && lampNow()) j.spot.put(tulipLamp(1, lampState(rnd, 0.3)), 0, D + 0.052, 0, { y: UPPER + 1.9, solid: false });
+      if (low && j.footed && !inner && lampNow()) j.spot.put(tulipLamp(1 + (at % 2), lampState(rnd, j.harm ? 0.5 : 0.12)), 0, D + 0.052, 0, { y: 2.05, solid: false });
+      if (high && !inner && lampNow()) j.spot.put(tulipLamp(1, lampState(rnd, 0.3)), 0, D + 0.052, 0, { y: UPPER + 1.9, solid: false });
     }
   }
 }
