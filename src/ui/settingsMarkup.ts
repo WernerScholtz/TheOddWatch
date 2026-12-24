@@ -151,8 +151,9 @@ function gameplay(snap: HudSnapshot): string {
     row('Where shots land', aimNote, pick('aim-mode', [['world', 'Surfaces'], ['clamped', 'Careful'], ['dynamic', 'Nearest']], g.aimConvergence)) +
     row('Camera height', 'The point you look around.', slider('cameraHeight', 80, 320, 5, g.cameraHeight * 100, `${g.cameraHeight.toFixed(2)} m`)) +
     row('Camera lift', 'Added on top of the height.', slider('cameraLift', -80, 220, 5, g.cameraLift * 100, signed(g.cameraLift))) +
-    row('Camera distance', 'How far it trails behind PATCH.', slider('cameraDistance', 300, 1200, 10, g.cameraDistance * 100, `${g.cameraDistance.toFixed(1)} m`)) +
+    row('Camera distance', 'How far it trails behind you.', slider('cameraDistance', 300, 1200, 10, g.cameraDistance * 100, `${g.cameraDistance.toFixed(1)} m`)) +
     row('Shoulder', 'Left, centred or right.', slider('cameraShoulder', -200, 250, 5, g.cameraShoulder * 100, signed(g.cameraShoulder))) +
+    row('Shaking', 'How much blasts, big feet and guns shake the picture.', slider('shake', 0, 150, 5, g.shake * 100, pct(g.shake))) +
     row('Starting tilt', 'The angle when you enter a room.', slider('cameraDefaultPitch', -10, 25, 1, g.cameraDefaultPitch, `${Math.round(g.cameraDefaultPitch)}°`)) +
     row('List for newcomers', 'What to press, on a slip of paper. Switched on, it starts from the first line.', toggle('data-act="toggle-guide"', snap.guideOn, 'List for newcomers')) +
     `<p class="st-fixed"><button type="button" class="mbtn" data-act="gameplay-reset-camera">Reset camera</button></p>

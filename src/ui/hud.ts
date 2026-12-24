@@ -62,6 +62,7 @@ export class HudRenderer {
   private lastFpsTier = '';
   private engine: XenocryptEngine;
   private lastKey = '';
+  private titleLit = 0;
   private activeView: 'none' | 'title' | 'play' | 'staging' | 'lab' | 'paused' = 'none';
   private play: PlayHud | null = null;
   private titlePicking = false;
@@ -282,6 +283,7 @@ export class HudRenderer {
       ]);
       if (titleKey === this.lastKey) return;
       this.lastKey = titleKey;
+      if (this.activeView !== 'title') this.titleLit = performance.now();
       this.activeView = 'title';
       this.play = null;
       this.renderTitle(snap);
@@ -409,7 +411,7 @@ export class HudRenderer {
   }
 
   private renderTitle(snap: HudSnapshot): void {
-    this.contentEl.innerHTML = titleMarkup(snap, this.titlePicking);
+    this.contentEl.innerHTML = titleMarkup(snap, this.titlePicking, (performance.now() - this.titleLit) / 1000);
     this.contentEl.querySelectorAll<HTMLElement>('[data-title-view]').forEach((el) => {
       el.onclick = () => {
         this.engine.playUiClick();
@@ -710,6 +712,9 @@ export class HudRenderer {
           const val = raw / 100;
           if (readout) readout.textContent = `${val > 0 ? '+' : ''}${val.toFixed(2)} m`;
           this.engine.updateSettings({ gameplay: { cameraShoulder: val } });
+        } else if (key === 'shake') {
+          if (readout) readout.textContent = `${Math.round(raw)}%`;
+          this.engine.updateSettings({ gameplay: { shake: raw / 100 } });
         } else if (key === 'cameraDefaultPitch') {
           if (readout) readout.textContent = `${Math.round(raw)}°`;
           this.engine.updateSettings({ gameplay: { cameraDefaultPitch: raw } });

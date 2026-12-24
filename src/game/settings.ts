@@ -66,6 +66,8 @@ export interface GameplaySettings {
   cameraDistance: number; // 3.0..12.0 m (spring-arm boom distance behind character)
   cameraShoulder: number; // -2.0..2.5 m (lateral right+/left- shoulder offset)
   cameraDefaultPitch: number; // -10..25 deg (starting / neutral camera pitch angle)
+  /** How much blasts and guns shake the picture, 0..1.5 */
+  shake: number;
 }
 
 export interface GameSettings {
@@ -220,6 +222,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     cameraDistance: 6.8,
     cameraShoulder: 1.2,
     cameraDefaultPitch: 5,
+    shake: 1,
   },
 };
 
@@ -344,6 +347,7 @@ export function loadSettings(): GameSettings {
       if (typeof parsed.gameplay.cameraDefaultPitch === 'number') {
         base.gameplay.cameraDefaultPitch = clamp(parsed.gameplay.cameraDefaultPitch, -10, 25);
       }
+      if (typeof parsed.gameplay.shake === 'number') base.gameplay.shake = clamp(parsed.gameplay.shake, 0, 1.5);
     }
   } catch {
     // Ignore storage read errors in restricted environments

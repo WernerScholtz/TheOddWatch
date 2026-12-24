@@ -169,14 +169,15 @@ export function deckPlanMarkup(snap: HudSnapshot, everything: SectorSummaryHud[]
     </div>`;
 }
 
-export function titleMarkup(snap: HudSnapshot, picking: boolean): string {
+/** `lit`: seconds since the lamps of the title were switched on. The page is written anew, they do not start over */
+export function titleMarkup(snap: HudSnapshot, picking: boolean, lit: number): string {
   const save = snap.savedGame;
   // Each tube strikes at its own moment; the A never quite settles
   const strike = [0.15, 0.95, 0.55, 1.25, 0.15, 1.6, 0.95, 0.55, 1.25, 0.15, 1.6];
   let lamp = 0;
   const logo = ['THE', 'ODD', 'WATCH']
     .map((word) => {
-      const letters = [...word].map((c) => `<span${c === 'A' ? ' class="faulty"' : ''} style="--d:${strike[lamp++]}s">${c}</span>`);
+      const letters = [...word].map((c) => `<span${c === 'A' ? ' class="faulty"' : ''} style="--d:${(strike[lamp++] - lit).toFixed(2)}s">${c}</span>`);
       return `<span class="tt-word" aria-hidden="true">${letters.join('')}</span>`;
     })
     .join('');

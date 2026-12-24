@@ -182,7 +182,8 @@ export interface IntroStage {
   into: THREE.Vector3;
   /** The hull gives way */
   openBreach(): void;
-  spawnCrawlers(): void;
+  /** `ahead`: metres between them, on their way out of the breach */
+  spawnCrawlers(n: number, ahead: number): void;
   clearCrawlers(): void;
   alarm(on: boolean): void;
   done(): void;
@@ -194,6 +195,7 @@ export function introScene(host: CineHost, s: IntroStage): Cutscene {
   const f = V(Math.sin(s.patch.yaw), 0, Math.cos(s.patch.yaw));
   const r = V(f.z, 0, -f.x);
   const breachEye = s.breach.clone().add(V(0, 2.4, 0));
+  let more = 0;
   return {
     id: 'intro',
     simScale: 1,
@@ -247,16 +249,22 @@ export function introScene(host: CineHost, s: IntroStage): Cutscene {
         caption: line('patch', 'Is it the toilets again?'),
       },
       {
-        dur: 4.2,
-        sim: 0.55,
+        dur: 3.9,
+        sim: 0.5,
         fadeOut: 0.35,
         enter: () => {
-          s.spawnCrawlers();
+          more = 0;
+          s.spawnCrawlers(6, 0.7);
           s.alarm(true);
           host.sting('riser');
         },
         tick: (k) => {
           host.setPower(0.35);
+          // They keep coming until the picture goes dark
+          while (more < Math.floor(k * 14)) {
+            more++;
+            s.spawnCrawlers(1, 0);
+          }
           if (k > 0.9) host.setGlitch((k - 0.9) * 9);
         },
         cam: (k) => {

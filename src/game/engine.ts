@@ -6202,8 +6202,9 @@ export class XenocryptEngine {
 
   private updateGameplayCamera(dt: number): void {
     this.recoilShake = Math.max(0, this.recoilShake - dt * 5.5);
-    const sx = this.paused ? 0 : (Math.random() - 0.5) * this.recoilShake * 0.28;
-    const sy = this.paused ? 0 : (Math.random() - 0.5) * this.recoilShake * 0.22;
+    const shake = this.paused ? 0 : this.recoilShake * this.settings.gameplay.shake;
+    const sx = (Math.random() - 0.5) * shake * 0.28;
+    const sy = (Math.random() - 0.5) * shake * 0.22;
 
     if (this.tacticalCam) {
       this.dungeon.raftersGroup.visible = false;
@@ -10001,10 +10002,11 @@ export class XenocryptEngine {
           this.cineSealed = false;
           this.refreshGates(true);
         },
-        spawnCrawlers: () => {
-          for (let i = 0; i < 6; i++) {
-            const side = (i % 3) - 1;
-            const a = this.spawnAlien('drone', breach.x + into.x * (1.6 + i * 0.7) - into.z * side * 1.5, breach.z + into.z * (1.6 + i * 0.7) + into.x * side * 1.5);
+        spawnCrawlers: (n, ahead) => {
+          for (let i = 0; i < n; i++) {
+            const side = ((crawlers.length % 3) - 1) * 1.5 + Math.random() * 0.6 - 0.3;
+            const far = 1.6 + i * ahead;
+            const a = this.spawnAlien('drone', breach.x + into.x * far - into.z * side, breach.z + into.z * far + into.x * side);
             a.yaw = Math.atan2(into.x, into.z);
             crawlers.push(a);
           }
