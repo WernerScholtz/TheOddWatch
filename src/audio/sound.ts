@@ -829,11 +829,11 @@ export class SoundEngine {
   // ===================== RECORDED WEAPON SOUNDS =====================
 
   /** Plays one take from the bank through a voice of its own, a touch faster or slower every time */
-  private playTake(name: SoundName, sp: SpatialParams, gain: number, options?: { rate?: number; delay?: number; ui?: boolean }): void {
+  private playTake(name: SoundName, sp: SpatialParams, gain: number, options?: { rate?: number; delay?: number; ui?: boolean; exact?: boolean }): void {
     const ctx = this.ctx;
     if (!ctx || !this.bank || !this.running) return;
     const buffer = this.bank.get(name);
-    const rate = (options?.rate ?? 1) * randRange(0.965, 1.035);
+    const rate = (options?.rate ?? 1) * (options?.exact ? 1 : randRange(0.965, 1.035));
     const delay = options?.delay ?? 0;
     const out = this.createVoiceOutput({ ...sp, gain: sp.gain * gain }, delay + buffer.duration / rate, { ui: options?.ui });
     if (!out) return;
@@ -1464,6 +1464,74 @@ export class SoundEngine {
     const f = randRange(520, 860);
     this.fmAt(out.in, 0, f, f * 0.45, f * 0.13, 260, 60, 0.9, 0.16, 0.08, 2200);
     if (Math.random() < 0.6) this.fmAt(out.in, 0.75, f * 1.18, f * 0.4, f * 0.17, 300, 50, 1.1, 0.14, 0.05, 2200);
+  }
+
+  // ===================== CHAPTER TWO =====================
+
+  /** Heard from further off than a gun: these are what one is looking for */
+  private playHive(name: SoundName, pos: AudioPos, gain: number, gap: number, options?: { near?: number; far?: number; rate?: number; delay?: number; exact?: boolean }): void {
+    if (!this.canPlay(name, gap)) return;
+    const sp = this.getSpatial(pos, 0.8, options?.near ?? 16, options?.far ?? 90);
+    if (!sp.skip) this.playTake(name, sp, gain, options);
+  }
+
+  public playNestOpen(pos: AudioPos): void {
+    this.playHive('nest_open', pos, 0.95, 120);
+  }
+
+  public playNestShut(pos: AudioPos): void {
+    this.playHive('nest_shut', pos, 0.6, 120);
+  }
+
+  public playBirth(pos: AudioPos): void {
+    this.playHive('birth', pos, 0.5, 70);
+  }
+
+  public playSpit(pos: AudioPos): void {
+    this.playHive('spit', pos, 0.75, 120, { near: 20 });
+  }
+
+  public playLashRaise(pos: AudioPos): void {
+    this.playHive('lash_raise', pos, 0.8, 60);
+  }
+
+  public playLashSlam(pos: AudioPos): void {
+    this.playHive('lash_slam', pos, 1.15, 60, { near: 18 });
+  }
+
+  public playDoorTear(pos: AudioPos): void {
+    this.playHive('door_tear', pos, 1.1, 0, { near: 40, far: 200 });
+  }
+
+  public playHeartbeat(pos: AudioPos, strength: number): void {
+    this.playHive('heartbeat', pos, 1.2 * strength, 200, { near: 40, far: 220 });
+  }
+
+  public playCrumbCry(pos: AudioPos): void {
+    this.playHive('crumb_cry', pos, 0.55, 700, { near: 26, far: 120 });
+  }
+
+  /** The fuse of a charge: one hard little beep */
+  public playFuse(pos: AudioPos): void {
+    if (!this.canPlay('fuse', 50)) return;
+    const sp = this.getSpatial(pos, 0.5, 14, 60);
+    if (sp.skip) return;
+    const out = this.createVoiceOutput(sp, 0.2);
+    if (out) this.oscAt(out.in, 0, 2350, 2350, 0.05, 'square', 0.07, 0.001);
+  }
+
+  /** One string of a harp; how far it is off its note follows from how much is left to tune */
+  public playHarp(pos: AudioPos, tuned: number): void {
+    const notes = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2];
+    const wrong = (1 - tuned) * randRange(-0.055, 0.055);
+    this.playHive('harp', pos, 0.7, 60, { near: 24, far: 160, exact: true, rate: notes[Math.floor(Math.random() * notes.length)] * (1 + wrong) });
+  }
+
+  /** All nine, one after the other, and every one of them right */
+  public playHarpInTune(pos: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.9, 40, 240);
+    if (sp.skip) return;
+    [0.75, 1, 1.125, 1.25, 1.5, 1.6667, 2, 2.25, 2.5].forEach((rate, i) => this.playTake('harp', sp, 0.6, { rate, delay: i * 0.13, exact: true }));
   }
 
   /** PATCH walks on two small rubber feet with very audible servos */

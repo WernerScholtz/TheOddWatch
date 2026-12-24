@@ -68,6 +68,8 @@ export interface AlienEntity {
   flying: boolean;
   ranged: boolean;
   hoverY: number;
+  /** Metres above the ground where shots are aimed and count, for a body that is not a plain height */
+  aimAt?: number;
   slowAmount: number;
   slowTimer: number;
   stunTimer: number;

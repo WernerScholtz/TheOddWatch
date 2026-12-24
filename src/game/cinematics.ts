@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { AlienSpeciesId, AlienStrain, CineCaption, CineState, RadioSpeaker } from '../types';
 import type { SectorTerrain } from '../world/terrain';
 import { ALIEN_SPECIES } from './data';
-import { SECTORS, type SectorDef } from './sectors';
+import { SECTORS, sectorGridToWorld, type SectorDef } from './sectors';
 import { STRAINS } from './strains';
 
 interface Shot {
@@ -310,6 +310,37 @@ export function arrivalScene(host: CineHost, sector: SectorDef, route: THREE.Vec
   };
 }
 
+/** Arrival off the ship: a few looks at the place, and back to whoever is on shift */
+export function missionArrival(host: CineHost, sector: SectorDef, missions: number, home: { pos: THREE.Vector3; look: THREE.Vector3; fov: number }, onEnd: () => void): Cutscene {
+  const terrain = host.terrain();
+  const at = ([c, r, h]: [number, number, number]): THREE.Vector3 => {
+    const [x, z] = sectorGridToWorld(sector, c, r);
+    return V(x, (terrain.isWalkable(x, z) ? terrain.heightAt(x, z) : 0) + h, z);
+  };
+  const kicker = `Chapter two: Shore leave. ${sector.index - 7} of ${missions}`;
+  const shots = sector.mission!.arrival;
+  return {
+    id: 'arrival',
+    simScale: 1,
+    skippable: true,
+    shots: shots.map((s, i) => {
+      const [from, to, look] = [at(s.from), at(s.to), at(s.look)];
+      const last = i === shots.length - 1;
+      return {
+        dur: s.dur,
+        fadeIn: i === 0 ? 0.9 : 0.35,
+        enter: () => host.sting(i === 0 ? 'boom' : 'rumble'),
+        cam: (k: number) => {
+          const settle = last ? ease(THREE.MathUtils.clamp((k - 0.72) / 0.28, 0, 1)) : 0;
+          return { pos: mix(from, to, ease(k)).lerp(home.pos, settle), look: look.clone().lerp(home.look, settle), fov: THREE.MathUtils.lerp(52, home.fov, settle) };
+        },
+        caption: { kind: 'place' as const, kicker, title: sector.name, lines: [s.line], color: sector.accentColor },
+      };
+    }),
+    onEnd,
+  };
+}
+
 const WEAKNESS: Record<AlienSpeciesId, string> = {
   drone: 'Spikes, tar and anything that shoots without being asked.',
   stalker: 'Fragile once it stops moving. Freeze it, stun it, or throw it down a hole.',
@@ -317,6 +348,10 @@ const WEAKNESS: Record<AlienSpeciesId, string> = {
   spitter: 'Slow and soft. Shoot the sacs before they empty over your turrets.',
   juggernaut: 'Aim for the glowing vents. Gravity also works on it.',
   matriarch: 'The vents under her crest. Kill her brood first or drown in it.',
+  brood: 'Shoot it while it is open. When it dies, everything it has borne dies with it.',
+  stalk: 'The bulb at the top. Or stand right under it, where it cannot throw.',
+  lash: 'Step aside when it rears up. Cut it while it lies there.',
+  mother: 'She cannot be killed. She can be made to hold still.',
 };
 
 /** Slow motion introduction for a creature nobody has met yet */

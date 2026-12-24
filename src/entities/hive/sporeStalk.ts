@@ -128,10 +128,12 @@ export function createSporeStalk(tex: TextureLibrary): RootedRig {
     fleshMesh(sharedFlesh(tex, 'stalk-foot', foot), { tex: tex.juggernautCarapace, color: 0xe8e4b8, rough: 0.44, coat: 0.5, bump: 1.3, bright: 2.6 }, still, 3)
   );
   const lamp = new THREE.PointLight(STALK.acid, 0, 9, 1.9);
-  body.add(lamp);
+  const lampAt = new THREE.Group();
+  lampAt.add(lamp);
+  body.add(lampAt);
   let open = 0;
   return {
-    ...asAlienRig('stalk' as never, root, body),
+    ...asAlienRig('stalk', root, body),
     pose(dt, p) {
       commonPose(u, dt, p);
       commonPose(still, dt, p);
@@ -149,12 +151,12 @@ export function createSporeStalk(tex: TextureLibrary): RootedRig {
       open += (Math.max(p.open, away, wind * 0.35, p.dead * 0.8) - open) * Math.min(1, dt * 12);
       u.uOpen.value = open;
       u.uGlowLevel.value = 0.8 + 1.8 * Math.max(wind, away);
-      spineAt(u, 1, lamp.position);
-      lamp.position.y += 0.6;
+      spineAt(u, 1, lampAt.position);
+      lampAt.position.y += 0.6;
       lamp.intensity = (3 + 16 * Math.max(wind, away)) * (1 - p.dead);
     },
     mouth(out) {
-      const dir = spineAlong(u, 1, lamp.position.clone());
+      const dir = spineAlong(u, 1, lampAt.position.clone());
       return spineAt(u, 1, out).addScaledVector(dir, 1.1).applyMatrix4(root.matrixWorld);
     },
   };

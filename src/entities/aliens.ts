@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { injectSectorLight } from '../graphics/sectorLight';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { AlienAnimState, AlienSpeciesId } from '../types';
+import type { AlienAnimState, AlienSpeciesId, WalkingId } from '../types';
+import { createRooted, isRooted } from './hive';
 import type { TextureLibrary } from '../graphics/textures';
 import { batchStaticMeshes } from '../graphics/staticBatcher';
 import { createDrawUniforms, injectDraw, isBoundTo, makeDrawable, markBound, NO_DRAW, type DrawUniforms } from './alienDraw';
@@ -4067,7 +4068,7 @@ function buildBroodMatriarch(tex: TextureLibrary): AlienVisualRig {
 
 const alienPrototypeCache = new WeakMap<TextureLibrary, Map<AlienSpeciesId, AlienVisualRig>>();
 
-function buildRawAlienRig(species: AlienSpeciesId, tex: TextureLibrary): AlienVisualRig {
+function buildRawAlienRig(species: WalkingId, tex: TextureLibrary): AlienVisualRig {
   switch (species) {
     case 'drone':
       return buildDrone(tex);
@@ -4383,6 +4384,7 @@ export function prepareAlienDraw(rig: AlienVisualRig): void {
 }
 
 export function createAlienRig(species: AlienSpeciesId, tex: TextureLibrary): AlienVisualRig {
+  if (isRooted(species)) return createRooted(species, tex);
   let cache = alienPrototypeCache.get(tex);
   if (!cache) {
     cache = new Map();
@@ -4390,7 +4392,7 @@ export function createAlienRig(species: AlienSpeciesId, tex: TextureLibrary): Al
   }
   let proto = cache.get(species);
   if (!proto) {
-    proto = buildRawAlienRig(species, tex);
+    proto = buildRawAlienRig(species as WalkingId, tex);
     optimizeRigPrototype(proto);
     const tentacled = new Set(proto.tentacleShaderMats?.map((t) => t.mat));
     proto.root.traverse((o) => {
@@ -4403,7 +4405,7 @@ export function createAlienRig(species: AlienSpeciesId, tex: TextureLibrary): Al
 }
 
 export function getDeathDurationForSpecies(species: AlienSpeciesId, variant: number): number {
-  switch (species) {
+  switch (species as WalkingId) {
     case 'drone':
       return variant === 0 ? 1.4 : variant === 1 ? 1.25 : 1.45;
     case 'stalker':
@@ -5318,7 +5320,7 @@ function buildTailRagdoll(
 }
 
 export function getCrushMinScaleY(species: AlienSpeciesId): number {
-  switch (species) {
+  switch (species as WalkingId) {
     case 'drone':
       return 0.24;
     case 'stalker':

@@ -384,6 +384,10 @@ export class SectorTerrain {
     });
   }
 
+  public listObstacles(): Obstacle[] {
+    return this.obstacles.map(({ x, z, halfW, halfD, yaw, y0, y1 }) => ({ x, z, halfW, halfD, yaw, y0, y1 }));
+  }
+
   /** Signed distance from a point to one obstacle, seen from above */
   private obstacleSdf(o: Obstacle & { cos: number; sin: number }, x: number, z: number): number {
     const dx = x - o.x;

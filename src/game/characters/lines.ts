@@ -1,4 +1,4 @@
-import type { PatchMood, SectorId } from '../../types';
+import type { PatchMood, ShipSectorId } from '../../types';
 import type { CharacterId } from './roster';
 
 /**
@@ -11,7 +11,7 @@ export type RadioLine = ['patch', string, PatchMood] | ['solaris' | 'mags' | 'oo
 type Newcomer = Exclude<CharacterId, 'patch'>;
 
 /** A word on arrival, right after the briefing, and a talk in the fourth wave */
-const TALKS: Record<Newcomer, Record<SectorId, [arrival: RadioLine[], talk: RadioLine[]]>> = {
+const TALKS: Record<Newcomer, Record<ShipSectorId, [arrival: RadioLine[], talk: RadioLine[]]>> = {
   mags: {
     airlock: [
       [['mags', 'That is my dock. Whoever left those doors open is going to sweep it, and then be swept.']],

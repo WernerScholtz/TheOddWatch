@@ -56,6 +56,9 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   dispose: () => void;
 }
 
+/** Nothing outside: for places without a window */
+const NO_SPACE = (): SpaceExteriorSystem => ({ group: new THREE.Group(), setPalette: () => {}, setHullAliensVisible: () => {}, update: () => {}, dispose: () => {} });
+
 function makeInstanced(
   geo: THREE.BufferGeometry,
   mat: THREE.Material,
@@ -139,7 +142,9 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   const sconceLights: THREE.PointLight[] = [];
 
   // ================== BREATHING DEEP-SPACE EXTERIOR BACKDROP ==================
-  const spaceExterior = createSpaceExterior(tex, sector);
+  const own = dressingOf(sector);
+  const without = new Set(own?.without ?? []);
+  const spaceExterior = own?.exterior?.(tex, sector) ?? (without.has('space') ? NO_SPACE() : createSpaceExterior(tex, sector));
   group.add(spaceExterior.group);
 
   // ================== SECTOR-PALETTE PBR MATERIALS ==================
@@ -234,7 +239,6 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     bridge: deckMat(tex.deckGrate, 0xc4ccd2, 1, 0.6),
   };
 
-  const own = dressingOf(sector);
   const track = { geo: trackGeo, mat: trackMat, tex: (t: THREE.Texture) => disposablesTex.push(t) };
   for (const [zone, look] of Object.entries(own?.decks ?? {})) applySurface(zoneMats[zone], look, T, track.tex);
   if (own?.wall) applySurface(wallMat, own.wall, WALL_UV, track.tex);
@@ -275,7 +279,6 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       for (const rad of [28, 25]) bayKeepOut.push({ x: Math.cos(a) * rad * T, z: Math.sin(a) * rad * T, r: 7 });
     }
   }
-  const without = new Set(own?.without ?? []);
   const architecture = buildSectorArchitecture(
     tex,
     sector,
@@ -321,7 +324,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   // Keel plate under the whole sector, seen from outside through the windows
   const keel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ARENA_W, 0.9, ARENA_D)), darkIronMat);
   keel.position.y = terrain.minY - 1.6;
-  group.add(keel);
+  if (!without.has('keel')) group.add(keel);
 
   // ================== CEILING, VAULTED ARCHES & SUSPENDED WEAPON GANTRIES ==================
   const skylights = sector.skylights.map((s) => {
@@ -349,7 +352,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     if (k < 0.05) return;
     for (const a of [-0.5, 0.5]) for (const b of [-0.5, 0.5]) layPanel(x + a * half, z + b * half, k / 2);
   };
-  for (let r = 0; r < ROWS; r += ceilTileSpan) {
+  for (let r = 0; r < ROWS && !without.has('ceiling'); r += ceilTileSpan) {
     for (let c = 0; c < COLS; c += ceilTileSpan) {
       const [wx, wz] = sectorGridToWorld(sector, c + ceilTileSpan * 0.5 - 0.5, r + ceilTileSpan * 0.5 - 0.5);
       let overDeck = false;
@@ -406,7 +409,9 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       const beamMesh = makeInstanced(trackGeo(new THREE.BoxGeometry(1, 1, 1)), gantryMat, beams);
       raftersGroup.add(beamMesh);
       ceilingSurfaces.push(beamMesh);
-      if (legs.length > 0) raftersGroup.add(makeInstanced(trackGeo(new THREE.BoxGeometry(1, 1, 1)), darkIronMat, legs));
+      // Not drawn, but still what a trap is aimed at
+      beamMesh.visible = !without.has('gantries');
+      if (legs.length > 0 && beamMesh.visible) raftersGroup.add(makeInstanced(trackGeo(new THREE.BoxGeometry(1, 1, 1)), darkIronMat, legs));
     }
   }
 
@@ -640,7 +645,9 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     mat: trackMat,
   });
   coreGroup.add(core.group);
-  propColliders.push({ shape: 'circle', x: coreX, z: coreZ, halfW: daisRad * 0.92, halfD: daisRad * 0.92, radius: daisRad * 0.92 });
+  const hasCore = !without.has('core');
+  coreGroup.visible = hasCore;
+  if (hasCore) propColliders.push({ shape: 'circle', x: coreX, z: coreZ, halfW: daisRad * 0.92, halfD: daisRad * 0.92, radius: daisRad * 0.92 });
 
   const coreBeamMat = trackMat(
     createSoftBeamMaterial({
@@ -667,7 +674,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   group.add(coreLight);
 
   // ================== LAMPS & EVERYDAY SHIP CLUTTER ==================
-  const lamps = buildSectorLamps(sector, terrain, mood, architecture.wallAnchors, tex.particleSoft, steelFrameMat, { lights: stage?.lights ?? [], rooms: architecture.rooms, without }, track);
+  const lamps = buildSectorLamps(sector, terrain, mood, architecture.wallAnchors, tex.particleSoft, steelFrameMat, { lights: stage?.lights ?? [], rooms: architecture.rooms, without, goo: own?.pits?.goo?.bright }, track);
   group.add(lamps.group);
   raftersGroup.add(lamps.overhead);
   const clutter = stage ? null : buildSectorDressing(tex, sector, terrain, architecture.wallBays, breachSites, track);
@@ -722,7 +729,9 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>\ntransformed.y = mod(transformed.y + uTime * aSpeed, ${maxSporeH.toFixed(1)});`
-      );
+      )
+      // A mote right in front of the lens would be a lantern
+      .replace('#include <logdepthbuf_vertex>', `gl_PointSize = min(gl_PointSize, 20.0);\n#include <logdepthbuf_vertex>`);
   };
   const spores = new THREE.Points(sporeGeo, sporeMat);
   spores.frustumCulled = false;
@@ -805,6 +814,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
 
     core.update(t, shieldRatio, coreHpRatio);
     (coreBeamMat.uniforms.uColor.value as THREE.Color).copy(core.tint);
+    if (!hasCore) coreLight.intensity = 0;
 
     sporeUniforms.uTime.value = t;
 
@@ -857,7 +867,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     absorbAlien: core.absorb,
     coreTint: core.tint,
     bindLighting: lamps.bind,
-    ceilingMountable: !IS_TALL,
+    ceilingMountable: !IS_TALL && !without.has('ceiling'),
     group,
     raftersGroup,
     wallSurfaces,

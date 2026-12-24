@@ -1,5 +1,6 @@
 import type { MapId, SectorId } from '../../types';
-import { SECTORS, SECTOR_MAP, finalizeSector, makeWaves, type SectorDef } from '../sectors';
+import { MISSIONS } from '../missions';
+import { SECTORS, SECTOR_MAP, finalizeSector, makeWaves, registerSectors, type SectorDef } from '../sectors';
 import { BENCH, bench } from './bench';
 import { clover } from './clover';
 import { corner } from './corner';
@@ -43,8 +44,10 @@ function build(spec: MapSpec): SectorDef {
   );
 }
 
-/** First maps in campaign order, then the rest */
-export const MAPS: SectorDef[] = [...SECTORS, ...SPECS.map(build)];
+registerSectors(MISSIONS);
+
+/** First maps in campaign order, then the others of the ship, then the missions off it */
+export const MAPS: SectorDef[] = [...SECTORS, ...SPECS.map(build), ...MISSIONS];
 
 export const MAP_MAP = Object.fromEntries(MAPS.map((m) => [m.mapId, m])) as Record<MapId, SectorDef>;
 

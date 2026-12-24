@@ -63,8 +63,10 @@ export const WALL_UV = 4.2;
 const CHUNK = 42;
 
 /** What every sector gets by itself, unless its dressing brings its own */
-export const SHIP_PARTS = ['ribs', 'pipes', 'band', 'skirting', 'neon', 'machines', 'worklights', 'sconces', 'ceiling ribs', 'centrepiece'] as const;
+export const SHIP_PARTS = ['ribs', 'pipes', 'band', 'skirting', 'neon', 'machines', 'worklights', 'sconces', 'ceiling ribs', 'centrepiece', 'gantries', 'drone bays', 'core', 'ceiling', 'keel', 'space'] as const;
 export type ShipPart = (typeof SHIP_PARTS)[number];
+/** What there is no use for off the ship. The gantries are still there to hang traps from: draw something in their place. */
+export const OFF_SHIP: ShipPart[] = [...SHIP_PARTS];
 const WHITE = new THREE.Color(1, 1, 1);
 
 /** Growable geometry, split into square chunks */
@@ -355,6 +357,7 @@ export function buildSectorArchitecture(
   const edges = wish.edges;
   const pitLook = (fill: PitFill): LiquidLook => {
     if (fill === 'water' && wish.pits?.water) return wish.pits.water;
+    if (fill === 'goo' && wish.pits?.goo) return wish.pits.goo;
     return fill === 'abyss' && wish.pits?.window ? { ...PIT_LOOK.abyss, glow: wish.pits.window.glow ?? 0x0c1a2c } : PIT_LOOK[fill];
   };
   const rails = wish.pits?.rails !== false;
@@ -570,7 +573,7 @@ export function buildSectorArchitecture(
       0
     );
   }
-  const droneBays = chooseDroneBays(bayFits);
+  const droneBays = has('drone bays') ? chooseDroneBays(bayFits) : [];
   const openings: Opening[] = [
     ...droneBays.map((b) => {
       const { halfW, y0, y1 } = bayCut(b);

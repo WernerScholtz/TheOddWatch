@@ -40,6 +40,12 @@ export interface RootedRig extends AlienVisualRig {
  * so all the limbs are missing.
  */
 export function asAlienRig(species: AlienSpeciesId, root: THREE.Group, body: THREE.Group): AlienVisualRig {
+  const own: THREE.Material[] = [];
+  body.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.material) own.push(...[mesh.material].flat());
+    if (mesh.customDepthMaterial) own.push(mesh.customDepthMaterial);
+  });
   return {
     root,
     body,
@@ -50,7 +56,7 @@ export function asAlienRig(species: AlienSpeciesId, root: THREE.Group, body: THR
     pulsingParts: [],
     emissiveMats: [],
     statusMats: [],
-    clonedMaterials: [],
+    clonedMaterials: own,
     draw: createDrawUniforms(),
     species,
     baseY: 0,

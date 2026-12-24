@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ALIEN } from './coverings/alien';
 import { INDOOR } from './coverings/indoor';
 import type { Recipe } from './coverings/kit';
 import { paint } from './coverings/kit';
@@ -26,9 +27,9 @@ export interface Surface {
  * Outdoors (`outdoor.ts`): cobbles, asphalt, paving, concrete, soil (path with gravel), moss (between flagstones),
  * lawn, firebrick, slag. Metal (`metal.ts`): tread, grating (see-through), plate (riveted, painted), iron (cast,
  * foundry), brushed. Walls (`walls.ts`): plaster, panelling, glazed (bricks), corrugated, rivets, boardMarked
- * (concrete), stripes and damask (wallpaper).
+ * (concrete), stripes and damask (wallpaper). Off the ship (`alien.ts`): flesh, bone, sand.
  */
-const RECIPES = { ...INDOOR, ...OUTDOOR, ...METAL, ...WALLS } satisfies Record<string, Recipe>;
+const RECIPES = { ...INDOOR, ...OUTDOOR, ...METAL, ...WALLS, ...ALIEN } satisfies Record<string, Recipe>;
 
 export type SurfaceName = keyof typeof RECIPES;
 export const SURFACE_NAMES = Object.keys(RECIPES) as SurfaceName[];

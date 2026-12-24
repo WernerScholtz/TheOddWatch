@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AlienSpeciesId } from '../types';
+import type { AlienSpeciesId, WalkingId } from '../types';
 import type { DroneHatchHandle } from '../world/dungeon';
 import { DRONE_RADIUS, type FlightContact, type FlightLoad, type FlightSpace, type FlightTower } from '../world/flightSpace';
 import { type AlienVisualRig, type RagdollWorld, type SlungAlien, alienGripPoint, slingAlien, stepSlungAlien } from './aliens';
@@ -99,7 +99,7 @@ const FAR_RINGS = [...HOVER_RINGS, 6, 8, 10];
 const DOOR_LIFT = 0.45;
 
 function getCarryWeightFactor(species: AlienSpeciesId): number {
-  switch (species) {
+  switch (species as WalkingId) {
     case 'drone':
       return 1.0;
     case 'stalker':

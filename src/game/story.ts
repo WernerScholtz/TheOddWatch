@@ -199,6 +199,9 @@ export const STORY_BEATS: Record<string, RadioMessage[]> = Object.fromEntries(
 
 /** What Solaris or Patch says on the deck plan once a sector is held */
 export const SECTOR_DEBRIEF: Record<SectorId, ['patch' | 'solaris', string]> = {
+  guest: ['patch', 'It has let go. It asked where we would like to go. I have given it a name and a sticker.'],
+  shore: ['solaris', 'I heard my own song today, Patch. Sung by somebody who knew it first.'],
+  nursery: ['patch', 'The bucket is very light. I have put it back in the cupboard. I may leave the door open.'],
   airlock: ['patch', 'Bay is clean. Three acid puddles and one very upset forklift.'],
   cryo: ['solaris', 'Nobody woke up. One of them smiled.'],
   smelter: ['patch', 'I have been told I am not allowed to keep the lava.'],
@@ -216,6 +219,10 @@ export const PATCH_FIELD_NOTES: Record<AlienSpeciesId, string> = {
   spitter: 'Do not let this one sneeze on the bulkhead. It stands at the back and dissolves things I just polished. Shoot it first.',
   juggernaut: 'Wide. Cross. Bullets bounce off the front. Get behind it, hit the glowing vents, and drop something heavy on it.',
   matriarch: 'Somebody\'s mother. I tried to be polite. Needs every trap you have and a much bigger mop.',
+  brood: 'So that is where the buckets of them come from. It opens to let them out. It should not do that while I am looking.',
+  stalk: 'It grows, it leans over, it throws up on my shoes. I have known plants like this. We called them Gerald.',
+  lash: 'Not a hose. I repeat, not a hose. It lies still for a moment after it has missed, and I do not.',
+  mother: 'She is very large and very sad. I have been one of those for two hundred years. We might get on.',
 };
 
 export class RadioQueueController {

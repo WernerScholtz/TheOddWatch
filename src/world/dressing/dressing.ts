@@ -1,7 +1,10 @@
 import type { FloorWindowLook } from '../floorWindow';
+import type { SectorDef } from '../../game/sectors';
 import type { SurfaceLook } from '../../graphics/surfaces';
+import type { TextureLibrary } from '../../graphics/textures';
 import type { SectorMood } from '../../graphics/sectorMoods';
 import type { ShipPart } from '../sectorArchitecture';
+import type { SpaceExteriorSystem } from '../spaceExterior';
 import type { Stage } from '../stage/stage';
 import type { RoomWish } from '../stage/wallRuns';
 
@@ -20,6 +23,8 @@ export interface EdgeLook {
 export interface PitLook {
   /** Colours of the water: far down, where it catches the light, and what it throws on the walls */
   water?: { deep: number; bright: number; glow: number; flow: number };
+  /** The same for goo */
+  goo?: { deep: number; bright: number; glow: number; flow: number };
   /** An abyss that is a window in the bottom of the ship */
   window?: FloorWindowLook;
   /** False for banks one can see are banks. Pits still stop everybody who should be stopped. */
@@ -42,6 +47,8 @@ export interface Dressing {
   pits?: PitLook;
   /** Light, haze and colour grade where they differ from the sector's */
   mood?: Partial<SectorMood>;
+  /** What is beyond the walls, instead of space: a sky, a sea */
+  exterior?: (tex: TextureLibrary, map: SectorDef) => SpaceExteriorSystem;
   /** 0 = somebody still dusts, 1 = nobody has for two hundred years. Default 0.6. */
   dust?: number;
   dress: (stage: Stage) => void;

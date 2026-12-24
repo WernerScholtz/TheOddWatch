@@ -3,7 +3,7 @@ import type { TextureLibrary } from '../graphics/textures';
 import { applyWallWear } from '../graphics/surfaceWear';
 import { SIGN_COLS, SIGN_ROWS, createScreenAtlas, createSignAtlas } from '../graphics/signage';
 import { type SectorDef, sectorGridToWorld } from '../game/sectors';
-import type { SectorId } from '../types';
+import type { ShipSectorId } from '../types';
 import { Kit, placeAt, seededRandom, tubeThrough } from './kit';
 import type { WallAnchor } from './sectorArchitecture';
 import type { SectorTerrain } from './terrain';
@@ -21,7 +21,7 @@ export interface SectorDressing {
 type ItemName = 'intake' | 'lockers' | 'terminal' | 'cabinet' | 'pipes' | 'door' | 'barrels' | 'hose' | 'sign' | 'crates' | 'tanks' | 'bench' | 'resin';
 
 /** What the crew bolted to the walls, by sector */
-const MIX: Record<SectorId, Partial<Record<ItemName, number>>> = {
+const MIX: Record<ShipSectorId, Partial<Record<ItemName, number>>> = {
   airlock: { intake: 2, lockers: 2, terminal: 2, cabinet: 2, pipes: 3, door: 2, barrels: 3, hose: 2, sign: 2, crates: 4 },
   cryo: { intake: 2, lockers: 2, terminal: 4, cabinet: 2, pipes: 2, door: 2, tanks: 5, hose: 1, sign: 2 },
   smelter: { intake: 4, terminal: 1, cabinet: 3, pipes: 6, door: 1, barrels: 4, hose: 2, sign: 2, crates: 2, tanks: 2 },
@@ -32,7 +32,7 @@ const MIX: Record<SectorId, Partial<Record<ItemName, number>>> = {
   atrium: { intake: 2, lockers: 1, terminal: 3, cabinet: 2, pipes: 1, door: 3, sign: 3, bench: 4 },
 };
 
-const INK: Record<SectorId, string> = {
+const INK: Record<ShipSectorId, string> = {
   airlock: '#ffb347', cryo: '#8fe6ff', smelter: '#ff9340', hydroponics: '#8dffb0',
   commons: '#ff9ad8', bridge: '#8fd0ff', xenocrypt: '#c9a0ff', atrium: '#ffdf9a',
 };
@@ -241,7 +241,7 @@ export function buildSectorDressing(
 
   // ---------------------------------------------------------------- fill the bays
   const kit = new Kit<Mat>();
-  const deckNames: ItemName[] = Object.entries(MIX[sector.id]).flatMap(([n, w]) => Array<ItemName>(w ?? 0).fill(n as ItemName));
+  const deckNames: ItemName[] = Object.entries(MIX[sector.id as ShipSectorId]).flatMap(([n, w]) => Array<ItemName>(w ?? 0).fill(n as ItemName));
   let last: ItemName | null = null;
   const [coreC, coreR] = sector.coreTiles[0];
   const [coreX, coreZ] = sectorGridToWorld(sector, coreC, coreR);
@@ -325,7 +325,7 @@ export function buildSectorDressing(
   applyWallWear(paint, tex.noise, 0.95);
   applyWallWear(metal, tex.noise, 0.8);
   const signs = createSignAtlas(sector.id);
-  const screens = createScreenAtlas(INK[sector.id]);
+  const screens = createScreenAtlas(INK[sector.id as ShipSectorId]);
   track.tex(signs);
   track.tex(screens);
   const signMat = keep(new THREE.MeshStandardMaterial({ map: signs, roughness: 0.7, metalness: 0.1 }));

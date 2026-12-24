@@ -23,6 +23,7 @@ import { hourglass } from './hourglass';
 import { hydroponics } from './hydroponics';
 import { islands } from './islands';
 import { nautilus } from './nautilus';
+import { gullet } from './gullet';
 import { nest } from './nest';
 import { furnishFloor } from './openFloor';
 import { OPEN_FLOORS } from './openFloors';
@@ -35,7 +36,7 @@ import { hangingLoad, loadHeight, loadHook, loadOf } from '../props/loads';
 export type { Dressing } from './dressing';
 
 /** Maps without a dressing get the random clutter of `sectorDressing.ts` */
-const DRESSINGS: Partial<Record<MapId, Dressing>> = { airlock, atrium, bridge, clover, commons, corner, cryo, dock, horseshoe, hourglass, hydroponics, islands, nautilus, nest, quarters, smelter, switchback, xenocrypt };
+const DRESSINGS: Partial<Record<MapId, Dressing>> = { airlock, atrium, bridge, clover, commons, corner, cryo, dock, gullet, horseshoe, hourglass, hydroponics, islands, nautilus, nest, quarters, smelter, switchback, xenocrypt };
 
 if (BENCH) DRESSINGS['bench' as MapId] = benchDressing(BENCH);
 

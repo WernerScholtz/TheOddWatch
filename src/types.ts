@@ -6,7 +6,12 @@ import type { SectorTerrain } from './world/terrain';
 
 export type GameMode = 'title' | 'play' | 'staging' | 'lab' | 'upgrades';
 
-export type SectorId =
+/** The missions of chapter two, off the ship; see game/missions */
+export type MissionId = 'guest' | 'shore' | 'nursery';
+
+export type SectorId = ShipSectorId | MissionId;
+
+export type ShipSectorId =
   | 'airlock'
   | 'cryo'
   | 'smelter'
@@ -28,7 +33,10 @@ export type MapId =
   | 'nest'
   | 'hourglass'
   | 'islands'
-  | 'quarters';
+  | 'quarters'
+  | 'gullet'
+  | 'lowtide'
+  | 'cradle';
 
 export type SectorTheme = SectorId;
 
@@ -112,7 +120,14 @@ export type AlienSpeciesId =
   | 'squid'
   | 'spitter'
   | 'juggernaut'
-  | 'matriarch';
+  | 'matriarch'
+  | RootedId;
+
+/** What has grown where it stands: the defenses of the hive on its own ground */
+export type RootedId = 'brood' | 'stalk' | 'lash' | 'mother';
+
+/** Everything that comes through a breach */
+export type WalkingId = Exclude<AlienSpeciesId, RootedId>;
 
 /** Special variants layered on top of a species */
 export type AlienStrain = 'volatile' | 'ghost' | 'alpha';
@@ -207,7 +222,7 @@ export interface PropPromptInfo {
 }
 
 export interface InteractPrompt {
-  kind: 'sentry' | 'prop' | 'note';
+  kind: 'sentry' | 'prop' | 'note' | 'mission';
   /** What the key does, as a sentence */
   label: string;
   /** False while a prop is running or recharging; `wait` then says for how long */
@@ -242,6 +257,8 @@ export interface AlienSpeciesSpec {
   ranged: boolean;
   radius: number;
   height: number;
+  /** Has grown where it stands: never walks, cannot be thrown, and is what a mission is about */
+  rooted?: boolean;
   weakSpotOffset: [number, number, number];
   weakSpotRadius: number;
   acidColor: string;

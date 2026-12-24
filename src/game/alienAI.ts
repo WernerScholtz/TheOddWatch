@@ -169,6 +169,10 @@ const SPECIES_TEMP: Record<AlienSpeciesId, number> = {
   spitter: 0.34,
   juggernaut: 0.24,
   matriarch: 0.28,
+  brood: 0.3,
+  stalk: 0.3,
+  lash: 0.3,
+  mother: 0.3,
 };
 
 function clamp(v: number, lo: number, hi: number): number {

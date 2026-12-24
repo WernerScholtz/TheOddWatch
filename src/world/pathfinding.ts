@@ -630,13 +630,7 @@ export class DungeonPathfinder {
       if (this.inBounds(c, r)) this.pillarMask[r][c] = true;
     }
 
-    this.coreNavIndices = [];
-    for (const [tc, tr] of this.coreList) {
-      if (!this.inBounds(tc, tr)) continue;
-      const [wx, wz] = this.gridToWorldXY(tc, tr);
-      const [nc, nr] = this.worldToNav(wx, wz);
-      this.coreNavIndices.push(nr * this.navCols + nc);
-    }
+    this.findCoreNav();
     this.rebuildSpawnNavIndices();
     this.rebuildLockedMask();
     this.rebuildStaticNav();
@@ -648,6 +642,39 @@ export class DungeonPathfinder {
     this.deathHeatAccum = 0;
     this.paintLanes(sector);
     this.primeSwarmFlow();
+  }
+
+  private findCoreNav(): void {
+    this.coreNavIndices = [];
+    for (const [tc, tr] of this.coreList) {
+      if (!this.inBounds(tc, tr)) continue;
+      const [wx, wz] = this.gridToWorldXY(tc, tr);
+      const [nc, nr] = this.worldToNav(wx, wz);
+      this.coreNavIndices.push(nr * this.navCols + nc);
+    }
+  }
+
+  /**
+   * Missions: what everybody walks to is somewhere else now. `floorChanged`: something that stood in the way is gone or
+   * new as well (see `SectorTerrain.setObstacles`), which takes a moment, so it belongs between two stages. `from`:
+   * where they come from now, which is what a row of barricades must not seal off.
+   */
+  public moveCore(tiles: Array<[number, number]>, floorChanged: boolean, from?: Array<[number, number]>): void {
+    this.coreList = tiles;
+    this.findCoreNav();
+    if (from) {
+      this.activeSpawnTiles = from;
+      this.rebuildSpawnNavIndices();
+    }
+    if (floorChanged) {
+      this.rebuildStaticNav();
+      this.solvedClearance = new Float32Array(0);
+      this.syncTowers(this.obstacles);
+      this.solveFlow(this.flowFor('small', SHORTEST), Infinity);
+      return;
+    }
+    for (const f of Object.values(this.fields)) f.toCore.stale = f.breach.stale = f.detour.stale = true;
+    this.invalidateSwarmFlow();
   }
 
   public reset(): void {

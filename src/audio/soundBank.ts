@@ -30,6 +30,14 @@ const TAKES: Partial<Record<SoundName, number>> = {
   thorn_hit: 3,
   tin_bite: 4,
   deck_slam: 2,
+  nest_open: 3,
+  nest_shut: 2,
+  birth: 4,
+  spit: 3,
+  lash_raise: 2,
+  lash_slam: 3,
+  harp: 2,
+  crumb_cry: 4,
 };
 
 /** Renders the weapon sounds in small steps once audio is allowed, and hands out a different take each time */

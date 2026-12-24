@@ -1,0 +1,173 @@
+import { type Rng, type Samples, type Track, between, biquad, blastWave, burst, fadeOut, noiseBand, overload, peakOf, samples, scale, struck } from './dsp';
+
+/**
+ * The hive on its own ground, and what is brought to it. Skin and gut are noise in many small pieces: a tear is a run
+ * of tiny snaps, each a little different, over something large that moves.
+ */
+interface Take {
+  channels: Samples[];
+  loop: boolean;
+}
+
+function wet(sr: number, rng: Rng, seconds: number, draw: (t: Track) => void, drive = 1.4): Take {
+  const t: Track = { d: samples(seconds * sr), sr, rng };
+  draw(t);
+  overload(t.d, drive);
+  fadeOut(t.d, sr, Math.min(0.12, seconds * 0.3));
+  scale(t.d, 0.98 / peakOf(t.d));
+  return { channels: [t.d], loop: false };
+}
+
+/** Skin parting: snaps from `from` to `to`, thickest at the middle */
+function tear(t: Track, from: number, to: number, n: number, level: number, lo = 500, hi = 4200): void {
+  const { rng } = t;
+  for (let i = 0; i < n; i++) {
+    const s = (i + rng()) / n;
+    const f = between(rng, lo, hi * 0.6);
+    burst(t, { at: from + (to - from) * s, lo: f, hi: f * between(rng, 1.8, 3), decay: between(rng, 0.002, 0.012), level: level * Math.sin(Math.PI * Math.min(1, s * 0.9 + 0.1)) * between(rng, 0.3, 1) });
+  }
+}
+
+/** Breath through a throat: noise that flutters `rate` times a second, the pitch of the flutter falling or rising */
+function throat(t: Track, at: number, seconds: number, rate: [number, number], lo: number, hi: number, level: number): void {
+  const { sr, rng } = t;
+  const n = Math.floor(seconds * sr);
+  const src = noiseBand(n, sr, rng, lo, hi);
+  const i0 = Math.floor(at * sr);
+  let phase = 0;
+  for (let i = 0; i < n && i0 + i < t.d.length; i++) {
+    const s = i / n;
+    phase += (rate[0] + (rate[1] - rate[0]) * s) * (1 + 0.06 * Math.sin(s * 31)) / sr;
+    // Folds slap shut: a sharp edge, then a slow opening
+    const flap = Math.pow(1 - (phase % 1), 2.2);
+    t.d[i0 + i] += src[i] * level * (0.12 + flap) * Math.sin(Math.PI * Math.pow(s, 0.6));
+  }
+}
+
+/** A string plucked: a burst of noise going round and round, losing its top at the bridge */
+function string(t: Track, at: number, hz: number, seconds: number, level: number, dull: number): void {
+  const { sr, rng } = t;
+  const period = sr / hz;
+  const n = Math.floor(period);
+  const frac = period - n;
+  const line = noiseBand(n + 2, sr, rng, 60, 5200);
+  const i0 = Math.floor(at * sr);
+  const total = Math.floor(seconds * sr);
+  let last = 0;
+  const keep = Math.pow(0.001, 1 / (hz * seconds));
+  for (let i = 0; i < total && i0 + i < t.d.length; i++) {
+    const p = i % (n + 1);
+    const v = line[p] * (1 - frac) + line[(p + 1) % (n + 1)] * frac;
+    last += (v - last) * (1 - dull);
+    line[p] = last * keep;
+    t.d[i0 + i] += v * level;
+  }
+}
+
+export const HIVE_RECIPES = {
+  // Five petals let go of each other, and something behind them breathes out
+  nest_open: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 1.25, (t) => {
+      tear(t, 0, 0.42, 34, 0.8);
+      struck(t, { at: 0.02, lo: 210, hi: 1500, modes: 9, decay: 0.03, level: 0.7 });
+      struck(t, { at: 0.16, lo: 260, hi: 1700, modes: 8, decay: 0.024, level: 0.5 });
+      throat(t, 0.18, 1, [34, 21], 90, 900, 0.62);
+    }),
+
+  // Horn on horn
+  nest_shut: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 0.5, (t) => {
+      for (let i = 0; i < 5; i++) {
+        const at = i * between(rng, 0.018, 0.04);
+        struck(t, { at, lo: 230, hi: 1900, modes: 11, decay: 0.032, level: 0.9 - i * 0.1 });
+        burst(t, { at, lo: 700, hi: 5200, decay: 0.004, level: 0.7 });
+      }
+      tear(t, 0.02, 0.3, 14, 0.25, 300, 2000);
+    }),
+
+  // Something slides out and lands on its feet
+  birth: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 0.5, (t) => {
+      tear(t, 0, 0.18, 16, 0.55, 260, 2600);
+      blastWave(t, 0.17, 0.0016, 1);
+      burst(t, { at: 0.17, lo: 240, hi: 1500, decay: 0.03, level: 0.9 });
+      for (let i = 0; i < 6; i++) burst(t, { at: between(rng, 0.2, 0.4), lo: 1100, hi: 5400, decay: 0.003, level: between(rng, 0.1, 0.4) });
+    }),
+
+  // A stalk throws up
+  spit: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 0.62, (t) => {
+      throat(t, 0, 0.22, [26, 60], 140, 1200, 0.7);
+      blastWave(t, 0.2, 0.0022, 1.3);
+      burst(t, { at: 0.2, lo: 320, hi: 3400, decay: 0.035, level: 1 });
+      tear(t, 0.22, 0.5, 14, 0.35, 700, 4600);
+    }),
+
+  // A lot of muscle going up: air, and skin under strain
+  lash_raise: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 0.95, (t) => {
+      burst(t, { lo: 160, hi: 1100, attack: 0.5, decay: 0.09, level: 0.8 });
+      burst(t, { at: 0.1, lo: 900, hi: 4200, attack: 0.55, decay: 0.05, level: 0.28 });
+      throat(t, 0, 0.8, [12, 46], 200, 1800, 0.5);
+    }),
+
+  // And coming down: a ton of it, flat on the ground
+  lash_slam: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 1.1, (t) => {
+      blastWave(t, 0, 0.0052, 2.6);
+      burst(t, { lo: 45, hi: 420, decay: 0.09, level: 1.5 });
+      burst(t, { lo: 700, hi: 7800, decay: 0.012, level: 1.2 });
+      tear(t, 0.01, 0.16, 12, 0.6, 400, 3000);
+      // Grit coming down again
+      for (let i = 0; i < 26; i++) burst(t, { at: between(rng, 0.12, 0.8), lo: 1400, hi: 8200, decay: 0.002, level: between(rng, 0.04, 0.24) });
+    }, 2.2),
+
+  // A wall of skin gives way from the middle outwards
+  door_tear: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 2.4, (t) => {
+      throat(t, 0, 1.2, [15, 24], 70, 700, 0.7);
+      tear(t, 0.3, 1.7, 90, 0.9, 260, 3800);
+      blastWave(t, 0.52, 0.004, 1.2);
+      burst(t, { at: 0.52, lo: 60, hi: 900, decay: 0.22, level: 0.9 });
+      tear(t, 1.4, 2.2, 20, 0.3, 500, 2600);
+    }),
+
+  // One gut string of a harp as tall as a house
+  harp: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 3.2, (t) => {
+      string(t, 0, 220, 3, 0.8, 0.28);
+      string(t, 0.004, 220.7, 2.4, 0.4, 0.4);
+      string(t, 0.002, 440.6, 1.4, 0.22, 0.3);
+      burst(t, { lo: 700, hi: 3800, decay: 0.004, level: 0.5 });
+    }, 1.05),
+
+  // Two valves the size of barn doors
+  heartbeat: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 1.3, (t) => {
+      for (const [at, k] of [[0, 1], [0.34, 0.72]]) {
+        blastWave(t, at, 0.011 * (at ? 0.75 : 1), 1.9 * k);
+        burst(t, { at, lo: 28, hi: 170, decay: 0.09, level: 1.5 * k });
+        burst(t, { at: at + 0.01, lo: 200, hi: 900, decay: 0.03, level: 0.28 * k });
+      }
+      biquad(t.d, sr, 'lp', 1400);
+    }),
+
+  // He is very small and does not like this
+  crumb_cry: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 0.62, (t) => {
+      const f0 = between(rng, 620, 780);
+      let phase = 0;
+      const src = noiseBand(t.d.length, sr, rng, 900, 5200);
+      for (let i = 0; i < t.d.length; i++) {
+        const s = i / t.d.length;
+        const f = f0 * (1 + 0.55 * Math.sin(Math.PI * Math.min(1, s * 1.6)) + 0.035 * Math.sin(s * 74));
+        phase += f / sr;
+        const x = phase % 1;
+        // Reedy, like a kitten: a narrow pulse with some breath in it
+        const reed = x < 0.32 ? Math.sin((x / 0.32) * Math.PI) : -0.18;
+        t.d[i] += (reed * 0.8 + src[i] * 0.09) * Math.sin(Math.PI * Math.pow(s, 0.55));
+      }
+      biquad(t.d, sr, 'hp', 420);
+      biquad(t.d, sr, 'lp', 5200);
+    }, 1.1),
+} satisfies Record<string, (sr: number, rng: Rng) => Take>;

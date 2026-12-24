@@ -1,4 +1,4 @@
-import type { SectorId } from '../types';
+import type { ShipSectorId } from '../types';
 import {
   LayoutBuilder,
   arcBand,
@@ -766,7 +766,7 @@ function atrium(): SectorPlan {
   };
 }
 
-export const SECTOR_PLANS: Record<SectorId, SectorPlan> = {
+export const SECTOR_PLANS: Record<ShipSectorId, SectorPlan> = {
   airlock: airlock(),
   cryo: cryo(),
   smelter: smelter(),

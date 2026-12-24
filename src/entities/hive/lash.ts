@@ -113,7 +113,7 @@ export function createLash(tex: TextureLibrary): RootedRig {
   const tube = fleshMesh(sharedFlesh(tex, 'lash-arm', arm), { tex: tex.squidMantle, color: 0xffc8b8, rough: 0.3, coat: 0.9, bump: 1.1, spine: true, bright: 3 }, u, 11);
   body.add(tube, fleshMesh(sharedFlesh(tex, 'lash-lips', lips), { tex: tex.paleBioFlesh, color: 0xb07868, rough: 0.34, coat: 0.8, bump: 1.2 }, still, 3));
   return {
-    ...asAlienRig('lash' as never, root, body),
+    ...asAlienRig('lash', root, body),
     pose(dt, p) {
       commonPose(u, dt, p);
       commonPose(still, dt, p);

@@ -1,4 +1,4 @@
-import type { HudSnapshot, MapSummaryHud, SectorId, SectorSummaryHud } from '../types';
+import type { HudSnapshot, MapSummaryHud, SectorId, SectorSummaryHud, ShipSectorId } from '../types';
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from '../game/data';
 import { foundOn, notesOf } from '../game/notes';
 import { DIFFICULTIES, DIFFICULTY_MAP } from '../game/difficulty';
@@ -15,7 +15,7 @@ const num = (n: number): string => Math.round(n).toLocaleString('en-US');
  * Where each sector sits on the ship, stern left: centre x, centre y and width in % of the map.
  * The airlock's left edge lies on the stern (x = 1), and rooms that share a height keep a gap between them.
  */
-const PLACE: Record<SectorId, [number, number, number]> = {
+const PLACE: Record<ShipSectorId, [number, number, number]> = {
   airlock: [11.5, 50, 21],
   cryo: [32.75, 21, 16.5],
   smelter: [32.75, 79, 16.5],
@@ -26,7 +26,7 @@ const PLACE: Record<SectorId, [number, number, number]> = {
   atrium: [55, 50, 22],
 };
 
-const BRIEF: Record<SectorId, string> = {
+const BRIEF: Record<ShipSectorId, string> = {
   airlock: 'Where the freight comes in. Lately the freight has legs.',
   cryo: 'Forty thousand sleepers behind frosted glass. Try not to wake them.',
   smelter: "The ship's foundry. Everything in here is hot, moving, or both.",
@@ -69,15 +69,15 @@ export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: 
         const key = [a.id, id].sort().join();
         if (!b || drawn.has(key)) return '';
         drawn.add(key);
-        const [ax, ay] = PLACE[a.id];
-        const [bx, by] = PLACE[b.id];
+        const [ax, ay] = PLACE[a.id as ShipSectorId];
+        const [bx, by] = PLACE[b.id as ShipSectorId];
         return `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" class="${a.cleared && b.cleared ? 'held' : open(a) && open(b) ? 'open' : ''}"/>`;
       })
     )
     .join('');
   const rooms = all
     .map((s) => {
-      const [x, y, w] = PLACE[s.id];
+      const [x, y, w] = PLACE[s.id as ShipSectorId];
       const state = s.cleared ? 'held' : open(s) ? (s.isRecommendedNext ? 'open next' : 'open') : 'shut';
       const held = s.bestGrade ? `Held, grade ${s.bestGrade}` : s.maps.length > 1 ? 'Held, not on this map' : 'Held';
       const note = s.cleared ? held : open(s) ? (s.isRecommendedNext ? 'Next' : `${s.waveCount} waves`) : 'Sealed';
@@ -136,7 +136,7 @@ export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: 
 
       <aside class="dp-brief">
         <h2>${esc(sel.name)}</h2>
-        <p class="dp-line">${BRIEF[sel.id]}</p>
+        <p class="dp-line">${BRIEF[sel.id as ShipSectorId]}</p>
         ${mapChooser(sel.maps)}
         <div class="dp-kit">
           <section><h4>Expect</h4><ul class="dp-foes">${sel.enemyPreview.map((id) => `<li title="${esc(ALIEN_SPECIES[id].name)}">${iconImg(id)}<span>${esc(shortSpecies(ALIEN_SPECIES[id].name))}</span></li>`).join('')}</ul></section>

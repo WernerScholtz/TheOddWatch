@@ -161,7 +161,7 @@ export function createBroodNest(tex: TextureLibrary): RootedRig {
   body.add(lamp);
   let open = 0;
   return {
-    ...asAlienRig('brood' as never, root, body),
+    ...asAlienRig('brood', root, body),
     pose(dt, p) {
       commonPose(u, dt, p);
       open += (p.open - open) * Math.min(1, dt * (p.open > open ? 7 : 3.4));

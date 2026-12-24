@@ -94,4 +94,31 @@ export const SECTOR_MOODS: Record<SectorId, SectorMood> = {
     env: { top: 0xd8d4c8, side: 0x9a7c4c, floor: 0x201c18, intensity: 0.58 },
     grade: { shadows: 0x0e1626, highlights: 0xfff0d2, saturation: 0.98, contrast: 1.08, exposure: 1 },
   },
+  // Inside something alive: wine-dark flesh, and cold light running along the veins
+  guest: {
+    hemiSky: 0x9a7f9c, hemiGround: 0x3c1c2a, hemi: 0.78,
+    keyColor: 0xd8c0dc, key: 0.55, rimColor: 0x3fd8e6, rim: 0.6,
+    fogColor: 0x1c0e1a, fogDensity: 0.0066, haze: 0.007,
+    lampColor: 0x6fe6ee, lampAccent: 0xff8a70, lamp: 1.0,
+    env: { top: 0x8a7090, side: 0x5a3048, floor: 0x1c0c16, intensity: 0.62 },
+    grade: { shadows: 0x14081a, highlights: 0xe6fbff, saturation: 1.08, contrast: 1.1, exposure: 1.04 },
+  },
+  // A red sun that never sets, low over a sea that glows
+  shore: {
+    hemiSky: 0x9a7a94, hemiGround: 0x2a2430, hemi: 0.72,
+    keyColor: 0xffa070, key: 2.1, rimColor: 0x58c8d8, rim: 0.4,
+    fogColor: 0x5a3440, fogDensity: 0.0042, haze: 0.004,
+    lampColor: 0x8ff2e4, lampAccent: 0xffb27a, lamp: 0.8,
+    env: { top: 0xa06a80, side: 0xd88058, floor: 0x1a1a22, intensity: 0.62 },
+    grade: { shadows: 0x100c1c, highlights: 0xffe4c4, saturation: 1.04, contrast: 1.08, exposure: 1.02 },
+  },
+  // A room with a night light on
+  nursery: {
+    hemiSky: 0xb08a78, hemiGround: 0x4a2430, hemi: 0.7,
+    keyColor: 0xffd0a8, key: 0.6, rimColor: 0xff7a96, rim: 0.5,
+    fogColor: 0x2a141a, fogDensity: 0.0062, haze: 0.008,
+    lampColor: 0xffb868, lampAccent: 0xff8aa6, lamp: 1.0,
+    env: { top: 0xb08070, side: 0x8a4048, floor: 0x241016, intensity: 0.58 },
+    grade: { shadows: 0x1a0a10, highlights: 0xfff0d8, saturation: 1.02, contrast: 1.06, exposure: 1.04 },
+  },
 };

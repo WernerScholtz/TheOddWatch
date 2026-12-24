@@ -32,7 +32,7 @@ export function buildSectorLamps(
   glowTex: THREE.Texture,
   housing: THREE.Material,
   /** What the dressing brought: its own lamps, rooms behind the walls, and which of the ship's lamps it does without */
-  own: { lights: StageLight[]; rooms: FittedRoom[]; without: ReadonlySet<ShipPart> },
+  own: { lights: StageLight[]; rooms: FittedRoom[]; without: ReadonlySet<ShipPart>; goo?: number },
   track: { geo: (g: THREE.BufferGeometry) => void; mat: (m: THREE.Material) => void; tex: (t: THREE.Texture) => void }
 ): SectorLamps {
   const group = new THREE.Group();
@@ -124,7 +124,7 @@ export function buildSectorLamps(
   }
 
   // ---------------------------------------------------------------- lava, goo, the core and the skylights
-  const glow: Record<string, [number, number]> = { lava: [0xff5a18, 0.5], goo: [0x7dff50, 0.16], abyss: [0x6a3cff, 0.12], water: [0x3cb4e6, 0.12] };
+  const glow: Record<string, [number, number]> = { lava: [0xff5a18, 0.5], goo: [own.goo ?? 0x7dff50, 0.16], abyss: [0x6a3cff, 0.12], water: [0x3cb4e6, 0.12] };
   const pitStep = sector.tileSize * 1.4;
   for (let z = -terrain.halfD; z < terrain.halfD; z += pitStep) {
     for (let x = -terrain.halfW; x < terrain.halfW; x += pitStep) {

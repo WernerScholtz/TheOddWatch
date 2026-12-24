@@ -4,10 +4,12 @@ import type {
   MapId,
   SectorId,
   SectorTheme,
+  ShipSectorId,
   TileZone,
   TowerType,
   WeaponId,
 } from '../types';
+import type { MissionDef } from './missions/types';
 import { rasterizeLayout, type SectorLayout } from '../world/terrainShapes';
 import { SECTOR_PLANS, type DecorPlacement, type SectorPlan } from './sectorPlans';
 
@@ -139,6 +141,8 @@ export interface SectorDef {
   unlocksWeaponsOnEnter: WeaponId[];
   unlocksTowersOnEnter: TowerType[];
   palette: SectorPalette;
+  /** Off the ship: what there is to do instead of holding on; see `missions/` */
+  mission?: MissionDef;
   /** Exact vector floor plan with elevation; see `world/terrain.ts` */
   layout: SectorLayout;
   decor: DecorPlacement[];
@@ -227,13 +231,13 @@ type PlannedFields =
   | 'walkableSqm'
   | 'bboxSqm';
 
-interface SectorBase extends Omit<SectorDef, PlannedFields> {
+export interface SectorBase extends Omit<SectorDef, PlannedFields> {
   props: Array<Omit<SectorPropPlacement, 'col' | 'row' | 'targetCol' | 'targetRow'>>;
   /** Only for maps that keep them outside their plan */
   lanes?: MapLane[];
 }
 
-const FIRST_MAPS: Record<SectorId, [string, string]> = {
+const FIRST_MAPS: Record<ShipSectorId, [string, string]> = {
   airlock: ['Freight yard', 'Two docks, a gallery and a tunnel, one sorting lane.'],
   cryo: ['Sleeper hall', 'Pods in rows, a frozen canal and three ways round it.'],
   smelter: ['Casting floor', 'Decks over the lava, joined by bridges.'],
@@ -247,8 +251,8 @@ const FIRST_MAPS: Record<SectorId, [string, string]> = {
 /** Joins a sector's rules & palette with a floor plan */
 export function finalizeSector(
   base: SectorBase,
-  plan: SectorPlan = SECTOR_PLANS[base.id],
-  map: { id: MapId; name: string; blurb: string; retired?: boolean } = { id: base.id, name: FIRST_MAPS[base.id][0], blurb: FIRST_MAPS[base.id][1] }
+  plan: SectorPlan = SECTOR_PLANS[base.id as ShipSectorId],
+  map: { id: MapId; name: string; blurb: string; retired?: boolean } = { id: base.id as ShipSectorId, name: FIRST_MAPS[base.id as ShipSectorId][0], blurb: FIRST_MAPS[base.id as ShipSectorId][1] }
 ): SectorDef {
   const grid = rasterizeLayout(plan.layout, base.cols, base.rows);
   const walkableTiles = countWalkableTiles(grid);
@@ -1512,6 +1516,11 @@ export const SECTOR_ORDER: SectorId[] = SECTORS.map((s) => s.id);
 export const SECTOR_MAP: Record<SectorId, SectorDef> = Object.fromEntries(
   SECTORS.map((s) => [s.id, s])
 ) as Record<SectorId, SectorDef>;
+
+/** Chapter two: `maps/index.ts` adds its places here, so that everybody who looks one up by id finds it */
+export function registerSectors(more: SectorDef[]): void {
+  for (const s of more) SECTOR_MAP[s.id] = s;
+}
 
 export const TOTAL_PLAYABLE_WALKABLE_SQM = SECTORS.reduce((sum, s) => sum + s.walkableSqm, 0);
 export const TOTAL_PLAYABLE_BBOX_SQM = SECTORS.reduce((sum, s) => sum + s.bboxSqm, 0);
