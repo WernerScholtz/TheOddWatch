@@ -4,6 +4,17 @@ import type { ShipPart } from '../sectorArchitecture';
 import type { Stage } from '../stage/stage';
 import type { RoomWish } from '../stage/wallRuns';
 
+/** Retaining walls below terraces and the fronts of steps */
+export interface EdgeLook {
+  face: SurfaceLook;
+  /** Coping stone along the top */
+  cap: number;
+  /** Strip along the edge of every step and terrace: brass, painted wood, iron */
+  nosing: number;
+  /** Light the strip gives by itself, 0 = none. A little helps to read stairs in a dark hall. */
+  glow?: number;
+}
+
 /** What a map looks like: its walls, its rooms, its furniture and whatever happened there */
 export interface Dressing {
   /** Rooms behind the walls, to look into. Fill them in `dress` with `stage.room(id, ...)`. */
@@ -15,6 +26,8 @@ export interface Dressing {
   /** The bare wall behind all wall modules, and the underside of tunnel roofs and ceilings */
   wall?: SurfaceLook;
   ceiling?: SurfaceLook;
+  /** Terrace walls and steps; without it they are the ship's dark steel with light strips */
+  edges?: EdgeLook;
   /** Light, haze and colour grade where they differ from the sector's */
   mood?: Partial<SectorMood>;
   /** 0 = somebody still dusts, 1 = nobody has for two hundred years. Default 0.6. */

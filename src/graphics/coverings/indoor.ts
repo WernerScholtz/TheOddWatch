@@ -546,6 +546,37 @@ const epoxy: Recipe = {
   },
 };
 
+/** Rink ice: milky, glossy, scored by blades in long curves, with trapped air further down. Colours: ice, deep ice */
+const ice: Recipe = {
+  size: 6,
+  relief: 0.005,
+  colors: [0x9db4be, 0x5f8494],
+  shuffle: { kind: 'ragged', w: 1.5, h: 1.5 },
+  worn: { color: 0xa9b6ba, amount: 0.35, rough: 0.55 },
+  grain: 0.2,
+  wet: true,
+  make([a, b], px) {
+    const big = clouds(1, 4);
+    const mid = clouds(5, 5, 5);
+    const fine = clouds(9, 40, 3);
+    const air = chips(px, 6, 900, 0.008, 0.03, 71);
+    const long = strokes(px, 6, 260, 2.4, 0.006, 73, 1.4);
+    const short = strokes(px, 6, 420, 0.7, 0.005, 79, 2.6);
+    return (x, y, o, i) => {
+      const w = look(big, x / 6, y / 6);
+      const m = pick(mid, x / 1.5, y / 1.5);
+      const f = pick(fine, x / 0.6, y / 0.6);
+      set(o, a, 0.94 + (f - 0.5) * 0.05);
+      toward(o, b, step(0.42, 0.78, w * 0.6 + m * 0.4) * 0.75);
+      if (air.id[i]) tone(o, 0.8, 0.87, 0.9, 0.35);
+      const cut = Math.max(long[i], short[i] * 0.7);
+      tone(o, 0.84, 0.9, 0.92, cut * 0.6);
+      o.h = 0.6 + (w - 0.5) * 0.2 + (m - 0.5) * 0.08 - cut * 0.3;
+      o.rough = 0.1 + (m - 0.5) * 0.06 + (f - 0.5) * 0.04 + cut * 0.45;
+    };
+  },
+};
+
 /** The company's own floor: pale slabs, joints a hair wide, a small dot in each. It never gets dirty. Colours: slab, joint */
 const composite: Recipe = {
   size: 4.8,
@@ -621,5 +652,5 @@ const encaustic: Recipe = {
   },
 };
 
-export const INDOOR = { lino, checker, quarry, hex, vinyl, parquet, boards, carpet, hotel, terrazzo, marble, studs, epoxy, composite, encaustic };
+export const INDOOR = { lino, checker, quarry, hex, vinyl, parquet, boards, carpet, hotel, terrazzo, marble, studs, epoxy, ice, composite, encaustic };
 

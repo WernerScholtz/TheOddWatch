@@ -126,6 +126,7 @@ export class SectorTerrain {
 
     this.partition();
     this.buildFaces();
+    this.closeCracks();
     this.wallD = this.distanceField((f) => f.kind === 'hull' || f.kind === 'bulkhead', (k) => k === 'solid');
     this.edgeD = this.distanceField(
       (f) => f.kind !== 'riser' && f.kind !== 'lintel',
@@ -758,6 +759,68 @@ export class SectorTerrain {
       roof,
       tread,
     });
+  }
+
+  /**
+   * Curved outlines leave slivers a hand wide in the corners of the mesh, whose own face may get lost. Where a face
+   * begins but none ends, and one ends a little further along at the same heights, this puts one in between.
+   */
+  private closeCracks(): void {
+    interface End { x: number; z: number; b: number; t: number; face: TerrainFace }
+    const at = new Map<string, Array<{ d: 1 | -1; b: number; t: number; x: number; z: number; face: TerrainFace }>>();
+    const note = (d: 1 | -1, x: number, z: number, b: number, t: number, face: TerrainFace): void => {
+      const key = `${Math.round(x * 40)},${Math.round(z * 40)}`;
+      const list = at.get(key);
+      if (list) list.push({ d, b, t, x, z, face });
+      else at.set(key, [{ d, b, t, x, z, face }]);
+    };
+    for (const f of this.faces) {
+      if (f.kind === 'lintel') continue;
+      note(1, f.x0, f.z0, f.b0, f.t0, f);
+      note(-1, f.x1, f.z1, f.b1, f.t1, f);
+    }
+    const starts: End[] = [];
+    const ends: End[] = [];
+    for (const list of at.values()) {
+      const ys = [...new Set(list.flatMap((e) => [e.b, e.t]))].sort((a, b) => a - b);
+      let run: { net: number; b: number; t: number } | null = null;
+      const close = (): void => {
+        if (run && run.t - run.b > 0.1) {
+          const r = run;
+          const own = list.find((e) => e.d === Math.sign(r.net) && e.t > r.b && e.b < r.t) ?? list[0];
+          (r.net > 0 ? starts : ends).push({ x: own.x, z: own.z, b: r.b, t: r.t, face: own.face });
+        }
+        run = null;
+      };
+      for (let i = 0; i < ys.length - 1; i++) {
+        const y = (ys[i] + ys[i + 1]) / 2;
+        const net = list.reduce((n, e) => n + (e.b < y && e.t > y ? e.d : 0), 0);
+        if (run && Math.sign(net) === Math.sign(run.net) && net !== 0) run.t = ys[i + 1];
+        else {
+          close();
+          if (net !== 0) run = { net, b: ys[i], t: ys[i + 1] };
+        }
+      }
+      close();
+    }
+    // Nearest pairs first; a crack is never wider than half a tile
+    const pairs: Array<[number, End, End]> = [];
+    for (const s of starts) for (const e of ends) {
+      const d = Math.hypot(e.x - s.x, e.z - s.z);
+      if (d > 0.012 && d < 1.9) pairs.push([d, s, e]);
+    }
+    pairs.sort((p, q) => p[0] - q[0]);
+    for (const [d, s, e] of pairs) {
+      const b = Math.max(e.b, s.b);
+      const t = Math.min(e.t, s.t);
+      if (t - b < 0.1) continue;
+      this.faces.push({ kind: s.face.kind === 'riser' && t - b > CLIFF_MIN ? 'cliff' : s.face.kind, x0: e.x, z0: e.z, x1: s.x, z1: s.z, nx: (s.z - e.z) / d, nz: -(s.x - e.x) / d, b0: b, b1: b, t0: t, t1: t });
+      // What is left of a tall gap may still find another partner
+      for (const q of [s, e]) {
+        if (q.t - t > b - q.b) q.b = t;
+        else q.t = b;
+      }
+    }
   }
 
   /** Whichever side of a polygon edge stands higher owns the vertical face there */

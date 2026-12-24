@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { TextureLibrary } from '../graphics/textures';
+import type { EdgeLook } from './dressing/dressing';
+import { applySurface } from '../graphics/surfaces';
 import { applyDeckWear, applyWallWear, setDeckTime } from '../graphics/surfaceWear';
 import { type SectorDef, type WindowWallSpan, sectorGridToWorld } from '../game/sectors';
 import type { SectorTerrain, TerrainFace, TerrainPoly } from './terrain';
@@ -295,7 +297,7 @@ export function buildSectorArchitecture(
   /** Places the drone doorways must stay clear of */
   bayKeepOut: BayKeepOut[],
   /** What this map's dressing wants from its walls */
-  wish: { rooms: RoomWish[]; without: ReadonlySet<ShipPart>; dust: number },
+  wish: { rooms: RoomWish[]; without: ReadonlySet<ShipPart>; dust: number; edges?: EdgeLook },
   track: { geo: (g: THREE.BufferGeometry) => void; mat: (m: THREE.Material) => void; tex: (t: THREE.Texture) => void }
 ): SectorArchitecture {
   const group = new THREE.Group();
@@ -349,6 +351,8 @@ export function buildSectorArchitecture(
   const pipeMat = keep(new THREE.MeshStandardMaterial({ color: 0x8a8f92, roughness: 0.44, metalness: 0.7, vertexColors: true }));
   applyWallWear(pipeMat, tex.noise, 1);
   applyWallWear(cliffMat, tex.noise, 1);
+  const edges = wish.edges;
+  if (edges) applySurface(cliffMat, edges.face, WALL_UV, track.tex);
   const seepMat = keep(
     new THREE.MeshBasicMaterial({
       vertexColors: true,
@@ -461,6 +465,9 @@ export function buildSectorArchitecture(
   const irons = new MeshBuilder();
   const accents = new MeshBuilder();
   const lanes = new MeshBuilder();
+  /** Edges of terraces and steps: the ship's light strips, or what the dressing asks for */
+  const copings = new MeshBuilder();
+  const noses = new MeshBuilder();
   const glass = new MeshBuilder();
   const seep = new MeshBuilder();
   const ribs: THREE.Matrix4[] = [];
@@ -666,8 +673,9 @@ export function buildSectorArchitecture(
       const deep = f.kind === 'pit';
       wallQuad(cliffs, seg, mid, top, [deep ? 0.6 : 0.66, 1]);
       wallQuad(cliffs, seg, [base[0] - 0.3, base[1] - 0.3], mid, [deep ? 0.12 : 0.6, 0.6]);
-      strip(steels, seg, [top[0] - 0.26, top[1] - 0.26], 0.32, 0.12, 0.34);
-      strip(deep ? accents : lanes, seg, [top[0] - 0.36, top[1] - 0.36], 0.08, 0.05);
+      strip(copings, seg, [top[0] - 0.26, top[1] - 0.26], 0.32, 0.12, 0.34);
+      if (!edges) strip(deep ? accents : lanes, seg, [top[0] - 0.36, top[1] - 0.36], 0.08, 0.05);
+      else strip(noses, seg, [top[0] - 0.02, top[1] - 0.02], 0.028, 0.135, 0.06);
       if (deep) {
         // Rail, so nobody wonders whether they can walk off here
         strip(steels, seg, [top[0] + 0.98, top[1] + 0.98], 0.09, -0.12, 0.2);
@@ -710,8 +718,11 @@ export function buildSectorArchitecture(
       strip(accents, seg, [f.b0 + 0.36, f.b1 + 0.36], 0.1, 0.08);
       continue;
     }
-    wallQuad(cliffs, seg, [f.b0, f.b1], [f.t0, f.t1], [0.42, 0.7]);
-    if (f.t0 - f.b0 > 0.1 || f.t1 - f.b1 > 0.1) wallQuad(lanes, seg, [f.t0 - 0.045, f.t1 - 0.045], [f.t0, f.t1], [1, 1], 0.015);
+    wallQuad(cliffs, seg, [f.b0, f.b1], [f.t0, f.t1], edges ? [0.7, 0.95] : [0.42, 0.7]);
+    if (f.t0 - f.b0 > 0.1 || f.t1 - f.b1 > 0.1) {
+      if (edges) strip(noses, seg, [f.t0 - 0.05, f.t1 - 0.05], 0.054, 0.02, 0.05);
+      else wallQuad(lanes, seg, [f.t0 - 0.045, f.t1 - 0.045], [f.t0, f.t1], [1, 1], 0.015);
+    }
   }
 
   const wallMeshes = walls.build(wallMat, group);
@@ -728,6 +739,13 @@ export function buildSectorArchitecture(
   steels.build(mats.steel, group);
   pipes.build(pipeMat, group);
   irons.build(mats.darkIron, group);
+  if (edges) {
+    const cap = keep(new THREE.MeshStandardMaterial({ color: edges.cap, roughness: 0.82, metalness: 0.05, vertexColors: true }));
+    applyWallWear(cap, tex.noise, 1);
+    copings.build(cap, group);
+    const nose = new THREE.Color(edges.nosing);
+    noses.build(keep(new THREE.MeshStandardMaterial({ color: nose, roughness: 0.42, metalness: 0.7, vertexColors: true, emissive: nose, emissiveIntensity: edges.glow ?? 0 })), group);
+  } else copings.build(mats.steel, group);
   accents.build(mats.accentGlow, group, false);
   lanes.build(mats.laneGlow, group, false);
   seep.build(seepMat, group, false);

@@ -7,15 +7,18 @@ const SOUTH_DUCT = curve([[33, 37], [42, 40.6], [52, 40.4], [60, 35]]);
 
 function layout() {
   const L = new LayoutBuilder();
+  // The Winter Hall: a promenade round the ice, which has a round kiosk in the middle
   L.floor('hive', 2.4, poly([[7, 9], [20, 5], [33, 10], [42, 20], [42, 26], [33, 36], [20, 41], [7, 37], [10, 23]], 1.6));
-  L.floor('plaza', 0, circle(26, 23, 8.6));
+  L.floor('cryo', 0, circle(26, 23, 8.6));
   for (const d of [170, 290, 70]) L.stairs('bridge', 2.4, 0, spoke(26, 23, d, 11.4, 6), 4.4);
-  L.floor('bridge', 0, path([[30, 23], [58, 23]], 6.4));
+  L.floor('bridge', 0, path([[34.2, 23], [58, 23]], 6.4));
   L.solid(circle(26, 23, 2), 7);
-  L.floor('hive', 2.4, path(NORTH_DUCT, 3.8));
-  L.floor('hive', 2.4, path(SOUTH_DUCT, 3.8));
+  // Service ducts round the neck
+  L.floor('smelter', 2.4, path(NORTH_DUCT, 3.8));
+  L.floor('smelter', 2.4, path(SOUTH_DUCT, 3.8));
   L.roof(path(curve([[37, 7], [42, 5.4], [52, 5.6], [56, 7.8]]), 5.6), 8.2, 9.2);
   L.roof(path(curve([[37, 39], [42, 40.6], [52, 40.4], [56, 38.2]]), 5.6), 8.2, 9.2);
+  // The market
   L.floor('plaza', 0, poly([[55, 19], [63, 9], [76, 6], [86, 13], [88, 23], [86, 33], [76, 40], [63, 37], [55, 27]], 1.4));
   L.stairs('bridge', 2.4, 0, [[58, 9.4], [64, 14]], 3.8);
   L.stairs('bridge', 2.4, 0, [[58, 36.6], [64, 32]], 3.8);

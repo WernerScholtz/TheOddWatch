@@ -1,16 +1,17 @@
 import { mug, stool } from '../props/basics';
 import { suitcase } from '../props/freight';
 import { pottedPlant, wateringCan } from '../props/gardenGrowing';
-import { armchair, bookcase, coffeeTable, desk, deskLamp, floorLamp, footstool, pendantLamp, rug, sideTable, tableLamp, wingChair, woodChair } from '../props/home';
+import { armchair, bookcase, coffeeTable, crewBed, desk, deskLamp, floorLamp, footstool, pendantLamp, rockingChair, rug, sideTable, tableLamp, wingChair, woodChair } from '../props/home';
 import { clothesRail, foldedCloth, ironingBoard, shoes, workBoots } from '../props/homeClothes';
 import { cooker, extractorHood, jarRow, kitchenUnit, panRail, plateStack, pot } from '../props/homeKitchen';
 import { mirrorCabinet, pictureFrame, recordPlayer, televisionSet, vinylStack, vintageRadio, wallClock, washBasin } from '../props/homeRooms';
 import { label } from '../props/patch';
-import { crewMug, doubleBass, drumKit, eddoTrumpet, guitar, louMenuBoard, paperRocket, personalBit, pimCorner, uprightPiano } from '../props/people';
+import { blueKnitting, bowlingGear, craneItems, crewMug, doubleBass, drumKit, eddoTrumpet, guitar, louMenuBoard, paperRocket, personalBit, pimCorner, uprightPiano } from '../props/people';
 import { flowers, roseBush, sunflower } from '../props/plantCrops';
 import { type PosterName, pinnedNotice } from '../props/posters';
 import { ropeBarrier } from '../props/quarters';
-import { barCounter, barStool, barberChair, barberPole, coffeeMachine, dinerBooth, dressDummy, jukebox, loaf, shopBoard, shopCounter, shopShelves, till } from '../props/shops';
+import { bowlingLanes, skateAid, skatePair, skateRack, tagWall, teamScore } from '../props/rink';
+import { barCounter, barStool, barberChair, barberPole, coffeeMachine, dinerBooth, dressDummy, jukebox, loaf, marketStall, shopBoard, shopCounter, shopShelves, till } from '../props/shops';
 import { type TRADES, awning, tradeSign } from '../props/streetOverhead';
 import { M, TINT } from '../stage/matter';
 import { prop } from '../stage/model';
@@ -262,6 +263,86 @@ export const SHOPS = {
       r.hum('fridge', half - 1, -r.depth + 0.5).hum('jukebox', 0, -1, 0.5);
     },
   },
+  skates: {
+    name: 'Cold feet', line: 'skates by the hour, bruises free', color: 0x24465a, awn: [0xa8a898, 0x24465a], wall: 0x6a828a, rope: 'SIZE 43 LEFT IS MISSING. SORRY. PATCH',
+    fill(r, w) {
+      r.put(skateRack(2.7), -1.5, -r.depth + 0.02).put(skateRack(2.7, 0.4), 1.5, -r.depth + 0.02);
+      r.put(shopCounter(2.8, 0x24465a, false), 0.4, -2.7).put(till(0x24465a), 1.3, -2.7, 180, { y: 0.99 }).put(crewMug('Bashir', false), 0, -2.6, 40, { y: 0.99, solid: false });
+      r.each(skatePair(), [[-0.5, -2.65, 20, 0.99], [0.6, -2.7, -30, 0.99]], { solid: false });
+      r.each(skateAid(), [[-2.5, -1.2, 40]]).put(skateAid(0x2f5a6a), -1.9, -1.1, 20);
+      lamps(r, 0x24465a);
+      poster(w, 'skating', 0);
+    },
+  },
+  cocoa: {
+    name: 'Marshmallow', line: 'cocoa, more cocoa', color: 0x5a3420, ink: '#f0dcb8', awn: [0xb8aa90, 0x5a3420], trade: 'cup', wall: 0x8a6a50, rope: 'IT IS STILL WARM. DO NOT ASK HOW. PATCH',
+    fill(r) {
+      r.put(barCounter(3.6, 0x6a3a28), 0.4, -2.6).put(coffeeMachine(), -0.4, -2.7, 0, { y: 1.09 }).put(pot(0.2, 0.28, 0x9a6a3a), 0.9, -2.7, 0, { y: 1.09 }).each(barStool(0x8a4a30), [[-0.9, -1.8], [0.2, -1.8], [1.3, -1.85]]);
+      r.put(shopShelves(3, 'jars', 0x4a2e1a, 4), 0.4, -r.depth + 0.02).put(plateStack(8), 1.6, -2.6, 0, { y: 1.09 });
+      r.each(mug(0x9a4a30), [[0.2, -2.35, 10, 1.09], [0.45, -2.4, 80, 1.09], [1.2, -2.35, 200, 1.09]], { solid: false });
+      lamps(r, 0x8a4a30);
+    },
+  },
+  luggage: {
+    name: 'Left luggage', line: 'and right luggage', color: 0x3a4a3c, ink: '#e0d2a4', trade: 'key', wall: 0x7a7a62, power: 1.8, rope: 'BRING YOUR TICKET. OR YOUR FACE. PATCH',
+    fill(r, w) {
+      r.put(shopCounter(4, 0x3a4a3c, false), 0, -2.3).put(craneItems('briefcase'), -1.2, -2.3, 12, { y: 0.99, solid: false }).put(label('A. CRANE. 1 OF 11. NEVER COLLECTED', 0.4, 0), -1.2, -1.98, 0, { y: 0.7, solid: false });
+      w.back(tagWall(2.8), 0, 1.5);
+      const cases = ['leather', 'trunk', 'shell', 'vanity', 'duffel', 'child'] as const;
+      for (let i = 0; i < 16; i++) r.put(suitcase(cases[(i * 5) % 6], [0x6a3f22, 0x3f5a64, 0x7a2f28, 0x54603c, 0x3a2a20][i % 5], i % 6), -2.6 + (i % 8) * 0.74, -r.depth + 0.4 + (i > 7 ? 0.05 : 0), (i * 37) % 24 - 12, { y: i > 7 ? 0.62 : 0, solid: i < 8 });
+      lamps(r, 0x3a4a3c, [-1.4, 1.4]);
+    },
+  },
+  bowling: {
+    name: 'Halfway Lanes', line: 'half of us are winning', color: 0x24384a, ink: '#e6cf94', trade: undefined, wall: 0x5a4a5a, power: 2.2, rope: 'LANE 1: SPLIT SINCE YEAR 12. DO NOT TOUCH',
+    fill(r, w) {
+      r.put(bowlingLanes(r.depth - 2), 0, -2);
+      r.put(jukebox(), -r.w / 2 + 0.7, -1.3, 40).hum('jukebox', -r.w / 2 + 1, -1, 0.5);
+      r.put(bowlingGear('trophy'), r.w / 2 - 0.6, -0.9, 0, { y: 0.92, solid: false }).put(shopCounter(1, 0x24384a, false), r.w / 2 - 0.7, -1, -90);
+      r.each(bowlingGear('shoes'), [[-0.9, -0.9, 10], [0.9, -1.1, -20], [1.4, -0.9, 30]], { solid: false });
+      w.left(teamScore(), 2.2, 1);
+      lamps(r, 0x7a3018, [-2.4, 0, 2.4], -1.4);
+      r.light(0, 2.4, -r.depth * 0.6, 0xffc890, 1.6, 6);
+    },
+  },
+  greens: {
+    name: 'Half a turnip', line: 'fresh when we left', color: 0x3f5a34, awn: [0xb5a98c, 0x4a6a3a], wall: 0x8a8a62, rope: 'THE TURNIP IS NOT FOR SALE. PATCH',
+    fill(r) {
+      for (const [x, k] of [[-1.7, 1], [0, 2], [1.7, 3]] as const) r.put(marketStall(k === 2 ? 'pots' : 'fruit', 0x4a6a3a, 0xb5a98c, k), x, -2.2, 0, { scale: 0.86 });
+      r.put(shopShelves(3, 'boxes', 0x5a4a30, 3), 0, -r.depth + 0.02).put(till(0x3f5a34), 0, -1.2, 180, { y: 1 });
+      r.put(shopCounter(1.4, 0x3f5a34, false), 0, -1.2);
+      lamps(r, 0x4a6a3a);
+    },
+  },
+  spices: {
+    name: 'A pinch of everything', line: 'sneezing is a compliment', color: 0x8a4a1a, ink: '#f4dca0', awn: [0xb8a070, 0x8a4a1a], trade: 'mortar', wall: 0x8a6a3a,
+    fill(r) {
+      r.put(shopShelves(3, 'jars', 0x5a3420, 21), -1.5, -r.depth + 0.02).put(shopShelves(3, 'jars', 0x5a3420, 22), 1.5, -r.depth + 0.02);
+      r.put(shopCounter(2.6, 0x8a4a1a, true), 0.6, -2.7).put(till(0x6a3a1a), 1.6, -2.7, 180, { y: 1.18 }).put(display(5, 0.5), 0, -0.6);
+      const heaps = [0x9a5a14, 0x8a2a14, 0xa88a24, 0x5a3a1a, 0x6a7a34, 0xa89a7a, 0x7a3a2a];
+      heaps.forEach((c, i) => r.put(spiceHeap(c), -2.1 + i * 0.7, -0.6, 0, { y: 0.52, solid: false }));
+      lamps(r, 0x8a4a1a);
+    },
+  },
+  cheese: {
+    name: 'Hole foods', line: 'mostly air', color: 0x9a7a24, ink: '#3a2414', awn: [0xb8aa80, 0x9a7a24], wall: 0x8a8470, tiled: true,
+    fill(r, w) {
+      r.put(shopCounter(3.6, 0x9a7a24, true, 'none'), 0, -2.6).put(shopShelves(3.4, 'boxes', 0x6a4a24, 8), 0, -r.depth + 0.02).put(display(4.8, 0.5), 0, -0.6);
+      for (let i = 0; i < 13; i++) r.put(cheeseWheel(i % 4), -2 + (i % 7) * 0.66, -0.6, i * 50, { y: 0.52 + (i > 6 ? 0.17 : 0), solid: false });
+      for (let i = 0; i < 6; i++) r.put(cheeseWheel(i % 4), -1.4 + i * 0.55, -2.6, i * 40, { y: 1.18, solid: false });
+      lamps(r, 0x9a7a24);
+      w.left(label('NOT CHEESE ANY MORE. PATCH', 0.5, 2), 1.3, 1.7);
+    },
+  },
+  quilts: {
+    name: 'Forty winks', line: 'blankets for a long night', color: 0x4a3f5a, awn: [0xa89c8c, 0x4a3f5a], wall: 0x7a7080, power: 1.9,
+    fill(r) {
+      r.put(crewBed(0x54371f, 0x7a3a3a, 'made', 4), -1.3, -2.6).put(bookcase(2.4, 2.3, 0x4a2e1a, 'empty', 1), 1.6, -r.depth + 0.2);
+      for (let i = 0; i < 16; i++) r.put(foldedCloth(0.44, 0.26, 4, [0x7a3a2a, 0x4a6a72, 0x8a7a3a, 0x5a6a4a, 0x6a4a5a, 0x3f6488][i % 6]), 0.75 + (i % 4) * 0.56, -r.depth + 0.22, 0, { y: 0.14 + Math.floor(i / 4) * 0.5, solid: false });
+      r.put(rug(2, 2.8, 'kilim'), 1, -2).put(rockingChair(0x5a3420, 0x3f6488), 1.8, -1.9, -40).put(blueKnitting('scarf'), 1.8, -1.9, 0, { y: 0.5, solid: false }).put(floorLamp(0x8a6a8a), 2.6, -2.8);
+      lamps(r, 0x4a3f5a, [-1.4, 1]);
+    },
+  },
   club: {
     name: 'The second trumpet', line: 'the first one is asleep', color: 0x2a2434, ink: '#f0b060', wall: 0x4a2a34, power: 1.3, lamp: 0xff9a6a, rope: 'BAND PRACTICE: THURSDAY, YEAR 340',
     fill(r, w) {
@@ -275,6 +356,14 @@ export const SHOPS = {
 } satisfies Record<string, Shop>;
 
 export type ShopName = keyof typeof SHOPS;
+
+const spiceHeap = prop((m, color: number) => {
+  m.lathe([[0.2, 0], [0.26, 0.12], [0.25, 0.12], [0.19, 0.03]], M.polished(TINT.brass, { rough: 0.4 }), { sides: 20 }).lathe([[0.23, 0.09], [0.16, 0.17], [0.07, 0.25], [0, 0.28]], M.soil(color), { sides: 16 }).box(0.1, 0.07, 0.006, M.paper(0xb8ac8a), { at: [0.05, 0.26, 0.05], rot: [-10, 8, 4], bevel: 0 });
+});
+const cheeseWheel = prop((m, k: number) => {
+  const rind = M.leather([0x9a7424, 0x8a2f1e, 0x3a3226, 0xa8986a][k], { rough: 0.6, wear: 0.2 });
+  m.cyl(0.2, 0.16, rind, { sides: 24, bevel: 0.03 }).cyl(0.13, 0.004, M.paper(0xb0a47c), { at: [0, 0.16, 0], sides: 18, bevel: 0 });
+});
 
 /** Low deal platform behind a shop window */
 const display = prop((m, w: number, h: number) => {
@@ -309,7 +398,7 @@ const mirrorOnStand = prop((m) => {
 });
 
 /** A shop front in the wall nearest to a tile; the diner is twice as wide */
-export const shopRoom = (id: string, shop: ShopName, col: number, row: number, over: Partial<RoomWish> = {}): RoomWish & { shop: ShopName } => ({ id, shop, at: [col, row], w: shop === 'diner' ? 9 : 5, h: 2.8, sill: shop === 'diner' || (SHOPS[shop] as Shop).rope ? 0 : 0.45, floor: 0, depth: 4.6, roomW: shop === 'diner' ? 11 : 6.4, roomH: 3.4, ...over });
+export const shopRoom = (id: string, shop: ShopName, col: number, row: number, over: Partial<RoomWish> = {}): RoomWish & { shop: ShopName } => ({ id, shop, at: [col, row], w: shop === 'diner' ? 9 : shop === 'bowling' ? 6 : 5, h: 2.8, sill: shop === 'diner' || (SHOPS[shop] as Shop).rope ? 0 : 0.45, floor: 0, depth: shop === 'bowling' ? 10 : 4.6, roomW: shop === 'diner' ? 11 : shop === 'bowling' ? 8 : 6.4, roomH: 3.4, ...over });
 
 /** Fills and signs a shop declared with `shopRoom`. `proud` is the depth of the wall style. */
 export function openShop(stage: Stage, wish: RoomWish & { shop: ShopName }, proud = 0.3): void {

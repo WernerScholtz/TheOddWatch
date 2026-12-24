@@ -9,6 +9,8 @@ import * as streetWalls from '../walls/street';
 import * as cabins from '../walls/streetCabins';
 import { samples as basics } from './basics';
 import { samples as command } from './command';
+import { samples as plaza } from './plaza';
+import { samples as rink } from './rink';
 import { samples as shops } from './shops';
 import { samples as sleepers } from './cryo';
 import { samples as damage } from './damage';
@@ -52,6 +54,8 @@ export const LIBRARIES: Record<string, Library> = {
   people: { samples: people },
   quarters: { samples: quarters },
   scraps: { samples: scraps },
+  plaza: { samples: plaza },
+  rink: { samples: rink },
   shops: { samples: shops },
   sleepers: { samples: sleepers },
   speaker: { samples: speakers },

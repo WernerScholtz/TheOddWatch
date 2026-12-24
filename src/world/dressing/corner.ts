@@ -15,7 +15,7 @@ import { almostRightRepair } from '../props/patchNook';
 import { crewMug, doubleBass, drumKit, eddoTrumpet, guitar, louMenuBoard, paperRocket, personalBit, pimDrawing } from '../props/people';
 import { flowers } from '../props/plantCrops';
 import { topiary, tree } from '../props/plantTrees';
-import { noticeBoard, pinnedNotice, posterCase, posterRow } from '../props/posters';
+import { noticeBoard, posterCase, posterRow } from '../props/posters';
 import { ropeBarrier } from '../props/quarters';
 import { scrapAnimal } from '../props/scrapAnimals';
 import { bandstand, cinemaFront, departures, dinerBooth, fountain, marketStall, popcornCart, ticketMachine, tram, tramStop, turnstiles } from '../props/shops';
@@ -80,7 +80,6 @@ const ROOMS: RoomWish[] = [
   ...SHOPFRONTS,
   ...UPSTAIRS,
   { id: 'tickets', at: [34, 48.7], w: 6, h: 2.8, depth: 4.4, roomW: 8, roomH: 3.2 },
-  { id: 'control', at: [40.8, 39.6], w: 3.4, h: 1.5, sill: 1, depth: 3.4, roomW: 4.6, roomH: 3 },
 ];
 
 const treeTub = prop((m) => {
@@ -277,12 +276,6 @@ function metro(stage: Stage): void {
     w.back(posterRow('mind the doors', 3), 0, 1.7);
     r.put(suitcase('leather', 0x6a3f22, 3), 1.5, -3.4, 20);
   });
-  stage.room('control', (r) => {
-    const w = homely(r, { wall: 0x5a6a60, frame: 0x2f4a4c, glass: M.glass(0x9ab0b0, 0.1), power: 1.4 });
-    r.put(crewMug('Ruth', false), 0.6, -0.4, 40, { y: 1.04, solid: false });
-    r.put(cafeChair(0x2f4a4c), 0, -1, 160);
-    w.back(pinnedNotice('timetable'), 0, 1.7);
-  });
   stage.spot(34, 41.6, 0, (s) => {
     s.put(departures(true), 0, -2, 0, { y: 6.6, solid: false, over: true });
     s.cable([[-1.6, 6.6, -2], [-1.6, 11, -2]], 0.03).cable([[1.6, 6.6, -2], [1.6, 11, -2]], 0.03);
@@ -370,6 +363,7 @@ export const corner: Dressing = {
     bridge: { name: 'paving', colors: [0x6e6455, 0x5f574b, 0x7c7060] },
     sanctum: { name: 'encaustic' },
   },
+  edges: { face: { name: 'firebrick' }, cap: 0x7a7466, nosing: 0x9a7a3a, glow: 0.12 },
   rooms: ROOMS,
   dust: 0.3,
   mood: {
