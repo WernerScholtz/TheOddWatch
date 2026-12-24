@@ -38,6 +38,7 @@ import { samples as speakers } from './speaker';
 import { samples as street } from './street';
 import { samples as vault } from './vault';
 import { samples as well } from './well';
+import { samples as band } from './band';
 import { samples as boarding } from './boarding';
 
 /** What a prop file shows on the workbench: single props by name, or a small scene. `width` in metres for scenes. */
@@ -85,6 +86,7 @@ export const LIBRARIES: Record<string, Library> = {
   farm: { samples: farm.samples },
   hospital: { samples: hospital.samples },
   well: { samples: well },
+  band: { samples: band },
   boarding: { samples: boarding },
   'walls-berths': { samples: berths.samples },
   'walls-burrow': { samples: burrow.samples, walls: burrow.walls },

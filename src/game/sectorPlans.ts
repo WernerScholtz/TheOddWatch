@@ -492,13 +492,7 @@ function commons(): SectorPlan {
       cm_drop: { at: [22.6, 24.4], target: [18, 26.5] },
       cm_repair: { at: [60, 21], target: [58, 26.5] },
     },
-    decor: [
-      { kind: 'kiosk', col: 28.8, row: 15.8, yaw: -30 },
-      { kind: 'kiosk', col: 28.8, row: 37.2, yaw: 30 },
-      { kind: 'kiosk', col: 44.8, row: 34.2, yaw: -46 },
-      { kind: 'planter', col: 65.6, row: 21, yaw: -40 },
-      { kind: 'planter', col: 65.6, row: 32, yaw: 40 },
-    ],
+    decor: [],
   };
 }
 
