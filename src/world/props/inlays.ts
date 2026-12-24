@@ -247,7 +247,118 @@ export const floorRing = prop((m, words: string = 'Assembly point', below: strin
   m.print(ring([words, below, reply, ink].join('|')), d, d, { at: [0, 0.011, 0], rot: [-90, 0, 0] });
 });
 
+// ------------------------------------------------------------------ a house to walk round in
+
+const HOUSE = (): ReturnType<typeof print> => print('house-true-size', 896, 704, (g, w, h, rnd) => {
+  const ink = '#f2ead4';
+  const wall = (pts: XY[], lw = 11): void => {
+    g.lineWidth = lw;
+    g.strokeStyle = ink;
+    g.lineCap = 'square';
+    g.beginPath();
+    pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.stroke();
+  };
+  // Outside, with a gap for the front door and two for the windows
+  wall([[430, 590], [860, 590], [860, 420]]);
+  wall([[860, 290], [860, 36], [560, 36]]);
+  wall([[400, 36], [36, 36], [36, 590], [330, 590]]);
+  wall([[860, 420], [860, 290]], 3);
+  wall([[560, 36], [400, 36]], 3);
+  // Inside
+  wall([[36, 300], [250, 300]], 8);
+  wall([[350, 300], [470, 300], [470, 180]], 8);
+  wall([[470, 36], [470, 90]], 8);
+  wall([[600, 590], [600, 470]], 8);
+  wall([[600, 380], [600, 300], [860, 300]], 8);
+  // Doors, swinging the way doors do on a plan
+  g.lineWidth = 3;
+  for (const [x, y, r, a0] of [[330, 590, 100, -Math.PI / 2], [250, 300, 100, -Math.PI / 2], [470, 90, 90, 0], [600, 470, 90, Math.PI]] as const) {
+    g.beginPath();
+    g.moveTo(x, y);
+    g.arc(x, y, r, a0, a0 + Math.PI / 2);
+    g.closePath();
+    g.stroke();
+  }
+  // What the company thought a family needs
+  g.lineWidth = 3;
+  g.setLineDash([12, 8]);
+  g.strokeRect(70, 70, 130, 170);
+  g.strokeRect(84, 82, 102, 40);
+  g.strokeRect(700, 60, 130, 58);
+  g.strokeRect(90, 400, 74, 150);
+  g.strokeRect(770, 480, 62, 86);
+  g.beginPath();
+  g.arc(690, 215, 44, 0, Math.PI * 2);
+  g.stroke();
+  g.setLineDash([]);
+  const say = (s: string, x: number, y: number, size = 34): void => void text(g, s, x, y, size, ink, { align: 'center', font: FONT.sign, weight: 700, maxW: 240 });
+  say('Bedroom', 330, 180);
+  say('Kitchen', 610, 150);
+  say('Living room', 300, 450);
+  say('Bath', 690, 540, 30);
+  say('Window', 480, 72, 20);
+  text(g, 'House number one at its true size. Please use the doors.', w / 2, 664, 34, '#e0a53c', { align: 'center', font: FONT.sign, weight: 700, maxW: w - 70 });
+  scuff(g, w, h, rnd, 0.42);
+  // Somebody has been round it with a broom
+  g.save();
+  g.translate(716, 372);
+  g.rotate(-0.07);
+  text(g, 'No cupboard for', 0, 0, 30, '#9fd4e8', { align: 'center', font: FONT.hand, weight: 700, maxW: 220 });
+  text(g, 'the mop. Patch', 0, 34, 30, '#9fd4e8', { align: 'center', font: FONT.hand, weight: 700, maxW: 220 });
+  g.restore();
+});
+
+/** The ground floor of a house, painted on the floor of a hall for people who were going to buy one. `d` metres wide */
+export const housePlan = prop((m, d: number = 8) => {
+  m.print(HOUSE(), d, (d * 704) / 896, { at: [0, 0.012, 0], rot: [-90, 0, 0] });
+});
+
+/** Drawn into wet sand with a broomstick: a groove, and the sand that came out of it */
+const SAND = (): ReturnType<typeof print> => print('sand-drawing', 768, 640, (g) => {
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  const lines: XY[][] = [];
+  const ring = (x: number, y: number, rx: number, ry = rx, n = 18): void => void lines.push(Array.from({ length: n + 1 }, (_, i): XY => [x + Math.cos((i / n) * 6.4) * rx * (1 + Math.sin(i * 2.3) * 0.04), y + Math.sin((i / n) * 6.4) * ry]));
+  const box = (x: number, y: number, w: number, h: number): void => void lines.push([[x, y], [x + w, y + 3], [x + w - 2, y + h], [x + 2, y + h - 2], [x, y - 4]]);
+  // Patch
+  ring(110, 250, 52, 36);
+  ring(110, 340, 42, 50);
+  lines.push([[110, 214], [112, 180]], [[90, 388], [86, 428]], [[130, 388], [136, 428]], [[70, 330], [30, 300]]);
+  // Mags in Duchess
+  box(215, 270, 130, 120);
+  ring(280, 232, 24);
+  lines.push([[215, 300], [180, 300], [180, 420]], [[345, 300], [382, 300], [382, 420]], [[240, 392], [232, 430]], [[322, 392], [330, 430]]);
+  // Oona, who is taller in her own drawing
+  ring(456, 226, 25);
+  lines.push([[456, 252], [454, 346], [430, 428]], [[454, 346], [482, 428]], [[420, 300], [456, 280], [500, 250], [516, 214]]);
+  // Somebody with a great many knees
+  lines.push([[560, 330], [612, 262], [690, 270], [734, 214]], [[600, 276], [560, 340], [578, 428]], [[640, 268], [622, 350], [646, 428]], [[690, 270], [700, 350], [688, 428]], [[734, 214], [752, 232], [728, 244]]);
+  // Crumb and his bucket
+  lines.push([[352, 470], [364, 540], [428, 540], [440, 468], [350, 472]], [[352, 470], [396, 420], [440, 468]]);
+  ring(396, 462, 20, 14);
+  // Everybody holds on to a line that is the ground
+  lines.push(Array.from({ length: 22 }, (_, i): XY => [30 + i * 34, 440 + Math.sin(i * 1.1) * 5]).filter(([x]) => x < 330 || x > 460));
+  for (const [dx, dy, w, c] of [[4, 5, 13, 'rgba(226,178,150,0.5)'], [0, 0, 10, 'rgba(38,20,32,0.72)']] as const) {
+    g.strokeStyle = c;
+    g.lineWidth = w;
+    for (const l of lines) {
+      g.beginPath();
+      l.forEach(([x, y], i) => (i ? g.lineTo(x + dx, y + dy) : g.moveTo(x + dx, y + dy)));
+      g.stroke();
+    }
+    text(g, 'WE WERE HERE', 384 + dx, 118 + dy, 92, c, { align: 'center', font: FONT.marker, weight: 700, maxW: 700 });
+    text(g, 'and it was nice', 384 + dx, 606 + dy, 46, c, { align: 'center', font: FONT.marker, weight: 700, maxW: 500 });
+  }
+});
+
+export const sandDrawing = prop((m, d: number = 5) => {
+  m.print(SAND(), d, (d * 640) / 768, { at: [0, 0.014, 0], rot: [-90, 0, 0] });
+});
+
 export const samples = (): Samples => ({
+  'house plan': housePlan(8),
+  'sand drawing': sandDrawing(5),
   'mop sweeps': mopSweeps(7, 2.6),
   nautilus: nautilusInlay(6),
   sunflower: sunflowerMosaic(5),
