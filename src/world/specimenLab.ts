@@ -2,6 +2,25 @@ import * as THREE from 'three';
 import type { AlienAnimState, AlienSpeciesId } from '../types';
 import type { TextureLibrary } from '../graphics/textures';
 import { createAlienRig, triggerAlienDeathPose, updateAlienRigAnimation, type AlienVisualRig } from '../entities/aliens';
+import { isRooted, rootedRig } from '../entities/hive';
+import { type RootedPose, restPose } from '../entities/hive/rooted';
+
+/** How a rooted specimen is shown: size on the turntable, where to look, how far away to stand */
+const ROOTED_VIEW: Partial<Record<AlienSpeciesId, [number, number, number, number]>> = {
+  brood: [1, 1.5, 9, 0.24],
+  stalk: [0.8, 2.3, 10, 0.08],
+  lash: [0.62, 1.7, 9.4, 0.12],
+  // Half her size, or only her knees would fit in the room
+  mother: [0.42, 2.9, 13, 0.1],
+};
+
+/** What it does over and over while `Attack` is on: move, seconds, and which way the Mother swings */
+const ROUTINE: Partial<Record<AlienSpeciesId, Array<[RootedPose['move'], number, number]>>> = {
+  brood: [['rest', 1.4, 0]],
+  stalk: [['throw', 1.7, 0], ['rest', 0.8, 0]],
+  lash: [['rest', 0.8, 0], ['raise', 0.9, 0], ['slam', 0.25, 0], ['down', 1.3, 0]],
+  mother: [['rest', 0.8, 0], ['raise', 1.15, 1], ['sweep', 0.42, 1], ['down', 1.4, 1], ['raise', 1.15, -1], ['slam', 0.2, -1], ['down', 1.6, -1], ['call', 3.4, 0], ['throw', 2, 0]],
+};
 
 /**
  * Isolated quarantine turntable gallery placed high above/far from the main dungeon
@@ -25,7 +44,12 @@ export class SpecimenLab {
   private orbitPitch = 0.22;
   private orbitDist = 6.2;
 
-  constructor(tex: TextureLibrary) {
+  /** What a rooted specimen is doing, and for how long */
+  private pose = restPose();
+  private poseTime = 0;
+  private poseStep = 0;
+
+  constructor(private readonly tex: TextureLibrary) {
     this.group.position.copy(this.origin);
 
     // Dark cylindrical quarantine room backdrop
@@ -123,8 +147,20 @@ export class SpecimenLab {
     this.keyLight.castShadow = active;
   }
 
+  /** Rooted ones are built when somebody asks to see them: most players do not know yet that they exist */
+  private grow(species: AlienSpeciesId): void {
+    if (this.rigs.has(species)) return;
+    const rig = createAlienRig(species, this.tex);
+    rig.root.scale.setScalar(ROOTED_VIEW[species]?.[0] ?? 1);
+    this.group.add(rig.root);
+    this.rigs.set(species, rig);
+  }
+
   public setSpecies(species: AlienSpeciesId): void {
     this.activeSpecies = species;
+    this.grow(species);
+    this.pose = restPose();
+    this.poseTime = this.poseStep = 0;
     for (const [sp, rig] of this.rigs.entries()) {
       rig.root.visible = sp === species;
       rig.deathTime = 0;
@@ -137,6 +173,8 @@ export class SpecimenLab {
     this.orbitAngle = 0.62;
     this.orbitDist = species === 'matriarch' ? 10.6 : species === 'juggernaut' ? 8.2 : species === 'squid' ? 7.6 : species === 'drone' ? 4.4 : 6.2;
     this.orbitPitch = species === 'matriarch' ? 0.16 : 0.2;
+    const view = ROOTED_VIEW[species];
+    if (view) [, , this.orbitDist, this.orbitPitch] = view;
   }
 
   /** Runs `work` with just one specimen on the turntable, then puts the current one back */
@@ -148,6 +186,8 @@ export class SpecimenLab {
 
   public setAnimState(state: AlienAnimState): void {
     this.animState = state;
+    this.pose = restPose();
+    this.poseTime = this.poseStep = 0;
     const rig = this.rigs.get(this.activeSpecies);
     if (rig) {
       if (state === 'die') {
@@ -198,7 +238,35 @@ export class SpecimenLab {
   }
 
   public zoom(delta: number): void {
-    this.orbitDist = THREE.MathUtils.clamp(this.orbitDist + delta * 0.008, 2.8, 14);
+    this.orbitDist = THREE.MathUtils.clamp(this.orbitDist + delta * 0.008, 2.8, 16);
+  }
+
+  /** Shows what it does when somebody comes near */
+  private act(rig: AlienVisualRig, dt: number): void {
+    const { pose: p, animState: state } = this;
+    this.poseTime += dt;
+    p.open = state === 'idle' || state === 'die' ? 0 : 1;
+    p.pace = state === 'stun' ? 0.08 : 1;
+    p.tint = state === 'stun' ? 0x7fd8ff : 0xffe2c0;
+    p.flash = state === 'stun' ? 0.25 + 0.25 * Math.random() : state === 'hit' ? 0.5 * Math.max(0, 1 - (this.poseTime % 0.7) * 6) : 0;
+    // She does not die. She listens.
+    const kneels = this.activeSpecies === 'mother' && state === 'die';
+    p.move = kneels ? 'kneel' : 'rest';
+    p.dead = state === 'die' && !kneels ? Math.min(1, p.dead + dt / 1.1) : 0;
+    p.health = state === 'die' && !kneels ? 0 : 1;
+    const steps = state === 'attack' ? ROUTINE[this.activeSpecies] : undefined;
+    if (steps) {
+      const [move, seconds, side] = steps[this.poseStep % steps.length];
+      p.move = move;
+      p.act = Math.min(1, this.poseTime / seconds);
+      p.aim.y = side;
+      if (this.activeSpecies === 'brood') p.open = this.poseStep % 2;
+      if (this.poseTime >= seconds) {
+        this.poseStep++;
+        this.poseTime = 0;
+      }
+    }
+    rootedRig(rig).pose(dt, p);
   }
 
   public update(t: number, dt: number, camera: THREE.PerspectiveCamera, autoRotate: boolean): void {
@@ -207,10 +275,12 @@ export class SpecimenLab {
     if (autoRotate) {
       this.orbitAngle += dt * 0.28;
     }
-    updateAlienRigAnimation(rig, t, this.animState, 0, this.animState === 'stun', dt);
+    if (isRooted(this.activeSpecies)) this.act(rig, dt);
+    else updateAlienRigAnimation(rig, t, this.animState, 0, this.animState === 'stun', dt);
 
     const focusY =
-      this.activeSpecies === 'matriarch'
+      ROOTED_VIEW[this.activeSpecies]?.[1] ??
+      (this.activeSpecies === 'matriarch'
         ? 2.8
         : this.activeSpecies === 'squid'
         ? 2.4
@@ -218,7 +288,7 @@ export class SpecimenLab {
         ? 1.9
         : this.activeSpecies === 'drone'
         ? 0.55
-        : 1.4;
+        : 1.4);
 
     const fx = this.origin.x;
     const fy = this.origin.y + focusY;

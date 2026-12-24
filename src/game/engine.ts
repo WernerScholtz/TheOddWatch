@@ -11307,6 +11307,7 @@ export class XenocryptEngine {
       slowFlash: this.slowFlash,
       corrodeFlash: this.corrodeFlash,
       labSpecies: this.lab.activeSpecies,
+      labHasRooted: this.isSectorUnlocked(MISSIONS[0].id),
       labAnim: this.lab.animState,
       labLighting: this.lab.lightingMode,
       totalUpgradePointsSpent: this.upgrades.getTotalSpent(),

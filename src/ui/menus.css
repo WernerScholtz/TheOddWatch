@@ -1211,6 +1211,18 @@
   height: 72px;
   object-fit: contain;
 }
+/* With what grows on the landings there are ten of them */
+.lb-list.many {
+  gap: 4px;
+}
+.lb-list.many button {
+  grid-template-columns: 66px 1fr;
+  padding-block: 4px;
+}
+.lb-list.many img {
+  width: 66px;
+  height: 54px;
+}
 .lb-list b {
   align-self: end;
   font-size: 20px;

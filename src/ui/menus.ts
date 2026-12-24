@@ -1,6 +1,6 @@
 import type { AlienAnimState, ComputedModifiers, HudSnapshot, UpgradeBranch, UpgradeNodeDef } from '../types';
 import { CHARACTER_MAP, heroStats, type PersonalNode } from '../game/characters/roster';
-import { ALIEN_SPECIES, ALIEN_SPECIES_ORDER, UPGRADE_TREE, loadout } from '../game/data';
+import { ALIEN_SPECIES, ALIEN_SPECIES_ORDER, ROOTED_ORDER, UPGRADE_TREE, loadout } from '../game/data';
 import { SECTORS } from '../game/sectors';
 import { PATCH_FIELD_NOTES } from '../game/story';
 import { STRAINS } from '../game/strains';
@@ -216,17 +216,17 @@ export function labMarkup(snap: HudSnapshot): string {
   const strains = [
     ...(spec.id === 'drone' ? [STRAINS.volatile] : []),
     ...(spec.id === 'stalker' ? [STRAINS.ghost] : []),
-    ...(spec.id !== 'matriarch' ? [STRAINS.alpha] : []),
+    ...(spec.id !== 'matriarch' && !spec.rooted ? [STRAINS.alpha] : []),
   ];
   return `
     <div class="lb">
       <header class="lb-top">
         <h1>Specimen lab</h1>
-        <p>Everything here is dead. PATCH checked twice.</p>
+        <p>${spec.id === 'mother' ? 'This one is a model. Patch made it from memory and soap.' : 'Everything here is dead. Patch checked twice.'}</p>
         <button class="mbtn" data-act="open-staging">Deck plan</button>
         <button class="mbtn" data-act="${snap.runActive ? 'resume-play' : 'exit-title'}">${snap.runActive ? 'Back to the fight' : 'Main menu'}</button>
       </header>
-      <nav class="lb-list">${ALIEN_SPECIES_ORDER.map(
+      <nav class="lb-list${snap.labHasRooted ? ' many' : ''}">${[...ALIEN_SPECIES_ORDER, ...(snap.labHasRooted ? ROOTED_ORDER : [])].map(
         (id) => `<button class="${id === spec.id ? 'on' : ''}" data-species="${id}">${iconImg(id)}<b>${esc(ALIEN_SPECIES[id].name)}</b><small>${esc(ALIEN_SPECIES[id].subtitle)}</small></button>`
       ).join('')}</nav>
       <aside class="lb-card">
@@ -243,7 +243,7 @@ export function labMarkup(snap: HudSnapshot): string {
         <div class="lb-note">${renderPatchPortrait('idle')}<p>${esc(PATCH_FIELD_NOTES[spec.id])}</p></div>
       </aside>
       <footer class="lb-ctl">
-        <div class="st-pick">${ANIMS.map(([id, l]) => `<button class="${snap.labAnim === id ? 'on' : ''}" data-anim="${id}">${l}</button>`).join('')}</div>
+        <div class="st-pick">${ANIMS.map(([id, l]) => [id, id === 'walk' && spec.rooted ? 'Awake' : id === 'die' && spec.id === 'mother' ? 'Listen' : l]).map(([id, l]) => `<button class="${snap.labAnim === id ? 'on' : ''}" data-anim="${id}">${l}</button>`).join('')}</div>
         <div class="st-pick">${LIGHTS.map(([id, l]) => `<button class="${snap.labLighting === id ? 'on' : ''}" data-light="${id}">${l}</button>`).join('')}</div>
         <span>Drag to turn, scroll to zoom</span>
       </footer>

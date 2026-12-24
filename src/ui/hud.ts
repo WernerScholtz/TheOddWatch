@@ -369,6 +369,7 @@ export class HudRenderer {
       snap.unlockedWeapons?.join(','),
       snap.unlockedTowers?.join(','),
       snap.labSpecies,
+      snap.labHasRooted,
       snap.labAnim,
       snap.labLighting,
       snap.totalUpgradeRanks,

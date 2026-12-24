@@ -1,5 +1,6 @@
 import type {
   AlienSpeciesId,
+  RootedId,
   AlienSpeciesSpec,
   TileZone,
   TowerSpec,
@@ -472,6 +473,9 @@ export const ALIEN_SPECIES_ORDER: AlienSpeciesId[] = [
   'juggernaut',
   'matriarch',
 ];
+
+/** What has grown where it stands, on the landings of chapter two */
+export const ROOTED_ORDER: RootedId[] = ['brood', 'stalk', 'lash', 'mother'];
 
 export const WEAPONS: WeaponSpec[] = [
   {

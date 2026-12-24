@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { createAlienRig, disposeAlienRig } from '../entities/aliens';
+import { rootedRig } from '../entities/hive';
+import { restPose } from '../entities/hive/rooted';
 import { createTowerRig, disposeTowerRig } from '../entities/towers';
 import { createWeaponRig } from '../entities/weaponRigs';
 import { createCharacterRig } from '../entities/characters';
 import { CHARACTERS, type CharacterId } from '../game/characters/roster';
-import { ALIEN_SPECIES_ORDER, PERSONAL_WEAPONS, TOWERS, WEAPONS } from '../game/data';
+import { ALIEN_SPECIES_ORDER, PERSONAL_WEAPONS, ROOTED_ORDER, TOWERS, WEAPONS } from '../game/data';
 import { createDungeonEnvironment } from './env';
 import type { TextureLibrary } from './textures';
 
@@ -35,6 +37,10 @@ const POSE: Record<string, [number, number, number]> = {
   spitter: [0.6, 0.35, 0.86],
   juggernaut: [0.6, 0.2, 0.84],
   matriarch: [0.7, 0.18, 0.8],
+  brood: [0.5, 0.4, 0.9],
+  stalk: [0.5, 0.1, 0.9],
+  lash: [0.9, 0.15, 0.9],
+  mother: [0.3, 0.12, 0.72],
 };
 
 const SIZE = 128;
@@ -62,7 +68,7 @@ export function photographArsenal(tex: TextureLibrary): void {
   // Kept until the last shot: dropping them in between makes the browser compile the same shaders again every time
   const mats = new Set<THREE.Material>();
 
-  const shoot = (id: string, subject: THREE.Object3D): void => {
+  const shoot = (id: string, subject: THREE.Object3D, asItIs = false): void => {
     scene.add(subject);
     subject.updateMatrixWorld(true);
     const box = new THREE.Box3();
@@ -70,6 +76,8 @@ export function photographArsenal(tex: TextureLibrary): void {
       if (o instanceof THREE.Light) o.visible = false;
       const m = o as THREE.Mesh;
       if (!m.isMesh || !m.visible) return;
+      // Its shape is made in its own shader
+      if (asItIs) return void box.expandByObject(m);
       const src = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
       // Beams, glows and range hints would blow the framing
       const living = ALIEN_SPECIES_ORDER.includes(id as (typeof ALIEN_SPECIES_ORDER)[number]);
@@ -166,6 +174,13 @@ export function photographArsenal(tex: TextureLibrary): void {
     ...ALIEN_SPECIES_ORDER.map((id) => () => {
       const rig = createAlienRig(id, tex);
       shoot(id, rig.root);
+      disposeAlienRig(rig);
+    }),
+    ...ROOTED_ORDER.map((id) => () => {
+      const rig = createAlienRig(id, tex);
+      const pose = { ...restPose(), open: 1 };
+      for (let k = 0; k < 30; k++) rootedRig(rig).pose(0.05, pose);
+      shoot(id, rig.root, true);
       disposeAlienRig(rig);
     }),
   ];

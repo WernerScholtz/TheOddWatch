@@ -511,6 +511,8 @@ export interface HudSnapshot {
   slowFlash: number;
   corrodeFlash: number;
   labSpecies: AlienSpeciesId;
+  /** The crew has been where the rooted ones grow, so the lab has some */
+  labHasRooted: boolean;
   labAnim: AlienAnimState;
   labLighting: 'biolab' | 'dungeon' | 'noir';
   totalUpgradePointsSpent: number;

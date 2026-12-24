@@ -136,6 +136,7 @@ async function play(map) {
     perStep = null;
     const count = { n: 0, no: {} };
     const dealt = hurt.dealt;
+    const had = new Map(E.towers.map((w) => [w.id, w.damageDealt]));
     const before = E.towers.length;
     shop(count, 9);
     improve(E.scrap - 200);
@@ -166,7 +167,7 @@ async function play(map) {
       // A nest on the way has to go first, or it never ends
       const near = nest && mark && Math.hypot(nest.pos.x - mark.x, nest.pos.z - mark.z) < 45;
       if (goal === 'boss' && roots[0]) goalAt = [roots[0].pos.x, roots[0].pos.z, 18];
-      else if ((goal === 'nests' || near) && nest) goalAt = [nest.pos.x, nest.pos.z, 15];
+      else if ((goal === 'nests' || goal === 'walk' || near) && nest) goalAt = [nest.pos.x, nest.pos.z, 15];
       else if ((goal === 'tune' || goal === 'plant') && mark) goalAt = [mark.x, mark.z, goal === 'tune' ? 3 : 2];
       // Crumb is in trouble
       if (E.coreHp < E.coreMaxHp * 0.45 && goal !== 'boss') goalAt = [b.x, b.z, 7];
@@ -190,7 +191,9 @@ async function play(map) {
     };
     await until(() => !E.waveActive || t > 900);
     perStep = null;
-    res.push(`${s} ${goal}: ${Math.round(t)} s${t > 900 ? ' TIMED OUT' : ''}, walk ${Math.round(walked)} s, Crumb lost ${Math.round((100 * loss) / E.coreMaxHp)}% (lowest ${Math.round(low * 100)}%), falls ${downs}, bought ${count.n}, defenses ${before + count.n} -> ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, scrap ${E.scrap}, shot ${Math.round((hurt.dealt - dealt) / Math.max(1, t))}/s${log.length ? ' | ' + log.join(', ') : ''}`);
+    const by = {};
+    for (const w of E.towers) by[w.type] = Math.round((by[w.type] ?? 0) + w.damageDealt - (had.get(w.id) ?? 0));
+    res.push(`${s} ${goal}: ${Math.round(t)} s${t > 900 ? ' TIMED OUT' : ''}, walk ${Math.round(walked)} s, Crumb lost ${Math.round((100 * loss) / E.coreMaxHp)}% (lowest ${Math.round(low * 100)}%), falls ${downs}, bought ${count.n}, defenses ${before + count.n} -> ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, scrap ${E.scrap}, shot ${Math.round((hurt.dealt - dealt) / Math.max(1, t))}/s, defenses did ${JSON.stringify(by)}${log.length ? ' | ' + log.join(', ') : ''}`);
     console.log(`${map} ${res[res.length - 1]}`);
     if (t > 900) break;
   }
