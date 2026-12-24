@@ -68,7 +68,7 @@ export function strainForSpawn(sector: number, wave: number, species: AlienSpeci
 export function styleStrain(rig: AlienVisualRig, strain: AlienStrain): THREE.Material[] {
   const def = STRAINS[strain];
   const tint = new THREE.Color(def.tint);
-  rig.root.scale.setScalar(def.scale);
+  rig.size = (rig.size ?? 1) * def.scale;
   const owned = new Map<THREE.Material, THREE.Material>();
   const cloned = new Set(rig.clonedMaterials ?? []);
   if (strain === 'ghost') {

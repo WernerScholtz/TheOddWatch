@@ -490,9 +490,9 @@
 .dp-map:has(.dp-report) :is([data-select-sector='atrium'], [data-select-sector='airlock']) .dp-art {
   height: 96px;
 }
-.dp-map:has(.dp-more) .dp-ship { min-height: 330px; }
-.dp-map:has(.dp-more) .dp-art { height: 40px; }
-.dp-map:has(.dp-more) :is([data-select-sector='atrium'], [data-select-sector='airlock']) .dp-art { height: 74px; }
+.dp-map:has(.dp-more:not(.lone)) .dp-ship { min-height: 330px; }
+.dp-map:has(.dp-more:not(.lone)) .dp-art { height: 40px; }
+.dp-map:has(.dp-more:not(.lone)) :is([data-select-sector='atrium'], [data-select-sector='airlock']) .dp-art { height: 74px; }
 .dp-tour {
   display: flex;
   align-items: center;
@@ -1558,6 +1558,7 @@
   gap: 26px;
   flex-basis: 100%;
 }
+.dp-more.lone { flex-basis: auto; }
 .dp-joins b {
   display: block;
   color: var(--c);

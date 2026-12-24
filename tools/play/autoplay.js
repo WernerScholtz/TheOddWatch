@@ -11,7 +11,8 @@
  * own feet: finds aliens that get stuck. "Fight": the same scrap for every map, traps bought along the trails
  * the aliens took, and Patch shooting for `DPS`: tells how hard a map is next to the others of its sector.
  *
- * Options in window.__autoplayOptions: { maps, warp, fight, walk, waves }.
+ * Options in window.__autoplayOptions: { maps, warp, fight, walk, waves, order }. `order` is the id of an
+ * odd order (src/game/orders.ts).
  */
 (() => {
   const X = window.__XENOCRYPT;
@@ -70,7 +71,8 @@
     // By way of another map, so that nothing of the last run is left
     if (E.activeSector.mapId === id) X.deployToMap(id === 'dock' ? 'airlock' : 'dock');
     E.savedTowers.clear();
-    X.deployToMap(id);
+    if (opt.order) E.deployToMap(id, false, opt.order);
+    else X.deployToMap(id);
     E.gameOver = false;
     await until(() => !E.director.active && E.mode === 'play');
   };

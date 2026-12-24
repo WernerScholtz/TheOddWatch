@@ -2,6 +2,7 @@ import type { GuideView } from './game/guide';
 import type { MissionHud, MissionMark } from './game/missions/types';
 import type { CharacterId } from './game/characters/roster';
 import type { PadBrand } from './game/pad/device';
+import type { OrderId } from './game/orders';
 import type { PatchId } from './game/patchwork';
 import type { GameSettings } from './game/settings';
 import type { SavedGameSummary } from './game/save';
@@ -116,6 +117,8 @@ export interface SectorClearReport {
   joined?: CharacterId;
   /** What was sewn on the quilt while it was held */
   sewn?: PatchId[];
+  /** It was an odd order, not a sector */
+  order?: OrderId;
   debriefSpeaker: RadioSpeaker;
   debriefText: string;
 }
@@ -432,6 +435,10 @@ export interface HudSnapshot {
   sentries: Array<{ id: number; tier: number; ammo: number; max: number; reload: number; firing: boolean }>;
   maxWaves: number;
   endless: boolean;
+  /** The odd order that is being carried out */
+  order: OrderId | null;
+  /** The gun is in the locker */
+  unarmed: boolean;
   endlessBest: number;
   difficulty: DifficultyId;
   waveActive: boolean;

@@ -2,6 +2,7 @@ import type { HudSnapshot, MapSummaryHud, MissionId, SectorId, SectorSummaryHud,
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from '../game/data';
 import { foundOn, notesOf } from '../game/notes';
 import { DIFFICULTIES, DIFFICULTY_MAP } from '../game/difficulty';
+import { ORDERS, ORDER_MAP, stampsOn } from '../game/orders';
 import { PATCH_MAP } from '../game/patchwork';
 import { CHARACTERS } from '../game/characters/roster';
 import { shiftRow } from './crewView';
@@ -64,7 +65,8 @@ function mapChooser(maps: MapSummaryHud[]): string {
   return `<h4>Choose a map</h4><ul class="dp-maps">${maps.map(row).join('')}</ul>`;
 }
 
-export function deckPlanMarkup(snap: HudSnapshot, everything: SectorSummaryHud[], sel: SectorSummaryHud): string {
+/** `orders` is the panel that takes the place of the briefing, as long as it is open */
+export function deckPlanMarkup(snap: HudSnapshot, everything: SectorSummaryHud[], sel: SectorSummaryHud, orders: string | null = null): string {
   const all = everything.filter((s) => !isMission(s.id));
   const missions = everything.filter((s) => isMission(s.id));
   const away = isMission(sel.id);
@@ -101,7 +103,7 @@ export function deckPlanMarkup(snap: HudSnapshot, everything: SectorSummaryHud[]
     ? `<div class="dp-report">
         <div class="dp-grade g-${r.grade}">${r.grade}</div>
         <div>
-          <h3>${esc(r.sectorName)} is ours${several(r.sectorId) && r.mapName ? `<small>${esc(r.mapName)}</small>` : ''}</h3>
+          <h3>${r.order ? `${esc(ORDER_MAP[r.order].title)}: carried out` : `${esc(r.sectorName)} is ours`}${several(r.sectorId) && r.mapName ? `<small>${esc(r.mapName)}</small>` : ''}</h3>
           <p class="dp-nums"><b>${r.kills}</b> aliens <b>${Math.round(r.coreHpPct)}%</b> core left <b>${Math.floor(r.durationSec / 60)}:${String(Math.round(r.durationSec % 60)).padStart(2, '0')}</b> on the clock <b class="gold">+${num(r.bonusScrap)}</b> scrap</p>
           <div class="dp-said">${r.debriefSpeaker === 'patch' ? renderPatchPortrait('happy') : renderSolarisPortrait()}<p>${esc(r.debriefText)}</p></div>
         </div>
@@ -114,7 +116,7 @@ export function deckPlanMarkup(snap: HudSnapshot, everything: SectorSummaryHud[]
             : ''
         }
         ${joiner || r.sewn?.length
-          ? `<div class="dp-more">${
+          ? `<div class="dp-more${joiner || r.unlockedWeapons.length + r.unlockedTowers.length > 0 ? '' : ' lone'}">${
               joiner ? `<div class="dp-joins" style="--c:${joiner.color}">${iconImg(`face:${joiner.id}`)}<p><b>${esc(joiner.shortName)} joins the watch</b>${esc(joiner.arrives)}</p></div>` : ''
             }${
               r.sewn?.length
@@ -158,7 +160,7 @@ export function deckPlanMarkup(snap: HudSnapshot, everything: SectorSummaryHud[]
         <div class="dp-foot">${shiftRow(snap)}<label class="dp-tour"><button type="button" class="switch${snap.showcaseAllSectorsUnlocked ? ' on' : ''}" data-act="toggle-showcase-sectors" aria-pressed="${Boolean(snap.showcaseAllSectorsUnlocked)}"><i></i></button>Open every sector (showcase)</label></div>
       </section>
 
-      <aside class="dp-brief">
+      ${orders ?? `<aside class="dp-brief">
         <h2>${esc(sel.name)}</h2>
         <p class="dp-line">${isMission(sel.id) ? MISSION_BRIEF[sel.id] : BRIEF[sel.id]}</p>
         ${isMission(sel.id) ? stageList(sel.id) : mapChooser(sel.maps)}
@@ -171,11 +173,11 @@ export function deckPlanMarkup(snap: HudSnapshot, everything: SectorSummaryHud[]
           ${facts.length > 0 ? `<p>${sentence(facts.join(', '))}</p>` : ''}
           ${
             ready
-              ? `<button class="mbtn big" data-act="deploy-selected">Deploy</button>${endless ? `<button class="mbtn" data-act="deploy-endless" title="No last wave. See how far you get.">Endless</button>` : ''}`
+              ? `<button class="mbtn big" data-act="deploy-selected">Deploy</button>${endless ? `<button class="mbtn" data-act="deploy-endless" title="No last wave. See how far you get.">Endless</button><button class="mbtn" data-orders="open" title="This map again, under rules of its own">Odd orders${stampsOn(sel.mapId) > 0 ? ` ${stampsOn(sel.mapId)}/${ORDERS.length}` : ''}</button>` : ''}`
               : `<button class="mbtn big" disabled>${away ? 'Out of reach' : 'Sealed'}</button><small>${away ? 'One place after the other. The way there leads through the last one.' : 'Hold the sectors next to it first.'}</small>`
           }
         </div>
-      </aside>
+      </aside>`}
     </div>`;
 }
 

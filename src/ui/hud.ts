@@ -11,6 +11,9 @@ import { fitNote } from './noteSheet';
 import { noteByKey, notesSignature, notesTabLabel, notesTabMarkup } from './notesTab';
 import { mountPatches, patchCard, quiltMarkup, quiltSignature, quiltTabLabel } from './quiltPage';
 import type { PatchId } from '../game/patchwork';
+import { type OrderId, isOrder } from '../game/orders';
+import { firstOrder, ordersMarkup } from './ordersView';
+import { MAP_MAP } from '../game/maps';
 import { hudZoom } from '../game/overview';
 import { PlayHud } from './playHud';
 import { SectorPlans } from './sectorPlans';
@@ -76,6 +79,8 @@ export class HudRenderer {
   private crewPick: CharacterId | null = null;
   /** The found note being read in the notes tab */
   private noteOpen: string | null = null;
+  /** The slip that is picked, while the odd orders are open instead of the briefing */
+  private orderPick: OrderId | null = null;
   /** The patch being looked at on the quilt */
   private patchPick: PatchId | null = null;
   private stagingSelectedSector: SectorId | null = null;
@@ -334,6 +339,7 @@ export class HudRenderer {
         snap.joined.join(),
         ALL_UPGRADES.filter((n) => n.branch === 'personal').map((n) => this.engine.upgrades.getRank(n.id)).join(''),
         this.noteOpen,
+        this.orderPick,
         notesSignature(),
         quiltSignature(),
         selectedId,
@@ -463,7 +469,10 @@ export class HudRenderer {
     const tabId = snap.mode === 'upgrades' ? 'upgrades' : this.stagingTab;
     let tabContentHtml = '';
     if (tabId === 'briefing') {
-      tabContentHtml = deckPlanMarkup(snap, summaries, selected);
+      // Only where the plain shift has been held already
+      const mayOrder = !ashore && (selected.cleared || showcaseAll);
+      if (!mayOrder) this.orderPick = null;
+      tabContentHtml = deckPlanMarkup(snap, summaries, selected, this.orderPick && ordersMarkup(selected, this.orderPick, this.engine.orderPay(this.orderPick, MAP_MAP[selected.mapId])));
     } else if (tabId === 'upgrades') {
       tabContentHtml = upgradeTreeMarkup(snap, this.engine.upgrades, this.treeNode);
     } else if (tabId === 'crew') {
@@ -587,6 +596,21 @@ export class HudRenderer {
         this.contentEl.querySelector<HTMLElement>(`[data-note="${this.noteOpen}"]`)?.focus({ preventScroll: true });
       };
     });
+    this.contentEl.querySelectorAll<HTMLElement>('[data-orders], [data-order]').forEach((el) => {
+      el.onclick = () => {
+        this.engine.playUiClick();
+        const snap = this.currentSnap;
+        const id = el.dataset.order;
+        if (isOrder(id)) this.orderPick = id;
+        else if (el.dataset.orders === 'open' && snap) {
+          const all = this.getSectorSummaries(snap);
+          this.orderPick = firstOrder(all.find((s) => s.id === this.resolveStagingSector(snap, all)) ?? all[0]);
+        } else this.orderPick = null;
+        this.forceRerender();
+        this.contentEl.querySelector<HTMLElement>(id ? `[data-order="${id}"]` : this.orderPick ? '[data-orders="close"]' : '[data-orders="open"]')?.focus({ preventScroll: true });
+      };
+    });
+
     mountPatches(this.contentEl);
     this.contentEl.querySelectorAll<HTMLElement>('[data-pick-patch]').forEach((el) => {
       const show = (): void => {
@@ -893,6 +917,10 @@ export class HudRenderer {
           this.engine.playUiClick();
           const snap = this.currentSnap;
           if (snap) this.engine.deployToSector(this.resolveStagingSector(snap, this.getSectorSummaries(snap)), true);
+        } else if (act === 'deploy-order') {
+          this.engine.playUiClick();
+          const snap = this.currentSnap;
+          if (snap && this.orderPick) this.engine.deployToSector(this.resolveStagingSector(snap, this.getSectorSummaries(snap)), false, this.orderPick);
         } else if (act === 'toggle-showcase-sectors') {
           this.engine.playUiClick();
           const next = !Boolean(this.currentSnap?.showcaseAllSectorsUnlocked);

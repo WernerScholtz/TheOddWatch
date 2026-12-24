@@ -304,6 +304,19 @@ const PLAY: Record<string, RadioLine[]> = {
 };
 
 /** Whoever stands still for long enough gets a bird on the head */
+/** Read out when an odd order begins: `orders.ts` */
+const ORDERED: Record<string, RadioLine[]> = {
+  order_plates: [['solaris', 'Somebody has taken the gravity out. I can see it in the corridor, in a bucket.'], ['patch', 'I will put it back in when it is dry.', 'happy']],
+  order_wash: [['solaris', 'I can hear rather a lot of very small footsteps.'], ['patch', 'They shrank. It says so on the label.', 'idle']],
+  order_print: [['patch', 'Solaris. The one in the door does not fit through the door.', 'hit'], ['solaris', 'It is trying very hard. One has to respect that.']],
+  order_drill: [['solaris', 'This is a drill. Please proceed calmly to whatever is furthest away from them.'], ['patch', 'I have brought the whistle.', 'happy']],
+  order_power: [['solaris', 'They have switched off everything with a plug. I am running on a battery, in case anybody wonders.'], ['patch', 'Shall I bring you a blanket?', 'idle'], ['solaris', 'Yes.']],
+  order_breaks: [['solaris', 'Your break begins now. Your break is over.'], ['patch', 'I had only just sat down.', 'hit']],
+  order_reply: [['solaris', 'Everybody has been copied in. Everybody.'], ['patch', 'Can they unsubscribe?', 'idle'], ['solaris', 'Nobody ever has.']],
+  order_wax: [['patch', 'Nobody walks on it for four hours. That is the rule.', 'happy'], ['solaris', 'They are coming in now, Patch.'], ['patch', 'With their SHOES on?', 'hit']],
+  order_quiet: [['solaris', 'No shooting until further notice. The sleepers have complained.'], ['patch', 'They are asleep.', 'idle'], ['solaris', 'They complained in their sleep.']],
+};
+
 const VISIT: Record<string, RadioLine[]> = {
   patch_visit: [
     ['patch', 'Solaris. There is a bird on my head.', 'hit'],
@@ -326,6 +339,7 @@ export const CREW_LINES: Record<string, RadioLine[]> = {
   ...Object.fromEntries(Object.entries(SHIFTS).flatMap(([who, all]) => all.map((l, i) => [`shift_${who}_${i}`, l]))),
   ...PLAY,
   ...VISIT,
+  ...ORDERED,
   ...Object.fromEntries(Object.entries(DOWN).map(([who, l]) => [`${who}_down`, l])),
   ...Object.fromEntries(
     Object.entries(TALKS).flatMap(([who, sectors]) => Object.entries(sectors).flatMap(([id, [arrival, talk]]) => [[`${who}_in_${id}`, arrival], [`${who}_talk_${id}`, talk]]))

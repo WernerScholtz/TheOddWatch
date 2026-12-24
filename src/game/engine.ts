@@ -146,6 +146,7 @@ import {
 } from './combatTypes';
 import type { DungeonVisuals } from '../world/dungeon';
 import { hitBy, markHit, scoreKill, streakAt, type ComboAward } from './combos';
+import { ORDER_MAP, type OrderId, PLAIN, isOrder, isStamped, rulesOf, stamp } from './orders';
 import { PATCHES, type PatchDef, type PatchId, Sewing, sewnCount } from './patchwork';
 import { ShaderKeep } from '../graphics/shaderKeep';
 import { Director, guestEnding, nurseryEnding, shoreEnding, missionArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
@@ -451,6 +452,7 @@ export class XenocryptEngine {
   private projectileMatCache = new Map<number, THREE.MeshBasicMaterial>();
   private acidProjMatCache = new Map<GooEffectKind, THREE.MeshPhysicalMaterial>();
   private tmpOverlayProj = new THREE.Vector3();
+  private readonly tmpGlide = new THREE.Vector3();
   private tmpMove = new THREE.Vector3();
   private tmpInteract = new THREE.Vector3();
   private tmpInteractDir = new THREE.Vector3();
@@ -505,6 +507,8 @@ export class XenocryptEngine {
   private playerDownTimer = 0;
   private playerDowns = 0;
   private playerKnock = new THREE.Vector3();
+  /** On a waxed floor: where his feet are going, whatever he wants */
+  private readonly glide = new THREE.Vector3();
   private launchTraps!: LaunchTraps;
   private readonly laserSights = new LaserSights();
   private readonly casings = new CasingPool((x, y, z) => this.sound.playCasing({ x, y, z }));
@@ -512,6 +516,11 @@ export class XenocryptEngine {
   private comboFeedId = 0;
   private difficulty: DifficultyId = 'custodian';
   private endless = false;
+  /** The odd order this map is played under, the rules that come with it, and what has been built for it */
+  private order: OrderId | null = null;
+  private rules = PLAIN;
+  private orderTowers: SavedTower[] = [];
+  private toldLocker = false;
   /** The run as it stood when the current wave was called */
   private waveCheckpoint: SaveGameData | null = null;
   private lastSave: SaveGameData | null = null;
@@ -1322,7 +1331,31 @@ export class XenocryptEngine {
   }
 
   private saveActiveSectorTowers(): void {
-    this.savedTowers.set(this.activeSector.mapId, this.serializeActiveTowers());
+    if (this.order) this.orderTowers = this.serializeActiveTowers();
+    else this.savedTowers.set(this.activeSector.mapId, this.serializeActiveTowers());
+  }
+
+  private giveOrder(id: OrderId | null, towers: SavedTower[] = []): void {
+    this.order = id;
+    this.rules = rulesOf(id);
+    this.orderTowers = towers;
+    this.shift.haste = this.rules.recharge;
+    this.launchTraps.gravity = this.rules.gravity;
+    this.launchTraps.slide = this.rules.waxed ? 1.35 : 1;
+    this.glide.set(0, 0, 0);
+    this.holdWeapon();
+  }
+
+  private holdWeapon(): void {
+    this.playerRig.setWeapon(this.activeWeapon);
+    if (this.rules.unarmed) this.playerRig.putAway();
+  }
+
+  /** Whatever was built for an order is only borrowed */
+  private payOrderBack(): void {
+    if (!this.pendingRun) this.saveActiveSectorTowers();
+    for (const t of this.orderTowers) this.scrap += t.investedScrap;
+    for (const t of [...this.towers, ...this.orderTowers]) t.investedScrap = 0;
   }
 
   private saveGame(): void {
@@ -1406,6 +1439,7 @@ export class XenocryptEngine {
       lastClearReport: this.lastClearReport,
       difficulty: this.difficulty,
       endless: this.endless,
+      order: this.order ? { id: this.order, towers: this.orderTowers } : undefined,
       seen: Array.from(this.seenIntros),
       endlessBest: Object.fromEntries(this.endlessBest),
       scrap: this.scrap,
@@ -1491,6 +1525,7 @@ export class XenocryptEngine {
 
     this.difficulty = data.difficulty && data.difficulty in DIFFICULTY_MAP ? data.difficulty : 'custodian';
     this.endless = Boolean(data.endless);
+    this.giveOrder(isOrder(data.order?.id) ? data.order.id : null, Array.isArray(data.order?.towers) ? data.order.towers : []);
     this.seenIntros = new Set(data.seen ?? []);
     this.endlessBest = new Map(Object.entries(data.endlessBest ?? {}) as Array<[MapId, number]>);
     this.scrap = Math.max(0, data.scrap);
@@ -1797,7 +1832,7 @@ export class XenocryptEngine {
     }
 
     if (restoreTowers) {
-      const saved = this.savedTowers.get(nextSector.mapId);
+      const saved = this.order ? this.orderTowers : this.savedTowers.get(nextSector.mapId);
       if (saved && saved.length > 0) {
         for (const s of saved) {
           // Saves from before a map was rebuilt may have a trap where a wall, a pit or a drone door now is: refund it
@@ -1995,12 +2030,12 @@ export class XenocryptEngine {
   }
 
   /** To the map of a sector that is chosen on the deck plan */
-  public deployToSector(sectorId: SectorId, endless = false): void {
-    if (SECTOR_MAP[sectorId]) this.deployToMap(this.mapFor(sectorId).mapId, endless);
+  public deployToSector(sectorId: SectorId, endless = false, order: OrderId | null = null): void {
+    if (SECTOR_MAP[sectorId]) this.deployToMap(this.mapFor(sectorId).mapId, endless, order);
   }
 
   /** To one particular map, which also becomes the chosen one of its sector */
-  public deployToMap(mapId: MapId, endless = false): void {
+  public deployToMap(mapId: MapId, endless = false, order: OrderId | null = null): void {
     this.sound.unlock();
     const def = MAP_MAP[mapId];
     if (!def) return;
@@ -2012,20 +2047,24 @@ export class XenocryptEngine {
     }
 
     this.chosenMaps.set(sectorId, mapId);
-    const switchingSector = this.activeSector.mapId !== mapId || this.mode !== 'play';
+    const switchingSector = this.activeSector.mapId !== mapId || this.mode !== 'play' || order !== this.order;
     this.gameOver = false;
     this.victory = false;
     this.paused = false;
     this.sound.setPaused(false);
 
     if (switchingSector || this.activeSectorWave > def.waves.length) {
-      this.loadSectorWorld(mapId, { savePrevious: this.mode === 'play', restoreTowers: true, unlockGear: true });
+      // What stands there belongs to the plain shift: an order begins on a clean deck, and leaves it as it was
+      const savePrevious = this.mode === 'play' && !this.order;
+      if (this.order) this.payOrderBack();
+      if (savePrevious) this.saveActiveSectorTowers();
+      this.giveOrder(order);
+      this.loadSectorWorld(mapId, { savePrevious: false, restoreTowers: true, unlockGear: true });
       this.wave = 1;
       this.activeSectorWave = 1;
       this.sectorStartElapsed = this.elapsed;
       this.sectorScrapEarned = 0;
       this.sectorKills = 0;
-    this.sectorSewn = [];
       this.sectorSewn = [];
       if (!this.clearedSectors.has(sectorId) && def.startingScrapBonus > 0 && this.sectorBestWaves(sectorId) === 0) {
         this.scrap += def.startingScrapBonus;
@@ -2047,9 +2086,10 @@ export class XenocryptEngine {
     this.seenIntros.add(seenKey);
     if (!firstVisit) this.briefOnRadio();
     this.showBanner(
-      def.name,
+      order ? ORDER_MAP[order].title : def.name,
       def.accentColor
     );
+    if (order) this.radio.enqueueOnce(`order_${order}`, { replace: true });
     if (firstVisit) this.playArrival();
     this.saveGame();
     this.emitHud();
@@ -2381,6 +2421,9 @@ export class XenocryptEngine {
     const spec = ALIEN_SPECIES[species];
     const rig = createAlienRig(species, this.tex);
     const strainDef = strain ? STRAINS[strain] : null;
+    // The title and the specimen lab know nothing of any orders
+    const rules = this.mode === 'play' && !spec.rooted ? this.rules : PLAIN;
+    rig.size = rules.size;
     const fadeMats = strain ? styleStrain(rig, strain) : [];
     const gates = sectorGates(this.activeSector);
     const used = this.mode === 'title' ? gates.map((g) => g.number) : gatesForWave(this.activeSector, this.activeSectorWave);
@@ -2394,7 +2437,7 @@ export class XenocryptEngine {
     this.gameplayGroup.add(rig.root);
 
     const inPlay = this.mode === 'play';
-    const maxHp = Math.round(spec.hp * this.activeWaveHpScale * (strainDef?.hp ?? 1) * (inPlay ? DIFFICULTY_MAP[this.difficulty].hp : 1));
+    const maxHp = Math.round(spec.hp * this.activeWaveHpScale * (strainDef?.hp ?? 1) * rules.hp * (inPlay ? DIFFICULTY_MAP[this.difficulty].hp : 1));
 
     const entity: AlienEntity = {
       id: this.nextEntityId++,
@@ -2411,8 +2454,8 @@ export class XenocryptEngine {
       pos: new THREE.Vector3(x, y, z),
       vel: new THREE.Vector3(),
       yaw: gate ? Math.atan2(gate.nx, gate.nz) : 0,
-      radius: spec.radius * (strainDef ? Math.sqrt(strainDef.scale) : 1),
-      speed: spec.speed * this.activeWaveSpeedScale * (strainDef?.speed ?? 1),
+      radius: spec.radius * Math.sqrt(rules.size * (strainDef?.scale ?? 1)),
+      speed: spec.speed * this.activeWaveSpeedScale * (strainDef?.speed ?? 1) * rules.speed,
       armor: spec.armor,
       flying: spec.flying,
       ranged: spec.ranged,
@@ -2525,6 +2568,7 @@ export class XenocryptEngine {
       },
       won: (game, by, at) => this.playedWell(game, by, at),
     });
+    this.loose.gravity = this.rules.gravity;
   }
 
   /** Birds, mice and moths, and how long whoever is on shift has been standing still */
@@ -3403,6 +3447,7 @@ export class XenocryptEngine {
     this.sound.setPaused(false);
     this.difficulty = difficulty;
     this.endless = false;
+    this.giveOrder(null);
     this.endlessBest.clear();
     this.unlockedSectors = new Set<SectorId>(['airlock']);
     this.clearedSectors.clear();
@@ -3433,6 +3478,7 @@ export class XenocryptEngine {
     this.sectorStartElapsed = this.elapsed;
     this.sectorScrapEarned = 0;
     this.sectorKills = 0;
+    this.sectorSewn = [];
     this.waveActive = false;
     this.wavePrepRemaining = XenocryptEngine.INITIAL_WAVE_PREP_SECONDS;
     this.wavePrepDuration = XenocryptEngine.INITIAL_WAVE_PREP_SECONDS;
@@ -3478,7 +3524,7 @@ export class XenocryptEngine {
     const def = sectorWaves[(this.activeSectorWave - 1) % sectorWaves.length];
     /** Endless: every pass through the sector's waves comes back harder */
     const over = Math.max(0, this.activeSectorWave - sectorWaves.length);
-    const swarm = DIFFICULTY_MAP[this.difficulty].count * (1 + over * 0.05);
+    const swarm = DIFFICULTY_MAP[this.difficulty].count * this.rules.count * (1 + over * 0.05);
     this.activeWaveHpScale = over > 0 ? Math.max(...sectorWaves.map((w) => w.hpScale ?? 1)) * (1 + over * 0.09) : (def.hpScale ?? 1);
     this.activeWaveSpeedScale = def.speedScale ?? 1;
     this.activeWaveBountyScale = def.bountyScale ?? 1;
@@ -3492,7 +3538,7 @@ export class XenocryptEngine {
       for (let i = 0; i < count; i++) {
         this.spawnQueue.push({
           species: e.species,
-          strain: strainForSpawn(this.activeSector.index, this.activeSectorWave, e.species, i),
+          strain: (e.species === 'drone' ? this.rules.drones : null) ?? strainForSpawn(this.activeSector.index, this.activeSectorWave, e.species, i),
           spawnAt: e.delay + (i * e.interval * e.count) / count,
           gate: gateForSpawn(e.gates ?? def.gates, entry, i),
         });
@@ -4141,7 +4187,7 @@ export class XenocryptEngine {
     this.sound.updatePlayerLaser(false, false, 1);
     const want = gun ?? (wasOwn ? this.shift.def.weapon : this.activeWeapon);
     this.activeWeapon = this.isWeaponUnlocked(want) ? want : this.shift.def.weapon;
-    next.setWeapon(this.activeWeapon);
+    this.holdWeapon();
     this.refitBarricades();
     this.caretaker.place(who !== 'patch');
   }
@@ -4409,7 +4455,7 @@ export class XenocryptEngine {
       this.sound.updatePlayerLaser(false, false, 1);
       this.shift.dropString();
       this.activeWeapon = id;
-      this.playerRig.setWeapon(id);
+      this.holdWeapon();
     }
     if (this.newlyUnlockedWeapon === id) {
       this.newlyUnlockedWeapon = null;
@@ -4431,10 +4477,10 @@ export class XenocryptEngine {
   }
 
   public selectBuild(type: TowerType | null): void {
-    if (type !== null && !this.unlockedTowers.has(type)) {
+    if (type !== null && !this.atHand(type)) {
       const spec = TOWER_MAP[type];
       this.sound.playError();
-      this.showBanner(`${spec.name} is still locked`, '#ffaa3b');
+      this.showBanner(this.unlockedTowers.has(type) ? `${spec.name} has been switched off to save electricity` : `${spec.name} is still locked`, '#ffaa3b');
       this.emitHud();
       return;
     }
@@ -4613,13 +4659,18 @@ export class XenocryptEngine {
     tw.rig = newRig;
   }
 
+  /** On the bench, and not switched off by an order */
+  private atHand(type: TowerType): boolean {
+    return this.unlockedTowers.has(type) && (this.rules.only?.includes(type) ?? true);
+  }
+
   /** What a new defense costs, after everything that makes it cheaper */
   public buildPrice(type: TowerType): number {
-    return Math.round(TOWER_MAP[type].cost * (1 - this.mods.buildDiscount) * (type === 'barricade' ? this.shift.stats.barricadeCost : 1));
+    return Math.round(TOWER_MAP[type].cost * this.rules.price * (1 - this.mods.buildDiscount) * (type === 'barricade' ? this.shift.stats.barricadeCost : 1));
   }
 
   private upgradePrice(type: TowerType, tier: 1 | 2): number {
-    return Math.round(TOWER_MAP[type].upgradeCosts[tier - 1] * (1 - this.mods.buildDiscount) * this.shift.stats.upgradeCost);
+    return Math.round(TOWER_MAP[type].upgradeCosts[tier - 1] * this.rules.price * (1 - this.mods.buildDiscount) * this.shift.stats.upgradeCost);
   }
 
   private upgradeAimedTower(): boolean {
@@ -5017,7 +5068,7 @@ export class XenocryptEngine {
 
   /** Through the defenses one after the other, starting with the one that was in the hand last */
   private stepBuild(step: number): void {
-    const have = TOWERS.filter((t) => this.unlockedTowers.has(t.type));
+    const have = TOWERS.filter((t) => this.atHand(t.type));
     if (!have.length) return;
     const i = have.findIndex((t) => t.type === (this.selectedBuild ?? this.lastBuild));
     const to = this.selectedBuild || i < 0 ? (i + step + have.length) % have.length : i;
@@ -5694,7 +5745,7 @@ export class XenocryptEngine {
   }
 
   private tryPlaceSelectedTower(): void {
-    if (!this.selectedBuild || !this.unlockedTowers.has(this.selectedBuild)) return;
+    if (!this.selectedBuild || !this.atHand(this.selectedBuild)) return;
     const spec = TOWER_MAP[this.selectedBuild];
     const cost = this.buildPrice(spec.type);
     const preview = this.currentBuildPreview;
@@ -6440,6 +6491,11 @@ export class XenocryptEngine {
       this.dashTimer = this.shift.dashing(dt, this.dashDir) ? this.dashTimer - dt : 0;
       nextX += this.dashDir.x * dashSpeed * dt;
       nextZ += this.dashDir.z * dashSpeed * dt;
+    } else if (this.rules.waxed) {
+      const grip = this.playerGrounded ? 1.7 : 0.6;
+      this.glide.lerp(this.tmpGlide.copy(move).multiplyScalar(speed * 1.12), 1 - Math.exp(-grip * dt));
+      nextX += this.glide.x * dt;
+      nextZ += this.glide.z * dt;
     } else if (moving) {
       nextX += move.x * speed * dt;
       nextZ += move.z * speed * dt;
@@ -6448,7 +6504,7 @@ export class XenocryptEngine {
     if (this.playerKnock.lengthSq() > 0.2) {
       nextX += this.playerKnock.x * dt;
       nextZ += this.playerKnock.z * dt;
-      this.playerKnock.multiplyScalar(Math.pow(0.004, dt));
+      this.playerKnock.multiplyScalar(Math.pow(this.rules.waxed ? 0.08 : 0.004, dt));
     }
 
     if (tow) {
@@ -6477,7 +6533,12 @@ export class XenocryptEngine {
 
     const spec = WEAPON_MAP[this.activeWeapon];
     const busy = this.selectedBuild !== null || this.removeMode || this.gameOver;
-    const trigger = this.leftMouseDown && !busy;
+    if (this.rules.unarmed && this.leftMouseDown && !busy && !this.toldLocker) {
+      this.showBanner('Your gun is in the locker', '#ffaa3b');
+      this.sound.playError();
+    }
+    this.toldLocker = this.leftMouseDown;
+    const trigger = this.leftMouseDown && !busy && !this.rules.unarmed;
     if (trigger && spec.id === 'welder') {
       this.laserBeamMesh.visible = false;
       this.laserBeamCore.visible = false;
@@ -6640,7 +6701,7 @@ export class XenocryptEngine {
       if (wasGrounded && this.playerVelY <= 0) this.coyoteTimer = XenocryptEngine.COYOTE_TIME;
       else if (this.coyoteTimer > 0) this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
 
-      this.playerVelY -= XenocryptEngine.PLAYER_GRAVITY * dt;
+      this.playerVelY -= XenocryptEngine.PLAYER_GRAVITY * this.rules.gravity * dt;
       pos.y += this.playerVelY * dt;
 
       const headroom = this.terrain.ceilingAt(pos.x, pos.z) - Math.max(XenocryptEngine.PLAYER_HEADROOM, this.shift.def.middle * 2 + 0.2);
@@ -7163,7 +7224,7 @@ export class XenocryptEngine {
         if (sector.id === 'airlock' && this.activeSectorWave === 2) this.unlockTower('mag_plate', { banner: true });
         this.activeSectorWave++;
         this.wave = this.activeSectorWave;
-        this.wavePrepDuration = Math.round(XenocryptEngine.BETWEEN_WAVE_PREP_SECONDS * DIFFICULTY_MAP[this.difficulty].prep);
+        this.wavePrepDuration = this.rules.breaks ?? Math.round(XenocryptEngine.BETWEEN_WAVE_PREP_SECONDS * DIFFICULTY_MAP[this.difficulty].prep);
         this.wavePrepRemaining = this.wavePrepDuration;
         this.lastPrepBeepSec = XenocryptEngine.BETWEEN_WAVE_PREP_SECONDS;
         if (this.mission) {
@@ -7175,6 +7236,8 @@ export class XenocryptEngine {
           this.packCamp();
           this.radio.enqueueOnce(`${sector.id}_won_${this.activeSectorWave - 1}`, { replace: true });
         }
+      } else if (this.order) {
+        this.finishOrder(this.order);
       } else {
         // SECTOR SECURED! Save persistent defenses, award bonus, compute report card,
         // unlock next sector(s), and open the Intermediate Staging Menu (or Victory on Atrium Finale)!
@@ -7264,6 +7327,53 @@ export class XenocryptEngine {
       this.saveGame();
       this.emitHud();
     }
+  }
+
+  /** The last wave under an odd order: paid, stamped, and everything that was built for it is given back */
+  private finishOrder(id: OrderId): void {
+    const def = ORDER_MAP[id];
+    const sector = this.activeSector;
+    const pay = this.orderPay(id, sector);
+    this.scrap += pay;
+    this.sectorScrapEarned += pay;
+    stamp(id, sector.mapId);
+    const corePct = Math.round((this.coreHp / Math.max(1, this.coreMaxHp)) * 100);
+    this.lastClearReport = {
+      sectorId: sector.id,
+      sectorName: sector.name,
+      mapId: sector.mapId,
+      mapName: sector.mapName,
+      nextSectorId: null,
+      nextSectorName: null,
+      wavesCleared: sector.waves.length,
+      totalWaves: sector.waves.length,
+      bonusScrap: pay,
+      totalScrapEarned: this.sectorScrapEarned,
+      kills: this.sectorKills,
+      coreHpPct: corePct,
+      durationSec: Math.max(1, Math.round(this.elapsed - this.sectorStartElapsed)),
+      grade: corePct >= 90 ? 'S' : corePct >= 70 ? 'A' : corePct >= 45 ? 'B' : 'C',
+      unlockedWeapons: [],
+      unlockedTowers: [],
+      sewn: [...this.sectorSewn],
+      order: id,
+      debriefSpeaker: def.done[0],
+      debriefText: def.done[1],
+    };
+    // It stays an order until the player goes somewhere else, so nothing here is mistaken for the plain shift
+    this.payOrderBack();
+    this.cleanupSwarm.deploy();
+    this.sound.musicStinger('victory');
+    this.sound.playPatchChirp('happy');
+    this.playerRig.triggerHappyBounce?.();
+    this.patchHappyTimer = 3.2;
+    this.sectorHeldTimer = 3.6;
+    this.showBanner(`${def.title}: carried out`, '#ffb45a');
+  }
+
+  /** The atrium pays for a whole ship, and that only once; so does a stamp */
+  public orderPay(id: OrderId, map: SectorDef): number {
+    return Math.round((Math.min(1700, map.clearBonusScrap) * ORDER_MAP[id].pay * (isStamped(id, map.mapId) ? 0.5 : 1)) / 10) * 10;
   }
 
   private updateTowers(dt: number): void {
@@ -8992,7 +9102,7 @@ export class XenocryptEngine {
           this.stepAlienTo(a, resolved.x, resolved.z);
         }
       }
-      a.vel.multiplyScalar(Math.pow(0.05, dt));
+      a.vel.multiplyScalar(Math.pow(this.rules.waxed ? 0.32 : 0.05, dt));
 
       const yawDirX = aiRes.forceYawDir ? aiRes.lookX : dx;
       const yawDirZ = aiRes.forceYawDir ? aiRes.lookZ : dz;
@@ -9687,6 +9797,7 @@ export class XenocryptEngine {
 
     dmg = Math.max(1, dmg);
     a.hp -= dmg;
+    if (this.rules.share > 0 && dmg >= 6 && !rooted && !this.replying) this.replyToAll(a, dmg * this.rules.share, source, sourceTower);
     const hitKind = impulse?.kind ?? 'generic';
     const hitKey =
       impulse?.key ??
@@ -9731,6 +9842,20 @@ export class XenocryptEngine {
       return;
     }
     if (a.hp <= 0) this.fall(a, hitKey, sourceTower, source, impulse);
+  }
+
+  private replying = false;
+
+  /** An order that hands every hard hit round to whoever stands close by */
+  private replyToAll(a: AlienEntity, part: number, source: 'player' | 'tower', by?: TowerEntity): void {
+    this.replying = true;
+    let n = 0;
+    for (const o of this.aliens) {
+      if (o === a || o.dead || Math.abs(o.pos.x - a.pos.x) > 5 || Math.hypot(o.pos.x - a.pos.x, o.pos.z - a.pos.z) > 5 || !this.exposed(o)) continue;
+      this.damageAlien(o, part, true, false, source, by, { kind: 'arc', dirX: o.pos.x - a.pos.x, dirZ: o.pos.z - a.pos.z, strength: 0.4 });
+      if (++n >= 8) break;
+    }
+    this.replying = false;
   }
 
   /** Dies here and now. Without a `hitKey` nobody gets anything for it. */
@@ -9815,7 +9940,7 @@ export class XenocryptEngine {
   private payFor(a: AlienEntity, hitKey: string, sourceTower?: TowerEntity): void {
     const spec = ALIEN_SPECIES[a.species];
     const bounty = Math.round(
-      spec.bounty * this.mods.scrapMult * this.activeWaveBountyScale * (a.strain ? STRAINS[a.strain].bounty : 1) * DIFFICULTY_MAP[this.difficulty].scrap
+      spec.bounty * this.mods.scrapMult * this.activeWaveBountyScale * (a.strain ? STRAINS[a.strain].bounty : 1) * this.rules.bounty * DIFFICULTY_MAP[this.difficulty].scrap
     );
     this.scrap += bounty;
     this.sectorScrapEarned += bounty;
@@ -10579,7 +10704,7 @@ export class XenocryptEngine {
             });
             if (p.knockback && !a.flying && a.species !== 'juggernaut' && a.species !== 'matriarch') {
               const kd = p.vel.clone().setY(0).normalize();
-              a.vel.addScaledVector(kd, p.knockback * 1.4);
+              a.vel.addScaledVector(kd, p.knockback * (this.rules.waxed ? 2.4 : 1.4));
             }
             this.spawnDirectHitFX(impactKind, p.pos, stepDir, hex);
             if (!a.dead && (p.weaponId === 'rivet' || p.weaponId === 'thornbow')) this.shift.onHit(a, p.weaponId, p.pulled ?? 0, stepDir);
@@ -11761,7 +11886,7 @@ export class XenocryptEngine {
     const def = waves[(this.activeSectorWave - 1) % waves.length];
     if (!def) return null;
     const counts = new Map<AlienSpeciesId, number>();
-    const swarm = DIFFICULTY_MAP[this.difficulty].count * (1 + Math.max(0, this.activeSectorWave - waves.length) * 0.05);
+    const swarm = DIFFICULTY_MAP[this.difficulty].count * this.rules.count * (1 + Math.max(0, this.activeSectorWave - waves.length) * 0.05);
     for (const e of def.entries) {
       const n = e.species === 'matriarch' ? e.count : Math.max(1, Math.round(e.count * swarm));
       counts.set(e.species, (counts.get(e.species) ?? 0) + n);
@@ -11802,6 +11927,8 @@ export class XenocryptEngine {
       wave: this.activeSectorWave,
       maxWaves: this.activeSector.waves.length,
       endless: this.endless,
+      order: this.order,
+      unarmed: this.rules.unarmed,
       endlessBest: this.endlessBest.get(this.activeSector.mapId) ?? 0,
       difficulty: this.difficulty,
       waveActive: this.waveActive || this.sectorHeldTimer > 0,
@@ -11836,7 +11963,7 @@ export class XenocryptEngine {
       activeWeapon: this.activeWeapon,
       unlockedWeapons: loadout(this.shift.def.weapon).filter((w) => this.isWeaponUnlocked(w.id)).map((w) => w.id),
       newlyUnlockedWeapon: this.newlyUnlockedWeapon,
-      unlockedTowers: Array.from(this.unlockedTowers),
+      unlockedTowers: Array.from(this.unlockedTowers).filter((t) => this.atHand(t)),
       newlyUnlockedTowers: Array.from(this.newlyUnlockedTowers),
       selectedBuild: this.selectedBuild,
       removeMode: this.removeMode,

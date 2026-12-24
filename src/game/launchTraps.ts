@@ -59,6 +59,10 @@ interface Grenade {
 
 /** Everything that throws aliens around: plates, rams, charges, grenades, and the flight itself */
 export class LaunchTraps {
+  /** Part of the usual */
+  gravity = 1;
+  /** How far everything is thrown, next to the usual */
+  slide = 1;
   private readonly grenades: Grenade[] = [];
   private readonly grenadeGeo = new THREE.CapsuleGeometry(0.11, 0.14, 4, 10);
   private readonly grenadeMat = new THREE.MeshStandardMaterial({ color: 0x20262e, emissive: 0x3fd8ff, emissiveIntensity: 2.2, roughness: 0.4, metalness: 0.6 });
@@ -77,7 +81,7 @@ export class LaunchTraps {
       a.stunTimer = Math.max(a.stunTimer, 0.25);
       return;
     }
-    a.vel.set((dx / l) * out * k, 0, (dz / l) * out * k);
+    a.vel.set((dx / l) * out * k * this.slide, 0, (dz / l) * out * k * this.slide);
     a.crushPhase = 'none';
     a.crushAmount = 0;
     a.crushRecover = 0;
@@ -110,7 +114,7 @@ export class LaunchTraps {
     const terrain = this.host.terrain();
     const src = f.fromPlayer ? 'player' : 'tower';
     f.time += dt;
-    f.vy -= GRAVITY * dt;
+    f.vy -= GRAVITY * this.gravity * dt;
     f.tiltX += f.spinX * dt;
     f.tiltZ += f.spinZ * dt;
     const r = getAlienPhysicalRadius(a.radius) * 0.7;

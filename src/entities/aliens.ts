@@ -164,6 +164,8 @@ export interface AlienVisualRig {
   draw: DrawUniforms;
   weakSpotMesh?: THREE.Object3D;
   species: AlienSpeciesId;
+  /** Of the whole body, 1 is what the species has */
+  size?: number;
   baseY: number;
   hitFlash: number;
   crushSquash?: number;
@@ -6308,8 +6310,8 @@ export function stepSlungAlien(
     rig.crushSquash = (rig.crushSquash ?? 0) * Math.exp(-dt * 3);
     const sy = THREE.MathUtils.lerp(1, Math.min(0.58, getCrushMinScaleY(rig.species) * 1.18), rig.crushSquash);
     const sxz = Math.min(1.42, 1 / Math.sqrt(Math.max(0.24, sy)));
-    rig.root.scale.set(sxz, sy, sxz);
-  } else rig.root.scale.setScalar(1);
+    rig.root.scale.set(sxz, sy, sxz).multiplyScalar(rig.size ?? 1);
+  } else rig.root.scale.setScalar(rig.size ?? 1);
   const root = rig.root;
   root.position.set(b.pos.x, b.pos.y - b.lift, b.pos.z);
   root.rotation.set(0, b.yaw, 0);
@@ -6384,9 +6386,9 @@ export function updateAlienRigAnimation(
     if (cs > 0.01) {
       const sy = THREE.MathUtils.lerp(1, Math.min(0.58, getCrushMinScaleY(rig.species) * 1.18), cs);
       const sxz = Math.min(1.42, 1 / Math.sqrt(Math.max(0.24, sy)));
-      rig.root.scale.set(sxz, sy, sxz);
+      rig.root.scale.set(sxz, sy, sxz).multiplyScalar(rig.size ?? 1);
     } else {
-      rig.root.scale.setScalar(1);
+      rig.root.scale.setScalar(rig.size ?? 1);
     }
     const maxSpeed = applyRagdollDeathStep(rig, safeDt, p);
 
@@ -6465,7 +6467,7 @@ export function updateAlienRigAnimation(
     : stretchY;
   const invSqrtY = Math.min(1.52, 1 / Math.sqrt(Math.max(0.24, effectiveSy)));
 
-  rig.root.scale.set(invSqrtY, effectiveSy, invSqrtY);
+  rig.root.scale.set(invSqrtY, effectiveSy, invSqrtY).multiplyScalar(rig.size ?? 1);
   rig.body.scale.set(1, 1, 1);
 
   const struggleSway = recover > 0.01 ? Math.sin(t * 17.5) * 0.11 * recover : 0;

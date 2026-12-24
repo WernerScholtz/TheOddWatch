@@ -1,0 +1,97 @@
+/* ============ ODD ORDERS ============
+   Slips from a printer that nobody can switch off, with what people have written on them since. */
+.od .od-back {
+  align-self: flex-start;
+  margin-bottom: 8px;
+  padding: 2px 0;
+  border: 0;
+  color: var(--dim);
+  background: none;
+  font: 500 16px var(--font-ui);
+}
+.od .od-back::before { content: '\2039\00a0'; }
+.od .od-back:is(:hover, :focus-visible) { color: var(--bone); }
+.od-list {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 14px 0 0;
+  list-style: none;
+}
+.menu .od-list button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 58px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 1px;
+  color: #333a34;
+  background: repeating-linear-gradient(180deg, #eeeee2 0 15px, #dbe7d4 15px 30px);
+  font: 600 15.5px/1.12 var(--font-ui);
+  text-align: center;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 5px 9px rgba(0, 0, 0, 0.3);
+  transform: rotate(calc(var(--r) * 0.25deg));
+  transition: transform 0.13s ease-out, filter 0.13s ease-out;
+}
+.menu .od-list button:hover { filter: brightness(1.07); transform: translateY(-2px); }
+.menu .od-list button[aria-pressed='true'] { outline: 3px solid var(--amber); outline-offset: 2px; }
+.od-list i {
+  position: absolute;
+  right: 5px;
+  bottom: -4px;
+  padding: 0 6px 1px;
+  border: 2px solid #a8322a;
+  border-radius: 3px;
+  color: #a8322a;
+  background: rgba(238, 238, 226, 0.86);
+  font: 700 13px/1.15 var(--font-ui);
+  transform: rotate(-7deg);
+}
+.od-slip {
+  position: relative;
+  margin-top: 16px;
+  padding: 16px 40px 14px;
+  color: #3b423c;
+  background:
+    linear-gradient(90deg, transparent 25px, rgba(70, 80, 70, 0.35) 25px 26px, transparent 26px calc(100% - 26px), rgba(70, 80, 70, 0.35) calc(100% - 26px) calc(100% - 25px), transparent calc(100% - 25px)),
+    linear-gradient(90deg, #f1f0e6 25px, transparent 25px calc(100% - 25px), #f1f0e6 calc(100% - 25px)),
+    repeating-linear-gradient(180deg, transparent 0 40px, rgba(120, 178, 122, 0.28) 40px 80px),
+    #f1f0e6;
+  font: 500 15.5px/20px Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  letter-spacing: -0.03em;
+  mask:
+    radial-gradient(circle 4.5px at 13px 10px, transparent 96%, #000) 0 0 / 50% 20px repeat-y,
+    radial-gradient(circle 4.5px at calc(100% - 13px) 10px, transparent 96%, #000) 100% 0 / 50% 20px repeat-y;
+}
+.od-slip small { font-size: 14px; opacity: 0.75; }
+.od-slip h3 { margin: 0 0 8px; font: 700 18px/22px inherit; font-family: inherit; }
+.od-pen {
+  margin-top: 10px;
+  color: var(--ink, #26304a);
+  font: var(--weight, 700) 21px/1.2 var(--hand, 'Bradley Hand', 'Segoe Print', 'Ink Free', cursive);
+  letter-spacing: 0;
+  transform: rotate(-1.2deg);
+}
+.od-pen em { margin-left: 10px; font-size: 0.86em; font-style: normal; opacity: 0.8; }
+.od-pen em::before { content: '/ '; }
+.od-pen.od-block { --hand: 'Chalkboard SE', 'Comic Sans MS', 'Comic Neue', cursive; --weight: 400; --ink: #2f4f96; }
+/* She has no hands: she prints on what has already been printed */
+.od-pen.od-green { --hand: Menlo, Consolas, monospace; --weight: 700; --ink: #1f7a55; font-size: 16.5px; transform: none; }
+.od-stamp {
+  position: absolute;
+  right: 44px;
+  top: 14px;
+  padding: 3px 12px 5px;
+  border: 3px solid #a8322a;
+  border-radius: 5px;
+  color: #a8322a;
+  font: 700 22px/1 var(--font-display);
+  letter-spacing: 0.02em;
+  transform: rotate(8deg);
+  opacity: 0.86;
+  mix-blend-mode: multiply;
+}
+.od-means { margin: 14px 0 10px; font-size: 18px; line-height: 1.38; }
+.menu .od .dp-go .big small { margin-left: 12px; width: auto; color: inherit; font: 500 17px var(--font-ui); opacity: 0.75; }

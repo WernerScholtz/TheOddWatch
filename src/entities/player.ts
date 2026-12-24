@@ -16,6 +16,8 @@ export interface PlayerVisualRig {
   muzzleWorldPos: () => THREE.Vector3;
   muzzleLight: THREE.PointLight;
   setWeapon: (id: WeaponId) => void;
+  /** Empty hands until the next `setWeapon` */
+  putAway: () => void;
   triggerRecoil: () => void;
   updateAnim: (
     t: number,
@@ -1660,6 +1662,9 @@ export function createPlayerRig(ground: () => PatchGround | null = () => null): 
     muzzleWorldPos,
     muzzleLight,
     setWeapon,
+    putAway: () => {
+      weapons[currentWeapon].group.visible = false;
+    },
     triggerRecoil,
     updateAnim,
     setMood,

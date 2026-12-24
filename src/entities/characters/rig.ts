@@ -57,6 +57,7 @@ export function assembleRig(walker: Walker, top: Gunner, extra: RigExtras): Play
     muzzleWorldPos: () => top.muzzle(),
     muzzleLight: top.muzzleLight,
     setWeapon: (id) => top.setWeapon(id),
+    putAway: () => top.putAway(),
     triggerRecoil: () => top.kick(),
     setMood: (m) => {
       mood = m;

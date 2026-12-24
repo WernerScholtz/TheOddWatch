@@ -12,6 +12,7 @@ import type {
 import { SHORTEST, type RoutePreference } from '../world/pathfinding';
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from './data';
 import type { CharacterId } from './characters/roster';
+import type { OrderId } from './orders';
 import { ALL_UPGRADES } from './upgrades';
 import { MAP_MAP, placeName } from './maps';
 import { SECTORS, SECTOR_MAP } from './sectors';
@@ -80,6 +81,8 @@ export interface SaveGameData {
   lastClearReport: SectorClearReport | null;
   difficulty?: DifficultyId;
   endless?: boolean;
+  /** An odd order in the middle of it, with what has been built for it */
+  order?: { id: OrderId; towers: SavedTower[] };
   /** Creatures and sectors whose introduction has played */
   seen?: string[];
   endlessBest?: Partial<Record<MapId, number>>;

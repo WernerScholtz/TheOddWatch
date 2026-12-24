@@ -12,6 +12,7 @@ import { Minimap } from './minimap';
 import type { MissionHud } from '../game/missions/types';
 import { mapLegendMarkup } from './defenseMarks';
 import { findNote } from '../game/notes';
+import { ORDER_MAP } from '../game/orders';
 import { fitNote, noteMarkup } from './noteSheet';
 import { mountPatches, patchImg } from './quiltPage';
 import { renderSpeaker, speakerName } from './portraits';
@@ -50,7 +51,7 @@ export class PlayHud {
       <div class="ph-cross" data-r="cross"><i></i><i></i><i></i><i></i><b data-r="hit"></b></div>
 
       <section class="ph-core" aria-label="Core">
-        <div class="ph-core-head"><span data-r="sector"></span></div>
+        <div class="ph-core-head"><span data-r="sector"></span><b data-r="order"></b></div>
         <div class="ph-core-row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5 20 12l-8 10.5L4 12z"/></svg><span class="ph-core-num" data-r="coreNum"></span></div>
         <div class="ph-bar core"><i data-r="coreFill"></i><u data-r="shieldFill"></u></div>
         <div class="ph-tools interactive" data-r="tools">
@@ -216,6 +217,7 @@ export class PlayHud {
   }
 
   private updateCore(s: HudSnapshot): void {
+    this.text('order', s.order ? ORDER_MAP[s.order].title : '');
     this.text('sector', s.mission ? `Crumb, ${s.placeName ?? s.playerZone}` : (s.placeName ?? s.playerZone));
     this.text('coreNum', num(s.coreHp));
     const k = s.coreHp / Math.max(1, s.coreMaxHp);
@@ -456,7 +458,12 @@ export class PlayHud {
 
   private updateWeapon(s: HudSnapshot): void {
     const w = WEAPON_MAP[s.activeWeapon];
-    this.set('gun', s.activeWeapon, () => {
+    this.set('gun', s.unarmed ? 'locker' : s.activeWeapon, () => {
+      this.el('gunPic').hidden = this.el('gunList').hidden = s.unarmed;
+      if (s.unarmed) {
+        this.el('gunName').innerHTML = '<strong>In the locker</strong><span>Quiet hours</span>';
+        return;
+      }
       this.el('gunName').innerHTML = `<strong>${esc(w.name)}</strong><span>${esc(w.role)}</span>`;
       this.el('gunPic').innerHTML = iconImg('hero:' + w.id);
     });
@@ -465,7 +472,7 @@ export class PlayHud {
       const btn = this.el('gunList').children[i] as HTMLElement;
       this.set('w' + i, `${have.has(x.id) ? 'have' : ''} ${x.id === s.activeWeapon ? 'on' : ''} ${s.newlyUnlockedWeapon === x.id ? 'fresh' : ''}`, (v) => (btn.className = `ph-gun ${v}`));
     });
-    this.show('gunList', have.size > 1);
+    this.show('gunList', have.size > 1 && !s.unarmed);
   }
 
   private updatePrompts(s: HudSnapshot): void {

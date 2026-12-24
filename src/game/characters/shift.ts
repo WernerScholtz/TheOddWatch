@@ -97,6 +97,8 @@ export class Shift {
   private slam: { phase: 'wind' | 'dive'; t: number; from: number } | null = null;
   private readonly rammed = new Set<number>();
   private hook: Hook | null = null;
+  /** How much faster than usual the ability comes back */
+  haste = 1;
   private readonly soaps: Array<{ x: number; y: number; z: number; until: number }> = [];
   private readonly tuned = new Map<number, number>();
   private tuning: { id: number; t: number } | null = null;
@@ -749,7 +751,7 @@ export class Shift {
     const { host, stats } = this;
     const now = host.now();
     if (this.charges < stats.abilityCharges) {
-      this.recharge += dt / stats.abilityCooldown;
+      this.recharge += (dt * this.haste) / stats.abilityCooldown;
       if (this.recharge >= 1) {
         this.charges++;
         this.recharge = this.charges < stats.abilityCharges ? this.recharge - 1 : 0;

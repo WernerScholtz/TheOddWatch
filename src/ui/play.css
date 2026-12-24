@@ -143,6 +143,11 @@
 .ph-core-head {
   color: rgba(238, 240, 236, 0.75);
 }
+.ph-core-head b:not(:empty) {
+  display: block;
+  color: var(--amber);
+  font-weight: 600;
+}
 .ph-core-row {
   display: flex;
   align-items: center;

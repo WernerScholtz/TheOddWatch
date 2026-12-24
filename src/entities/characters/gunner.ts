@@ -183,6 +183,10 @@ export class Gunner {
     this.muzzleLight.color.set(WEAPON_MAP[id].color);
   }
 
+  putAway(): void {
+    for (const w of this.weapons.values()) w.group.visible = false;
+  }
+
   kick(): void {
     const w = WEAPON_MAP[this.weapon];
     this.recoil = 1;

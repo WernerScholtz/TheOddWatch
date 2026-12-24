@@ -91,6 +91,8 @@ export class LooseThings {
   private readonly last = new Map<number, [number, number]>();
   private readonly eye = new THREE.Vector3(Infinity, 0, 0);
   private readonly blobs: SoftBlobs;
+  /** Part of the usual */
+  gravity = 1;
   private readonly scores = new Map<LooseGame, { won: boolean; side: number }>();
   private dirty = true;
   private t = 0;
@@ -237,7 +239,7 @@ export class LooseThings {
     const { terrain } = this.host;
     const { pos, v, w, kind } = t;
     const [px, pz] = [pos.x, pos.z];
-    v.y -= GRAVITY * dt;
+    v.y -= GRAVITY * this.gravity * dt;
     pos.addScaledVector(v, dt);
     const spin = w.length();
     if (spin > 45) w.multiplyScalar(45 / spin);
