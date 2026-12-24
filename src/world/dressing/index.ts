@@ -9,13 +9,14 @@ import { buildChains } from '../wallChains';
 import { sectorGridToWorld } from '../../game/sectors';
 import { BENCH } from '../../game/maps/bench';
 import { benchDressing } from './bench';
+import { corner } from './corner';
 import type { Dressing } from './dressing';
 import { quarters } from './quarters';
 
 export type { Dressing } from './dressing';
 
 /** Maps without a dressing get the random clutter of `sectorDressing.ts` */
-const DRESSINGS: Partial<Record<MapId, Dressing>> = { quarters };
+const DRESSINGS: Partial<Record<MapId, Dressing>> = { corner, quarters };
 
 if (BENCH) DRESSINGS['bench' as MapId] = benchDressing(BENCH);
 

@@ -1,7 +1,7 @@
 import { crate, jerrycan, mug, stool } from '../props/basics';
 import { warningTape, waterLeak, rubbleHeap, brokenFurniture, scorchMark, shellCasings, sparkingCables, collapsedCeiling, improvisedBarricade } from '../props/damage';
 import { planter, pottedPlant, raisedBed, wateringCan } from '../props/gardenGrowing';
-import { blanketHeap, armchair, beanbag, bookcase, braidedRug, bunkBed, chestOfDrawers, coffeeTable, crewBed, curtains, cushion, desk, diningTable, floorLamp, footstool, nightstand, pendantLamp, ragRug, rockingChair, roundRug, rug, sideTable, sofa, stringLights, tableLamp, wallDesk, wallShelf, wingChair, woodChair, woodenBed, cafeCurtain, deskLamp } from '../props/home';
+import { blanketHeap, armchair, beanbag, bookcase, braidedRug, bunkBed, chestOfDrawers, coffeeTable, crewBed, curtains, cushion, desk, diningTable, floorLamp, footstool, nightstand, pendantLamp, ragRug, rockingChair, roundRug, rug, sideTable, sofa, stringLights, tableLamp, wallDesk, wallShelf, wingChair, woodChair, woodenBed, deskLamp } from '../props/home';
 import { bootRow, clothesHorse, clothesRail, foldedCloth, ironingBoard, laundryBasket, slippers, wardrobe, washingLine, wellingtons, workBoots } from '../props/homeClothes';
 import { chilliJar, chilliLedger, cooker, extractorHood, foodBox, fridge, jarRow, kettle, kitchenUnit, longTable, mokaPot, panRail, placeSetting, plateStack, pot, spiceRack, tinStack, utensilJar } from '../props/homeKitchen';
 import { bathTowel, bathroomQueue, housePlant, mirrorCabinet, pictureFrame, recordPlayer, showerStall, televisionSet, toiletCubicle, toothbrushMug, toyBox, vintageRadio, vinylStack, wallClock, washBasin, washingMachine } from '../props/homeRooms';
@@ -26,7 +26,7 @@ import type { RoomWish } from '../stage/wallRuns';
 import { STYLED } from '../walls/kit';
 import { type CabinPaint, cabinWalls } from '../walls/streetCabins';
 import type { Dressing } from './dressing';
-import { type RoomLook, type WallThing, type Walls, alongWalls, arc, cradle, homely, patchWasHere } from './scenes';
+import { type RoomLook, type WallThing, type Walls, alongWalls, arc, cradle, homely, patchWasHere, upstairs, upstairsWindows } from './scenes';
 
 /**
  * Crew quarters: the street where the First Watch lived. Patch keeps every cabin the way it was left, hoovered,
@@ -35,8 +35,6 @@ import { type RoomLook, type WallThing, type Walls, alongWalls, arc, cradle, hom
  * laid again every year for sixty-four people.
  */
 
-/** Upstairs windows: shallow, lit, curtains half drawn */
-const upstairs = (id: string, col: number, row: number, w = 2, depth = 2.2): RoomWish => ({ id, at: [col, row], w, h: 1.7, sill: 5.1, floor: 4.5, roomW: w + 1.2, roomH: 2.7, depth });
 const cabin = (id: string, col: number, row: number, over: Partial<RoomWish> = {}): RoomWish => ({ id, at: [col, row], w: 3.6, h: 2.7, depth: 4.2, roomW: 5.6, roomH: 3, ...over });
 
 const UP = [17.4, 19, 20.6, 22.2, 23.8, 25.4, 27, 28.6];
@@ -735,31 +733,6 @@ function deadEnds(stage: Stage): void {
   }
 }
 
-/** Curtains, a lamp and one thing that tells who lives there: enough for a window one looks up to */
-function windows(stage: Stage): void {
-  const cloths = [0x8a4a34, 0x4a6a72, 0x8a7a3a, 0x5a6a4a, 0x6a4a5a, 0x9a8a6a];
-  const papers = [0x8a7f68, 0x6f8268, 0x7f6a5c, 0x5f7378, 0x8a7a4a];
-  UPSTAIRS.forEach((wish, i) => {
-    stage.room(wish.id, (r) => {
-      const dark = i % 5 === 3;
-      r.shell({ wall: M.paper(papers[i % 5]), floor: M.wood(0x5a4028), ceiling: M.paint(0x8a8678, { metal: 0 }), frame: M.paint(0xa39b84, { metal: 0, wear: 0.4 }), glass: M.glass(0x2c3538, 0.12), proud: 0.2 });
-      const back = -r.depth;
-      if (!dark) r.light(0, 2.1, back * 0.45, i % 7 === 2 ? 0xbcd4e0 : 0xffc27c, 1.5, 5);
-      if (i % 3 === 2) r.put(cafeCurtain(r.fit.openW, 0.8, cloths[i % 6], i), 0, -0.14, 0, { y: 1.5, solid: false });
-      else r.put(curtains(r.fit.openW + 0.3, 1.8, cloths[i % 6], dark ? 0.15 : 0.4 + (i % 4) * 0.15, i), 0, -0.14, 0, { y: 2.35, solid: false });
-      if (dark) return;
-      r.put(pendantLamp(cloths[(i + 2) % 6], 0.5, i % 2 ? 'fabric' : 'enamel'), 0.2, back * 0.5, 0, { y: r.h, solid: false });
-      const kind = i % 6;
-      if (kind === 0) r.put(bookcase(1.6, 2.1, 0x54371f, 'books', i), 0, back + 0.2);
-      if (kind === 1) r.put(wallShelf(1.5, 0x54371f, 'treasures', i), 0, back + 0.01, 0, { y: 1.4 }).put(pinnedNotice('skating'), 0, back + 0.02, 0, { y: 2.1 });
-      if (kind === 2) r.put(pottedPlant('spider', 0.13, 0x9a5a38, i), -0.5, -0.3, 0, { y: 0.62 }).put(pottedPlant('daisy', 0.12, 0x7a7a6a, i), 0.4, -0.3, 0, { y: 0.62 }).put(pinnedNotice('atrium'), 0.2, back + 0.02, 0, { y: 1.9 });
-      if (kind === 3) r.put(pictureFrame(0.62, 0.46, 'sea'), 0, back + 0.02, 0, { y: 1.7 }).put(paperStar('string', i), 0.4, back * 0.4, 0, { y: r.h - 0.05 });
-      if (kind === 4) r.put(coatHooks(1.2, 4), 0, back + 0.02, 0, { y: 1.8 });
-      if (kind === 5) r.put(pinnedNotice('tram'), -0.4, back + 0.02, 0, { y: 1.7 }).put(wallClock('sunburst', 9, 42), 0.5, back + 0.02, 0, { y: 1.8 });
-    });
-  });
-}
-
 export const quarters: Dressing = {
   without: [...STYLED],
   decks: { plaza: { name: 'hotel', colors: [0x24383c, 0x8a6a34, 0x5a241f, 0x7c7660] }, sanctum: { name: 'parquet', colors: [0x6e4a2a] }, hive: { name: 'lino' } },
@@ -787,7 +760,7 @@ export const quarters: Dressing = {
     lobbies(stage);
     islands(stage);
     deadEnds(stage);
-    windows(stage);
+    upstairsWindows(stage, UPSTAIRS);
     stage.wall(29.8, 11.2, 1.2, (w) => w.put(lullabySpeaker('small'), 0, 0.3, 0, { y: 3, solid: false }));
     alongWalls(stage, HALLWAY, { every: [1, 2] });
   },

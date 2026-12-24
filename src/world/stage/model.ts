@@ -27,6 +27,18 @@ export class MeshData {
   idx = new Uint32Array(1024);
   verts = 0;
   count = 0;
+  /**
+   * Runs of triangles that belong to one part, as [end, size, end, size, ...]: `size` is half its longest side in
+   * metres. From far away the stage draws only the large parts; `Infinity` is always drawn.
+   */
+  readonly spans: number[] = [];
+
+  /** Closes the run of triangles since the last one */
+  span(from: number, size: number): void {
+    const last = this.spans.length ? this.spans[this.spans.length - 2] : 0;
+    if (from > last) this.spans.push(from, Infinity);
+    if (this.count > from) this.spans.push(this.count, size);
+  }
 
   private room(v: number, i: number): void {
     if (this.verts + v > this.print.length) {
@@ -123,8 +135,13 @@ export class MeshData {
       this.idx[this.count + i + 1] = base + o.idx[i + (flip ? 2 : 1)];
       this.idx[this.count + i + 2] = base + o.idx[i + (flip ? 1 : 2)];
     }
+    const from = this.count;
     this.verts += o.verts;
+    if (this.spans.length ? this.spans[this.spans.length - 2] < from : from > 0) this.spans.push(from, Infinity);
+    const k = Math.cbrt(Math.abs(m.determinant()));
+    for (let i = 0; i < o.spans.length; i += 2) this.spans.push(from + o.spans[i], o.spans[i + 1] * k);
     this.count += o.count;
+    if ((o.spans[o.spans.length - 2] ?? 0) < o.count) this.spans.push(this.count, Infinity);
   }
 }
 
@@ -680,6 +697,17 @@ export class Model {
     const glow = Math.min(255, (mat.glow / 8) * 255);
     const mode = GLOW_MODES.indexOf(mat.glowMode);
     const phase = Math.floor(this.random() * 255);
+    if (g.count > fromIdx) {
+      const lo = [Infinity, Infinity, Infinity];
+      const hi = [-Infinity, -Infinity, -Infinity];
+      for (let i = from; i < g.verts; i++) for (let k = 0; k < 3; k++) {
+        const v = g.pos[i * 3 + k];
+        if (v < lo[k]) lo[k] = v;
+        if (v > hi[k]) hi[k] = v;
+      }
+      const scale = Math.cbrt(Math.abs(m.determinant()));
+      g.span(fromIdx, mat.glow > 0 || mat.kind === 'leaf' ? Infinity : (Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2) * scale);
+    }
     for (let i = from; i < g.verts; i++) {
       const x = g.pos[i * 3];
       const y = g.pos[i * 3 + 1];

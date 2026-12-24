@@ -11,6 +11,10 @@ import { type FittedRoom, type WallFrame, type WallRun, frameOnWall } from './wa
 
 /** Size of a culling chunk (metres) */
 const CHUNK = 30;
+/** A part is left out once half its longest side looks smaller than this (metres per metre of distance) */
+const DETAIL = 0.0036;
+/** ... but never nearer than this */
+const DETAIL_NEAR = 12;
 /** Anything that hangs higher than this over the deck is hidden from the overhead map view */
 const OVERHEAD = 6.5;
 
@@ -525,7 +529,12 @@ export class Stage {
       if (batch === 'glass') o.renderOrder = 2;
       return o;
     };
-    for (const c of chunks) (c.over ? this.overhead : this.group).add(mesh(c.batch, c.data));
+    for (const c of chunks) {
+      const levels = c.batch === 'solid' ? largeFirst(c.data) : null;
+      const o = mesh(c.batch, c.data);
+      if (levels) thinOut(o, levels);
+      (c.over ? this.overhead : this.group).add(o);
+    }
     this.chunks.clear();
     const actorGeo = new Map<Model, Array<[BatchName, THREE.Mesh]>>();
     for (const a of this.pendingActors) {
@@ -578,6 +587,48 @@ export interface FinishedStage {
   deckShade: THREE.Texture;
   report: string;
   update: (t: number, dt: number, alert: number, power: number, patch: THREE.Vector3 | null) => void;
+}
+
+/** Sorts a chunk's triangles by the size of the part they belong to; returns [size, triangles up to there] steps */
+function largeFirst(d: MeshData): Array<[number, number]> {
+  const runs: Array<{ from: number; to: number; size: number }> = [];
+  let from = 0;
+  for (let i = 0; i < d.spans.length; i += 2) {
+    runs.push({ from, to: d.spans[i], size: d.spans[i + 1] });
+    from = d.spans[i];
+  }
+  if (from < d.count) runs.push({ from, to: d.count, size: Infinity });
+  runs.sort((a, b) => (a.size === b.size ? a.from - b.from : b.size - a.size));
+  const idx = new Uint32Array(d.count);
+  const steps: Array<[number, number]> = [];
+  let n = 0;
+  let bound = Infinity;
+  for (const r of runs) {
+    // One step per 15 percent of size is plenty
+    if (r.size < bound * 0.85 || (bound === Infinity && r.size !== Infinity)) {
+      steps.push([bound, n]);
+      bound = r.size;
+    }
+    idx.set(d.idx.subarray(r.from, r.to), n);
+    n += r.to - r.from;
+  }
+  steps.push([bound, n]);
+  d.idx = idx;
+  return steps;
+}
+
+const eye = new THREE.Vector3();
+
+/** Leaves small parts out of a chunk that is far away: the same mesh and the same draw call, only a shorter index */
+function thinOut(o: THREE.Mesh, steps: Array<[number, number]>): void {
+  const ball = o.geometry.boundingSphere!;
+  o.onBeforeRender = (_r, _s, camera) => {
+    const d = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(ball.center) - ball.radius;
+    const least = d < DETAIL_NEAR ? 0 : d * DETAIL;
+    let i = steps.length - 1;
+    while (i > 0 && steps[i][0] < least) i--;
+    o.geometry.setDrawRange(0, steps[i][1]);
+  };
 }
 
 function toGeometry(d: MeshData): THREE.BufferGeometry {

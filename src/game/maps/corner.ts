@@ -1,14 +1,21 @@
 import { LayoutBuilder, circle, curve, path } from '../../world/terrainShapes';
 import { FACING, group, ownWaves, type MapSpec } from './spec';
 
+/** The middles of both streets, and of the bend that joins them round the foot of the terrace */
+const MAIN = curve([[7, 13], [22, 11], [38, 14], [56, 13]]);
+const STATION = curve([[64, 68], [66.6, 54], [63, 40], [65, 22]]);
+const CORNER = curve([[50, 13.6], [57.4, 18.4], [62.6, 24], [64.4, 31]]);
+
 /**
  * Commons: a street corner. Main street comes in from the west and Station street from the south, to the
  * diner on the corner where the core stands. A metro station in the crook opens later and feeds both.
  */
 function layout() {
   const L = new LayoutBuilder();
-  L.floor('plaza', 0, circle(7, 13, 5.4), path(curve([[7, 13], [22, 11], [38, 14], [56, 13]]), 12));
-  L.floor('plaza', 0, circle(64, 68, 5.4), path(curve([[64, 68], [66.6, 54], [63, 40], [65, 22]]), 12));
+  // Pavements first (paving), then the carriageway down the middle (asphalt)
+  L.floor('cryo', 0, circle(7, 13, 5.4), path(MAIN, 12));
+  L.floor('cryo', 0, circle(64, 68, 5.4), path(STATION, 12), circle(63, 16, 9.4));
+  L.floor('plaza', 0, path(MAIN, 6.6), path(STATION, 6.6), path(CORNER, 6.6));
   // Kiosks and planters split both streets
   L.solid(path(curve([[17, 11.4], [22, 11], [27, 11.8]]), 2.6), 5);
   L.solid(path([[35, 13.6], [40, 14]], 2.4), 1.7);
@@ -20,14 +27,13 @@ function layout() {
   L.stairs('bridge', 2.4, 0, [[41.4, 8.5], [46.6, 9.4]], 4);
   // Metro station in the crook, and the two back alleys out of it
   L.floor('smelter', -2.4, circle(34, 42, 6.6));
-  L.floor('plaza', 0, path(curve([[29.6, 31], [27, 24], [29, 17]]), 4.4));
+  L.floor('hive', 0, path(curve([[29.6, 31], [27, 24], [29, 17]]), 4.4));
   L.stairs('bridge', -2.4, 0, [[32.6, 37.4], [29.8, 30.6]], 4.2);
-  L.floor('plaza', 0, path(curve([[45, 45.6], [52, 47.4], [60, 45]]), 4.4));
+  L.floor('hive', 0, path(curve([[45, 45.6], [52, 47.4], [60, 45]]), 4.4));
   L.stairs('bridge', -2.4, 0, [[39, 43.6], [45.6, 45.8]], 4.2);
   // Cut-through
-  L.floor('plaza', 0, path(curve([[43, 17], [46, 26], [58, 30]]), 4.2));
+  L.floor('hive', 0, path(curve([[43, 17], [46, 26], [58, 30]]), 4.2));
   // The corner diner: core terrace
-  L.floor('plaza', 0, circle(63, 16, 9.4));
   L.floor('sanctum', 2.4, circle(68, 11, 7.4));
   L.stairs('sanctum', 0, 2.4, [[54.6, 13], [61.4, 12]], 6);
   L.stairs('sanctum', 0, 2.4, [[66, 24.4], [67.4, 17.6]], 6);

@@ -1,6 +1,7 @@
 import type { Model } from '../stage/model';
 import type { Spot, Stage } from '../stage/stage';
 import * as clinic from '../walls/clinic';
+import * as metro from '../walls/metro';
 import * as freightWalls from '../walls/freight';
 import * as greenhouse from '../walls/greenhouse';
 import * as officer from '../walls/officer';
@@ -8,6 +9,7 @@ import * as streetWalls from '../walls/street';
 import * as cabins from '../walls/streetCabins';
 import { samples as basics } from './basics';
 import { samples as command } from './command';
+import { samples as shops } from './shops';
 import { samples as sleepers } from './cryo';
 import { samples as damage } from './damage';
 import { samples as freight } from './freight';
@@ -50,6 +52,7 @@ export const LIBRARIES: Record<string, Library> = {
   people: { samples: people },
   quarters: { samples: quarters },
   scraps: { samples: scraps },
+  shops: { samples: shops },
   sleepers: { samples: sleepers },
   speaker: { samples: speakers },
   vault: { samples: vault },
@@ -61,6 +64,7 @@ export const LIBRARIES: Record<string, Library> = {
   'walls-street': { samples: streetWalls.samples, walls: streetWalls.streetWalls },
   'walls-cabins': { samples: cabins.samples, walls: cabins.cabinWalls },
   'walls-officer': { samples: officer.samples, walls: officer.officerWalls },
+  'walls-metro': { samples: metro.samples, walls: metro.metroWalls },
   'walls-clinic': { samples: clinic.samples, walls: clinic.clinicWalls },
   'walls-freight': { samples: freightWalls.samples, walls: freightWalls.walls },
   'walls-greenhouse': { samples: greenhouse.samples, walls: greenhouse.greenhouseWalls },

@@ -65,7 +65,8 @@ export function bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fit
       const y = terrain.heightAt(x, z);
       ground[i] = y;
       if (kind === 'solid') {
-        solid[i] = 1;
+        // A planter or a kiosk has air and lamplight above it, a wall does not
+        if (y > terrain.ceilingY - 5) solid[i] = 1;
         continue;
       }
       if (kind !== 'pit') {

@@ -1,3 +1,8 @@
+import { pottedPlant } from '../props/gardenGrowing';
+import { bookcase, cafeCurtain, curtains, pendantLamp, wallShelf } from '../props/home';
+import { pictureFrame, wallClock } from '../props/homeRooms';
+import { coatHooks, paperStar } from '../props/people';
+import { pinnedNotice } from '../props/posters';
 import { chargingNook } from '../props/patchNook';
 import { label, mopAndBucket, wetFloorSign } from '../props/patch';
 import { cradleNest, greatNest } from '../props/hiveNests';
@@ -6,6 +11,7 @@ import type { Matter } from '../stage/matter';
 import { M } from '../stage/matter';
 import { Model } from '../stage/model';
 import type { RoomSpot, Spot, Stage, WallBay, WallSpot } from '../stage/stage';
+import type { RoomWish } from '../stage/wallRuns';
 import { sectorGridToWorld } from '../../game/sectors';
 
 /** Small scenes and helpers that several maps use. One map's own scenes stay in its own file. */
@@ -129,4 +135,53 @@ export function homely(r: RoomSpot, look: RoomLook): Walls {
   r.put(m, 0, 0, 0, { solid: false });
   r.light(0, h - 0.35, -depth * 0.42, look.lamp ?? 0xffc588, look.power ?? 2.1, 6.5);
   return wallsOf(r);
+}
+
+// ------------------------------------------------------------------ upstairs
+
+/** A lit window on the first floor: shallow, curtains half drawn. For wall styles with an upper storey at 4.7 m. */
+export const upstairs = (id: string, col: number, row: number, w = 2, depth = 2.2, lift = 0): RoomWish => ({ id, at: [col, row], w, h: 1.7, sill: 5.1 + lift, floor: 4.5 + lift, roomW: w + 1.2, roomH: 2.7, depth });
+
+/** Curtains, a lamp and one thing that tells who lives there: enough for a window one looks up to */
+export function upstairsWindows(stage: Stage, wishes: RoomWish[], proud = 0.2): void {
+  const cloths = [0x8a4a34, 0x4a6a72, 0x8a7a3a, 0x5a6a4a, 0x6a4a5a, 0x9a8a6a];
+  const papers = [0x8a7f68, 0x6f8268, 0x7f6a5c, 0x5f7378, 0x8a7a4a];
+  wishes.forEach((wish, i) => {
+    stage.room(wish.id, (r) => {
+      const dark = i % 5 === 3;
+      r.shell({ wall: M.paper(papers[i % 5]), floor: M.wood(0x5a4028), ceiling: M.paint(0x8a8678, { metal: 0 }), frame: M.paint(0xa39b84, { metal: 0, wear: 0.4 }), glass: M.glass(0x2c3538, 0.12), proud });
+      const back = -r.depth;
+      if (!dark) r.light(0, 2.1, back * 0.45, i % 7 === 2 ? 0xbcd4e0 : 0xffc27c, 1.5, 5);
+      if (i % 3 === 2) r.put(cafeCurtain(r.fit.openW, 0.8, cloths[i % 6], i % 4), 0, -0.14, 0, { y: 1.5, solid: false });
+      else r.put(curtains(r.fit.openW + 0.3, 1.8, cloths[i % 6], dark ? 0.15 : 0.4 + (i % 4) * 0.15, i % 4), 0, -0.14, 0, { y: 2.35, solid: false });
+      if (dark) return;
+      r.put(pendantLamp(cloths[(i + 2) % 6], 0.5, i % 2 ? 'fabric' : 'enamel'), 0.2, back * 0.5, 0, { y: r.h, solid: false });
+      const kind = i % 6;
+      if (kind === 0) r.put(bookcase(1.6, 2.1, 0x54371f, 'books', i % 4), 0, back + 0.2);
+      if (kind === 1) r.put(wallShelf(1.5, 0x54371f, 'treasures', i % 4), 0, back + 0.01, 0, { y: 1.4 }).put(pinnedNotice('skating'), 0, back + 0.02, 0, { y: 2.1 });
+      if (kind === 2) r.put(pottedPlant('spider', 0.13, 0x9a5a38, 1), -0.5, -0.3, 0, { y: 0.62 }).put(pottedPlant('daisy', 0.12, 0x7a7a6a, 2), 0.4, -0.3, 0, { y: 0.62 }).put(pinnedNotice('atrium'), 0.2, back + 0.02, 0, { y: 1.9 });
+      if (kind === 3) r.put(pictureFrame(0.62, 0.46, 'sea'), 0, back + 0.02, 0, { y: 1.7 }).put(paperStar('string', 1 + (i % 3)), 0.4, back * 0.4, 0, { y: r.h - 0.05 });
+      if (kind === 4) r.put(coatHooks(1.2, 4), 0, back + 0.02, 0, { y: 1.8 });
+      if (kind === 5) r.put(pinnedNotice('tram'), -0.4, back + 0.02, 0, { y: 1.7 }).put(wallClock('sunburst', 9, 42), 0.5, back + 0.02, 0, { y: 1.8 });
+    });
+  });
+}
+
+/** Spots every `step` metres along a line of tiles, X along the way, for rails, kerbs, hedges and rows of lamps */
+export function along(stage: Stage, tiles: Array<[number, number]>, step: number, cb: (s: Spot, i: number, last: boolean) => void): void {
+  const pts = tiles.map(([c, r]) => sectorGridToWorld(stage.map, c, r));
+  const at: number[] = [0];
+  for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const total = at[at.length - 1];
+  const n = Math.max(1, Math.round(total / step));
+  for (let k = 0; k < n; k++) {
+    const d = ((k + 0.5) * total) / n;
+    let i = 1;
+    while (i < pts.length - 1 && at[i] < d) i++;
+    const t = (d - at[i - 1]) / (at[i] - at[i - 1]);
+    const col = tiles[i - 1][0] + (tiles[i][0] - tiles[i - 1][0]) * t;
+    const row = tiles[i - 1][1] + (tiles[i][1] - tiles[i - 1][1]) * t;
+    const yaw = (Math.atan2(-(pts[i][1] - pts[i - 1][1]), pts[i][0] - pts[i - 1][0]) * 180) / Math.PI;
+    cb(stage.spot(col, row, yaw), k, k === n - 1);
+  }
 }

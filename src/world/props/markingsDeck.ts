@@ -194,7 +194,7 @@ export const tramRail = prop((m, length: number = 5.6, bendDeg: number = 0, gaug
   };
   const yawAt = (s: number): number => (curved ? -(s / R) * (180 / Math.PI) : 0);
 
-  const steps = Math.max(4, Math.min(28, Math.round(length / 0.45) + (curved ? 6 : 0)));
+  const steps = curved ? Math.max(4, Math.min(28, Math.round(length / 0.45) + 6)) : 1;
   const segLen = length / steps;
 
   // Recessed groove troughs, tie-plate sleepers, and twin grooved rails (running rail + inner check rail)
@@ -226,7 +226,7 @@ export const tramRail = prop((m, length: number = 5.6, bendDeg: number = 0, gaug
     for (const side of [-1, 1]) {
       const pPlate = at(s, side * (halfG + 0.085), 0.002);
       m.box(0.14, 0.014, 0.09, tieMat, { at: pPlate, rot: [0, yaw, 0], bevel: 0.003 });
-      m.cyl(0.012, 0.018, boltMat, { at: at(s, side * (halfG + 0.1), 0.006), sides: 6 });
+      m.cyl(0.012, 0.018, boltMat, { at: at(s, side * (halfG + 0.1), 0.006), sides: 6, bevel: 0 });
     }
   }
 });
@@ -317,7 +317,7 @@ export const gutter = prop((m, length: number = 4.2, width: number = 0.36, grate
       const ribs = Math.max(5, Math.round((pw - 0.04) / 0.05));
       for (let i = 0; i <= ribs; i++) {
         const rx = px - (pw - 0.03) / 2 + (i / ribs) * (pw - 0.03);
-        m.box(0.016, 0.014, inner - 0.012, rail, { at: [rx, 0.012, 0], bevel: 0.002 });
+        m.box(0.016, 0.014, inner - 0.012, rail, { at: [rx, 0.012, 0], bevel: 0 });
       }
       m.box(pw - 0.016, 0.012, 0.018, metal, { at: [px, 0.012, 0], bevel: 0.002 });
     }
