@@ -24,6 +24,7 @@ import { type HiveBreaches, buildHiveBreaches } from './hiveBreach';
 import { buildSectorDressing } from './sectorDressing';
 import { buildSectorLamps } from './sectorLamps';
 import type { StageHum } from './stage/stage';
+import type { FittedRoom } from './stage/wallRuns';
 import { type NoteSpot, noteSpots } from './noteSpots';
 
 export interface SectorDungeonVisuals extends DungeonVisuals {
@@ -47,6 +48,8 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   hums: StageHum[];
   /** How far the dressing stands proud of the wall where a trap would go; Infinity on a room's doorway or window */
   wallStandoff: (x: number, y: number, z: number) => number;
+  /** The rooms that found a place behind the walls */
+  rooms: FittedRoom[];
   /** Size and cost of the dressing, for the console */
   report: string;
   dispose: () => void;
@@ -833,6 +836,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       });
       return onRoom ? Infinity : (stage?.standoff(x, y, z) ?? 0);
     },
+    rooms: architecture.rooms,
     report: `${sector.mapId}: ${props?.report ?? 'no dressing'}`,
     setAlert: (alert, activity) => {
       alertLevel = alert;

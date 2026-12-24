@@ -34,6 +34,7 @@ Other shots:
   name=player      the over-the-shoulder view, as played
   name=map         the tactical map camera
   name=top         straight down on the whole map, roofs hidden
+  name=plan        a drawing of the floor plan with tile numbers, rooms, everything solid, lanes, gates and notes
   name=now         whatever is on the screen, such as a menu a script opened
 `;
 
@@ -133,6 +134,45 @@ async function target() {
   }
   throw new Error('The browser did not start');
 }
+
+/** Runs in the page: draws the plan of the map on a canvas, for finding the tile where something should stand */
+const PLAN = `
+  const s = E.activeSector, T = E.terrain, D = E.sectorDungeon, ts = s.tileSize;
+  const k = Math.max(24, Math.min(44, Math.floor(2600 / s.cols))), pad = 34;
+  const cv = document.createElement('canvas'); cv.width = s.cols * k + pad * 2; cv.height = s.rows * k + pad * 2;
+  const g = cv.getContext('2d'); g.fillStyle = '#10141a'; g.fillRect(0, 0, cv.width, cv.height); g.translate(pad, pad);
+  const px = (x) => (x / ts + s.cols / 2) * k, pz = (z) => (z / ts + s.rows / 2) * k, tile = (c, r) => [(c + 0.5) * k, (r + 0.5) * k];
+  const n = 4; let lo = 0, hi = 0.1;
+  const each = (f) => { for (let j = 0; j < s.rows * n; j++) for (let i = 0; i < s.cols * n; i++) f(i, j, ((i + 0.5) / n - s.cols / 2) * ts, ((j + 0.5) / n - s.rows / 2) * ts); };
+  each((i, j, x, z) => { if (T.isWalkable(x, z)) { const h = T.heightAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); } });
+  each((i, j, x, z) => {
+    const kind = T.kindAt(x, z); if (kind === 'solid') return;
+    const h = T.heightAt(x, z), l = 26 + (h - lo) / (hi - lo) * 34;
+    g.fillStyle = kind === 'pit' ? '#4a1a5c' : kind === 'slope' ? 'hsl(38 30% ' + l + '%)' : 'hsl(205 16% ' + l + '%)';
+    g.fillRect(i * k / n, j * k / n, k / n + 0.6, k / n + 0.6);
+    if (T.ceilingAt(x, z) < T.ceilingY && (i + j) % 4 === 0) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(i * k / n, j * k / n, k / n, k / n); }
+  });
+  const box = (x, z, yaw, hw, hd, fill, line) => { g.save(); g.translate(px(x), pz(z)); g.rotate(-yaw); const a = hw / ts * k, b = hd / ts * k; if (fill) { g.fillStyle = fill; g.fillRect(-a, -b, a * 2, b * 2); } if (line) { g.strokeStyle = line; g.lineWidth = 1.2; g.strokeRect(-a, -b, a * 2, b * 2); } g.restore(); };
+  g.font = '11px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const r of D.rooms) {
+    const up = r.sillY - r.baseY > 2.5, q = r.back - r.depth / 2, x = r.x + r.nx * q, z = r.z + r.nz * q;
+    box(x, z, Math.atan2(r.nx, r.nz), r.roomW / 2, r.depth / 2, up ? 'rgba(255,190,90,.12)' : 'rgba(255,190,90,.35)', '#ffbe5a');
+    g.fillStyle = up ? '#c9a06a' : '#fff1d8'; g.fillText(r.id + ' ' + r.openW.toFixed(1), px(x), pz(z) + (up ? 7 : -7));
+  }
+  for (const o of T.obstacles) box(o.x, o.z, o.yaw, o.halfW, o.halfD, o.y1 - o.y0 > 1.4 ? 'rgba(230,110,70,.75)' : 'rgba(120,200,190,.6)');
+  for (const l of D.lights ?? []) { g.fillStyle = '#ffe9a0'; g.fillRect(px(l.x) - 1, pz(l.z) - 1, 2, 2); }
+  g.lineWidth = 1; for (let c = 0; c <= s.cols; c++) { g.strokeStyle = c % 5 ? 'rgba(255,255,255,.05)' : 'rgba(255,255,255,.16)'; g.beginPath(); g.moveTo(c * k, 0); g.lineTo(c * k, s.rows * k); g.stroke(); }
+  for (let r = 0; r <= s.rows; r++) { g.strokeStyle = r % 5 ? 'rgba(255,255,255,.05)' : 'rgba(255,255,255,.16)'; g.beginPath(); g.moveTo(0, r * k); g.lineTo(s.cols * k, r * k); g.stroke(); }
+  g.fillStyle = '#9fb0bd'; for (let c = 0; c < s.cols; c += k < 30 ? 2 : 1) { g.fillText(c, (c + 0.5) * k, -10); g.fillText(c, (c + 0.5) * k, s.rows * k + 11); }
+  for (let r = 0; r < s.rows; r++) { g.fillText(r, -14, (r + 0.5) * k); g.fillText(r, s.cols * k + 14, (r + 0.5) * k); }
+  for (const l of s.lanes ?? []) { g.strokeStyle = 'rgba(120,255,170,.55)'; g.setLineDash([6, 5]); g.lineWidth = 1.5; g.beginPath(); l.points.forEach((p, i) => { const [x, y] = tile(...p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); g.setLineDash([]); }
+  const dot = (x, y, r, c, t) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); if (t) { g.fillStyle = '#fff'; g.fillText(t, x, y - r - 7); } };
+  s.spawnTiles.forEach((p, i) => dot(...tile(...p), 6, '#b05cff', 'gate tile ' + (i + 1)));
+  s.coreTiles.forEach((p) => dot(...tile(...p), 6, '#35e0a0'));
+  dot(...tile(...s.playerSpawnTile), 5, '#ffd23c', 'Patch');
+  for (const p of s.props ?? []) dot(...tile(p.col, p.row), 5, '#ff8a3c', p.id);
+  for (const p of D.notes) dot(px(p.x), pz(p.z), 4, '#ffffff', p.id);
+  return cv.toDataURL('image/png').split(',')[1];`;
 
 const errors = [];
 let ws;
@@ -242,6 +282,12 @@ try {
     const cut = shot.indexOf('=');
     const name = shot.slice(0, cut);
     const spec = shot.slice(cut + 1);
+    if (spec === 'plan') {
+      const file = join(opt.out, `${name}.png`);
+      writeFileSync(file, Buffer.from(await run(`${X}\n${PLAN}`), 'base64'));
+      console.log(file);
+      continue;
+    }
     if (spec === 'now') await run('');
     else if (spec === 'player') await run(`${X} X.clearCameraDebug(); if (E.tacticalCam) X.toggleTacticalCam();`);
     else if (spec === 'map') await run(`${X} X.clearCameraDebug(); if (!E.tacticalCam) X.toggleTacticalCam();`);
