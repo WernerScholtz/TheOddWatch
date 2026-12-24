@@ -17,6 +17,8 @@ export interface CompanyOptions {
   /** Colour of the panels by the deck and of those above */
   tone?: number;
   upper?: number;
+  /** Colours of the courses over the slot, from below: a painted landscape */
+  bands?: number[];
   /** Share of the upper plates that have come off. Default 0.06; more beside a breach */
   loose?: number;
 }
@@ -114,7 +116,7 @@ export function companyWalls(stage: Stage, opts: CompanyOptions = {}): void {
             const h = Math.round(((f.y1 - y0) / rows) * 50) / 50;
             const y = y0 + r * ((f.y1 - y0) / rows);
             const gone = rnd() < (opts.loose ?? 0.06) + p.harm * 0.5;
-            put(gone && w > 1 ? hullBones(w, h, n % 5) : plates(w, h, upper, n + r), f.x, y);
+            put(gone && w > 1 ? hullBones(w, h, n % 5) : plates(w, h, opts.bands ? opts.bands[Math.min(r, opts.bands.length - 1)] : upper, n + r), f.x, y);
           }
         }
       }

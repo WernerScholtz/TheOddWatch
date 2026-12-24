@@ -1,18 +1,22 @@
 import { LayoutBuilder, path, poly, type Pt } from '../../world/terrainShapes';
 import { FACING, group, ownWaves, type MapSpec } from './spec';
 
+/** The plates, in tiles, with the height of their deck and the zone that gives each its own floor. `dressing/islands.ts` hangs torn beams on their edges. */
+export const PLATES: Array<{ y: number; zone: 'hive' | 'cryo' | 'smelter' | 'plaza' | 'sanctum'; at: Pt[] }> = [
+  { y: 2.4, zone: 'hive', at: [[4, 6], [14, 5], [17, 12], [12, 18], [4, 16]] },
+  { y: 2.4, zone: 'cryo', at: [[26, 5.8], [38, 6], [36.8, 18], [28, 19], [24, 13]] },
+  { y: 0, zone: 'smelter', at: [[10, 28], [19, 25], [26, 31], [22, 40], [12, 38]] },
+  { y: 0, zone: 'plaza', at: [[36, 27], [46, 25], [50, 34], [43, 40], [34, 36]] },
+  { y: 2.4, zone: 'cryo', at: [[49, 6.4], [61, 8.4], [63.6, 20], [55, 24], [48, 18]] },
+  { y: 0, zone: 'hive', at: [[30, 46], [40, 47], [42, 54], [32, 54]] },
+  { y: 2.4, zone: 'sanctum', at: [[60, 34], [70, 31], [75, 40], [70, 49], [60, 47]] },
+];
+
 /** Xenocrypt: a deck torn into plates over open space. Drops on every side: launch plates and rams shine. */
 function layout() {
   const L = new LayoutBuilder();
   L.pit('abyss', -16, poly([[8, 4], [30, 6], [48, 4], [70, 14], [74, 34], [70, 52], [50, 56], [30, 50], [12, 42], [5, 22]], 3));
-  const plate = (h: number, ...p: Pt[]) => L.floor('plaza', h, poly(p, 1.2));
-  plate(2.4, [4, 6], [14, 5], [17, 12], [12, 18], [4, 16]);
-  plate(2.4, [27, 7], [37, 9], [36, 18], [28, 19], [24, 13]);
-  plate(0, [10, 28], [19, 25], [26, 31], [22, 40], [12, 38]);
-  plate(0, [36, 27], [46, 25], [50, 34], [43, 40], [34, 36]);
-  plate(2.4, [50, 9], [60, 11], [63, 20], [55, 24], [48, 18]);
-  plate(0, [30, 46], [40, 47], [42, 54], [32, 54]);
-  L.floor('sanctum', 2.4, poly([[60, 34], [70, 31], [75, 40], [70, 49], [60, 47]], 1.4));
+  for (const p of PLATES) L.floor(p.zone, p.y, poly(p.at, p.zone === 'sanctum' ? 1.4 : 1.2));
   L.floor('bridge', 2.4, path([[15, 11], [27, 13]], 3.8), path([[36, 13], [51, 15]], 3.8), path([[58, 21], [64, 34]], 3.8));
   L.stairs('bridge', 2.4, 0, [[10, 17], [14, 28]], 3.8);
   L.stairs('bridge', 2.4, 0, [[33, 18.6], [39, 28]], 3.8);

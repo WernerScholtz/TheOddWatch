@@ -40,6 +40,7 @@ import { samples as vault } from './vault';
 import { samples as memorial } from './memorial';
 import { samples as foundry } from './foundry';
 import { samples as loads } from './loads';
+import { samples as showdeck } from './showdeck';
 import { samples as well } from './well';
 import { samples as band } from './band';
 import { samples as boarding } from './boarding';
@@ -91,6 +92,7 @@ export const LIBRARIES: Record<string, Library> = {
   memorial: { samples: memorial },
   foundry: { samples: foundry },
   loads: { samples: loads },
+  showdeck: { samples: showdeck },
   well: { samples: well },
   band: { samples: band },
   boarding: { samples: boarding },
