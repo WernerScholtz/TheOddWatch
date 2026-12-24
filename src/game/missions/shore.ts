@@ -17,9 +17,7 @@ function layout() {
   L.floor('hive', 2.4, ellipse(11.4, 27, 7.6, 6.8));
   // The high way, along the foot of the cliffs
   L.floor('hive', 2.4, path(curve([[14.4, 22.6], [21, 18.6], [29, 17.2], [36, 18.4]]), 5.8), ellipse(38.4, 18.8, 5, 4.2));
-  L.ramp('hive', 2.4, 0, [[37.4, 21.6], [37, 27.6]], 5.4);
   // The low way, along the water
-  L.ramp('hive', 2.4, 0, [[16.6, 30], [23.4, 32.4]], 6.6);
   L.floor('hive', 0, path(curve([[23, 32.2], [29, 34], [35, 33]]), 7.4), ellipse(37.4, 31.6, 9.4, 6.4), ellipse(34, 39.2, 5.4, 4));
   L.pit('water', SEA, ellipse(33.2, 30.6, 2.3, 1.8), ellipse(41.4, 32.4, 2, 2.3), circle(28.4, 35.4, 1.5));
   // Two headlands, a harp on each
@@ -34,11 +32,14 @@ function layout() {
   L.floor('hive', 0, path([[70, 40.6], [69.4, 45.4]], 3.8), ellipse(69.2, 47.4, 4, 3.2), path([[76, 40.6], [81, 43.6]], 3.8), ellipse(82.4, 44.4, 3.9, 3.2));
   for (const [c, r] of LASHES) L.floor('hive', 0, circle(c, r, 1.15));
   // The island
-  L.ramp('bridge', 0, 2.4, [[78, 38.4], [78, 33.2]], 5.4);
   L.floor('hive', 2.4, ellipse(78, 25.4, 9, 8.8));
   L.pit('water', SEA, ellipse(84, 28.4, 1.7, 2.2));
   L.floor('sanctum', 4.8, ellipse(78, 13.2, 6.8, 4.6));
   L.stairs('bridge', 2.4, 4.8, [[78, 20.2], [78, 16.6]], 6.4);
+  // The slopes go on last: a floor painted over the end of one leaves a step nobody can climb
+  L.ramp('hive', 2.4, 0, [[37.4, 21.6], [37, 27.6]], 5.4);
+  L.ramp('hive', 2.4, 0, [[16.6, 30], [23.4, 32.4]], 6.6);
+  L.ramp('bridge', 0, 2.4, [[78, 38.4], [78, 33.2]], 5.4);
   L.columns(0.9, [25, 21.2], [47.4, 33.4], [73.4, 19.6], [83, 20.4]);
   return L.build();
 }

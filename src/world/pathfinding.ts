@@ -1728,7 +1728,8 @@ export class DungeonPathfinder {
       return this.allSealed(this.scratchField);
     };
     const sealsAll = seals('small');
-    return { sealsAll, sealsLarge: sealsAll || seals('large') };
+    // Nobody is to blame for a way that was too narrow before
+    return { sealsAll, sealsLarge: sealsAll || (seals('large') && !this.areAllPathsSealed('large')) };
   }
 
   public getSteering(

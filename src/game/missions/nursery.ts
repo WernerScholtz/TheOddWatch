@@ -32,15 +32,15 @@ function layout() {
   // Highest first: where turns come close the lower one lies on top of nothing
   L.floor('plaza', 9.6, ellipse(...turnAt(196), 5, 5.4));
   flat(9.6, 196, 262);
-  slope(9.6, 7.2, 262, 280);
   flat(7.2, 280, 352);
-  slope(7.2, 4.8, 356, 375);
-  flat(7.2, 350, 356.4);
   flat(4.8, 375, 474);
   for (const [deg, out, r] of ALCOVES) L.floor('plaza', deg < 262 ? 9.6 : deg < 352 ? 7.2 : 4.8, circle(...turnAt(deg, out), r));
-  slope(4.8, 2.4, 474, 494);
   flat(2.4, 493, 530);
   L.floor('plaza', 2.4, ellipse(...turnAt(528, -0.4), 3.6, 3.4));
+  // The slopes go on last: a floor painted over the end of one leaves a step nobody can climb
+  slope(9.6, 7.2, 261, 280);
+  slope(7.2, 4.8, 356, 376);
+  slope(4.8, 2.4, 475, 495);
   // Her hall
   L.floor('sanctum', 0, ellipse(MID, MID, 10, 9.4));
   const [c, r] = turnAt(531, -1.6);

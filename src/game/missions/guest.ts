@@ -8,7 +8,9 @@ import { defineMission } from './spec';
  */
 function layout() {
   const L = new LayoutBuilder();
-  const slope = (h0: number, h1: number, p: Array<[number, number]>, w: number) => L.ramp('hive', h0, h1, p, w);
+  // The slopes go on last: a floor painted over the end of one leaves a step nobody can climb
+  const slopes: Array<() => void> = [];
+  const slope = (h0: number, h1: number, p: Array<[number, number]>, w: number) => slopes.push(() => L.ramp('hive', h0, h1, p, w));
   // The mouth: a tongue with a gutter on both sides
   L.floor('hive', 7.2, ellipse(12, 11.6, 8.4, 7.2));
   // Down the throat
@@ -25,7 +27,7 @@ function layout() {
   L.stairs('bridge', 4.8, 7.2, [[67, 13.4], [70.8, 17.2]], 3.6);
   L.solid(ellipse(63, 15.4, 2.9, 2.4));
   // Down into the stomach
-  slope(4.8, 0, [[60, 23], [55, 32]], 6.4);
+  slope(4.8, 0, [[60, 23], [54, 34]], 6.4);
   L.floor('sanctum', 0, ellipse(50, 45, 18, 12.6));
   L.pit('goo', -4, ellipse(50, 45.6, 12.4, 8));
   L.floor('sanctum', 0, ellipse(50, 45.4, 4.6, 3.6), circle(41, 41.4, 1.5), circle(58.6, 50.4, 1.5));
@@ -41,6 +43,7 @@ function layout() {
   L.floor('sanctum', 4.8, ellipse(5.8, 38, 3.4, 4.2), ellipse(16, 33.6, 4.6, 2.5));
   L.stairs('bridge', 2.4, 4.8, [[10.4, 44.6], [6.6, 40.6]], 3.4);
   L.stairs('bridge', 2.4, 4.8, [[21.6, 37.2], [18.4, 33.8]], 3.4);
+  for (const lay of slopes) lay();
   L.columns(0.8, [41, 9.6], [44.8, 17.6], [23.6, 23], [63, 51.4], [37.4, 39], ...around(15.6, 43.2, 8.4, 60, 118));
   return L.build();
 }
