@@ -173,6 +173,7 @@ import { createTowerRig, disposeTowerRig } from '../entities/towers';
 import { isLaunchTrap } from '../entities/trapRigs';
 import type { PlayerVisualRig } from '../entities/player';
 import { createCharacterRig } from '../entities/characters';
+import { Caretaker } from './characters/caretaker';
 import { SHIFT_LINES } from './characters/lines';
 import { CHARACTERS, CHARACTER_MAP, isCharacter, type CharacterId } from './characters/roster';
 import { Shift } from './characters/shift';
@@ -233,6 +234,8 @@ export class XenocryptEngine {
   private playerRig: PlayerVisualRig;
   private readonly bodies = new Map<CharacterId, PlayerVisualRig>();
   private shift!: Shift;
+  /** Patch with his mop, while somebody else has the shift */
+  private caretaker!: Caretaker;
   private cleanupSwarm!: CleanupDroneSwarm;
   private flightSpace!: FlightSpace;
   private readonly flightMovers: FlightMover[] = [];
@@ -686,6 +689,13 @@ export class XenocryptEngine {
     this.scene.add(this.laserSights.group, this.casings.mesh);
     this.launchTraps = this.createLaunchTraps();
     this.shift = this.createShift();
+    this.caretaker = new Caretaker({
+      parent: this.gameplayGroup,
+      terrain: () => this.terrain,
+      ground: () => this.patchGround,
+      core: () => this.getActiveCoreWorldCenter(),
+      keepOff: () => new THREE.Vector3(...((p) => [p[0], 0, p[1]] as const)(this.sGridToWorld(...this.activeSector.playerSpawnTile))),
+    });
     this.corePortals = new CorePortals(
       this.gameplayGroup,
       (weight) => {
@@ -1657,6 +1667,7 @@ export class XenocryptEngine {
     const [px, pz] = sectorGridToWorld(nextSector, nextSector.playerSpawnTile[0], nextSector.playerSpawnTile[1]);
     this.playerPos.set(px, this.groundY(px, pz), pz);
     this.lastSafePos.copy(this.playerPos);
+    this.caretaker.place(this.shift.who !== 'patch');
     this.playerVelY = 0;
     this.playerGrounded = true;
     this.airJumpAvailable = false;
@@ -3712,6 +3723,7 @@ export class XenocryptEngine {
     this.activeWeapon = this.isWeaponUnlocked(want) ? want : this.shift.def.weapon;
     next.setWeapon(this.activeWeapon);
     this.refitBarricades();
+    this.caretaker.place(who !== 'patch');
   }
 
   /** Barricades hold more while Mags is on shift, and only then */
@@ -5226,6 +5238,7 @@ export class XenocryptEngine {
     this.launchTraps.updateGrenades(sdt);
     this.updateVolatileBursts(sdt);
     if (this.mode === 'play') this.shift.update(this.director.active ? 0 : sdt);
+    this.caretaker.update(sdt, this.playerPos, this.waveActive);
     this.updateAliens(sdt);
     this.corpseTargetsScratch.length = 0;
     for (let i = 0; i < this.aliens.length; i++) {

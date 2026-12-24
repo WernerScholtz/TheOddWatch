@@ -36,6 +36,8 @@ export interface PlayerVisualRig {
   setCharge?: (k: number) => void;
   /** Where the line of a harpoon leaves the arm */
   hookWorldPos?: () => THREE.Vector3;
+  /** Puts something else in the hand instead of a gun, for when somebody else has the shift */
+  carry?: (tool: THREE.Object3D) => void;
   /** Keeps the shadow under him while the engine lays him on the deck */
   updateDown: () => void;
   /** Called for every boot that comes down; weight is about 1 for a running step */
@@ -1663,6 +1665,12 @@ export function createPlayerRig(ground: () => PatchGround | null = () => null): 
     triggerDoubleJump,
     setGooState,
     updateDown: updateShadow,
+    carry: (tool) => {
+      for (const g of weaponGroups) g.removeFromParent();
+      cableRubberInst.visible = cableAccentInst.visible = false;
+      tool.position.copy(gripPos);
+      rightArm.add(tool);
+    },
     onFootPlant: null,
   };
   return rig;
