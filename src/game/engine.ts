@@ -5614,7 +5614,7 @@ export class XenocryptEngine {
     if (this.bloomPass) this.bloomPass.enabled = this.settings.graphics.bloom;
     this.cinePass?.update(this.elapsed, 1 / 60);
     if (this.renderPass) {
-      const outside = this.director.exterior && this.exterior !== null;
+      const outside = (this.director.exterior || this.companyOutside) && this.exterior !== null;
       if (outside) this.exterior!.update(this.elapsed);
       this.renderPass.scene = outside ? this.exterior!.scene : this.scene;
       if (this.airPass) {
@@ -5696,7 +5696,32 @@ export class XenocryptEngine {
     if (this.cinePower < 1) sectorLight.uSlPower.value *= this.cinePower;
   }
 
+  /** Once Crumb is home, the title shows the two ships from outside, walking the rest of the way together */
+  private get companyOutside(): boolean {
+    return this.mode === 'title' && this.clearedSectors.has('nursery');
+  }
+
+  private updateOutsideCamera(): void {
+    this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
+    const set = this.exterior;
+    const t = this.elapsed;
+    const biscuit = set.guest();
+    biscuit.hold = 0;
+    biscuit.named(true);
+    biscuit.group.position.copy(set.berth).add(this.tmpV1.set(46 + 14 * Math.sin(t * 0.05), -24 + 5 * Math.sin(t * 0.083), 56 + 8 * Math.sin(t * 0.061)));
+    // There and back again, and never behind the planet
+    const a = 0.72 + 0.5 * Math.sin(t * 0.031);
+    const { x, y } = set.berth;
+    this.camera.position.set(x + 20 + Math.sin(a) * 350, y + 62 + 26 * Math.sin(t * 0.043), 20 + Math.cos(a) * 350);
+    // The menu is on the left, so they keep to the right of it
+    this.camera.lookAt(x + 20 - Math.cos(a) * 62, y + 26, 20 + Math.sin(a) * 62);
+    this.camera.fov = 44;
+    this.camera.updateProjectionMatrix();
+  }
+
   private updateTitleCamera(): void {
+    if (this.companyOutside) return this.updateOutsideCamera();
+    this.exterior?.hideGuest();
     // Sweeping dramatic interior glide inside the colossal sector (default: 50m Grand Starlight Atrium!)
     // keeping rafters & soaring panoramic space windows visible so galaxies, planets & hull aliens shine!
     this.dungeon.raftersGroup.visible = true;

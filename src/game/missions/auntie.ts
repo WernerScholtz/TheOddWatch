@@ -13,7 +13,7 @@ const LIFT = 2.6;
 const PUT = 1.5;
 const LEAVE = 2.4;
 /** Share of her pace with the bucket in her arms */
-const LADEN = 0.72;
+const LADEN = 0.66;
 /** Metres between two crumbs she drops to find her way home */
 const CRUMBS = 1.4;
 
