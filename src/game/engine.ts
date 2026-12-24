@@ -2304,6 +2304,7 @@ export class XenocryptEngine {
       routePref: this.pathfinder.chooseRoute(x, z, spec.radius, spec.flying, species === 'matriarch' || Math.random() < 0.45),
       lateralBias: (Math.random() - 0.5) * TILE_SIZE * 0.42,
       meleeCooldown: 0.4,
+      stall: { time: 0, detour: 0, side: 1, tries: 0 },
       ai: createAlienAIState(species, this.nextEntityId - 1),
       recoilPitch: 0,
       recoilPitchVel: 0,
@@ -7080,6 +7081,42 @@ export class XenocryptEngine {
   }
 
   /** Moves a ground alien if the deck carries on there, sliding along ledges and walls otherwise */
+  /** Walking against a post or the corner of a cupboard: notices it, and picks the side to go round it */
+  private watchProgress(a: AlienEntity, dx: number, dz: number, wanted: number, moved: number, dt: number): void {
+    const s = a.stall;
+    if (wanted < a.speed * dt * 0.2) return;
+    if (moved > wanted * 0.4) {
+      if (s.detour <= 0) s.time = Math.max(-3, s.time - dt);
+      if (s.time <= -3) s.tries = 0;
+      return;
+    }
+    s.time = Math.max(0, s.time) + dt;
+    if (s.time < 0.3) return;
+    s.time = 0;
+    if (s.tries === 0) {
+      const reach = a.radius + 1;
+      const left = (side: number) => {
+        const x = a.pos.x - dz * side * reach;
+        const z = a.pos.z + dx * side * reach;
+        return a.flying ? this.pathfinder.getAirFlowDistance(x, z) : this.pathfinder.getFlowDistance(x, z, a.radius);
+      };
+      s.side = left(1) <= left(-1) ? 1 : -1;
+    } else if (s.tries % 2 === 0) {
+      s.side *= -1;
+    }
+    // Twice on the better side, then twice on the other, every time a little further
+    s.tries++;
+    s.detour = 0.35 + s.tries * 0.2;
+  }
+
+  /** The way it wants to go, turned aside for as long as the detour lasts */
+  private detourOf(a: AlienEntity, dx: number, dz: number, dt: number): [number, number] {
+    a.stall.detour -= dt;
+    const c = 0.17;
+    const s = 0.985 * a.stall.side;
+    return [dx * c - dz * s, dz * c + dx * s];
+  }
+
   private stepAlienTo(a: AlienEntity, x: number, z: number): void {
     if (this.canStep(a.pos.x, a.pos.z, x, z)) {
       a.pos.x = x;
@@ -7846,6 +7883,9 @@ export class XenocryptEngine {
           }
         }
 
+        if (a.stall.detour > 0) [dx, dz] = this.detourOf(a, dx, dz, dt);
+        const fromX = a.pos.x;
+        const fromZ = a.pos.z;
         const nx = a.pos.x + dx * a.speed * speedMult * aiSpeedMult * corpseSpeedMult * dt + a.vel.x * dt;
         const nz = a.pos.z + dz * a.speed * speedMult * aiSpeedMult * corpseSpeedMult * dt + a.vel.z * dt;
         if (a.flying) {
@@ -7877,6 +7917,10 @@ export class XenocryptEngine {
               this.damageTower(hitTw, bDmg, a);
             }
           }
+        }
+        if (!isBreachingRoute) {
+          const wanted = a.speed * speedMult * aiSpeedMult * corpseSpeedMult * dt;
+          this.watchProgress(a, dx, dz, wanted, Math.hypot(a.pos.x - fromX, a.pos.z - fromZ), dt);
         }
       } else if (a.crushPhase === 'none' && a.vel.lengthSq() > 0.04) {
         // Allow heavy knockback momentum (shotgun, railgun) to slide stunned/braced aliens too

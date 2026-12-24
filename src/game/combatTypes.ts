@@ -91,6 +91,8 @@ export interface AlienEntity {
   routePref: RoutePreference;
   lateralBias: number;
   meleeCooldown: number;
+  /** Held up by furniture: how long already (below zero: how long not), seconds left of the way round, which side, how often tried */
+  stall: { time: number; detour: number; side: number; tries: number };
   ai: AlienAIState;
   // Momentum-driven hit reaction spring (local torso pitch/roll/offset + vertical bounce)
   recoilPitch: number;
