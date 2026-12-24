@@ -146,6 +146,8 @@ export interface SectorDef {
   grid: TileZone[][];
   pillars: Array<[number, number]>;
   skylights: Array<{ col: number; row: number; radius: number }>;
+  /** Places no weapon gantry may cross: tiles, radius in metres */
+  views?: Array<{ col: number; row: number; radius: number }>;
   windowWalls: WindowWallSpan[];
   props: SectorPropPlacement[];
   waves: SectorWaveDef[];
@@ -218,6 +220,7 @@ type PlannedFields =
   | 'playerSpawnTile'
   | 'playerStartYaw'
   | 'skylights'
+  | 'views'
   | 'windowWalls'
   | 'props'
   | 'walkableTiles'
@@ -266,6 +269,7 @@ export function finalizeSector(
     playerSpawnTile: plan.playerSpawnTile,
     playerStartYaw: plan.playerStartYaw,
     skylights: plan.skylights,
+    views: plan.views,
     windowWalls: plan.windows.map((w, i) => ({
       id: `${map.id}_win_${i}`,
       side: w.side,

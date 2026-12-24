@@ -28,6 +28,7 @@ export function findGantrySpans(sector: SectorDef, terrain: SectorTerrain, limit
     ...sector.spawnTiles.map(([c, r]) => [...sectorGridToWorld(sector, c, r), 11]),
     ...sector.coreTiles.map(([c, r]) => [...sectorGridToWorld(sector, c, r), 9]),
     ...sector.skylights.map((s) => [...sectorGridToWorld(sector, s.col, s.row), s.radius + 3]),
+    ...(sector.views ?? []).map((v) => [...sectorGridToWorld(sector, v.col, v.row), v.radius]),
   ];
 
   const reach = (x: number, z: number, dx: number, dz: number, deck: number) => {

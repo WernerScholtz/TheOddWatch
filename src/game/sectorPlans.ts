@@ -35,6 +35,8 @@ export interface SectorPlan {
   playerSpawnTile: Pt;
   playerStartYaw: number;
   skylights: Array<{ col: number; row: number; radius: number }>;
+  /** Places no weapon gantry may cross, because there is something to look at: tiles, radius in metres */
+  views?: Array<{ col: number; row: number; radius: number }>;
   /** Hull stretches that open onto space: every outer wall facing `side` in range, within `depth` rows/cols of `edge` */
   windows: Array<{
     side: 'north' | 'south' | 'east' | 'west';

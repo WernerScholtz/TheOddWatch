@@ -115,6 +115,8 @@ export const dock: MapSpec = {
       { col: 33, row: 13.4, radius: 5 },
       { col: 8, row: 15, radius: 5 },
     ],
+    // The crane with the parlour on its hook, as seen when coming from the core
+    views: [{ col: 53, row: 20.6, radius: 17 }, { col: 60, row: 21, radius: 12 }],
     windows: [
       { side: 'north', start: 24, end: 42, edge: 6, depth: 4, bottomY: 4, topY: 14.5, hero: true },
       { side: 'north', start: 52, end: 74, edge: 8, depth: 4, bottomY: 5.5, topY: 14.5 },

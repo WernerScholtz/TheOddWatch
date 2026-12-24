@@ -396,7 +396,7 @@ export const containerHome = prop((m, size: 6 | 12, livery: number, awning: bool
     }
   }
   m.tube(wire, 0.005, M.rubber(0x14171a), { sides: 4, segments: n * 6 });
-  for (let x = -L / 2 + 1.5; x < L / 2; x += 3) m.light([x, 1.9, 0.1], 0xffb870, 1.7, 5.5);
+  for (let x = -L / 2 + 1.5; x < L / 2; x += 3) m.light([x, 1.75, 0.3], 0xffb870, 0.42, 4);
 
   if (awning) {
     // The piece that was cut out, still on its hinges
