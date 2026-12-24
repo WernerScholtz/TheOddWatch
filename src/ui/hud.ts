@@ -2,6 +2,7 @@ import { CinemaHud } from './cinemaHud';
 import { labMarkup, nodeDetailMarkup, pauseMarkup, upgradeTreeMarkup } from './menus';
 import { settingsMarkup, type SettingsTab, type SettingsView } from './settingsMarkup';
 import { CHARACTERS, type CharacterId } from '../game/characters/roster';
+import { isMission } from '../game/missions';
 import { ALL_UPGRADES } from '../game/upgrades';
 import { ICONS, onIconsReady } from '../graphics/iconStudio';
 import { crewMarkup } from './crewView';
@@ -435,8 +436,11 @@ export class HudRenderer {
     isEntering = false
   ): void {
     const selected = summaries.find((s) => s.id === selectedId) ?? summaries[0];
-    const totalSectors = summaries.length;
-    const clearedCount = summaries.filter((s) => s.cleared).length;
+    // The ship and the shore are counted apart: nobody holds a sector of somebody else's ship
+    const ashore = isMission(selected.id);
+    const ofChapter = summaries.filter((s) => isMission(s.id) === ashore);
+    const totalSectors = ofChapter.length;
+    const clearedCount = ofChapter.filter((s) => s.cleared).length;
     const showcaseAll = Boolean(snap.showcaseAllSectorsUnlocked);
 
     const tabId = snap.mode === 'upgrades' ? 'upgrades' : this.stagingTab;
@@ -455,7 +459,7 @@ export class HudRenderer {
 
     const headerHtml = `
       <h1>USV Aegis-IX</h1>
-      <p>${clearedCount} of ${totalSectors} sectors held on ${difficultyName(snap)}</p>
+      <p>${clearedCount} of ${totalSectors} ${ashore ? 'landings made' : 'sectors held'} on ${difficultyName(snap)}</p>
       <div class="dh-scrap">${snap.scrap.toLocaleString('en-US')}<small>scrap</small></div>
       ${snap.runActive ? '<button type="button" class="mbtn" data-act="resume-play">Back to the fight</button>' : ''}
       <button type="button" class="mbtn" data-act="open-lab">Specimen lab</button>

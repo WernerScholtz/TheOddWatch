@@ -249,6 +249,17 @@
   font: 600 18px/1.2 var(--font-ui);
 }
 .ph-from:empty { display: none; }
+.ph-task {
+  display: block;
+  color: #f0ece0;
+  font-weight: 500;
+}
+.ph-steps {
+  display: block;
+  margin-top: 2px;
+  color: var(--amber);
+}
+.ph-bar.horde.task i { background: #8fe6b0; }
 .ph-go {
   display: none;
   margin-top: 6px;

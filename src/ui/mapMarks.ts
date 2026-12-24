@@ -1,3 +1,4 @@
+import type { MissionMark } from '../game/missions/types';
 import type { MinimapSnapshot } from '../types';
 
 /**
@@ -94,4 +95,80 @@ export function drawCoreMark(ctx: CanvasRenderingContext2D, x: number, y: number
     ctx.arc(x, y, r * u, 0, Math.PI * 2);
     ctx.stroke();
   }
+}
+
+/** Those that have to be dealt with now go on top */
+export const missionInOrder = (marks: MissionMark[]): MissionMark[] => [...marks].sort((a, b) => Number(a.wanted) - Number(b.wanted));
+
+/**
+ * What a mission has on the map, told apart by shape: a nest is a flower of five petals (hollow while it sleeps), a
+ * spore stalk a ball on a stem, a lash a hook, something to do a diamond with a ring that fills, the bucket two rings
+ * like the core it stands in for, a door a bar.
+ */
+export function drawMissionMark(ctx: CanvasRenderingContext2D, m: Pick<MissionMark, 'kind' | 'wanted' | 'asleep' | 'progress'>, x: number, y: number, u: number, t: number): void {
+  if (m.kind === 'bucket') return drawCoreMark(ctx, x, y, u);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(u, u);
+  if (m.kind === 'nest') {
+    const pulse = m.wanted && !m.asleep ? 1 + 0.12 * Math.sin(t * 5) : 1;
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = m.asleep ? 'rgba(26, 14, 6, 0.9)' : '#ff9a3c';
+    ctx.strokeStyle = m.asleep ? '#ffb45a' : '#1f1005';
+    ctx.lineWidth = m.asleep ? 1.8 : 1.4;
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.ellipse(Math.cos(a) * 5.4, Math.sin(a) * 5.4, 5, 3.2, a, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.6, 0, Math.PI * 2);
+    ctx.fillStyle = m.asleep ? '#ffb45a' : '#fff1d2';
+    ctx.fill();
+  } else if (m.kind === 'stalk' || m.kind === 'lash') {
+    ctx.strokeStyle = '#ff7a5a';
+    ctx.fillStyle = m.asleep ? 'rgba(26, 14, 6, 0.9)' : '#ff7a5a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (m.kind === 'stalk') {
+      ctx.moveTo(0, 6);
+      ctx.lineTo(0, 0);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, -3, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.arc(0, -1, 4.4, Math.PI * 0.9, Math.PI * 2.1);
+      ctx.moveTo(-4.2, 0);
+      ctx.lineTo(-4.2, 6);
+      ctx.stroke();
+    }
+  } else if (m.kind === 'goal') {
+    const r = 7;
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.lineTo(r, 0);
+    ctx.lineTo(0, r);
+    ctx.lineTo(-r, 0);
+    ctx.closePath();
+    ctx.fillStyle = m.wanted ? '#ffc24a' : 'rgba(12, 16, 20, 0.85)';
+    ctx.strokeStyle = m.wanted ? '#201402' : '#9ff0c0';
+    ctx.lineWidth = 1.6;
+    ctx.fill();
+    ctx.stroke();
+    if (m.progress) {
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * m.progress);
+      ctx.strokeStyle = '#9ff0c0';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = 'rgba(190, 200, 205, 0.85)';
+    ctx.fillRect(-7, -1.6, 14, 3.2);
+  }
+  ctx.restore();
 }

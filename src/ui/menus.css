@@ -372,6 +372,51 @@
 .dp-ship line.held {
   stroke: #57a676;
 }
+.dp-stars { overflow: hidden; border-radius: 4px; background: #07090d; }
+.dp-stars .course {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 3;
+  stroke-dasharray: 3 9;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.dp-pages { display: flex; gap: 6px; }
+.dp-pages button {
+  padding: 6px 16px 8px;
+  border-bottom: 3px solid transparent;
+  color: var(--dim);
+  font-size: 20px;
+  line-height: 1.15;
+  text-align: left;
+}
+.dp-pages button small { display: block; font-size: 15px; }
+.dp-pages button:hover { color: var(--bone); }
+.dp-pages button.on { border-color: var(--amber); color: #f4f2e8; }
+.dp-stages {
+  margin: 4px 0 14px;
+  padding: 0;
+  list-style: none;
+  counter-reset: stage;
+}
+.dp-stages li {
+  position: relative;
+  padding: 7px 0 7px 36px;
+  border-bottom: 1px solid #2a3031;
+  color: #d9dcd6;
+  font-size: 17px;
+  line-height: 1.3;
+  counter-increment: stage;
+}
+.dp-stages li::before {
+  content: counter(stage);
+  position: absolute;
+  left: 4px;
+  top: 7px;
+  color: var(--amber);
+  font: 700 25px/1 var(--font-display);
+}
+.dp-stages b { display: block; color: #f4f2e8; }
 .dp-room {
   position: absolute;
   display: flex;

@@ -127,7 +127,7 @@ export const gullet: Dressing = {
       wall: 6.4,
       rise: 6.6,
       lamps: 1.7,
-      warm: 0xff9c78,
+      warm: 0xffb48c,
       reach: 10,
     });
     body.walls();

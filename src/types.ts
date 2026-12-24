@@ -1,3 +1,4 @@
+import type { MissionHud, MissionMark } from './game/missions/types';
 import type { CharacterId } from './game/characters/roster';
 import type { GameSettings } from './game/settings';
 import type { SavedGameSummary } from './game/save';
@@ -398,6 +399,8 @@ export interface MinimapSnapshot {
   gates: Array<{ x: number; z: number; number: number; open: boolean; role: 'idle' | 'next' | 'active' }>;
   /** True for a short while after a hostile reaches the defended portal */
   breached: boolean;
+  /** Off the ship: nests, goals and the bucket */
+  mission: MissionMark[] | null;
 }
 
 export interface HudSnapshot {
@@ -409,6 +412,8 @@ export interface HudSnapshot {
   comboFeed: Array<{ id: number; title: string; detail: string; color: string; scrap: number }>;
   comboLeft: number;
   playerDown: number;
+  /** Off the ship: what there is to do in this stage, and how far that is */
+  mission: MissionHud | null;
   /** What the coming (or current) wave brings, biggest threat last */
   nextWave: { title: string; entries: Array<{ species: AlienSpeciesId; count: number }>; gates: number[] } | null;
   /** A sentry in reach that could use a fresh magazine */

@@ -26,7 +26,7 @@ import type {
   PropPromptInfo,
 } from '../types';
 import { defenseGroup, drawDefenseOverlay, isBarricadeDamaged } from '../ui/defenseMarks';
-import { drawAlienMark, drawCoreMark, drawGateMark, drawPatchMark, gatesInOrder } from '../ui/mapMarks';
+import { drawAlienMark, drawCoreMark, drawGateMark, drawPatchMark, gatesInOrder, drawMissionMark, missionInOrder } from '../ui/mapMarks';
 import { coreCentre } from '../ui/sectorPlanArt';
 import { OVERVIEW_FOV, fitOverview, hudZoom, type Overview } from './overview';
 import {
@@ -1818,7 +1818,7 @@ export class XenocryptEngine {
   }
 
   private getRecommendedNextSector(): SectorId | null {
-    for (const id of SECTOR_ORDER) {
+    for (const id of [...SECTOR_ORDER, ...MISSIONS.map((m) => m.id)]) {
       if (!this.clearedSectors.has(id) && this.isSectorUnlocked(id)) return id;
     }
     return this.clearedSectors.has('atrium') ? 'atrium' : null;
@@ -1857,7 +1857,7 @@ export class XenocryptEngine {
 
   private buildSectorSummaries(): SectorSummaryHud[] {
     const recNext = this.getRecommendedNextSector();
-    return SECTORS.map((first) => {
+    return [...SECTORS, ...MISSIONS].map((first) => {
       const s = this.mapFor(first.id);
       return {
         id: s.id,
@@ -1908,7 +1908,7 @@ export class XenocryptEngine {
   public setShowcaseUnlockAllSectors(unlocked: boolean): void {
     this.showcaseAllSectorsUnlocked = unlocked;
     if (unlocked) {
-      for (const id of SECTOR_ORDER) this.unlockedSectors.add(id);
+      for (const id of [...SECTOR_ORDER, ...MISSIONS.map((m) => m.id)]) this.unlockedSectors.add(id);
     }
     this.sound.playUiClick();
     this.saveGame();
@@ -9593,6 +9593,7 @@ export class XenocryptEngine {
         this.cineHost,
         core,
         () => {
+          if (this.mission) return;
           const a = Math.random() * Math.PI * 2;
           const r = 1.5 + Math.random() * 4;
           this.launchTraps.explode(cx + Math.cos(a) * r, core.y + 1 + Math.random() * 3, cz + Math.sin(a) * r, 5, 0, 9, 'blast', '', undefined, false);
@@ -9600,7 +9601,8 @@ export class XenocryptEngine {
         () => {
           this.releaseInputForEndScreen();
           this.emitHud();
-        }
+        },
+        this.mission !== null
       )
     );
   }
@@ -10959,6 +10961,7 @@ export class XenocryptEngine {
     }
     for (const a of this.aliens) {
       if (a.dead || a.opacity < 0.4) continue;
+      if (this.mission && !this.mission.exposed(a)) continue;
       if (a.hp >= a.maxHp && a.slowTimer <= 0 && a.stunTimer <= 0 && a.crushPhase === 'none' && a.species !== 'matriarch') continue;
       const spec = ALIEN_SPECIES[a.species];
       proj.set(a.pos.x, a.pos.y + (a.flying ? 4.3 : spec.height + 0.55) + a.hoverY, a.pos.z).project(this.camera);
@@ -10967,7 +10970,7 @@ export class XenocryptEngine {
       const sy = (-proj.y * 0.5 + 0.5) * h;
       // Bars shrink with distance so a far horde does not turn into a wall of UI
       const near = THREE.MathUtils.clamp(16 / Math.max(1, a.pos.distanceTo(this.camera.position)), 0.35, 1.15);
-      const bw = (a.species === 'matriarch' ? 120 : a.species === 'juggernaut' ? 78 : 46) * near;
+      const bw = (a.species === 'mother' ? 220 : a.species === 'matriarch' || a.species === 'brood' ? 120 : a.species === 'juggernaut' ? 78 : 46) * near;
       const bh = Math.max(2, 4 * near);
       const pct = Math.max(0, a.hp / a.maxHp);
       ctx.fillStyle = 'rgba(4,6,7,0.72)';
@@ -10975,6 +10978,8 @@ export class XenocryptEngine {
       ctx.fillStyle = a.stunTimer > 0 ? '#7fd8ff' : a.slowTimer > 0 ? '#b7f3ff' : pct < 0.3 ? '#ff5a3c' : '#e9e4d2';
       ctx.fillRect(sx - bw / 2, sy - bh / 2, bw * pct, bh);
     }
+
+    if (this.mission && !this.tacticalCam) this.drawWaypoints(ctx, w, h);
 
     for (const tw of this.towers) {
       if (tw.hp >= tw.maxHp || tw.mountKind !== 'floor' || TOWER_MAP[tw.type].isFloorTrap) continue;
@@ -11035,17 +11040,76 @@ export class XenocryptEngine {
     ctx.globalAlpha = 1;
   }
 
+  /** Where to go: marks over what has to be done, or on the rim of the screen, with the way there in metres */
+  private drawWaypoints(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+    const u = hudZoom(w, h);
+    const t = performance.now() / 1000;
+    const { marks } = this.mission!.hud();
+    const eye = this.camera.position;
+    const ahead = this.camera.getWorldDirection(this.tmpV1);
+    for (const m of marks) {
+      if (!m.wanted && m.kind !== 'bucket') continue;
+      const far = Math.hypot(m.x - this.playerPos.x, m.z - this.playerPos.z);
+      if (far < (m.kind === 'bucket' ? 16 : m.kind === 'goal' ? 4 : 9)) continue;
+      const behind = (m.x - eye.x) * ahead.x + (m.y + 3 - eye.y) * ahead.y + (m.z - eye.z) * ahead.z < 0;
+      const p = this.tmpOverlayProj.set(m.x, m.y + (m.kind === 'nest' ? 5 : 3.4), m.z).project(this.camera);
+      let [nx, ny] = behind ? [-p.x, -p.y] : [p.x, p.y];
+      // Clear of the panels along the edges
+      const [rx, ry] = [0.86, 0.62];
+      const out = Math.max(Math.abs(nx) / rx, Math.abs(ny) / ry);
+      const off = behind || out > 1;
+      if (off) {
+        if (behind && out < 1) ny = -ry;
+        const k = Math.max(Math.abs(nx) / rx, Math.abs(ny) / ry) || 1;
+        [nx, ny] = [nx / k, ny / k];
+      }
+      const [x, y] = [(nx * 0.5 + 0.5) * w, (-ny * 0.5 + 0.5) * h];
+      ctx.globalAlpha = off ? 1 : 0.92;
+      drawMissionMark(ctx, m, x, y, u * 1.15, t);
+      if (off) {
+        const a = Math.atan2(-ny * h, nx * w);
+        ctx.save();
+        ctx.translate(x + Math.cos(a) * 19 * u, y + Math.sin(a) * 19 * u);
+        ctx.rotate(a);
+        ctx.beginPath();
+        ctx.moveTo(7 * u, 0);
+        ctx.lineTo(-2 * u, 5 * u);
+        ctx.lineTo(-2 * u, -5 * u);
+        ctx.closePath();
+        ctx.fillStyle = m.kind === 'bucket' ? '#4effce' : '#ffc24a';
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.font = `600 ${15 * u}px ${OVERLAY_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+      ctx.lineWidth = 3 * u;
+      const label = m.kind === 'bucket' ? `Crumb ${Math.round(far)} m` : `${Math.round(far)} m`;
+      ctx.strokeText(label, x, y + 27 * u);
+      ctx.fillStyle = '#f2eee2';
+      ctx.fillText(label, x, y + 27 * u);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   /** What the minimap shows besides defenses, laid over the large map that takes its place */
   private drawMapMarks(ctx: CanvasRenderingContext2D, project: (x: number, y: number, z: number) => [number, number] | null, u: number): void {
-    const [cx, cz] = coreCentre(this.activeSector);
-    const core = project(cx, this.terrain.heightAt(cx, cz), cz);
-    if (core) drawCoreMark(ctx, ...core, u * 1.25);
+    if (this.mission) {
+      for (const m of missionInOrder(this.mission.hud().marks)) {
+        const at = project(m.x, m.y, m.z);
+        if (at) drawMissionMark(ctx, m, ...at, u * 1.25, performance.now() / 1000);
+      }
+    } else {
+      const [cx, cz] = coreCentre(this.activeSector);
+      const core = project(cx, this.terrain.heightAt(cx, cz), cz);
+      if (core) drawCoreMark(ctx, ...core, u * 1.25);
+    }
     for (const g of gatesInOrder(this.gateMarks())) {
       const at = project(g.x, this.terrain.heightAt(g.x, g.z), g.z);
       if (at) drawGateMark(ctx, g, ...at, u * 1.1, performance.now() / 1000);
     }
     for (const a of this.aliens) {
-      const at = a.dead ? null : project(a.pos.x, a.pos.y + a.hoverY, a.pos.z);
+      const at = a.dead || ALIEN_SPECIES[a.species].rooted ? null : project(a.pos.x, a.pos.y + a.hoverY, a.pos.z);
       if (at) drawAlienMark(ctx, ...at, a.species === 'matriarch', u);
     }
     const { x, y, z } = this.playerPos;
@@ -11107,6 +11171,7 @@ export class XenocryptEngine {
     const storyActInfo = getStoryActForWave(this.wave, this.cryoWingUnlocked);
     return {
       mode: this.mode,
+      mission: this.mission?.hud() ?? null,
       wave: this.activeSectorWave,
       maxWaves: this.activeSector.waves.length,
       endless: this.endless,
@@ -11248,7 +11313,7 @@ export class XenocryptEngine {
   private buildMinimapSnapshot(): MinimapSnapshot {
     const enemies: MinimapSnapshot['enemies'] = [];
     for (const a of this.aliens) {
-      if (!a.dead) enemies.push({ x: a.pos.x, z: a.pos.z, boss: a.species === 'matriarch' });
+      if (!a.dead && !ALIEN_SPECIES[a.species].rooted) enemies.push({ x: a.pos.x, z: a.pos.z, boss: a.species === 'matriarch' });
     }
     return {
       sector: this.activeSector,
@@ -11257,6 +11322,7 @@ export class XenocryptEngine {
       enemies,
       defenses: this.buildDefenseMarks(),
       gates: this.gateMarks(),
+      mission: this.mission?.hud().marks ?? null,
       breached: this.coreBreachTimer > 0,
     };
   }

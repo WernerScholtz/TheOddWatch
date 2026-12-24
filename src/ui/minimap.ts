@@ -1,7 +1,7 @@
 import type { MinimapSnapshot } from '../types';
 import type { SectorTerrain } from '../world/terrain';
 import { barricadeCorners, drawBarricadeFill, drawBarricadeRim, drawDefenseGlyph } from './defenseMarks';
-import { drawAlienMark, drawGateMark, drawPatchMark, gateRadius, gatesInOrder } from './mapMarks';
+import { drawAlienMark, drawGateMark, drawPatchMark, gateRadius, gatesInOrder, drawMissionMark, missionInOrder } from './mapMarks';
 import { drawSectorBlueprint, framePlan, type PlanFrame } from './sectorPlanArt';
 
 /** Canvas pixels per HUD pixel: enough for a dense display at the largest interface size */
@@ -39,6 +39,7 @@ export class Minimap {
     if (map.terrain !== this.baseTerrain) this.drawBase(map);
     if (map.breached !== this.breached) {
       this.breached = map.breached;
+      this.alert.textContent = map.mission ? 'They have Crumb' : 'Portal breached';
       this.el.classList.toggle('breached', map.breached);
     }
 
@@ -61,6 +62,7 @@ export class Minimap {
         t
       );
     }
+    for (const m of missionInOrder(map.mission ?? [])) drawMissionMark(ctx, m, this.toX(m.x), this.toY(m.z), U, t);
     for (const e of map.enemies) drawAlienMark(ctx, this.toX(e.x), this.toY(e.z), e.boss, U);
     const { x, z, yaw } = map.player;
     drawPatchMark(ctx, this.toX(x), this.toY(z), Math.atan2(Math.cos(yaw), Math.sin(yaw)), U);

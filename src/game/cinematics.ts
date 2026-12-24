@@ -404,7 +404,7 @@ export function specimenScene(host: CineHost, species: AlienSpeciesId, strain: A
 }
 
 /** The core goes: orbit it while the feed falls apart */
-export function defeatScene(host: CineHost, core: THREE.Vector3, blast: () => void, onEnd: () => void): Cutscene {
+export function defeatScene(host: CineHost, core: THREE.Vector3, blast: () => void, onEnd: () => void, mission = false): Cutscene {
   const mid = core.clone().add(V(0, 3, 0));
   let next = 0;
   return {
@@ -428,7 +428,7 @@ export function defeatScene(host: CineHost, core: THREE.Vector3, blast: () => vo
           const a = 0.6 + k * 0.7;
           return { pos: clearSpot(host.terrain(), mid, mid.clone().add(V(Math.cos(a) * 15, 3.5 + k * 2, Math.sin(a) * 15))), look: mid, fov: 50 };
         },
-        caption: line('solaris', 'Core containment is gone. Patch... get to a pod.'),
+        caption: line('solaris', mission ? 'They have him. They are being very careful with him, which makes it worse.' : 'Core containment is gone. Patch... get to a pod.'),
       },
     ],
     onEnd,

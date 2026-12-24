@@ -1,4 +1,4 @@
-import type { HudSnapshot, MapSummaryHud, SectorId, SectorSummaryHud, ShipSectorId } from '../types';
+import type { HudSnapshot, MapSummaryHud, MissionId, SectorId, SectorSummaryHud, ShipSectorId } from '../types';
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from '../game/data';
 import { foundOn, notesOf } from '../game/notes';
 import { DIFFICULTIES, DIFFICULTY_MAP } from '../game/difficulty';
@@ -6,6 +6,7 @@ import { CHARACTERS } from '../game/characters/roster';
 import { shiftRow } from './crewView';
 import { renderPatchPortrait, renderSolarisPortrait } from './portraits';
 import { iconImg } from './playHud';
+import { MISSION_BRIEF, stageList, starChartMarkup } from './starChart';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const sentence = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -59,7 +60,11 @@ function mapChooser(maps: MapSummaryHud[]): string {
   return `<h4>Choose a map</h4><ul class="dp-maps">${maps.map(row).join('')}</ul>`;
 }
 
-export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: SectorSummaryHud): string {
+export function deckPlanMarkup(snap: HudSnapshot, everything: SectorSummaryHud[], sel: SectorSummaryHud): string {
+  const isMission = (id: SectorId): id is MissionId => id in MISSION_BRIEF;
+  const all = everything.filter((s) => !isMission(s.id));
+  const missions = everything.filter((s) => isMission(s.id));
+  const away = isMission(sel.id);
   const open = (s: SectorSummaryHud): boolean => s.unlocked || Boolean(snap.showcaseAllSectorsUnlocked);
   const drawn = new Set<string>();
   const lines = all
@@ -109,13 +114,20 @@ export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: 
       </div>`
     : '';
 
+  // The second page is there as soon as there is a way to it
+  const next = missions.find((m) => m.isRecommendedNext) ?? missions[0];
+  const pages =
+    missions.some(open) || away
+      ? `<nav class="dp-pages" aria-label="Chapter"><button class="${away ? '' : 'on'}" data-select-sector="atrium" aria-pressed="${!away}">Clear the decks<small>The ark</small></button><button class="${away ? 'on' : ''}" data-select-sector="${next.id}" aria-pressed="${away}">Shore leave<small>Chapter two</small></button></nav>`
+      : '';
+
   const ready = open(sel);
   const gear = [...sel.unlocksWeapons.map((w) => [iconImg('w:' + w), WEAPON_MAP[w].shortName]), ...sel.unlocksTowers.map((t) => [iconImg(t), TOWER_MAP[t].shortName])];
-  const endless = sel.cleared || snap.showcaseAllSectorsUnlocked;
+  const endless = !away && (sel.cleared || snap.showcaseAllSectorsUnlocked);
   const map = sel.maps.find((m) => m.chosen);
   // The chooser already lists these for every map
   const facts = [
-    sel.maps.length > 1 ? '' : `${sel.waveCount} waves`,
+    sel.maps.length > 1 || away ? '' : `${sel.waveCount} waves`,
     sel.maps.length > 1 || sel.savedTowers === 0 ? '' : `${defenses(sel.savedTowers)} still standing`,
     notesOf(sel.mapId).length > 0 ? `${foundOn(sel.mapId)} of ${notesOf(sel.mapId).length} crew notes found` : '',
     map && map.endlessBest > 0 ? `endless record wave ${map.endlessBest}` : '',
@@ -124,31 +136,32 @@ export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: 
     <div class="dp">
       <section class="dp-map">
         ${report}
-        <div class="dp-ship">
+        ${pages}
+        ${away ? starChartMarkup(missions, sel.id, open) : `<div class="dp-ship">
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             <path class="hull" d="M1 33 H4 C10 33 14 14 24 7 C34 0 60 0 72 2 C87 5 94 21 97 34 C99 43 99.5 47 99.5 50 C99.5 53 99 57 97 66 C94 79 87 95 72 98 C60 100 34 100 24 93 C14 86 10 67 4 67 H1 Z"/>
             ${lines}
           </svg>
           ${rooms}
-        </div>
+        </div>`}
         <div class="dp-foot">${shiftRow(snap)}<label class="dp-tour"><button type="button" class="switch${snap.showcaseAllSectorsUnlocked ? ' on' : ''}" data-act="toggle-showcase-sectors" aria-pressed="${Boolean(snap.showcaseAllSectorsUnlocked)}"><i></i></button>Open every sector (showcase)</label></div>
       </section>
 
       <aside class="dp-brief">
         <h2>${esc(sel.name)}</h2>
-        <p class="dp-line">${BRIEF[sel.id as ShipSectorId]}</p>
-        ${mapChooser(sel.maps)}
+        <p class="dp-line">${isMission(sel.id) ? MISSION_BRIEF[sel.id] : BRIEF[sel.id]}</p>
+        ${isMission(sel.id) ? stageList(sel.id) : mapChooser(sel.maps)}
         <div class="dp-kit">
-          <section><h4>Expect</h4><ul class="dp-foes">${sel.enemyPreview.map((id) => `<li title="${esc(ALIEN_SPECIES[id].name)}">${iconImg(id)}<span>${esc(shortSpecies(ALIEN_SPECIES[id].name))}</span></li>`).join('')}</ul></section>
+          <section><h4>Expect</h4><ul class="dp-foes">${sel.enemyPreview.filter((id) => !ALIEN_SPECIES[id].rooted).map((id) => `<li title="${esc(ALIEN_SPECIES[id].name)}">${iconImg(id)}<span>${esc(shortSpecies(ALIEN_SPECIES[id].name))}</span></li>`).join('')}</ul></section>
           ${gear.length > 0 ? `<section><h4>You get</h4><ul class="dp-gear">${gear.map(([i, n]) => `<li>${i}<span>${esc(n)}</span></li>`).join('')}</ul></section>` : ''}
         </div>
-        <p class="dp-props"><span>In the room</span> ${esc(sentence(sel.propLabels.join(', ').toLowerCase()))}</p>
+        ${sel.propLabels.length > 0 ? `<p class="dp-props"><span>In the room</span> ${esc(sentence(sel.propLabels.join(', ').toLowerCase()))}</p>` : ''}
         <div class="dp-go">
           ${facts.length > 0 ? `<p>${sentence(facts.join(', '))}</p>` : ''}
           ${
             ready
               ? `<button class="mbtn big" data-act="deploy-selected">Deploy</button>${endless ? `<button class="mbtn" data-act="deploy-endless" title="No last wave. See how far you get.">Endless</button>` : ''}`
-              : `<button class="mbtn big" disabled>Sealed</button><small>Hold the sectors next to it first.</small>`
+              : `<button class="mbtn big" disabled>${away ? 'Out of reach' : 'Sealed'}</button><small>${away ? 'One place after the other. The way there leads through the last one.' : 'Hold the sectors next to it first.'}</small>`
           }
         </div>
       </aside>

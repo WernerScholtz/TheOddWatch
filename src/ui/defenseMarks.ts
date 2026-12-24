@@ -1,7 +1,8 @@
 import { TOWER_MAP } from '../game/data';
 import type { DefenseGroup, DefenseMark, MountKind, TowerType } from '../types';
 import { getTowerFootprintSpec } from '../world/pathfinding';
-import { drawAlienMark, drawCoreMark, drawGateMark, drawPatchMark } from './mapMarks';
+import { drawAlienMark, drawCoreMark, drawGateMark, drawPatchMark, drawMissionMark } from './mapMarks';
+import type { MissionMark } from '../game/missions/types';
 
 /**
  * Map marks for placed defenses, shared by the minimap, the large map and its legend.
@@ -144,7 +145,7 @@ export function drawDefenseOverlay(
 }
 
 /** Legend for the large map, with each shape drawn by the same code as the marks */
-export function mapLegendMarkup(): string {
+export function mapLegendMarkup(mission = false): string {
   const icon = (draw: (ctx: CanvasRenderingContext2D) => void): string => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 48;
@@ -160,14 +161,26 @@ export function mapLegendMarkup(): string {
     });
   const glyph = (group: Exclude<DefenseGroup, 'barricade'>) => icon((ctx) => drawDefenseGlyph(ctx, group, 24, 24, 34));
   const gate = (role: 'idle' | 'next' | 'active', open: boolean) => icon((ctx) => drawGateMark(ctx, { role, open, number: 1 }, 24, 24, role === 'idle' ? 1.9 : 1.5, 0.3));
+  const task = (kind: MissionMark['kind'], asleep = false, progress?: number) => icon((ctx) => drawMissionMark(ctx, { kind, asleep, wanted: true, progress }, 24, 24, 1.8, 0));
+  const place = mission
+    ? [
+        [task('nest'), 'Nest'],
+        [task('nest', true), 'Nest, asleep'],
+        [task('stalk'), 'Spore stalk'],
+        [task('lash'), 'Lash'],
+        [task('goal', false, 0.6), 'Something to do'],
+      ]
+    : [
+        [gate('active', true), 'Breach in use'],
+        [gate('next', true), 'Next breach'],
+        [gate('idle', true), 'Quiet breach'],
+        [gate('idle', false), 'Sealed breach'],
+      ];
   return [
-    [icon((ctx) => drawPatchMark(ctx, 23, 24, -Math.PI / 2, 2)), 'Patch'],
-    [icon((ctx) => drawCoreMark(ctx, 24, 24, 2)), 'Core'],
+    [icon((ctx) => drawPatchMark(ctx, 23, 24, -Math.PI / 2, 2)), 'You'],
+    [icon((ctx) => drawCoreMark(ctx, 24, 24, 2)), mission ? 'Crumb' : 'Core'],
     [icon((ctx) => drawAlienMark(ctx, 24, 24, false, 2.4)), 'Alien'],
-    [gate('active', true), 'Breach in use'],
-    [gate('next', true), 'Next breach'],
-    [gate('idle', true), 'Quiet breach'],
-    [gate('idle', false), 'Sealed breach'],
+    ...place,
     [block(false), 'Barricade'],
     [block(true), 'Damaged barricade'],
     [glyph('turret'), 'Turret'],

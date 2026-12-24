@@ -101,7 +101,7 @@ export const SECTOR_MOODS: Record<SectorId, SectorMood> = {
     fogColor: 0x1c0e1a, fogDensity: 0.0066, haze: 0.007,
     lampColor: 0x6fe6ee, lampAccent: 0xff8a70, lamp: 1.0,
     env: { top: 0x8a7090, side: 0x5a3048, floor: 0x1c0c16, intensity: 0.62 },
-    grade: { shadows: 0x14081a, highlights: 0xe6fbff, saturation: 1.08, contrast: 1.1, exposure: 1.04 },
+    grade: { shadows: 0x14081a, highlights: 0xe6fbff, saturation: 0.92, contrast: 1.12, exposure: 1.04 },
   },
   // A red sun that never sets, low over a sea that glows
   shore: {

@@ -8,6 +8,7 @@ import type { XenocryptEngine } from '../game/engine';
 import { ICONS } from '../graphics/iconStudio';
 import { abilityGlyph } from './abilityGlyphs';
 import { Minimap } from './minimap';
+import type { MissionHud } from '../game/missions/types';
 import { mapLegendMarkup } from './defenseMarks';
 import { findNote } from '../game/notes';
 import { fitNote, noteMarkup } from './noteSheet';
@@ -116,7 +117,6 @@ export class PlayHud {
     host.replaceChildren(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-r]').forEach((el) => this.els.set(el.dataset.r as string, el));
     this.el('map').replaceWith(this.minimap.el);
-    this.el('legend').innerHTML = mapLegendMarkup();
     this.el('slots').innerHTML =
       TOWERS.map(
         (t) => `<button class="ph-slot" data-build="${t.type}"><kbd>${t.slotKey}</kbd>${iconImg(t.type)}<span class="ph-cost"></span></button>`
@@ -208,7 +208,7 @@ export class PlayHud {
   }
 
   private updateCore(s: HudSnapshot): void {
-    this.text('sector', s.placeName ?? s.playerZone);
+    this.text('sector', s.mission ? `Crumb, ${s.placeName ?? s.playerZone}` : (s.placeName ?? s.playerZone));
     this.text('coreNum', num(s.coreHp));
     const k = s.coreHp / Math.max(1, s.coreMaxHp);
     this.fill('coreFill', k);
@@ -216,7 +216,29 @@ export class PlayHud {
     this.set('coreState', k < 0.3 ? 'bad' : (s.coreDamageFlash ?? 0) > 0.05 ? 'hit' : '', (v) => (this.el('coreNum').parentElement as HTMLElement).setAttribute('data-state', v));
   }
 
+  /** Off the ship: the stage, what there is to do in it, and how far that is */
+  private updateMission(s: HudSnapshot, m: MissionHud): void {
+    const prep = !s.waveActive && !s.gameOver && !s.victory;
+    this.set('pips', `m${m.stage}/${m.stages}/${s.waveActive}`, () => {
+      this.el('pips').innerHTML = Array.from({ length: m.stages }, (_, i) => `<i class="${i + 1 < m.stage ? 'done' : i + 1 === m.stage ? (s.waveActive ? 'now' : 'next') : ''}"></i>`).join('');
+    });
+    this.html('waveLine', prep ? `Next: ${esc(m.title)}` : esc(m.title));
+    this.set('urgent', '', () => this.el('waveLine').classList.remove('urgent'));
+    this.set('next', '', () => (this.el('next').innerHTML = ''));
+    const steps = m.total > 1 || m.goal === 'nests' ? `${m.step} ${m.done} of ${m.total}` : m.step;
+    this.html('from', prep && m.moving ? 'Crumb is on his way to the next camp' : `<span class="ph-task">${esc(m.task)}</span>${s.waveActive ? `<b class="ph-steps">${esc(steps)}</b>` : ''}`);
+    this.show('go', prep && !m.moving);
+    this.html('go', `<kbd>${formatKeyCode(s.settings.keyboard.sendWave)}</kbd> Go in`);
+    const bar = s.waveActive && m.goal !== 'nests' && m.progress > 0;
+    this.show('hordeBar', bar);
+    if (bar) this.fill('hordeFill', m.progress);
+    this.show('boss', false);
+  }
+
   private updateWave(s: HudSnapshot): void {
+    this.set('legendKind', s.mission ? 'mission' : 'ship', (v) => (this.el('legend').innerHTML = mapLegendMarkup(v === 'mission')));
+    this.set('horde', s.mission ? 'task' : '', (v) => this.el('hordeBar').classList.toggle('task', v === 'task'));
+    if (s.mission) return this.updateMission(s, s.mission);
     const prep = !s.waveActive && !s.gameOver && !s.victory;
     this.set('pips', s.endless ? 'endless' : `${s.wave}/${s.maxWaves}/${s.waveActive}`, () => {
       this.el('pips').innerHTML = s.endless
@@ -508,15 +530,15 @@ export class PlayHud {
       const stats = [
         ['Aliens removed', num(s.kills)],
         ['Score', num(s.score)],
-        won ? ['Sectors held', String(s.clearedSectors?.length ?? SECTORS.length)] : ['Wave reached', s.endless ? String(s.wave) : `${s.wave} of ${s.maxWaves}`],
+        won ? ['Sectors held', String(s.clearedSectors?.length ?? SECTORS.length)] : [s.mission ? 'Stage reached' : 'Wave reached', s.endless ? String(s.wave) : `${s.wave} of ${s.maxWaves}`],
       ];
       el.innerHTML = `
         <div class="ph-end interactive ${won ? 'won' : 'lost'}">
-          <h2>${won ? 'The ark sails on' : 'Core lost'}</h2>
-          <p>${won ? 'Forty thousand people will wake up and never know your name. Patch is fine with that.' : 'The sleepers have backup power for a few hours. That is enough for another try.'}</p>
+          <h2>${won ? 'The ark sails on' : s.mission ? 'They took Crumb' : 'Core lost'}</h2>
+          <p>${won ? 'Forty thousand people will wake up and never know your name. Patch is fine with that.' : s.mission ? 'They carried him off very carefully. He bit two of them and is already on his way back.' : 'The sleepers have backup power for a few hours. That is enough for another try.'}</p>
           <dl>${stats.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
           <div class="ph-end-acts">
-            ${won ? '' : s.retryWave !== null ? `<button class="big" data-act="retry-wave">Try wave ${s.retryWave} again</button>` : ''}
+            ${won ? '' : s.retryWave !== null ? `<button class="big" data-act="retry-wave">Try ${s.mission ? 'this stage' : `wave ${s.retryWave}`} again</button>` : ''}
             <button class="${won ? 'big' : ''}" data-act="open-staging">Deck plan</button>
             <button data-act="exit-title">Main menu</button>
           </div>
