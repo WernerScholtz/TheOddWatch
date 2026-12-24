@@ -661,17 +661,7 @@ function xenocrypt(): SectorPlan {
       xc_decoy: { at: [44.6, 19.8], target: [46.6, 27.5] },
       xc_repair: { at: [31.6, 29.4], target: [35.5, 30.6] },
     },
-    decor: [
-      { kind: 'egg', col: 9.4, row: 10.4 },
-      { kind: 'egg', col: 8.6, row: 27.4 },
-      { kind: 'egg', col: 17, row: 47.4, scale: 0.8 },
-      { kind: 'egg', col: 48, row: 5, scale: 0.8 },
-      { kind: 'egg', col: 62.8, row: 40.4 },
-      { kind: 'egg', col: 41.6, row: 43.8 },
-      { kind: 'egg', col: 24.4, row: 10.6 },
-      { kind: 'obelisk', col: 35.5, row: 7.4 },
-      { kind: 'obelisk', col: 35.5, row: 45.6 },
-    ],
+    decor: [],
   };
 }
 

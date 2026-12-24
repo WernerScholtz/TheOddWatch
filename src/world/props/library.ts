@@ -38,6 +38,7 @@ import { samples as speakers } from './speaker';
 import { samples as street } from './street';
 import { samples as vault } from './vault';
 import { samples as memorial } from './memorial';
+import { samples as egg } from './egg';
 import { samples as foundry } from './foundry';
 import { samples as loads } from './loads';
 import { samples as showdeck } from './showdeck';
@@ -90,6 +91,7 @@ export const LIBRARIES: Record<string, Library> = {
   farm: { samples: farm.samples },
   hospital: { samples: hospital.samples },
   memorial: { samples: memorial },
+  egg: { samples: egg },
   foundry: { samples: foundry },
   loads: { samples: loads },
   showdeck: { samples: showdeck },

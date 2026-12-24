@@ -23,7 +23,7 @@ Working rules from Werner: one subagent at a time at most, prefer working inline
 | `smelter` | smelter | furnished |
 | `nest` | xenocrypt | furnished |
 | `islands` | xenocrypt | furnished |
-| `xenocrypt` | xenocrypt | **to do** |
+| `xenocrypt` | xenocrypt | furnished |
 
 "Furnished" means: walls, ceiling, edges, rooms, scenes, notes, light and colour are in, `check_routes` is clean, no console errors, 80 fps or more in the pictures. **No map has been played in the in-app browser yet.**
 
@@ -47,7 +47,6 @@ Every map gets: one cradle nest under a lullaby loudspeaker (`cradle`), one "Pat
 
 ## Ideas already chosen for the maps to do
 
-- **xenocrypt**: the hall of the egg. Crane's bed was never slept in.
 
 ## After the maps
 

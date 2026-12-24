@@ -27,12 +27,13 @@ import { nest } from './nest';
 import { quarters } from './quarters';
 import { smelter } from './smelter';
 import { switchback } from './switchback';
+import { xenocrypt } from './xenocrypt';
 import { hangingLoad, loadHeight, loadHook, loadOf } from '../props/loads';
 
 export type { Dressing } from './dressing';
 
 /** Maps without a dressing get the random clutter of `sectorDressing.ts` */
-const DRESSINGS: Partial<Record<MapId, Dressing>> = { airlock, atrium, bridge, clover, commons, corner, cryo, dock, horseshoe, hourglass, hydroponics, islands, nautilus, nest, quarters, smelter, switchback };
+const DRESSINGS: Partial<Record<MapId, Dressing>> = { airlock, atrium, bridge, clover, commons, corner, cryo, dock, horseshoe, hourglass, hydroponics, islands, nautilus, nest, quarters, smelter, switchback, xenocrypt };
 
 if (BENCH) DRESSINGS['bench' as MapId] = benchDressing(BENCH);
 
