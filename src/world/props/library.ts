@@ -1,5 +1,10 @@
 import type { Model } from '../stage/model';
 import type { Spot, Stage } from '../stage/stage';
+import * as clinic from '../walls/clinic';
+import * as greenhouse from '../walls/greenhouse';
+import * as officer from '../walls/officer';
+import * as street from '../walls/street';
+import * as cabins from '../walls/streetCabins';
 import { samples as basics } from './basics';
 import { samples as command } from './command';
 import { samples as sleepers } from './cryo';
@@ -47,4 +52,9 @@ export const LIBRARIES: Record<string, Library> = {
   freight: { samples: freight },
   street: { samples: street },
   posters: { samples: posters },
+  'walls-street': { samples: street.samples, walls: street.streetWalls },
+  'walls-cabins': { samples: cabins.samples, walls: cabins.cabinWalls },
+  'walls-officer': { samples: officer.samples, walls: officer.officerWalls },
+  'walls-clinic': { samples: clinic.samples, walls: clinic.clinicWalls },
+  'walls-greenhouse': { samples: greenhouse.samples, walls: greenhouse.greenhouseWalls },
 };
