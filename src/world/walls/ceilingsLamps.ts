@@ -3,7 +3,7 @@ import { M, TINT } from '../stage/matter';
 import { type Model, type V3, prop } from '../stage/model';
 import { type PrintRef, FONT, print, text } from '../stage/prints';
 import type { Spot } from '../stage/stage';
-import { block, chain, moulding, slab, stub, wire } from './kit2';
+import { block, moulding, slab, stub, wire } from './kit2';
 
 /**
  * Things that hang from a ceiling, one by one. All of them hang from y = 0 downwards; `drop` is how far below the
@@ -27,6 +27,11 @@ const FLEX = M.rubber(0x17191b);
 const IRON = M.cast(0x2b2f32, { wear: 0.7 });
 const CHAIN = M.steel(0x575c5e, { wear: 0.7 });
 const BRASS = M.polished(0x9c7434, { rough: 0.3, wear: 0.4 });
+
+/** Chain from a distance: a rope of four sides, because links cannot be told apart at eight metres */
+const chain = (m: Model, at: V3, len: number, r = 0.013): void => {
+  m.cyl(r, len, CHAIN, { at: [at[0], at[1] - len, at[2]], sides: 4, bevel: 0, open: true });
+};
 
 const rose = (m: Model, r = 0.11): void => {
   m.lathe([[0, -0.07], [r * 0.4, -0.065], [r, -0.025], [r, 0]], ROSE, { sides: 14 });
@@ -65,7 +70,7 @@ export const globeLamp = prop((m, drop: number, globes: number = 3, state: LampS
 /** Four-sided street lantern on a chain */
 export const lanternLamp = prop((m, drop: number, state: LampState = 'lit', color: number = 0x232a2b, glow: number = 0xffb870) => {
   rose(m, 0.13);
-  chain(m, [0, -0.05, 0], drop - 0.62, CHAIN, 0.08);
+  chain(m, [0, -0.05, 0], drop - 0.62);
   const y = -drop;
   const frame = M.cast(color, { wear: 0.6 });
   m.lathe([[0, 0.6], [0.022, 0.58], [0.035, 0.53], [0.015, 0.49], [0.05, 0.46], [0.09, 0.42], [0.27, 0.27], [0.285, 0.24], [0.25, 0.235]].reverse() as [number, number][], frame, { at: [0, y, 0], sides: 4, crease: 20, rot: [0, 45, 0] });
@@ -81,14 +86,14 @@ export const lanternLamp = prop((m, drop: number, state: LampState = 'lit', colo
 export const highBay = prop((m, drop: number, state: LampState = 'lit', color: number = 0x5b605c, glow: number = 0xffb468) => {
   const y = -drop;
   block(m, 0.26, 0.05, 0.2, IRON, { at: [0, -0.05, 0] });
-  for (const s of [-1, 1]) chain(m, [s * 0.09, -0.04, 0], drop - 0.8, CHAIN, 0.09);
+  for (const s of [-1, 1]) chain(m, [s * 0.09, -0.04, 0], drop - 0.8);
   m.tube([[0.06, -0.04, 0.06], [0.16, -drop * 0.5, 0.08], [0.05, y + 0.72, 0.04]], 0.012, FLEX, { sides: 4 });
   block(m, 0.3, 0.05, 0.1, IRON, { at: [0, y + 0.74, 0] });
   m.cyl(0.13, 0.32, M.paint(color, { wear: 0.6 }), { at: [0, y + 0.42, 0], sides: 14, bevel: 0.02 });
   // Cooling fins round the ballast
-  for (let i = 0; i < 10; i++) m.box(0.012, 0.24, 0.07, M.paint(color, { wear: 0.7 }), { at: [Math.cos((i / 10) * 6.283) * 0.15, y + 0.46, Math.sin((i / 10) * 6.283) * 0.15], rot: [0, 90 - i * 36, 0], bevel: 0 });
-  m.lathe([[0.45, 0], [0.465, 0.015], [0.46, 0.04], [0.36, 0.2], [0.24, 0.35], [0.13, 0.43]], M.steel(0x8a9092, { wear: 0.6, rough: 0.42 }), { at: [0, y, 0], sides: 22 });
-  m.lathe([[0.13, 0.4], [0.23, 0.33], [0.35, 0.18], [0.45, 0.002]], M.steel(0xb4b8b6, { rough: 0.25, wear: 0.2 }), { at: [0, y, 0], sides: 22 });
+  for (let i = 0; i < 8; i++) m.box(0.07, 0.24, 0.012, M.paint(color, { wear: 0.7 }), { at: [Math.cos((i / 8) * 6.283) * 0.15, y + 0.46, Math.sin((i / 8) * 6.283) * 0.15], rot: [0, -i * 45, 0], bevel: 0 });
+  m.lathe([[0.45, 0], [0.465, 0.015], [0.46, 0.04], [0.36, 0.2], [0.24, 0.35], [0.13, 0.43]], M.steel(0x8a9092, { wear: 0.6, rough: 0.42 }), { at: [0, y, 0], sides: 16 });
+  m.lathe([[0.13, 0.4], [0.23, 0.33], [0.35, 0.18], [0.45, 0.002]], M.steel(0xb4b8b6, { rough: 0.25, wear: 0.2 }), { at: [0, y, 0], sides: 16 });
   m.lathe([[0, 0.02], [0.24, 0.035], [0.3, 0.12], [0.2, 0.2]], glowOf(state, glow, 3), { at: [0, y, 0], sides: 16, crease: 50 });
   const rod = M.steel(0x4f5557, { wear: 0.7 });
   for (let i = 0; i < 4; i++) {
@@ -103,7 +108,7 @@ export const highBay = prop((m, drop: number, state: LampState = 'lit', color: n
 export const tubeLamp = prop((m, len: number = 1.6, drop: number = 0.8, state: LampState = 'lit', glow: number = 0xe6ecd8, housing: number = 0xa7a899) => {
   const y = -drop;
   for (const s of [-1, 1]) {
-    if (drop > 0.35) chain(m, [s * len * 0.36, 0, 0], drop - 0.13, CHAIN, 0.06);
+    if (drop > 0.35) chain(m, [s * len * 0.36, 0, 0], drop - 0.13, 0.008);
     else m.box(0.05, drop, 0.05, ROSE, { at: [s * len * 0.36, -drop + 0.1, 0], bevel: 0 });
   }
   m.tube([[len * 0.3, 0, 0.02], [len * 0.22, -drop * 0.55, 0.05], [len * 0.16, y + 0.12, 0]], 0.009, FLEX, { sides: 3 });
@@ -245,7 +250,7 @@ export const railHoist = prop((m, len: number = 6, drop: number = 3.2, color: nu
   m.box(0.24, 0.3, 0.28, body, { at: [x + 0.4, -0.67, 0], bevel: 0.02 });
   for (let i = 0; i < 4; i++) m.cyl(0.172, 0.02, M.paint(color, { wear: 0.9 }), { at: [x - 0.22 + i * 0.1, -0.52, 0], rot: [0, 0, -90], sides: 18, bevel: 0 });
   m.print(LOAD, 0.36, 0.135, { at: [x - 0.02, -0.52, 0.166] });
-  chain(m, [x, -0.66, 0], drop - 0.9, CHAIN, 0.07);
+  chain(m, [x, -0.66, 0], drop - 0.9, 0.024);
   // Bottom block and hook
   const y = -drop;
   m.box(0.16, 0.2, 0.09, body, { at: [x, y + 0.08, 0], bevel: 0.025 });
@@ -334,18 +339,18 @@ const JACKETS = [0x17191a, 0x3c1d17, 0x1b2a34, 0x4e4220, 0x26302a];
 const cableSpan = prop((m, len: number, rise: number, n: number, sag: number, ...tint: number[]) => {
   const colors = tint.length ? tint : JACKETS;
   const at = (t: number, k: number): number => rise * t - Math.sin(Math.PI * t) * sag * k;
-  const steps = Math.max(6, Math.round(len / 1.4));
+  const steps = Math.max(5, Math.round(len / 1.9));
   for (let i = 0; i < n; i++) {
     const a = (i / n) * 6.283;
     const r = 0.014 + m.random() * 0.016;
     const loose = i >= n - 1 && n > 2 ? 1.35 : 1 + m.random() * 0.03;
     const off = n > 1 ? 0.045 : 0;
-    m.tube(Array.from({ length: steps + 1 }, (_, k): V3 => [(k / steps - 0.5) * len, at(k / steps, loose) + Math.sin(a) * off, Math.cos(a) * off]), r, M.rubber(colors[i % colors.length]), { sides: 4, segments: steps });
+    m.tube(Array.from({ length: steps + 1 }, (_, k): V3 => [(k / steps - 0.5) * len, at(k / steps, loose) + Math.sin(a) * off, Math.cos(a) * off]), r, M.rubber(colors[i % colors.length]), { sides: 3, segments: steps });
   }
-  if (n > 2) for (let t = 0.12; t < 0.95; t += 1.6 / len) m.cyl(0.066, 0.03, M.rubber(0x2a2c2c), { at: [(t - 0.5) * len, at(t, 1), 0], rot: [0, 0, 90], sides: 7, bevel: 0 });
+  if (n > 2) for (let t = 0.12; t < 0.95; t += 2.2 / len) m.cyl(0.072, 0.05, M.rubber(0x2a2c2c), { at: [(t - 0.5) * len, at(t, 1), 0], rot: [0, 0, 90], sides: 5, bevel: 0, open: true });
   for (const t of [0, 1]) {
     const x = (t - 0.5) * len;
-    m.box(0.16, 0.22, 0.2, IRON, { at: [x, at(t, 1) - 0.09, 0], bevel: 0.02 });
+    m.box(0.16, 0.22, 0.2, IRON, { at: [x, at(t, 1) - 0.09, 0], bevel: 0 });
   }
 });
 

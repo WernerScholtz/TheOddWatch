@@ -11,6 +11,7 @@ import { skyCeiling } from './ceilingsSky';
 export * from './ceilingsLamps';
 export { type SkyMood, type SkyOptions, skyCeiling } from './ceilingsSky';
 export { type GlassRoofOptions, glassRoof } from './ceilingsGlass';
+export { type DuctOptions, type TrussOptions, ductCeiling, trussCeiling } from './ceilingsIron';
 export { type VaultOptions, vaultCeiling } from './ceilingsVault';
 export type { CeilingOptions, Underside } from './ceilingsPlan';
 
@@ -33,4 +34,4 @@ export const samples = (): Samples => ({
 });
 
 /** The bench hall under the sky */
-export const walls = (stage: Stage): void => skyCeiling(stage);
+export const walls = (stage: Stage): void => void skyCeiling(stage);
