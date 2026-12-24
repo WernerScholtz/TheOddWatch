@@ -1773,6 +1773,13 @@ export class XenocryptEngine {
       this.mission = new Mission(this.createMissionHost());
       this.mission.prepare(1, true);
       this.standAtCamp();
+      if (nextSector.id !== 'shore') {
+        // The end is seen from outside. Built now, while everybody is waiting anyway
+        this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
+        this.exterior.guest();
+        this.exterior.hideGuest();
+        void this.renderer.compileAsync(this.exterior.scene, this.camera);
+      }
     }
     this.updateBuildSurfaceVisuals();
   }
