@@ -56,7 +56,7 @@ function rooms(stage: Stage): void {
     w.back(portraitPatch(), -1.7, 1.75);
     w.back(groupPhoto(), 1.6, 1.8);
     r.put(shipModelTiny(), 2.6, -3.7, 0);
-    r.note('horseshoe_safe', 0.1, -3.35, { y: 0.03 });
+    r.note('horseshoe_safe', 0.1, 0.5, { y: 0.03 });
   });
   // Where the stars come from
   stage.room('stars', (r) => {
@@ -67,7 +67,7 @@ function rooms(stage: Stage): void {
     r.put(starHeap(1.5, 110, 2), 1.3, -1.2, 0, { solid: false }).put(starHeap(0.9, 50, 3), -0.8, -0.8, 0, { solid: false });
     for (let i = 0; i < 9; i++) r.cable([[-2.2 + i * 0.55, r.h, -1.6 - (i % 3) * 0.7], [-2.2 + i * 0.55, r.h - 0.5 - (i % 4) * 0.2, -1.6 - (i % 3) * 0.7]], 0.002, M.cloth(0x8a8f98)).put(foldedStar(0.16, i), -2.2 + i * 0.55, -1.6 - (i % 3) * 0.7, 0, { y: r.h - 0.62 - (i % 4) * 0.2, tip: 90, solid: false });
     w.back(portraitFrame('brandt'), 0, 1.75);
-    r.note('horseshoe_stars', 0.9, -1.75, { y: 0.03 });
+    r.note('horseshoe_stars', 0.4, 0.5, { y: 0.03 });
   });
   stage.room('mess', (r) => {
     const w = homely(r, { wall: 0x4a2c26, floor: M.wood(0x4a2f1c), frame: 0x3a2618, lamp: 0xffc588, power: 2.6, proud: 0.3 });

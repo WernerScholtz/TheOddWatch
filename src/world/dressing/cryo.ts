@@ -66,7 +66,7 @@ function rooms(stage: Stage): void {
     for (const [x, z] of [[-0.4, -1.4], [-0.2, -1.6], [-0.55, -1.7]] as const) r.put(woolBall(0x3f6f9e, 0.13), x, z);
     w.back(cargoXray(), -0.3, 1.6);
     w.back(eyeTestChart(), 1.2, 1.3);
-    r.note('cryo_cargo', 0.7, -2.2, { y: 0.79 });
+    r.note('cryo_cargo', 0.4, 0.5, { y: 0.03 });
   });
   stage.room('store', (r) => {
     homely(r, { wall: 0x6f7d80, floor: M.ceramic(0x767f80), frame: 0x4a5860, lamp: 0xc8e0ea, power: 1.3, proud: 0.28, dado: null });

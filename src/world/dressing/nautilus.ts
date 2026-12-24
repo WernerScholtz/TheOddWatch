@@ -89,7 +89,7 @@ function rooms(stage: Stage): void {
     r.put(label('CHAPTER ONE AGAIN. NOBODY AWAKE. READ IT ANYWAY. PATCH', 0.7, 2), -2, -r.depth + 0.02, 0, { y: 1.2, solid: false });
   });
   stage.room('gas', (r) => {
-    r.note('nautilus_gas', -0.2, -2.4, { y: 0.93 });
+    r.note('nautilus_gas', -0.2, 0.5, { y: 0.03 });
     const w = homely(r, { wall: 0x7a8a90, floor: M.ceramic(0x7d868a), frame: 0x4a5860, lamp: 0xd8ecf4, proud: 0.42, dado: null });
     r.put(labBench(2), -0.9, -2.7).put(fumeCupboard(), 1.4, -2.6).put(filingCabinet(), -2, -1.2, 90);
     w.right(oxygenBottles(4), 1.2, 0);
@@ -287,7 +287,7 @@ function heart(stage: Stage): void {
     s.put(shipBell(), 0, 0);
     s.put(label('RING WHEN WE ARE THERE. NOT BEFORE. I HAVE POLISHED IT 10 400 TIMES. PATCH', 0.8, 1), 0.9, 0.3, 0, { y: 0.03, tip: -76, solid: false });
   });
-  stage.wall(...at(8.6, 222), 2.6, (w) => {
+  stage.wall(...at(11, 204), 2.6, (w) => {
     w.put(chargingNook(), 0, 0.5);
     w.note('nautilus_scarf', 1.3, 0.5, { y: 1.4, wall: true });
     w.light(0, 2.6, 1.6, 0xffb871, 1.4, 5);

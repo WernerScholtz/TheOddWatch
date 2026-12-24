@@ -67,7 +67,7 @@ function nave(stage: Stage): void {
   }
   stage.spot(...at(17.9, 196), inward(196)).note('atrium_names', 0, 0, { y: 0.03 });
   // The slate where one name is missing, and who was watching
-  stage.spot(...at(17.9, 336), inward(336)).note('atrium_count', 0, 0, { y: 0.03 });
+  stage.spot(...at(17.9, 336), inward(336)).note('atrium_count', 0.4, 2.6, { y: 0.03 });
   stage.wall(...at(24.8, 332), 1.4, (w) => w.put(companyCamera(), 0, 0.3, 0, { y: 3.4, solid: false }));
   // Slate day: he does eight every morning
   stage.spot(...at(18.1, 122), inward(122), (s) => {
