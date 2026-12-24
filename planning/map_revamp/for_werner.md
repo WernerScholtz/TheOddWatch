@@ -117,6 +117,10 @@ On each new map stands a small grey camera on three legs that nobody ordered. Wa
 
 Not sure about: whether one per map is right, and whether you want to walk round in them instead of watching a film.
 
+## How hard it is
+
+This one I cannot judge. My bot has every trap exactly on the path and never loses its core before the atrium, but it does not play like a person. Please tell me on which map you first got nervous, and on which one you were bored. Both are quick to change.
+
 ## Something to spend scrap on
 
 This is the one I would like you to see most. On each new map something is broken that Patch has wanted to mend for two hundred years, and near it stands a board with a work order (a small sheet on the map). `F` reads it, `E` pays for it. It gets dark, and then the map is there again with the thing in order: Mags's parlour is back on the floor, the night lights are on for all the sleepers, it rains in the domes, Main Street has its picture house, there are candles on the long table. The change stays, and each gives everybody a small advantage.
