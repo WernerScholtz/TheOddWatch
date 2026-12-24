@@ -1,9 +1,11 @@
 import type { Model } from '../stage/model';
 import type { Spot, Stage } from '../stage/stage';
 import { samples as basics } from './basics';
+import { samples as command } from './command';
 import { samples as sleepers } from './cryo';
 import { samples as home } from './home';
 import { samples as medical } from './medical';
+import { samples as office } from './office';
 import { samples as people } from './people';
 import { samples as speakers } from './speaker';
 
@@ -19,9 +21,11 @@ export interface Library {
 /** Everything the workbench can show, by the name in the address. Add your file here. */
 export const LIBRARIES: Record<string, Library> = {
   basics: { samples: basics },
+  command: { samples: command },
   home: { samples: home },
-  people: { samples: people },
   medical: { samples: medical },
+  office: { samples: office },
+  people: { samples: people },
   sleepers: { samples: sleepers },
   speaker: { samples: speakers },
 };
