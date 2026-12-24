@@ -141,15 +141,7 @@ function airlock(): SectorPlan {
       al_cargo: { at: [42.6, 30.6], target: [32.4, 27] },
       al_repair: { at: [59, 22], target: [58, 26] },
     },
-    decor: [
-      { kind: 'container', col: 34, row: 35, yaw: 12 },
-      { kind: 'container', col: 44.6, row: 23, yaw: 68 },
-      { kind: 'container', col: 11.2, row: 9.4, yaw: 40 },
-      { kind: 'container', col: 11.4, row: 43.8, yaw: -40 },
-      { kind: 'container', col: 56, row: 42.4, yaw: -14 },
-      { kind: 'console', col: 66, row: 21.4, yaw: -40 },
-      { kind: 'console', col: 66, row: 31.6, yaw: 40 },
-    ],
+    decor: [],
   };
 }
 

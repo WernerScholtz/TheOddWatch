@@ -18,7 +18,7 @@ Working rules from Werner: one subagent at a time at most, prefer working inline
 | `commons` | commons | **to do** |
 | `atrium` | atrium | **to do** |
 | `dock` | airlock | furnished |
-| `airlock` | airlock | **to do** |
+| `airlock` | airlock | furnished |
 | `switchback` | smelter | **to do** (layout and waves are in) |
 | `smelter` | smelter | **to do** |
 | `nest` | xenocrypt | **to do** (layout and waves are in) |
@@ -40,7 +40,7 @@ Order inside `dress`: walls, rooms, scenes, ceilings, `burrowGrowth`, `resinCeil
 
 Every map gets: one cradle nest under a lullaby loudspeaker (`cradle`), one "Patch has been busy" spot (`patchWasHere`, `chargingNook`), one paper rocket out of reach, one hidden scrap animal by Oona, one named mug where that person does not work, one trace of Alban Crane.
 
-- Scrap animals used: quarters penguin and duck, corner cat, hourglass dachshund, nautilus heron, cryo hedgehog, clover snail, hydroponics mouse, horseshoe owl, bridge whale, dock crab. Left: giraffe, turtle, fox, beetle, horse, octopus, elephant.
+- Scrap animals used: quarters penguin and duck, corner cat, hourglass dachshund, nautilus heron, cryo hedgehog, clover snail, hydroponics mouse, horseshoe owl, bridge whale, dock crab, airlock giraffe. Left: turtle, fox, beetle, horse, octopus, elephant.
 - Mugs used away from home: cryo Dray, clover Lou, hydroponics Mags and Eddo, horseshoe Bashir, bridge Lou.
 - Calendar: it is **year 212 of 340**. The First Watch was awake in years 1 to 12, so Patch has been alone for 200 years. Earth stopped answering in year 201, eleven years ago. "328 years" is only right when somebody in year 12 looks ahead to year 340.
 - Nobody comments on the cradles before Hydroponics. Patch does so there for the first time (`hydro_nest`).
@@ -49,7 +49,6 @@ Every map gets: one cradle nest under a lullaby loudspeaker (`cradle`), one "Pat
 
 - **commons**: promenade with a row of shops, the amphitheatre with Eddo's brass band laid out (`trumpet` is in `props/farm.ts`), the tram standing at its stop with the doors open. Dray's note in the wrong logbook exists on the bridge already.
 - **atrium**: town square and cathedral. Forty thousand names on the walls in very small letters, Pim's with a sticker next to it. The launch monument. Gardens and balconies.
-- **airlock**: the outer hatch torn inwards, suits, decontamination, Patch's cupboard beside the player's start.
 - **switchback**: a ladle the size of a house stopped in mid-pour with a frozen fall of metal. Oona's bench with a zoo of scrap animals. The canteen balcony ("do not dip"). A neat weld she did not make. The shift board with holidays for year 340. Needs foundry props and a foundry look for the walls (start from `freightWalls` looks, `trussCeiling({ foundry: true })`, decks `slag`, `firebrick`, `iron`).
 - **smelter**: engineering: turbines, control room, the same foundry walls.
 - **nest**: a perfect white company corridor cut open like a cake by a burrow. Dozens of cradles. A waiting room with forms. Crane's real office: camp bed, two hundred cans, a wall of tallies that stops, a drawing by Pim. Walls `burrowWalls`, `resinCeiling(stage, { reach: Infinity })`, deck `composite`, props in `vault.ts` and `office.ts` (company pieces).
