@@ -13,6 +13,7 @@ import {
   type Pt,
   type SectorLayout,
 } from '../world/terrainShapes';
+import type { MapLane } from './sectors';
 
 /**
  * Hand-drawn floor plans for all eight sectors, in tile units (north = row 0, west = col 0).
@@ -29,6 +30,8 @@ export interface SectorPlan {
   /** In the order the breaches open: the first cluster is breach 1 */
   spawnTiles: Pt[];
   coreTiles: Pt[];
+  /** Routes that some aliens prefer over the shortest one */
+  lanes?: MapLane[];
   playerSpawnTile: Pt;
   playerStartYaw: number;
   skylights: Array<{ col: number; row: number; radius: number }>;
@@ -115,6 +118,10 @@ function airlock(): SectorPlan {
     layout: L.build(),
     spawnTiles: [[4, 13], [5, 13], [4, 40], [5, 40]],
     coreTiles: [[64, 26], [64, 27]],
+    lanes: [
+      { name: 'gallery', points: curve([[16, 8.6], [27.6, 8.6], [37, 9.6], [46, 8.4], [55, 11], [60, 19]]), width: 5.4 },
+      { name: 'service tunnel', points: curve([[9, 42], [15, 45.4], [21, 45.6], [32, 43], [36.4, 36], [43.4, 34.4], [48.8, 40.6], [53.5, 43], [59, 40.4], [61, 33]]), width: 5 },
+    ],
     playerSpawnTile: [56, 26],
     playerStartYaw: WEST_FACING,
     skylights: [
@@ -203,6 +210,10 @@ function cryo(): SectorPlan {
     layout: L.build(),
     spawnTiles: [[4, 14], [4, 39], [10, 26]],
     coreTiles: [[64, 26], [64, 27]],
+    lanes: [
+      { name: 'high arc', points: [[13, 14.2], [17, 13.6], ...around(cx, cy, 18.4, 226, 244, 262, 280, 298, 316, 334, 350), [53, 23.4]], width: 5 },
+      { name: 'low arc', points: [[13, 38.8], [17, 39.4], ...around(cx, cy, 18.4, 134, 116, 98, 80, 62, 44, 26), [48.6, 35], [51.4, 37.4], [57.2, 32.4]], width: 5 },
+    ],
     playerSpawnTile: [55, 26],
     playerStartYaw: WEST_FACING,
     skylights: [
@@ -288,6 +299,10 @@ function smelter(): SectorPlan {
     layout: L.build(),
     spawnTiles: [[4, 27], [4, 11], [4, 42]],
     coreTiles: [[65, 26], [65, 27]],
+    lanes: [
+      { name: 'upper foundry', points: curve([[14, 9.6], [18.4, 9.8], [24.4, 8], [32, 8.4], [41, 9.6], [49, 10], [56, 13.2], [59.6, 16.4], [60.4, 21]]), width: 5 },
+      { name: 'slag tunnel', points: curve([[24, 38.4], [28.4, 41.2], [34, 42], [42, 43.4], [48, 42.2], [54.4, 39.2], [58.4, 36], [60.4, 32]]), width: 5 },
+    ],
     playerSpawnTile: [59, 26],
     playerStartYaw: WEST_FACING,
     skylights: [
@@ -377,6 +392,11 @@ function hydroponics(): SectorPlan {
     layout: L.build(),
     spawnTiles: [[4, 11], [4, 42], [33, 5], [33, 48]],
     coreTiles: [[64, 26], [64, 27]],
+    lanes: [
+      { name: 'north roots', points: curve([[35, 8], [39, 8], [47, 6.6], [55, 10], [59, 17], [60.6, 21]]), width: 4.4 },
+      { name: 'south roots', points: curve([[35, 45.4], [39, 45.4], [47, 46.6], [55, 43], [59, 36], [60.6, 32]]), width: 4.4 },
+      { name: 'over the hill', points: [...arcPoints(hx, hy, 9.4, 202, 158), ...arcPoints(hx, hy, 6.4, 140, 45), ...around(hx, hy, 12, 45)], width: 4 },
+    ],
     playerSpawnTile: [58, 26],
     playerStartYaw: WEST_FACING,
     skylights: [
@@ -466,6 +486,12 @@ function commons(): SectorPlan {
     layout: L.build(),
     spawnTiles: [[4, 26], [4, 9], [4, 43], [36, 4]],
     coreTiles: [[64, 26], [64, 27]],
+    lanes: [
+      { name: 'roof walk', points: curve([[39.6, 18], [45, 10.8], [50, 8.6], [56.4, 11], [59.4, 17], [60.6, 20]]), width: 5 },
+      // The back alleys from the corner gates to the main street
+      { name: 'main street', points: [...curve([[6.6, 12], [11.6, 17.6], [7.6, 24]]), [10, 26.5], [24, 26.5], [10, 26.5], ...curve([[7.6, 29], [11.6, 35.4], [6.6, 41]])], width: 4.6 },
+      { name: 'transit tunnel', points: curve([[13.6, 45], [19, 43.6], [25.6, 44.8], [34, 45.6], [44, 44.6], [50.4, 40.8], [56.6, 35.4]]), width: 5 },
+    ],
     playerSpawnTile: [57, 26],
     playerStartYaw: WEST_FACING,
     skylights: [
@@ -551,6 +577,10 @@ function bridge(): SectorPlan {
     layout: L.build(),
     spawnTiles: [[6, 26], [17, 6], [17, 47], [47, 5]],
     coreTiles: [[61, 26], [61, 27]],
+    lanes: [
+      { name: 'port tiers', points: [...spoke(156, 41.4, 32), ...arcPoints(fx, fy, 31.4, 155, 142), ...spoke(142, 29, 21), ...arcPoints(fx, fy, 20, 141, 126), ...spoke(126, 17.4, 11)], width: 5 },
+      { name: 'starboard tiers', points: [...spoke(204, 41.4, 32), ...arcPoints(fx, fy, 31.4, 205, 220), ...spoke(220, 29, 21), ...arcPoints(fx, fy, 20, 221, 234), ...spoke(234, 17.4, 11)], width: 5 },
+    ],
     playerSpawnTile: [55, 26],
     playerStartYaw: WEST_FACING,
     skylights: [
@@ -639,6 +669,11 @@ function xenocrypt(): SectorPlan {
     layout: L.build(),
     spawnTiles: [[12, 46], [45, 3], [4, 12], [62, 45], [3, 30]],
     coreTiles: [[35, 26], [36, 26], [35, 27], [36, 27]],
+    lanes: [
+      { name: 'west stair', points: [...arcPoints(cx, cy, 17.4, 180, 242), ...spiral(16.6, 238, 12, 212)], width: 5 },
+      { name: 'south stair', points: [...arcPoints(cx, cy, 17.4, 60, 124), ...spiral(16.6, 120, 12, 94)], width: 5 },
+      { name: 'east stair', points: [...arcPoints(cx, cy, 17.4, -60, 4), ...spiral(16.6, 0, 12, -26)], width: 5 },
+    ],
     playerSpawnTile: [38, 29],
     playerStartYaw: WEST_FACING,
     skylights: [
@@ -732,6 +767,21 @@ function atrium(): SectorPlan {
     layout: L.build(),
     spawnTiles: [[4, 35], [4, 36], [83, 35], [83, 36], [43, 4], [44, 4], [43, 67], [44, 67]],
     coreTiles: [[43, 35], [44, 35], [43, 36], [44, 36]],
+    lanes: [
+      ...(
+        [
+          ['south-east cloister', 45],
+          ['south-west cloister', 135],
+          ['north-west cloister', 225],
+          ['north-east cloister', 315],
+        ] as const
+      ).map(([name, a]) => ({
+        name,
+        // Up from the hall on either side, and down the stairs in the middle
+        points: [...arcPoints(cx, cy, 27.6, a - 39, a), ...around(cx, cy, 17.4, a), ...around(cx, cy, 27.6, a), ...arcPoints(cx, cy, 27.6, a, a + 39)],
+        width: 5.6,
+      })),
+    ],
     playerSpawnTile: [43, 41],
     playerStartYaw: 0,
     skylights: [

@@ -9,7 +9,7 @@ import type {
   TowerType,
   WeaponId,
 } from '../types';
-import type { RoutePreference } from '../world/pathfinding';
+import { SHORTEST, type RoutePreference } from '../world/pathfinding';
 import { ALIEN_SPECIES, TOWER_MAP, UPGRADE_TREE, WEAPON_MAP } from './data';
 import { MAP_MAP, placeName } from './maps';
 import { SECTORS, SECTOR_MAP } from './sectors';
@@ -133,6 +133,12 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
+/** Routes are named after the lanes of the map. Whoever was on one that is gone takes the shortest way. */
+function repairRoutes(data: SaveGameData): void {
+  const { lanes } = MAP_MAP[data.activeMapId];
+  for (const al of data.aliens) if (!lanes.some((l) => l.name === al.routePref)) al.routePref = SHORTEST;
+}
+
 /** Gives a version 3 save the names of today */
 function upgradeV3(raw: Record<string, unknown>): void {
   if (raw.version !== 3) return;
@@ -225,6 +231,7 @@ export function loadSaveGame(): SaveGameData | null {
       clearSaveGame();
       return null;
     }
+    repairRoutes(parsed);
     return parsed;
   } catch {
     clearSaveGame();

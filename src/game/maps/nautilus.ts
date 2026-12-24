@@ -48,7 +48,7 @@ export const nautilus: MapSpec = {
   rows: 56,
   ceilingHeight: 18,
   openGates: [1],
-  lanes: [{ name: 'coil', points: [...coil(214, 600)], width: 6 }],
+  lanes: [{ name: 'coil', points: coil(140, 600), width: 5 }],
   waves: ownWaves('cryo', [
     {
       title: 'Cold feet',

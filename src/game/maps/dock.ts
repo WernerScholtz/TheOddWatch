@@ -40,8 +40,16 @@ export const dock: MapSpec = {
   ceilingHeight: 18,
   openGates: [1],
   lanes: [
-    { name: 'inner quay', points: ([[27, 11.4], [58, 11], [88, 9.2]] as Pt[]).map(flip), width: 5 },
-    { name: 'outer quay', points: ([[27, 21.8], [58, 21], [88, 18.2]] as Pt[]).map(flip), width: 5 },
+    {
+      name: 'inner quay',
+      points: curve([[15, 15], [20, 11.8], [27, 10.8], [34, 11.8], [39, 16.8], [42, 18.4], [46, 15.4], [50, 12.2], [58, 10.8], [66, 11.8], [70, 14.6], [74, 14.4], [79, 10.4], [88, 8.8], [97, 10.6], [101, 14.4]]).map(flip),
+      width: 5,
+    },
+    {
+      name: 'outer quay',
+      points: curve([[14, 19], [20, 21], [27, 22.2], [34, 21.4], [39, 19.8], [42, 19.2], [46, 21], [52, 22.8], [58, 23.4], [64, 22.4], [70, 19], [74, 15], [79, 17.4], [88, 18.8], [96, 17.6], [101, 14.8]]).map(flip),
+      width: 5,
+    },
   ],
   waves: ownWaves('airlock', [
     {

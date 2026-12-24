@@ -105,7 +105,6 @@ import {
   sampleFootprintPoints,
   signedDistToFootprint,
   signedDistToOBB,
-  type RoutePreference,
   type ThreatSource,
 } from '../world/pathfinding';
 import { MAX_STEP_UP, getSectorTerrain, type SectorTerrain, type TerrainHit } from '../world/terrain';
@@ -1031,11 +1030,11 @@ export class XenocryptEngine {
             barricadeVaults: a.ai.barricadeVaultsUsed,
             urgency: +a.ai.urgency.toFixed(2),
           })),
-      getLaneThreats: () => ({
-        north: +this.pathfinder.getLaneThreat('north').toFixed(2),
-        center: +this.pathfinder.getLaneThreat('shortest').toFixed(2),
-        south: +this.pathfinder.getLaneThreat('south').toFixed(2),
-      }),
+      /** Every route from a gate to the core: its length, how well it is covered, and what aliens make of that */
+      getRoutes: (gateNumber = 1, radius = 0.8, flying = false) => {
+        const { x, z } = sectorGates(this.activeSector)[gateNumber - 1];
+        return this.pathfinder.surveyRoutes(x, z, radius, flying);
+      },
       getCorpseStats: () =>
         this.aliens
           .filter((a) => a.dead)
@@ -2269,10 +2268,7 @@ export class XenocryptEngine {
       pileTiltZ: 0,
       flashTimer: 0,
       animState: 'walk',
-      routePref:
-        species === 'matriarch' || Math.random() < 0.45
-          ? this.pathfinder.getBestOpenLane(x)
-          : (['shortest', 'north', 'south'] as RoutePreference[])[Math.floor(Math.random() * 3)],
+      routePref: this.pathfinder.chooseRoute(x, z, spec.radius, spec.flying, species === 'matriarch' || Math.random() < 0.45),
       lateralBias: (Math.random() - 0.5) * TILE_SIZE * 0.42,
       meleeCooldown: 0.4,
       ai: createAlienAIState(species, this.nextEntityId - 1),
@@ -7038,8 +7034,8 @@ export class XenocryptEngine {
       const dist = tw.mountKind === 'ceiling' ? Math.hypot(a.pos.x - tw.pos.x, a.pos.z - tw.pos.z) : a.pos.distanceTo(tw.pos);
       if (dist > range) continue;
       const left = a.flying
-        ? this.pathfinder.getAirFlowDistance(a.pos.x, a.pos.z)
-        : this.pathfinder.getFlowDistance(a.pos.x, a.pos.z, a.radius);
+        ? this.pathfinder.getAirFlowDistance(a.pos.x, a.pos.z, a.routePref)
+        : this.pathfinder.getFlowDistance(a.pos.x, a.pos.z, a.radius, a.routePref);
       candidates.push({ alien: a, left: Number.isFinite(left) ? left : 1e6 });
     }
     candidates.sort((p, q) => p.left - q.left);
@@ -7947,13 +7943,17 @@ export class XenocryptEngine {
         a.spawnTimer -= dt;
         if (a.spawnTimer <= 0) {
           a.spawnTimer = 8.0;
-          const northT = this.pathfinder.getLaneThreat('north', a.pos.x);
-          const southT = this.pathfinder.getLaneThreat('south', a.pos.x);
-          const flankOffset = northT < southT ? -2.2 : southT < northT ? 2.2 : (Math.random() - 0.5) * 2.0;
-          const sx = a.pos.x - 1.0;
-          const sz = a.pos.z + flankOffset;
+          // Her brood slips out behind her, on the side that is less covered, and takes the quietest way on
+          const fx = Math.sin(a.yaw);
+          const fz = Math.cos(a.yaw);
+          const cover = (side: number) => this.pathfinder.getThreatAt(a.pos.x + fz * side * 8, a.pos.z - fx * side * 8);
+          const uneven = cover(1) - cover(-1);
+          const flankOffset = uneven < 0 ? 2.2 : uneven > 0 ? -2.2 : (Math.random() - 0.5) * 2.0;
+          const sx = a.pos.x - fx + fz * flankOffset;
+          const sz = a.pos.z - fz - fx * flankOffset;
           const safeSpawn = this.pathfinder.sampleGroundSafe(sx, sz, 0.82);
-          const child = this.spawnAlien('drone', safeSpawn ? sx : a.pos.x - 1.0, safeSpawn ? sz : a.pos.z);
+          const child = this.spawnAlien('drone', safeSpawn ? sx : a.pos.x, safeSpawn ? sz : a.pos.z);
+          child.routePref = this.pathfinder.chooseRoute(child.pos.x, child.pos.z, child.radius, false, true);
           applyAlienRallyBuff(child.ai, 3.8);
           this.spawnShockwave(a.pos.x, a.pos.y + 0.3, a.pos.z, 4.5, '#c850ff', 0.45);
         }
