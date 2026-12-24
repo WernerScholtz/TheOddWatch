@@ -83,6 +83,8 @@ export interface MissionDef {
   /** What a mark is called: 'hook', 'harp', 'loudspeaker' */
   markName: string;
   markLook: 'hook' | 'harp' | 'speaker';
+  /** Where Crumb sleeps in the end, and Auntie with a lamp beside him */
+  crib?: Spot;
   doors: DoorPlan[];
   stages: StagePlan[];
 }

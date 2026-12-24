@@ -124,8 +124,8 @@ export const cradle: Dressing = {
     for (let deg = 200; deg < 520; deg += 24) stage.spot(...turnAt(deg, -4)).light(0, 0.4, 0, 0xffa838, 4, 13);
     for (let deg = 212; deg < 520; deg += 44) stage.spot(...turnAt(deg)).hum('hive', 0, 0, 0.4, 4);
     // Somebody has come home
-    const mid = (stage.map.cols - 1) / 2 + 0.5;
-    stage.spot(mid - 2.6, mid + 0.4, 100).actor(homeAgain(), 0, 0, 0, (o) => void (o.visible = missionMood.done), { y: 0.62 });
-    stage.spot(mid - 2.6, mid + 0.4, 100).put(crib(3), 0, 0, 0, { solid: false });
+    const [bc, br] = stage.map.mission!.crib!;
+    stage.spot(bc, br, 100).actor(homeAgain(), 0, 0, 0, (o) => void (o.visible = missionMood.done), { y: 0.62 });
+    stage.spot(bc, br, 100).put(crib(3), 0, 0, 0, { solid: false });
   },
 };

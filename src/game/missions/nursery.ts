@@ -96,6 +96,7 @@ export const nursery = defineMission({
     ],
     markName: 'loudspeaker',
     markLook: 'speaker',
+    crib: [MID - 2.6, MID + 0.4],
     doors: [
       { id: 'second', at: turnAt(355), yaw: -5, w: 19, h: 8.4, look: 'valve' },
       { id: 'hall', at: turnAt(476), yaw: 476 - 360, w: 19, h: 8.4, look: 'valve' },

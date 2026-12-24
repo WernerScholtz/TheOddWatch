@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import type { WalkingId } from '../../types';
+import { createRooted } from '../../entities/hive';
+import { AUNTIE } from '../../entities/hive/auntie';
 import { type DoorRig, createDoor } from '../../entities/hive/door';
 import { MARKS, type MarkRig } from '../../entities/hive/marks';
+import { type RootedRig, restPose } from '../../entities/hive/rooted';
+import { disposeAlienRig } from '../../entities/aliens';
 import type { Obstacle } from '../../world/terrain';
 import { ALIEN_SPECIES } from '../data';
 import type { AlienEntity } from '../combatTypes';
@@ -84,6 +88,8 @@ export class Mission {
   private visit = Infinity;
   private aunt: Auntie | null = null;
   private readonly v = new THREE.Vector3();
+  /** Afterwards: Auntie at the crib, tucking him in */
+  private nurse: { rig: RootedRig; t: number } | null = null;
 
   constructor(private readonly host: MissionHost) {
     this.def = host.sector.mission!;
@@ -290,6 +296,7 @@ export class Mission {
     for (const d of this.doors) d.rig.update(dt);
     for (const m of [...this.legacy, ...this.marks]) this.tend(m, dt);
     this.play(dt);
+    this.fuss(dt);
     if (!this.running) return false;
     if (!this.aunt && (this.visit -= dt) <= 0) {
       this.visit = this.plan.auntie!.every;
@@ -320,10 +327,36 @@ export class Mission {
   /** It is over for whatever is left here */
   private finish(): void {
     const { host } = this;
-    if (this.stage >= this.def.stages.length) missionMood.done = true;
+    if (this.stage >= this.def.stages.length) {
+      missionMood.done = true;
+      this.tuckIn();
+    }
     this.aunt?.excuse();
     for (const g of this.growths) if (!g.a.dead && !(g instanceof FirstMother) && g !== this.aunt) host.fell(g.a);
     for (const a of host.aliens()) if (!a.dead && !ALIEN_SPECIES[a.species].rooted) host.fell(a);
+  }
+
+  private tuckIn(): void {
+    const { host, def } = this;
+    if (!def.crib || this.nurse) return;
+    const [x, z] = this.at(def.crib);
+    const rig = createRooted('auntie', host.tex);
+    // On the far side of it, between him and his mother
+    const yaw = -0.9;
+    const back = AUNTIE.hold[2] + 0.12;
+    const [px, pz] = [x - Math.sin(yaw) * back, z - Math.cos(yaw) * back];
+    rig.root.position.set(px, host.terrain.heightAt(px, pz), pz);
+    rig.root.rotation.y = yaw;
+    this.group.add(rig.root);
+    host.lit(rig.root, true);
+    this.nurse = { rig, t: 0 };
+  }
+
+  private fuss(dt: number): void {
+    if (!this.nurse) return;
+    const t = (this.nurse.t += dt);
+    // Straightens the cloth, looks, and straightens it again
+    this.nurse.rig.pose(dt, { ...restPose(), open: 1, move: 'reach', act: 0.27 + 0.08 * Math.sin(t * 0.9) });
   }
 
   /** Moves one of the things that grow; false once its body is gone */
@@ -566,6 +599,12 @@ export class Mission {
       this.host.lit(m.rig.root, false);
       this.group.remove(m.rig.root);
       m.rig.dispose();
+    }
+    if (this.nurse) {
+      this.host.lit(this.nurse.rig.root, false);
+      this.group.remove(this.nurse.rig.root);
+      disposeAlienRig(this.nurse.rig);
+      this.nurse = null;
     }
     this.marks = [];
     this.legacy = [];

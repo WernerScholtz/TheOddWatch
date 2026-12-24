@@ -486,7 +486,7 @@ export function nurseryEnding(host: CineHost, sector: SectorDef, crumb: () => TH
       {
         dur: 7.5,
         fadeOut: 1,
-        cam: (k) => ({ pos: mix(at(mc - 3.75, mr + 1.35, 3), at(mc - 3.25, mr + 0.95, 2.35), ease(k)), look: at(mc - 2.52, mr + 0.36, 0.95), fov: 38 }),
+        cam: (k) => ({ pos: mix(at(mc - 4.5, mr + 1.75, 3.3), at(mc - 3.85, mr + 1.3, 2.5), ease(k)), look: at(mc - 2.45, mr + 0.3, 1.55), fov: 42 }),
         caption: line('hunter', 'Nine hundred years. I came to do something else. Tell nobody.'),
       },
       {
