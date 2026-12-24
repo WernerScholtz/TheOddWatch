@@ -2,6 +2,7 @@ import type { Samples } from '../props/library';
 import type { Stage } from '../stage/stage';
 import { TINT } from '../stage/matter';
 import * as lamps from './ceilingsLamps';
+import { glowSacs } from './ceilingsResin';
 import { skyCeiling } from './ceilingsSky';
 
 /**
@@ -12,6 +13,7 @@ export * from './ceilingsLamps';
 export { type SkyMood, type SkyOptions, skyCeiling } from './ceilingsSky';
 export { type GlassRoofOptions, glassRoof } from './ceilingsGlass';
 export { type DuctOptions, type TrussOptions, ductCeiling, trussCeiling } from './ceilingsIron';
+export { type ResinOptions, glowSacs, resinCeiling } from './ceilingsResin';
 export { type SlabOptions, slabCeiling } from './ceilingsSlab';
 export { type VaultOptions, vaultCeiling } from './ceilingsVault';
 export type { CeilingOptions, Underside } from './ceilingsPlan';
@@ -28,6 +30,7 @@ export const samples = (): Samples => ({
   'hatch lamp': lamps.hatchLamp(),
   'ceiling fan': { width: 2.4, build: (s) => lamps.ceilingFan(s, 0, 0, 2.4) },
   hoist: lamps.railHoist(5, 3),
+  'glow sacs': glowSacs(),
   speakers: lamps.speakerCluster(),
   banner: lamps.clothBanner(1.2, 3),
   'banner point': lamps.clothBanner(1, 2.4, TINT.oxide, 0xb8ae94, 2, 3),

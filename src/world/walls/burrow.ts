@@ -43,7 +43,7 @@ const ROPE = M.flesh(0x2c2422, { rough: 0.2 });
 
 /** Columns to a rib, and their width */
 const RIB = 6;
-const COLUMN = 0.19;
+const COLUMN = 0.21;
 
 // ------------------------------------------------------------------ things that sit in the skin
 
@@ -106,7 +106,7 @@ export const burrowHole = prop((m, rx: number = 0.42, ry: number = 0.55, out: nu
       } else strand(m, [p(0.92, a, out * 0.8), p(0.2, a + 0.6, out * 0.6), p(0.9, a + 2.2 + d(), out * 0.75)], waist(0.03, 0.009, 0.03, 3), HIVE.resin, { sides: 4, segs: 9, lump: 0.3, seed: i });
     }
   }
-  m.light([0, 0, out + 0.25], glow, kind === 1 ? 0.9 : 0.6, 3.6);
+  m.light([0, 0, out + 0.25], glow, kind === 1 ? 1.6 : 1.1, 5);
 });
 
 /** Buds pushing out of a skin; their tips let a little light through */
@@ -313,11 +313,11 @@ class Rind {
     let y = 0;
     while (y < this.height - 0.2) {
       this.rows.push(y / this.height);
-      y += y < 0.6 ? 0.3 : y < 5.6 ? 0.5 : 1.1;
+      y += y < 0.6 ? 0.3 : y < 5 ? 0.56 : 1.3;
     }
     this.rows.push(1);
     if (span.open) this.rows.push(1.0001);
-    const c = this.rows.findIndex((r) => r * this.height > 5.8);
+    const c = this.rows.findIndex((r) => r * this.height > 5.1);
     this.coarse = c < 0 ? this.rows.length - 1 : c;
   }
 
@@ -377,7 +377,7 @@ class Rind {
     let e = Math.min(c + 0.62 * crest * amp - 0.22, 1.4);
     e = Math.min(e, d * 3.4);
     const cover = smooth(0, 0.5, e);
-    const clad = this.under.at(w.x, y, w.z, w.nx, w.nz, this.most) * smooth(0, 0.3, e);
+    const clad = this.under.at(w.x, y, w.z, w.nx, w.nz, this.most) * smooth(0, 0.55, e);
     let out = clad + cover * (1 - clad) * (0.03 + 0.33 * crest * amp + 0.13 * lump + 0.05 * smooth(0.7, 0.1, d));
     if (over > 1.25 && over < 5.1) out = Math.min(out, this.cap);
     const h = span.top - w.base;
@@ -462,7 +462,7 @@ class Rind {
       let any = false;
       for (let k = g; k < Math.min(ribs, g + group); k++) {
         const i = k * RIB + RIB / 2;
-        if (d() < 0.45 * detail) {
+        if (d() < 0.34 * detail) {
           const j0 = Math.floor(d() * 5);
           const j1 = Math.min(coarse, j0 + 5 + Math.floor(d() * 9));
           const pts: V3[] = [];
@@ -478,7 +478,7 @@ class Rind {
             strand(m, pts, waist(0.012, r, 0.012, 5), d() > 0.7 ? HIVE.warm : ROPE, { sides: 5, segs: Math.min(12, pts.length * 2), lump: 0.4, seed: k });
           }
         }
-        if (k + 1 >= ribs || d() > 0.6 * detail) continue;
+        if (k + 1 >= ribs || d() > 0.42 * detail) continue;
         const j = 3 + Math.floor(d() * Math.max(1, coarse - 4));
         const a = this.at(i, Math.min(rows.length - 1, j));
         const b = this.at(Math.min(cols, i + RIB), clamp(j + Math.round((d() - 0.5) * 3), 0, rows.length - 1));
@@ -495,7 +495,7 @@ class Rind {
       }
       // Roots
       const n0 = this.at(Math.min(cols, g * RIB + 3 + Math.floor(d() * 12)), 0);
-      if (n0.t > 0.5 && d() < 0.7 * detail && Math.abs(this.wall(n0.s + 0.5).base - this.wall(n0.s - 0.5).base) < 0.1) {
+      if (n0.t > 0.5 && d() < 0.55 * detail && Math.abs(this.wall(n0.s + 0.5).base - this.wall(n0.s - 0.5).base) < 0.1) {
         for (let q = 0; q < 2; q++) {
           const l = d.between(0.5, 1.5);
           const turn = (d() - 0.5) * 1.6;
@@ -612,8 +612,8 @@ function crawl(stage: Stage, rind: Rind, under: Under, cuts: Cut[], hive: (x: nu
         if (s < span.s0 + 0.1 || s > span.s1 - 0.1) break;
         const w = rind.wall(s);
         if (cuts.some((c) => s > c.s0 - 0.1 && s < c.s1 + 0.1 && y > c.y0 - 0.1 && y < c.y1 + 0.1)) break;
-        const c = under.at(w.x, y, w.z, w.nx, w.nz, 0.3);
-        const o = c + 0.03 + 0.05 * noise(t * 1.3, k);
+        const c = under.at(w.x, y, w.z, w.nx, w.nz, 0.4);
+        const o = c + 0.05 + 0.06 * noise(t * 1.3, k);
         pts.push([w.x + w.nx * o, y, w.z + w.nz * o]);
         slope += (noise(t * 0.7, k * 3.3, rind.seed) - 0.5) * 0.9 - (y - w.base - h0) * 0.05;
         slope = clamp(slope, -1.1, 1.1);
@@ -625,7 +625,7 @@ function crawl(stage: Stage, rind: Rind, under: Under, cuts: Cut[], hive: (x: nu
       const o = pts[pts.length >> 1];
       const m = new Model();
       const at = pts.map((p): V3 => [p[0] - o[0], p[1] - o[1], p[2] - o[2]]);
-      const r = d.between(0.035, 0.1);
+      const r = d.between(0.05, 0.13);
       strand(m, at, taper(r, 0.006, 0.8), k % 3 ? ROPE : HIVE.warm, { sides: r > 0.06 ? 6 : 5, segs: Math.min(40, Math.round(pts.length * 1.9)), lump: 0.4, seed: k });
       if (pts.length > 7) {
         // A side root
@@ -651,7 +651,7 @@ export function burrowGrowth(stage: Stage, opts: GrowthOptions = {}): void {
     if (near < -0.3) return -1;
     // It likes the foot of a wall and the corner below the ceiling
     const nook = 0.32 * Math.exp(-over / 0.7) + 0.25 * smooth(0.82, 1, share);
-    return near * 1.9 - 0.65 + (density - 1) * 0.8 + nook + (fbm(x * 0.32 + 11, y * 0.32, z * 0.32) - 0.5) * 2.1;
+    return near * 1.9 - 0.65 + (density - 1) * 0.8 + nook + (fbm(x * 0.32 + 11, y * 0.13, z * 0.32) - 0.5) * 2.1;
   };
   walkWalls(stage, opts.where).forEach((walk, wi) => {
     const cuts = cutsOf(walk);
