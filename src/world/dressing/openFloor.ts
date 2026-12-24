@@ -28,6 +28,8 @@ export interface Flat {
 }
 
 export interface OpenFloor {
+  /** The first things one sees: they stand left and right of the way Patch looks at the start */
+  start?: Island[];
   /** Most important first: the first ones get the largest gaps */
   islands: Island[];
   flats: Flat[];
@@ -77,6 +79,12 @@ function level(stage: Stage, x: number, z: number, reach: number, tolerance = 0.
   return pts.every(([px, pz]) => stage.terrain.isWalkable(px, pz)) && stage.terrain.isLevel(pts, tolerance);
 }
 
+/** Metres ahead of somebody who looks along `yaw`, and to their right */
+const inView = (dx: number, dz: number, yaw: number): [number, number] => {
+  const [fx, fz] = [-Math.sin(yaw), -Math.cos(yaw)];
+  return [dx * fx + dz * fz, -dx * fz + dz * fx];
+};
+
 const toCore = (x: number, z: number, cx: number, cz: number): number => (Math.atan2(cx - x, cz - z) * 180) / Math.PI;
 
 export function furnishFloor(stage: Stage, floor: OpenFloor, gates: Array<{ x: number; z: number }>): void {
@@ -104,6 +112,28 @@ export function furnishFloor(stage: Stage, floor: OpenFloor, gates: Array<{ x: n
       if (free >= LANE) spots.push({ x, z, free });
     }
   }
+  const stand = (island: Island, n: number, s: { x: number; z: number }): void => {
+    const { x, z } = s;
+    const yaw = toCore(x, z, cx, cz) + (island.yaw ?? (rnd() - 0.5) * 50);
+    island.put(stage.spotAt(x, z, yaw), n);
+    for (const q of spots) q.free = Math.min(q.free, Math.hypot(q.x - x, q.z - z) - island.r);
+  };
+  const [px, pz] = sectorGridToWorld(map, ...map.playerSpawnTile);
+  (floor.start ?? []).forEach((island, n) => {
+    const side = n % 2 ? 1 : -1;
+    let best: (typeof spots)[number] | null = null;
+    let least = 7;
+    for (const s of spots) {
+      if (s.free < island.r + LANE) continue;
+      const [ahead, aside] = inView(s.x - px, s.z - pz, map.playerStartYaw);
+      const off = Math.atan2(aside * side, ahead) * (180 / Math.PI);
+      const far = Math.hypot(ahead, aside);
+      if (off < 8 || off > 58 || far > 20) continue;
+      const cost = Math.abs(far - 8 - island.r) * 0.6 + Math.abs(off - 28) / 9;
+      if (cost < least && level(stage, s.x, s.z, island.r + 0.6)) [least, best] = [cost, s];
+    }
+    if (best) stand(island, n + 2, best);
+  });
   floor.islands.forEach((island, n) => {
     const need = island.r + LANE;
     let best: (typeof spots)[number] | null = null;
@@ -116,11 +146,7 @@ export function furnishFloor(stage: Stage, floor: OpenFloor, gates: Array<{ x: n
       most = worth;
       best = s;
     }
-    if (!best) return;
-    const { x, z } = best;
-    const yaw = toCore(x, z, cx, cz) + (island.yaw ?? (rnd() - 0.5) * 50);
-    island.put(stage.spotAt(x, z, yaw), n);
-    for (const s of spots) s.free = Math.min(s.free, Math.hypot(s.x - x, s.z - z) - island.r);
+    if (best) stand(island, n, best);
   });
 
   // Flat things: near nothing that lies there already

@@ -221,7 +221,7 @@ export const ingotStack = isle(1.6, (s, n) => {
   s.put(ingots(5, 0x8a8478), -0.55, 0, 4).put(ingots(3, 0x7a5a3a), 0.75, 0.2, -8).put(tongsRack(n), 0.1, -1.1).put(handTruck(0x5a5f62), 0.9, 1.1, 200);
 });
 export const mouldTrain = isle(1.9, (s) => void s.put(mouldCar(4, 2), 0, 0).put(broom(0), 0.7, 0.85, 40, { tip: 86, y: 0.05 }).put(gravel(1, 3), -0.8, 1), { yaw: 80 });
-export const craneAtRest = isle(1.9, (s) => {
+export const craneAtRest = isle(2.05, (s) => {
   s.put(jibCrane(3.8, 2.4, 0.6, 1.5), -0.7, -0.6, -20).put(woodenCrate(1.0, 0.8, 0.8, 'Do not drop again'), 0.85, -0.35, 30).put(palletStack(3, 1), 0.3, 1.1, 10).put(foldingBarrier(''), -1.1, 0.95, 30);
 });
 export const spareTurbine = isle(3.9, (s) => {
@@ -266,7 +266,7 @@ export const coldStore = isle(1.5, (s) => {
 /** One berth on its way, still warm inside */
 export const berthOnTheWay = (who: number, color = 0x5a7a86): Island =>
   isle(1.9, (s) => void s.put(podTrolley(true, who, color), 0, 0).put(visitorChair(0x4b747a, 1), 1.05, 0.5, -70).put(bedsideCabinet(0x7f9a96, true), 1.0, -0.6, -60).put(slippers(0x7a4a4a), -0.8, 0.9, 10), { yaw: 80 });
-export const emptyBerth = isle(1.8, (s) => void s.put(lyingPod(5, 0x6a6a72), 0, 0).put(ropeBarrier(2.2, 'NOT EMPTY. RESTING. PATCH'), 0, 1.45).put(housePlant('fern', 0x8a5a44, 3), 1.05, -0.8), { yaw: 75 });
+export const emptyBerth = isle(2.05, (s) => void s.put(lyingPod(5, 0x6a6a72), 0, 0).put(ropeBarrier(2.2, 'NOT EMPTY. RESTING. PATCH'), 0, 1.45).put(housePlant('fern', 0x8a5a44, 3), 1.05, -0.8), { yaw: 75 });
 export const theatreOverflow = isle(1.9, (s) => {
   s.put(operatingTable(8), 0, 0, 90).put(anaestheticMachine(), -1.3, -0.4, 60).put(instrumentTrolley(2), 0.3, 1.05, 180).put(plushSquid(), 0.1, 0, 90, on(0.92)).put(foldingScreen(0x9aa8a0), 0.2, -1.2);
 });

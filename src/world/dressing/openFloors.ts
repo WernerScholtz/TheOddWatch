@@ -17,6 +17,7 @@ const seat = { y: 0.47, solid: false } as const;
 export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
   // Everybody came through here with one case each
   airlock: {
+    start: [o.barrow, o.kioskIsland('Questions', 'answers from year 340', 0x6a3a24)],
     islands: [
       ...o.core(o.roundTheTree(5, 'green', 0x27384e), o.stillInLine, o.kioskIsland('Lost keys', 'the ship has locks for 9 of them', 0x27384e), o.palletStop('crates'), o.roundTheTree(4.6, 'green', 0x6a3a24), o.boxInTheOpen(2, 'ajar'), o.waitingBenches()),
       o.block(o.boxes(2, 4), [o.palletStop('cartons'), o.weighIn, o.barrow, o.forkliftStop(0xb86a24, '4'), o.palletStop('sacks')]),
@@ -31,6 +32,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
   },
   // A harbour: heavy things, put down where there was room
   dock: {
+    start: [o.forkliftStop(0xb07c22, '5'), o.cardsOnCrates(['Mags', 'Tomas'])],
     islands: [
       ...o.core(o.boxInTheOpen(2, 'open'), o.trailer, o.forkliftStop(0xb07c22, '9'), o.beltToNowhere, o.palletStop('cartons'), o.dockOffice),
       o.block(o.boxes(3, 3), [o.palletStop('drums'), o.forkliftStop(0x3f6a6a, '12'), o.cableDrums, o.palletStop('crates'), o.cardsOnCrates(['Mags', 'Oona', 'Lou'])]),
@@ -44,6 +46,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
   },
   // Beds, trolleys and people who waited for people in beds
   cryo: {
+    start: [o.knittingCircle, o.gurneyStop],
     islands: [
       ...o.core(o.roundTheTree(4.4, 'blossom', 0x4a7a72), o.firstAidClass, o.berthOnTheWay(41), o.roundTheTree(4.8, 'blossom', 0x3f5f7a), o.wheelchairRace, o.greenRoom(), o.nurses),
       o.block(o.nurses, [o.gurneyStop, o.waitingRow, o.gurneyStop, o.waitingRow]),
@@ -56,6 +59,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
   },
   // The road into the cold is narrow and has its own furniture; this is for the wide ends of it
   nautilus: {
+    start: [o.berthOnTheWay(8, 0x5a6a86), o.knittingCircle],
     islands: [
       ...o.core(o.roundTheTree(4, 'blossom', 0x3f5f7a), o.berthOnTheWay(17, 0x5a6a86), o.wheelchairRace),
       o.knittingCircle, o.berthOnTheWay(21, 0x5a6a86), o.emptyBerth, o.coldStore, o.swallowed, o.waitingRow, o.laundryRound, o.deckUp('PIPE 9 SINGS.'), o.berthOnTheWay(33), o.oldSkin, o.mopping,
@@ -65,6 +69,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
   },
   // Hot work, and where people sat down from it
   smelter: {
+    start: [o.weldingSpot, o.teaBreak('Oona')],
     islands: [
       ...o.core(o.spareTurbine, o.kilnStack, o.mouldTrain, o.craneAtRest, o.benchIsland, o.palletStop('tins'), o.trailer),
       o.block(o.turbineHeart, [o.weldingSpot, o.benchIsland, o.palletStop('crates'), o.teaBreak('Oona'), o.drums]),
@@ -76,6 +81,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
     flats: [o.spill('oil', 1.8), o.spill('rust', 1.6), o.shavings, o.drain, o.cover('SLAG'), o.lostThing, o.grit(0x3a3633), o.litter('newspaper'), o.lostToo, ...o.hiveFlats],
   },
   switchback: {
+    start: [o.teaBreak('Oona'), o.mouldTrain],
     islands: [
       ...o.core(o.kilnStack, o.trailer, o.craneAtRest, o.benchIsland, o.mouldTrain, o.boxInTheOpen(4, 'ajar'), o.waterStop),
       o.block(o.kilnStack, [o.mouldTrain, o.ingotStack, o.weldingSpot, o.benchIsland]),
@@ -88,6 +94,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
   },
   // A farm at the end of the season
   hydroponics: {
+    start: [o.beehives, o.harvest(5)],
     islands: [
       ...o.core(o.oldApple, o.greenRoom(), o.field, o.beds('chard'), o.roundTheTree(4.6, 'blossom', 0x5a5444), o.harvest(4), o.swing),
       o.block(o.rackRow, [o.beds('cabbage'), o.harvest(1), o.beds('carrot'), o.waterWorks]),
@@ -101,6 +108,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
     every: 5,
   },
   clover: {
+    start: [o.teaInTheGreen, o.swing],
     islands: [
       ...o.core(o.wildCorner(true), o.oldApple, o.greenRoom(), o.clipped('robot'), o.wildCorner(true), o.swing),
       o.block(o.oldApple, [o.swing, o.beehives, o.wildCorner(), o.birdTable]),
@@ -113,6 +121,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
   },
   // The promenade, one hour after the band stopped
   commons: {
+    start: [o.cafe(0x8a3a30, 0xb8a987, 0x7a3428, 'Lou'), o.busker],
     islands: [
       ...o.core(o.roundTheTree(5, 'copper', 0x3f5f7a), o.fountainHeart, o.cafe(0x8a3a30, 0xb8a987, 0x27384e, 'Eddo'), o.stall('books', 0x3a5a5c), o.roundTheTree(4.6, 'gold', 0x7a3428), o.greenRoom(), o.kioskIsland('Sweets', 'one each', 0x3f5f7a)),
       o.block(o.pavilion('Evening market', 0x5a2a24), [o.cafe(0x8a3a30, 0xb8a987, 0x7a3428, 'Lou'), o.popcorn, o.papers, o.cafe(0x3f5f57, 0xb8a987, 0x3f5f7a, 'Ruth'), o.flowersForSale, o.bakersTrike]),
@@ -125,6 +134,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
     flats: [o.litter('tickets'), o.confetti, o.litter('newspaper'), o.lostThing, o.chalked, o.hops, o.cover('MAIN'), o.spill('coffee', 1), o.dryLeaves('autumn'), o.lostToo, ...o.hiveFlats],
   },
   corner: {
+    start: [o.papers, o.cafe(0x3f5f57, 0xb8a987, 0x4a6a62, 'Lou')],
     islands: [
       ...o.core(o.roundTheTree(5, 'gold', 0x3a5a5c), o.stall('pots', 0x3a5a5c), o.kioskIsland('Tickets', 'to everywhere on board', 0x7a3428), o.greenRoom()),
       o.block(o.fountainHeart, [o.cafe(0x3f5f57, 0xb8a987, 0x4a6a62, 'Lou'), o.benches(), o.papers, o.cafe(0x8a3a30, 0xb0a07c, 0x27384e, 'Dray'), o.flowersForSale], { lights: 'bulbs' }),
@@ -134,6 +144,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
     flats: [o.litter('newspaper'), o.cover('MAIN ST'), o.puddle, o.dryLeaves('autumn'), o.litter('tickets'), o.lostThing, o.chalked, o.drain, o.hops, o.spill('coffee', 1), ...o.hiveFlats],
   },
   hourglass: {
+    start: [o.popcorn, o.suitcaseBed],
     islands: [
       ...o.core(o.roundTheTree(5, 'green', 0x4a4438), o.stall('books', 0x3a5a5c), o.kioskIsland('Left luggage', 'come back in 340', 0x2c4038), o.greenRoom(), o.stillInLine, o.iceRest),
       o.block(o.hallOfPrints(['skating', 'bowling', 'lost cat'], 0x2c4038), [o.skaters, o.popcorn, o.waitingBenches(), o.porter], { lights: 'bulbs' }),
@@ -145,6 +156,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
   },
   // The street was one large living room, so it is furnished like one
   quarters: {
+    start: [o.parlour(0x5a6a4a), o.toysOut],
     islands: [
       ...o.core(o.roundTheTree(4.2, 'green', 0x54606a), o.parlour(0x46627a), o.washDay, o.telly, o.records),
       o.block(o.bigTree(4.6, 'green', 0x54606a), [o.parlour(0x5a6a4a), o.records, o.jigsaw, o.toysOut]),
@@ -154,6 +166,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
   },
   // People who drew stars for a living
   bridge: {
+    start: [o.globe, o.charts],
     islands: [
       ...o.core(o.shipInGlass, o.settees(), o.deskRing, o.roundTheTree(4.2, 'green', 0x26384a), o.globe, o.settees(), o.charts),
       o.block(o.holoRound, [o.deskRing, o.charts, o.deskRing, o.spareConsole]),
@@ -165,6 +178,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
     flats: [o.litter('office'), o.oldRug([0x26384a, 0x4c1712]), o.lostThing, o.spill('coffee', 0.9), o.strewnStars, o.cover('SIGNALS'), o.lostToo, o.drain, ...o.hiveFlats],
   },
   horseshoe: {
+    start: [o.lookout, o.settees()],
     islands: [
       ...o.core(o.settees(), o.greenRoom(), o.globe, o.roundTheTree(4.4, 'green', 0x26384a), o.shipInGlass),
       o.block(o.orrery, [o.globe, o.settees(), o.starsToFold, o.charts]),
@@ -175,6 +189,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
   },
   // Always tidy, always a little too new
   xenocrypt: {
+    start: [o.greyBoxes, o.interview],
     islands: [
       ...o.core(o.tank('whole'), o.greyBoxes, o.emitters, o.labTable, o.stones, o.tank('empty'), o.interview),
       o.block(o.threeTanks, [o.labTable, o.greyBoxes, o.interview, o.emitters]),
@@ -185,6 +200,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
     flats: [o.litter('office'), o.lostThing, o.shroomPatch, o.cover('NO ENTRY'), ...o.hiveFlats, o.drain],
   },
   nest: {
+    start: [o.greyOffice, o.waitingRow],
     islands: [
       ...o.core(o.tank('empty'), o.waitingRow, o.greyOffice, o.stones, o.labTable, o.greyBoxes),
       o.block(o.greatNestHere, [o.littleNest, o.swallowed, o.littleNest, o.oldSkin], { where: 'hive' }),
@@ -197,6 +213,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
   },
   // The square of the ship
   atrium: {
+    start: [o.chess, o.roseSeat],
     islands: [
       ...o.core(o.roundTheTree(5.4, 'blossom', 0x54606a), o.greenRoom(), o.clipped('swan'), o.roundTheTree(5, 'green', 0x54606a), o.fountainHeart, o.birdTable, o.mossyKing),
       o.block(o.fountainHeart, [o.benches(), o.birdTable, o.roseSeat, o.benches((s) => s.put(personalBit('letter'), -0.4, 0.45, 20, seat)), o.greenRoom()], { lights: 'lamps' }),
@@ -210,6 +227,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
   },
   // Rooms without walls, with a card that says what they will be
   islands: {
+    start: [o.picnic(), o.parlour(0x8a5a3a)],
     islands: [
       ...o.core(o.roundTheTree(4.6, 'green', 0x8a7a5a), o.records, o.toysOut, o.dinner),
       o.block(o.oldApple, [o.picnic(), o.swing, o.birdTable, o.teaInTheGreen]),
