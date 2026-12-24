@@ -359,6 +359,8 @@ const FLOW_SIDE_TO_DIR = [1, 0, 3, 2];
 const OFF_LANE_EASE = 0.01;
 /** Blur of a lane's edge, in tiles */
 const LANE_EDGE = 0.8;
+/** An alien gets through a neck that is this much tighter than the clearance it asks for */
+const NECK_SLACK = 0.06;
 /** Metres a way may be longer than the shortest one before flow starts to avoid it */
 const FAIR_DETOUR = 40;
 /** Further metres after which half as much flows that way */
@@ -382,6 +384,11 @@ const DIRS: Array<[number, number, number]> = [
   [-1, -1, 1.4142135],
 ];
 
+/** The opposite of every direction in DIRS, and one of each pair of opposites */
+const BACK = [1, 0, 3, 2, 7, 6, 5, 4];
+const NECK_LINKS = [0, 2, 4, 5];
+const ALL_LINKS = [0, 1, 2, 3, 4, 5, 6, 7];
+
 /** Ground aliens by size, and flyers */
 type Walker = AlienSizeTier | 'air';
 
@@ -399,6 +406,13 @@ interface WalkerFields {
   /** Steps by which the best way through a cell is longer than the shortest way from its gate */
   detour: LazyField;
 }
+
+const createNecks = (cells: number): Record<AlienSizeTier, Uint8Array> => ({
+  small: new Uint8Array(cells),
+  medium: new Uint8Array(cells),
+  large: new Uint8Array(cells),
+  apex: new Uint8Array(cells),
+});
 
 /** What stops one kind of walker */
 interface NavGrid {
@@ -483,6 +497,10 @@ export class DungeonPathfinder {
   /** Metres from each cell centre to the nearest tower; anything beyond the stamped rim counts as far */
   private towerGap = new Float32Array(NAV_COUNT);
   /** Clearance and anchor points of the bare floor, before any tower */
+  /** `cutLinks` for every size: also set where the way from one cell to the next is too narrow for it */
+  private necks = createNecks(NAV_COUNT);
+  /** The same without any tower */
+  private bareNecks = createNecks(NAV_COUNT);
   private bareClearance = new Float32Array(NAV_COUNT);
   private bareX = new Float32Array(NAV_COUNT);
   private bareZ = new Float32Array(NAV_COUNT);
@@ -552,6 +570,8 @@ export class DungeonPathfinder {
     this.towerOwner = new Int32Array(n);
     this.cellBreakCost = new Float32Array(n);
     this.towerGap = new Float32Array(n);
+    this.necks = createNecks(n);
+    this.bareNecks = createNecks(n);
     this.bareClearance = new Float32Array(n);
     this.bareX = new Float32Array(n);
     this.bareZ = new Float32Array(n);
@@ -767,17 +787,16 @@ export class DungeonPathfinder {
           const r2 = nr + DIRS[k][1];
           if (c2 < 0 || c2 >= this.navCols || r2 < 0 || r2 >= this.navRows) continue;
           const idx2 = r2 * this.navCols + c2;
-          if (idx2 < idx) continue; // links are symmetric: DIRS pairs up as 0/1, 2/3, 4/7, 5/6
-          const back = k < 4 ? k ^ 1 : 11 - k;
+          if (idx2 < idx) continue; // links are symmetric
           const x2 = this.navToWorldX(c2);
           const z2 = this.navToWorldZ(r2);
           if (!this.staticBlocked[idx] && !this.staticBlocked[idx2] && terrain.blocksWalk(x, z, x2, z2)) {
             this.cutLinks[idx] |= 1 << k;
-            this.cutLinks[idx2] |= 1 << back;
+            this.cutLinks[idx2] |= 1 << BACK[k];
           }
           if (!this.airBlocked[idx] && !this.airBlocked[idx2] && terrain.blocksFlight(x, z, x2, z2)) {
             this.airCutLinks[idx] |= 1 << k;
-            this.airCutLinks[idx2] |= 1 << back;
+            this.airCutLinks[idx2] |= 1 << BACK[k];
           }
         }
       }
@@ -1094,6 +1113,9 @@ export class DungeonPathfinder {
       }
     }
 
+    for (const tier of TIER_ORDER) this.necks[tier].set(this.bareNecks[tier]);
+    for (let idx = 0; idx < this.navCount; idx++) if (near[idx]) this.measureNecks(idx, ALL_LINKS);
+
     for (const tier of TIER_ORDER) this.fields[tier].breach.stale = true;
     // Damage syncs leave the floor plan untouched; only re-solve routes when it really moved
     const same =
@@ -1113,7 +1135,12 @@ export class DungeonPathfinder {
   private navGrid(walker: Walker): NavGrid {
     return walker === 'air'
       ? { blocked: this.airBlocked, clearance: this.airClearance, cuts: this.airCutLinks }
-      : { blocked: this.staticBlocked, clearance: this.clearance, cuts: this.cutLinks };
+      : { blocked: this.staticBlocked, clearance: this.clearance, cuts: this.necks[walker] };
+  }
+
+  /** For somebody who breaks through: necks between towers do not count, those between walls do */
+  private breachGrid(tier: AlienSizeTier): NavGrid {
+    return { ...this.navGrid(tier), cuts: this.bareNecks[tier] };
   }
 
   private flowFor(walker: Walker, route: RoutePreference): RouteFlow {
@@ -1369,6 +1396,9 @@ export class DungeonPathfinder {
     this.clearance.set(this.staticClearance);
     this.towerOwner.fill(-1);
     for (let idx = 0; idx < this.navCount; idx++) this.refineCell(idx);
+    for (const tier of TIER_ORDER) this.necks[tier].set(this.cutLinks);
+    for (let idx = 0; idx < this.navCount; idx++) this.measureNecks(idx, NECK_LINKS);
+    for (const tier of TIER_ORDER) this.bareNecks[tier].set(this.necks[tier]);
     this.bareClearance.set(this.clearance);
     this.bareX.set(this.safeX);
     this.bareZ.set(this.safeZ);
@@ -1407,6 +1437,58 @@ export class DungeonPathfinder {
     this.safeZ[idx] = bz;
   }
 
+  /**
+   * Two neighbouring cells can both have room for an alien while the wall between them leaves none. Cuts the
+   * links from `idx` towards `links` (indices into DIRS) for every size that would get stuck there.
+   */
+  private measureNecks(idx: number, links: number[]): void {
+    const { clearance, towerOwner, navCols: nCols } = this;
+    if (this.staticBlocked[idx] || clearance[idx] < TIER_CLEARANCE.small) return;
+    const c = idx % nCols;
+    const r = (idx - c) / nCols;
+    for (const k of links) {
+      const c2 = c + DIRS[k][0];
+      const r2 = r + DIRS[k][1];
+      if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= this.navRows || this.cutLinks[idx] & (1 << k)) continue;
+      const to = r2 * nCols + c2;
+      const room = Math.min(clearance[idx], clearance[to]);
+      if (room < TIER_CLEARANCE.small || towerOwner[idx] >= 0 || towerOwner[to] >= 0) continue;
+      const neck = this.neckBetween(idx, to, room);
+      for (const tier of TIER_ORDER) {
+        const cuts = this.necks[tier];
+        if (neck + NECK_SLACK >= TIER_CLEARANCE[tier]) {
+          cuts[idx] &= ~(1 << k);
+          cuts[to] &= ~(1 << BACK[k]);
+        } else {
+          cuts[idx] |= 1 << k;
+          cuts[to] |= 1 << BACK[k];
+        }
+      }
+    }
+  }
+
+  /** Clearance at the tightest spot between the anchors of two cells, stepping aside a little where that helps */
+  private neckBetween(from: number, to: number, room: number): number {
+    const x = this.safeX[from];
+    const z = this.safeZ[from];
+    const dx = this.safeX[to] - x;
+    const dz = this.safeZ[to] - z;
+    const d = Math.hypot(dx, dz) || 1;
+    // It cannot be tighter than this
+    if (room - d / 2 >= TIER_CLEARANCE.apex) return room;
+    let neck = room;
+    for (const t of [0.5, 0.25, 0.75]) {
+      let widest = 0;
+      for (const side of [0, 0.2, -0.2, 0.4, -0.4]) {
+        const off = (side * this.navCell) / d;
+        widest = Math.max(widest, this.exactClearanceAt(x + dx * t - dz * off, z + dz * t + dx * off));
+        if (widest >= neck) break;
+      }
+      neck = Math.min(neck, widest);
+    }
+    return neck;
+  }
+
   /** Steps from each cell to the core along the shortest open way */
   private distanceToCore(walker: Walker): Float32Array {
     const f = this.fields[walker].toCore;
@@ -1421,7 +1503,7 @@ export class DungeonPathfinder {
   private breachField(tier: AlienSizeTier): Float32Array {
     const f = this.fields[tier].breach;
     if (f.stale) {
-      this.runDijkstra(f.values, this.navGrid(tier), TIER_CLEARANCE[tier], true, this.coreNavIndices.map((idx) => [idx, 0]));
+      this.runDijkstra(f.values, this.breachGrid(tier), TIER_CLEARANCE[tier], true, this.coreNavIndices.map((idx) => [idx, 0]));
       f.stale = false;
     }
     return f.values;
@@ -1610,8 +1692,8 @@ export class DungeonPathfinder {
     this.obstacles = prevObs;
     this.obstacleY = prevY;
 
-    const grid: NavGrid = { ...this.navGrid('small'), clearance: this.scratchClearance };
     const seals = (tier: AlienSizeTier): boolean => {
+      const grid: NavGrid = { ...this.navGrid(tier), clearance: this.scratchClearance };
       this.runDijkstra(this.scratchField, grid, TIER_CLEARANCE[tier], false, this.coreNavIndices.map((idx) => [idx, 0]));
       return this.allSealed(this.scratchField);
     };
@@ -1745,7 +1827,7 @@ export class DungeonPathfinder {
     lateralBias: number
   ): { dx: number; dz: number; targetTowerId: number | null; breaching: boolean } {
     const field = this.breachField(tier);
-    const grid = this.navGrid(tier);
+    const grid = this.breachGrid(tier);
     const near = this.downhill(field, cur, grid, 0);
     if (near === cur) return { ...this.headForCore(x, z), targetTowerId: null, breaching: true };
     const owner = this.towerOwner[near];
