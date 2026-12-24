@@ -713,6 +713,8 @@ export class XenocryptEngine {
       terrain: () => this.terrain,
       ground: () => this.patchGround,
       core: () => this.getActiveCoreWorldCenter(),
+      lead: () => (this.mission && !this.mission.bucket.arrived ? this.mission.bucket.pos : null),
+      room: () => (this.mission ? 2.5 : 4.6),
       keepOff: () => new THREE.Vector3(...((p) => [p[0], 0, p[1]] as const)(this.sGridToWorld(...this.activeSector.playerSpawnTile))),
     });
     this.corePortals = new CorePortals(

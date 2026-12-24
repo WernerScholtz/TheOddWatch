@@ -8,6 +8,9 @@ import type { SectorTerrain } from '../../world/terrain';
  * Patch when somebody else has the shift: he mops round the core. Between two waves he goes from spot to spot, he
  * looks up when whoever is on shift comes by, and while there is a fight he stays close to the core and does not mop.
  * Nobody can walk into him and no alien minds him; he has been told to keep out of it, and he is trying.
+ *
+ * On a landing the core is a bucket on legs. He mops round that, trots behind it to the next camp, and runs after
+ * whoever carries it off.
  */
 
 export interface CaretakerHost {
@@ -16,11 +19,19 @@ export interface CaretakerHost {
   ground(): PatchGround | null;
   /** Middle of the core on this map */
   core(): [number, number];
+  /** What he has to keep up with, while it is on its way somewhere */
+  lead(): THREE.Vector3 | null;
+  /** Metres he keeps from the middle of the core */
+  room(): number;
   /** Tiles nobody should stand on: where the shift starts */
   keepOff(): THREE.Vector3;
 }
 
 const WALK = 3.1;
+const RUN = 7;
+/** Metres between two footprints he follows, and how many he stays behind */
+const PRINTS = 0.8;
+const BEHIND = 4;
 const HANDLE = 1.62;
 /** From the hand down to the ends of the strings, before the hand slides along the handle */
 const REACH = 1.34;
@@ -66,12 +77,16 @@ export class Caretaker {
   private t = 0;
   private met = 0;
   private busy = 0;
+  /** Middle of the core when the spots were chosen */
+  private readonly round = new THREE.Vector2();
+  private readonly prints: THREE.Vector3[] = [];
 
   constructor(private readonly host: CaretakerHost) {}
 
   /** A new map, or somebody else has the shift */
   place(on: boolean): void {
     this.spots.length = 0;
+    this.prints.length = 0;
     if (!on) {
       if (this.rig) this.rig.root.visible = false;
       return;
@@ -83,14 +98,27 @@ export class Caretaker {
       this.rig.muzzleLight.removeFromParent();
       this.host.parent.add(this.rig.root);
     }
+    this.findSpots();
+    this.rig.root.visible = this.spots.length > 0;
+    if (this.spots.length === 0) return;
+    this.stay = 3;
+    this.rig.root.position.copy(this.spots[0]);
+    this.yaw = Math.atan2(this.round.x - this.spots[0].x, this.round.y - this.spots[0].z);
+    this.rig.root.rotation.set(0, this.yaw, 0);
+  }
+
+  private findSpots(): void {
+    this.spots.length = 0;
+    this.spot = 0;
     const terrain = this.host.terrain();
     const [cx, cz] = this.host.core();
+    this.round.set(cx, cz);
     const off = this.host.keepOff();
     const y = terrain.heightAt(cx, cz);
     // Round the core on its own deck, a little way out of the traffic
     for (let i = 0; i < 40 && this.spots.length < 7; i++) {
       const a = i * 2.39996;
-      const r = 5.2 + (i % 5) * 0.8;
+      const r = this.host.room() + 0.6 + (i % 5) * 0.8;
       const x = cx + Math.cos(a) * r;
       const z = cz + Math.sin(a) * r;
       if (!terrain.isWalkable(x, z) || terrain.edgeDistance(x, z) < 1.2 || terrain.wallDistance(x, z) < 1) continue;
@@ -101,13 +129,6 @@ export class Caretaker {
     }
     // Neighbours one after the other, so that he goes round
     this.spots.sort((p, q) => Math.atan2(p.z - cz, p.x - cx) - Math.atan2(q.z - cz, q.x - cx));
-    this.rig.root.visible = this.spots.length > 0;
-    if (this.spots.length === 0) return;
-    this.spot = 0;
-    this.stay = 3;
-    this.rig.root.position.copy(this.spots[0]);
-    this.yaw = Math.atan2(cx - this.spots[0].x, cz - this.spots[0].z);
-    this.rig.root.rotation.set(0, this.yaw, 0);
   }
 
   get at(): THREE.Vector3 | null {
@@ -131,26 +152,38 @@ export class Caretaker {
       rig.triggerHappyBounce?.();
       this.met = 25;
     }
-    const to = this.spots[this.spot];
+    const lead = this.host.lead();
+    if (lead) this.follow(lead);
+    else if (Math.hypot(cx - this.round.x, cz - this.round.y) > 3) {
+      // A new camp. He is there already, unless somebody has begun in the middle
+      this.prints.length = 0;
+      this.findSpots();
+      if (this.spots.length === 0) this.spots.push(pos.clone());
+      if (Math.hypot(cx - pos.x, cz - pos.z) > 25) pos.copy(this.spots[0]);
+    }
+    const late = this.prints.length - BEHIND;
+    const to = lead ? (late > 0 ? this.prints[0] : pos) : this.spots[this.spot];
     dir.set(to.x - pos.x, 0, to.z - pos.z);
     const left = dir.length();
     if (left > 0.25) {
       want = Math.atan2(dir.x, dir.z);
       const turn = Math.abs(wrap(want - this.yaw));
       // Turns on the spot first, then walks round the core instead of through it
-      const go = turn < 0.7 ? Math.min(WALK, left * 3) : 0;
+      const go = lead ? Math.min(RUN, 1.2 + late * 1.1) : turn < 0.7 ? Math.min(WALK, left * 3) : 0;
       dir.divideScalar(left);
       const nx = pos.x + dir.x * go * dt;
       const nz = pos.z + dir.z * go * dt;
       const ox = nx - cx;
       const oz = nz - cz;
       const d = Math.hypot(ox, oz) || 1;
-      const out = Math.max(d, 4.6);
+      const out = Math.max(d, this.host.room());
       pos.x = cx + (ox / d) * out;
       pos.z = cz + (oz / d) * out;
-      if (!terrain.isWalkable(pos.x, pos.z)) pos.set(to.x, to.y, to.z);
+      if (!lead && !terrain.isWalkable(pos.x, pos.z)) pos.set(to.x, to.y, to.z);
       moving = go / 13.8;
       this.stay = Math.max(this.stay, 5 + (this.spot % 3) * 2.5);
+    } else if (lead) {
+      want = Math.atan2(lead.x - pos.x, lead.z - pos.z);
     } else if (this.stay <= 0 && !fight && !look) {
       this.spot = (this.spot + 1) % this.spots.length;
     } else {
@@ -159,18 +192,28 @@ export class Caretaker {
     pos.y += (terrain.heightAt(pos.x, pos.z) - pos.y) * Math.min(1, dt * 12);
     this.yaw += wrap(want - this.yaw) * Math.min(1, dt * 5);
     // Swings the mop from side to side with the whole body, unless there is something to look at
-    const work = moving === 0 && left <= 0.25 && !look && !fight ? 1 : 0;
+    const work = moving === 0 && left <= 0.25 && !look && !fight && !lead ? 1 : 0;
     this.busy += (work - this.busy) * Math.min(1, dt * 4);
     const stroke = Math.sin(this.t * 2.7);
     rig.root.rotation.y = this.yaw + stroke * 0.22 * this.busy;
     tool.rotation.set(-0.5 - 0.13 * Math.cos(this.t * 5.4) * this.busy + (1 - this.busy) * 0.28, 0, stroke * 0.42 * this.busy);
     rig.setMood?.(fight ? 'hit' : look ? 'happy' : 'idle');
     rig.updateAnim(this.t, dt, moving, false, 0.08 * this.busy, true, 0);
+    if (lead) return;
     // The hand slides along the handle, so the strings stay on the deck
     tool.updateWorldMatrix(true, false);
     const m = tool.matrixWorld.elements;
     const high = m[13] - pos.y;
     tool.children[0].position.y = REACH - high / Math.max(0.5, m[5]);
+  }
+
+  /** Steps where it has stepped, so he never walks into anything it has walked round */
+  private follow(lead: THREE.Vector3): void {
+    const { prints, rig } = this;
+    const last = prints[prints.length - 1];
+    if (!last || last.distanceTo(lead) > PRINTS) prints.push(lead.clone());
+    const pos = rig!.root.position;
+    while (prints.length > BEHIND && Math.hypot(prints[0].x - pos.x, prints[0].z - pos.z) < 0.5) prints.shift();
   }
 }
 
