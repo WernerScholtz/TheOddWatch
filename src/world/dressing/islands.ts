@@ -233,7 +233,7 @@ export const islands: Dressing = {
   },
   dress(stage) {
     companyWalls(stage, { tone: 0x4a5a3c, upper: 0x7a8c94, bands: [0x5a6a50, 0x6a7a70, 0x8a8078, 0x9a7a78, 0xa87a70, 0xb4806c, 0xbe8a6c], loose: 0.07, looseFrom: 16 });
-    panorama(stage, { sun: [7, 35], sign: [68, 12], mill: [43, 2], bare: [[14, 47], [24, 51]] });
+    panorama(stage, { sun: [7, 35], sign: [68, 12], mill: [43, 2], ...(stage.mended ? { done: [19, 49.6] } : { bare: [[14, 47], [24, 51]] }) });
     edges(stage);
     house(stage);
     garden(stage);

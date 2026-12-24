@@ -1,3 +1,4 @@
+import { MENDS } from '../mending';
 import type { PatchMood, ShipSectorId } from '../../types';
 import type { CharacterId } from './roster';
 
@@ -318,6 +319,10 @@ const ORDERED: Record<string, RadioLine[]> = {
 };
 
 const VISIT: Record<string, RadioLine[]> = {
+  // Said by the cake, at the party in the atrium
+  mags_party: [['mags', 'Two hundred years, and the soup is still hot. Do not ask how. I asked how.'], ['patch', 'I started again every morning.', 'idle']],
+  oona_party: [['oona', 'I said I would not come. Then I heard the band.'], ['solaris', 'There is no band, Oona. It is a record.'], ['oona', 'I know what I heard.']],
+  hunter_party: [['hunter', 'Everybody here is food, and nobody has been eaten.'], ['patch', 'That is what makes it a good party.', 'happy'], ['hunter', 'I will remember how it is done.']],
   patch_visit: [
     ['patch', 'Solaris. There is a bird on my head.', 'hit'],
     ['solaris', 'I can see it.'],
@@ -339,6 +344,7 @@ export const CREW_LINES: Record<string, RadioLine[]> = {
   ...Object.fromEntries(Object.entries(SHIFTS).flatMap(([who, all]) => all.map((l, i) => [`shift_${who}_${i}`, l]))),
   ...PLAY,
   ...VISIT,
+  ...Object.fromEntries(MENDS.map((m) => [`mend_${m.map}`, m.nudge])),
   ...ORDERED,
   ...Object.fromEntries(Object.entries(DOWN).map(([who, l]) => [`${who}_down`, l])),
   ...Object.fromEntries(

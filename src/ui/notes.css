@@ -127,6 +127,61 @@
   font-size: 1em;
 }
 
+/* ---------- Work order: a printed form, filled in by hand ---------- */
+.nt-job {
+  --ink: #1f2430;
+  width: 470px;
+  font: var(--weight) 20px/1.34 var(--hand);
+}
+.nt-job .nt-sheet {
+  padding: 0 30px 22px;
+  background:
+    linear-gradient(180deg, transparent 49.7%, rgba(255, 255, 255, 0.6) 49.9%, rgba(96, 72, 34, 0.26) 50.1%, transparent 51.6%),
+    var(--fibre),
+    #ded3b2;
+  background-blend-mode: normal, multiply, normal;
+}
+.nt-job header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 -30px 18px;
+  padding: 11px 30px 9px;
+  background: #c88a22;
+  color: #2a1e0a;
+  font: 600 16px/1.2 var(--font-ui);
+}
+.nt-job header span:first-child {
+  font-size: 22px;
+  font-weight: 700;
+}
+.nt-job h3 {
+  font-size: 1.6em;
+}
+.nt-job footer {
+  margin: 4px 0 14px;
+}
+.nt-job dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 7px 16px;
+  padding-top: 13px;
+  border-top: 2px solid rgba(60, 44, 16, 0.45);
+  font: 600 17px/1.3 var(--font-ui);
+}
+.nt-job dt {
+  color: #6b5423;
+  font-weight: 500;
+}
+.nt-job dd small {
+  color: #6b5423;
+  font-size: 0.88em;
+  font-weight: 500;
+}
+.nt-job dd.short {
+  color: #97301c;
+}
+
 /* ---------- Printout, tractor holes and all ---------- */
 .nt-printout {
   --ink: #3b423c;
@@ -320,6 +375,13 @@
   color: #eef0ec;
 }
 /* The sheet takes the place of the buttons, and the radio moves under the minimap */
+.ph-note-keys {
+  display: flex;
+  gap: 10px;
+}
+.ph-note-key.wait {
+  color: #ffb9a2;
+}
 .ph.reading .ph-tools { visibility: hidden; }
 .ph.reading .ph-radio { left: auto; right: 24px; top: 320px; bottom: auto; }
 

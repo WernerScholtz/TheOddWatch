@@ -1,9 +1,10 @@
 import { curve } from '../terrainShapes';
 import { observationBench, plaque } from '../props/commandFittings';
 import { brokenFurniture, burstPipe, fallenGirder, rubbleHeap, scorchMark, shellCasings, sparkingCables, tornHull } from '../props/damage';
+import { arrivalBell } from '../props/mending';
 import { anvil, foundrySign, frozenPour, furnace, ingots, ladle, ladleYoke, lavaCanteen, mouldCar, mouldTrack, perfectWeld, pigBed, shiftBoard, tongsRack, weldScreen, workBench } from '../props/foundry';
 import { cableDrum, gasRack, loadedPallet, palletStack, trafficCone, woodenCrate } from '../props/freight';
-import { platformScale, riggingRack } from '../props/freightCranes';
+import { hookBlock, platformScale, riggingRack } from '../props/freightCranes';
 import { clockingIn, firePoint, hoseReel, tripodLamp } from '../props/freightDock';
 import { handTruck } from '../props/freightVehicles';
 import { pottedPlant } from '../props/gardenGrowing';
@@ -38,6 +39,8 @@ const BOTTOM = curve([[14, 50], [26, 52], [38, 49], [50, 51], [57, 53]]);
 /** The three round piers, which are the furnaces: tile, height, and where the mouth looks */
 const PIERS: Array<[XY, number, number]> = [[[32, 9], 10.5, 250], [[29, 29], 11, 70], [[27, 51.4], 11, 80]];
 const LADLE: XY = [49, 41];
+/** Where the new bell hangs when the big repair is done */
+const BELL: XY = [54.4, 43.4];
 
 const ROOMS: RoomWish[] = [
   { id: 'oona', at: [39.4, 5.2], w: 5.6, h: 2.8, depth: 4.4, roomW: 7.4, roomH: 3.2 },
@@ -100,9 +103,20 @@ function rooms(stage: Stage): void {
 function pour(stage: Stage): void {
   stage.spot(...LADLE, 33, (s) => {
     s.put(ladleYoke(3.8, 9.6), 0, 0, 0, { abs: 8.4, solid: false, over: true });
+    if (stage.mended) {
+      // Poured out and hung up straight. What it was for hangs beside it, and nobody has rung it yet.
+      s.put(ladle(3.8, false), 0, 0, 0, { abs: 8.4, solid: false, over: true });
+      s.light(3, 5, 5, 0xffb070, 5, 14).light(-5, 4, 6, 0xffa050, 4, 14).light(4, 14, 4, 0x9ac0e0, 2.4, 14);
+      return;
+    }
     s.put(ladle(3.8), 0, 0, 0, { abs: 8.4, roll: -38, solid: false, over: true });
     s.put(frozenPour(10.4, 1.4), 4.4, 0, 0, { abs: 8.1, solid: false, over: true });
     s.light(3, 9.5, 5, 0xffb070, 5, 14).light(-5, 4, 6, 0xff8a3a, 4, 14).light(4, 14, 4, 0x9ac0e0, 2.4, 14);
+  });
+  if (stage.mended) stage.spot(...BELL, 20, (s) => {
+    s.put(hookBlock(5.4, 1.6), 0, 0, 0, { abs: 18.4, solid: false, over: true }).cable([[0, 26, 0], [0, 18.2, 0]], 0.09, M.steel(0x4a4e50), 0);
+    s.actor(arrivalBell(2.7), 0, 0, 0, (o, t) => void (o.rotation.x = Math.sin(t * 0.9) * 0.02), { abs: 12.6, over: true });
+    for (const [x, y, z] of [[4.6, 9, 3], [-4.6, 9, 3], [0, 9, -4.6], [0, 13.4, 4.4]] as const) s.light(x, y, z, 0xffd090, 7, 15);
   });
   // The pendant hangs where the crane driver let go of it
   stage.spot(45.6, 47.1, 180, (s) => {

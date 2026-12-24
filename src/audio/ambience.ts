@@ -112,6 +112,8 @@ function creak(t: Track, when: number, length: number, level: number, size: numb
 }
 
 /** [beat, midi] of PATCH's tune, the one the ship sings the sleepers */
+/** The second half, that goes up before it comes home */
+const REST: Array<[number, number]> = [[32, 77], [35, 79], [36, 81], [40, 82], [43, 81], [44, 79], [48, 77], [50, 76], [51, 77], [52, 74], [56, 76], [58, 73], [60, 74]];
 const TUNE: Array<[number, number]> = [[0, 74], [3, 77], [4, 76], [8, 69], [11, 72], [12, 70], [16, 69], [18, 67], [20, 65], [23, 67], [24, 69]];
 
 const swell = (rng: Rng, n: number): number[] => Array.from({ length: n }, () => rng());
@@ -187,6 +189,18 @@ const RECIPES: Record<HumKind, Recipe> = {
       air(t, 350, 1900, 0.42, swing(5, 0.75));
       air(t, 2200, 7500, 0.16, swing(3, 0.6, 0.3));
       for (let i = 0; i < 210; i++) plink(t, t.rng() * 7, between(t.rng, 380, 1500), 0.5 * Math.pow(t.rng(), 2));
+    },
+  },
+  /** Falling on leaves, on a pond and on somebody's umbrella. How loud it is comes from `Rain` */
+  rain: {
+    seconds: 7,
+    gain: 0.15,
+    reach: 26,
+    render: (t) => {
+      air(t, 900, 5200, 0.42, swing(3, 0.8));
+      air(t, 260, 1100, 0.3, swing(5, 0.7, 0.3));
+      for (let i = 0; i < 260; i++) burst(t, { at: t.rng() * 6.9, lo: between(t.rng, 900, 2600), hi: between(t.rng, 3000, 7600), decay: between(t.rng, 0.002, 0.007), level: 0.6 * t.rng() });
+      for (let i = 0; i < 34; i++) plink(t, t.rng() * 6.8, between(t.rng, 700, 1700), between(t.rng, 0.06, 0.2));
     },
   },
   drip: {
@@ -341,6 +355,25 @@ const RECIPES: Record<HumKind, Recipe> = {
       air(t, 900, 4000, 0.014);
     },
   },
+  song: {
+    // The same with the horn mended, and all of it: the half that nobody has heard for two hundred years, and home again
+    seconds: 64,
+    gain: 0.15,
+    reach: 22,
+    render: (t) => {
+      const beat = 0.92;
+      const from = 0.4;
+      for (const [b, m] of [...TUNE, ...REST]) note(t, from + b * beat, m, 0.8, 1.7, MUSIC_BOX);
+      for (const [b, m] of [[0, 50], [4, 57], [8, 53], [12, 58], [16, 53], [20, 58], [24, 57], [28, 50], [32, 53], [36, 60], [40, 58], [44, 55], [48, 57], [52, 53], [56, 57], [60, 50]]) {
+        note(t, from + b * beat, m, 0.4, 2.4, MUSIC_BOX);
+        note(t, from + (b + 2) * beat, m + 7, 0.16, 1.6, MUSIC_BOX);
+      }
+      // From here on a second voice sings along, a third above
+      for (const [b, m] of REST) if (b < 60) note(t, from + (b + 0.03) * beat, m + 3, 0.2, 1.4, VIBES);
+      echo(t, 0.27, 0.4, 3400);
+      speaker(t, 160, 6200, 0.7);
+    },
+  },
 };
 
 /** One loop of a kind, brought to an even loudness. Works outside the browser, for measuring. */
@@ -425,7 +458,7 @@ export class Ambience {
     src.buffer = buffer;
     src.loop = true;
     // Two of a kind a few metres apart must not run in step. Music keeps its pitch and its bar
-    const music = hum.kind === 'lullaby' || hum.kind === 'jukebox';
+    const music = hum.kind === 'lullaby' || hum.kind === 'song' || hum.kind === 'jukebox';
     src.playbackRate.value = music ? 1 : 0.97 + (Math.abs(hum.x * 7.3 + hum.z * 3.1) % 1) * 0.06;
     const tone = ctx.createBiquadFilter();
     tone.type = 'lowpass';
@@ -435,7 +468,7 @@ export class Ambience {
     const pan = ctx.createStereoPanner();
     src.connect(tone).connect(gain).connect(pan).connect(this.out);
     // All loudspeakers of the ship play the same bar
-    const synced = hum.kind === 'lullaby';
+    const synced = hum.kind === 'lullaby' || hum.kind === 'song';
     src.start(0, synced ? ctx.currentTime % buffer.duration : Math.random() * buffer.duration);
     const v: Voice = { hum, src, gain, tone, pan };
     this.voices.set(hum, v);

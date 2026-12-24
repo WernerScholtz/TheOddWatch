@@ -110,3 +110,13 @@ I had no controller here, only a program that pretends to be one. So whether it 
 ## For somebody who has never played
 
 A new player gets a list in Patch's handwriting, taped to the left of the screen: five things to do before the first wave, five more after it, ticked off as they are done. You will see it once as well. Settings, Gameplay, "List for newcomers" switches it off or starts it over.
+
+## Something to spend scrap on
+
+This is the one I would like you to see most. On each new map something is broken that Patch has wanted to mend for two hundred years, and near it stands a board with a work order (a small sheet on the map). `F` reads it, `E` pays for it. It gets dark, and then the map is there again with the thing in order: Mags's parlour is back on the floor, the night lights are on for all the sleepers, it rains in the domes, Main Street has its picture house, there are candles on the long table. The change stays, and each gives everybody a small advantage.
+
+When all ten are done there is one more order, in the atrium.
+
+To look at them without paying: open the console and type `__XENOCRYPT.setMended('all')`, then deploy to any map from the deck plan.
+
+Not sure about: the prices, and whether one per map is enough or you now want five.

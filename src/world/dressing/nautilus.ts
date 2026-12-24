@@ -18,6 +18,7 @@ import { plushRabbit } from '../props/sleeper';
 import { M } from '../stage/matter';
 import type { Spot, Stage } from '../stage/stage';
 import type { RoomWish } from '../stage/wallRuns';
+import { rocketMobile } from '../props/mending';
 import { type BerthLook, berthTower, berthWalls } from '../walls/berths';
 import { burrowGrowth } from '../walls/burrow';
 import { ductCeiling, resinCeiling } from '../walls/ceilings';
@@ -130,7 +131,11 @@ function niches(stage: Stage): void {
     s.put(openPod(POD.mint), -1.4, 0.05).put(cryoPod(5, POD.mint), 0, 0.05).put(cryoPod(2, POD.mint), 1.4, 0.05);
     s.put(slippers(0x7a4a44), 0, 1.2).put(slippers(0x4a6a7a), 1.4, 1.2).put(sideTable(0x5a3f28), 2.4, 0.6);
   });
-  niche(308, pim);
+  niche(308, (s) => {
+    pim(s);
+    // Number one of the four hundred, and something to look at while one is still half asleep
+    if (stage.mended) s.actor(rocketMobile(), 0, 1.2, 0, (o, t) => void (o.rotation.y = t * 0.16), { y: 4.4, over: true }).light(0, 3.4, 1.6, 0xffb860, 3, 7);
+  });
   niche(332, (s) => {
     // The first one of all, and the rope one is not supposed to step over
     s.put(oldPod(6), 0, 0.3).put(sshStand(), 1.7, 1.8, -14);
@@ -243,7 +248,7 @@ function lake(stage: Stage): void {
   const W = -1.6;
   for (const [i, d] of [304, 328, 352, 376].entries()) {
     stage.spot(...at(14.4 - i * 0.35, d), 0, (s) => {
-      s.put(berthTower(6, [POD.blue, POD.mint, POD.blue, POD.bone][i], i + 1), 0, 0, i * 20, { y: W - 0.1 });
+      s.put(berthTower(6, [POD.blue, POD.mint, POD.blue, POD.bone][i], i + 1, stage.mended), 0, 0, i * 20, { y: W - 0.1 });
       s.light(0, W + 1.2, 3, 0x58c8ff, 1.4, 7).light(0, W + 1.2, -3, 0x58c8ff, 1.4, 7);
       // Over the lake to the core go the lines that keep them all asleep
       const to = stage.spot(CX, CY).world(0, 0, 0);
@@ -352,7 +357,7 @@ export const nautilus: Dressing = {
   },
   dress(stage) {
     const row = (b: { baseY: number }): BerthLook => (b.baseY > 3.6 ? TOP : b.baseY > 1.2 ? MIDDLE : DEEP);
-    berthWalls(stage, { look: row });
+    berthWalls(stage, { look: stage.mended ? (b) => ({ ...row(b), lit: true }) : row });
     rooms(stage);
     niches(stage);
     stage.spot(...at(21.5, 205), inward(205) + 180, (s) => s.put(frostDoor(12.6), 0, 0));

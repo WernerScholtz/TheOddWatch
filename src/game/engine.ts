@@ -29,7 +29,7 @@ import type {
   PropPromptInfo,
 } from '../types';
 import { defenseGroup, drawDefenseOverlay, isBarricadeDamaged } from '../ui/defenseMarks';
-import { drawAlienMark, drawCoreMark, drawGateMark, drawPatchMark, gatesInOrder, drawMissionMark, missionInOrder } from '../ui/mapMarks';
+import { drawAlienMark, drawCoreMark, drawGateMark, drawJobMark, drawPatchMark, gatesInOrder, drawMissionMark, missionInOrder } from '../ui/mapMarks';
 import { coreCentre } from '../ui/sectorPlanArt';
 import { OVERVIEW_FOV, fitOverview, hudZoom, type Overview } from './overview';
 import {
@@ -64,6 +64,7 @@ import { SurfaceHits } from '../entities/surfaceHits';
 import type { SurfaceTouch } from '../world/drawnSurfaces';
 import { type CrewNote, type NoteKind, findNote, isFound, markFound, readAboard } from './notes';
 import { CrewNotes } from '../entities/crewNotes';
+import { type MendDef, MENDS, MEND_MAP, applyMends, isMended, markMended, mendGains, mendedMaps, mendsLeft, setMended } from './mending';
 import type { NoteSpot } from '../world/noteSpots';
 import { ALL_UPGRADES, UpgradeState } from './upgrades';
 import {
@@ -149,7 +150,7 @@ import { hitBy, markHit, scoreKill, streakAt, type ComboAward } from './combos';
 import { ORDER_MAP, type OrderId, PLAIN, isOrder, isStamped, rulesOf, stamp } from './orders';
 import { PATCHES, type PatchDef, type PatchId, Sewing, sewnCount } from './patchwork';
 import { ShaderKeep } from '../graphics/shaderKeep';
-import { Director, guestEnding, nurseryEnding, shoreEnding, missionArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
+import { Director, mendedScene, mendingNight, guestEnding, nurseryEnding, shoreEnding, missionArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
 import { ExteriorSet } from '../world/exteriorSet';
 import { DIFFICULTY_MAP } from './difficulty';
 import { STRAINS, strainForSpawn, styleStrain } from './strains';
@@ -217,9 +218,9 @@ const CORE_REACH = 5.2;
 /** Metres from which Patch can read a note */
 const NOTE_REACH = 2.4;
 
-type InteractTarget = { kind: 'mission'; offer: MissionOffer; at: THREE.Vector3 } | { kind: 'sentry'; tower: TowerEntity } | { kind: 'prop'; prop: PropPromptInfo } | { kind: 'note'; note: CrewNote; spot: NoteSpot };
+type InteractTarget = { kind: 'mission'; offer: MissionOffer; at: THREE.Vector3 } | { kind: 'sentry'; tower: TowerEntity } | { kind: 'prop'; prop: PropPromptInfo } | { kind: 'note'; note: CrewNote; spot: NoteSpot } | { kind: 'job'; job: MendDef };
 /** One name per thing, to tell whether the target changed */
-const interactId = (t: InteractTarget | null): string => (!t ? '' : t.kind === 'sentry' ? `s${t.tower.id}` : t.kind === 'prop' ? `p${t.prop.id}` : t.kind === 'note' ? `n${t.spot.id}` : 'm');
+const interactId = (t: InteractTarget | null): string => (!t ? '' : t.kind === 'sentry' ? `s${t.tower.id}` : t.kind === 'prop' ? `p${t.prop.id}` : t.kind === 'note' ? `n${t.spot.id}` : t.kind === 'job' ? 'j' : 'm');
 
 const OVERLAY_FONT = "'DIN Condensed', 'Bahnschrift Condensed', 'Bahnschrift', 'Arial Narrow', sans-serif";
 
@@ -269,7 +270,7 @@ export class XenocryptEngine {
   private liquidSplash!: LiquidSplash;
   private radio = new RadioQueueController();
   public upgrades = new UpgradeState();
-  public mods: ComputedModifiers;
+  public mods!: ComputedModifiers;
 
   // 8-Sector colossal campaign state & persistent per-sector fortresses
   private activeSector: SectorDef = SECTOR_MAP.atrium;
@@ -358,6 +359,10 @@ export class XenocryptEngine {
   private interactTarget: InteractTarget | null = null;
   /** The note in Patch's hand, and where it was picked up */
   private openNote: { note: CrewNote; spot: NoteSpot } | null = null;
+  /** The work order of this map is in the hand of whoever is on shift */
+  private openJob = false;
+  /** What everybody has of the big repairs */
+  private gains = mendGains();
   private escapeSpentAt = -Infinity;
   public settings: GameSettings = loadSettings();
   private lastBuild: TowerType | null = null;
@@ -668,7 +673,7 @@ export class XenocryptEngine {
     this.geoProjSentry.rotateX(Math.PI / 2);
 
     installSectorLighting();
-    this.mods = this.upgrades.computeModifiers();
+    this.refreshMods();
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -1009,6 +1014,14 @@ export class XenocryptEngine {
       deployToSector: (id: SectorId) => this.deployToSector(id),
       /** Straight to one map, retired or not; it also becomes the chosen map of its sector */
       deployToMap: (id: MapId) => this.deployToMap(id),
+      /** Which big repairs are done; the map one stands on is built again when one goes back to it */
+      setMended: (ids: MapId[] | 'all') => {
+        setMended(ids === 'all' ? MENDS.map((m) => m.map) : ids);
+        this.gains = mendGains();
+        this.refreshMods();
+      },
+      /** The work orders of the big repairs, with the film shots */
+      mends: () => MENDS,
       /** Price of the next rank, or 0 if it cannot be bought yet */
       upgradeCost: (id: string) => {
         const node = ALL_UPGRADES.find((n) => n.id === id);
@@ -1473,6 +1486,7 @@ export class XenocryptEngine {
       unlockedWeapons: Array.from(this.unlockedWeapons),
       unlockedTowers: Array.from(this.unlockedTowers),
       upgradeRanks: { ...this.upgrades.ranks },
+      mended: mendedMaps(),
       savedTowers,
     };
 
@@ -1518,7 +1532,8 @@ export class XenocryptEngine {
         this.upgrades.ranks[node.id] = Math.max(0, Math.min(node.maxRank, Math.floor(rank)));
       }
     }
-    this.mods = this.upgrades.computeModifiers();
+    setMended(Array.isArray(data.mended) ? data.mended : []);
+    this.refreshMods();
 
     this.unlockedWeapons = new Set<WeaponId>(data.unlockedWeapons.length > 0 ? data.unlockedWeapons : ['pistol']);
     this.unlockedWeapons.add('pistol');
@@ -1771,16 +1786,18 @@ export class XenocryptEngine {
     this.sound.setHums(this.sectorDungeon.hums);
     this.gateKey = '';
     this.openNote = null;
+    this.openJob = false;
     this.interactTarget = null;
     this.crewNotes.place(nextSector.mapId, this.sectorDungeon.notes);
     this.applySectorMood();
     this.scene.add(this.dungeon.group);
 
-    this.sectorProps = createSectorProps(this.tex, nextSector);
+    this.sectorProps = createSectorProps(this.tex, nextSector, this.gains.levers);
     this.shipProps = this.sectorProps;
     this.dungeon.group.add(this.shipProps.group);
     this.layOutLoose();
     this.settleLife();
+    this.settleGuests();
 
     this.lightPool.captureLights(this.dungeon.group, {
       excludeRoot: this.lab.group,
@@ -1811,7 +1828,7 @@ export class XenocryptEngine {
     // Update core stats scaled cleanly for sector difficulty
     this.coreMaxHp = 250 + nextSector.index * 50;
     this.coreHp = this.coreMaxHp;
-    this.mods = this.upgrades.computeModifiers();
+    this.refreshMods();
     this.coreShield = this.mods.coreMaxShield;
     this.playerHp = this.playerMaxHp;
     this.playerSlowAmount = 0;
@@ -2115,7 +2132,7 @@ export class XenocryptEngine {
   private getTowerMaxHp(type: TowerType, tier: 1 | 2 | 3): number {
     const spec = TOWER_MAP[type];
     const mult = (tier === 1 ? 1 : tier === 2 ? 1.55 : 2.25) * (type === 'barricade' ? this.mods.barricadeHpMult * this.shift.stats.barricadeStrength : 1);
-    return Math.round(spec.maxHp * mult);
+    return Math.round(spec.maxHp * mult * this.gains.defenseHealth);
   }
 
   private placeTowerInternal(
@@ -2460,7 +2477,7 @@ export class XenocryptEngine {
       vel: new THREE.Vector3(),
       yaw: gate ? Math.atan2(gate.nx, gate.nz) : 0,
       radius: spec.radius * Math.sqrt(rules.size * (strainDef?.scale ?? 1)),
-      speed: spec.speed * this.activeWaveSpeedScale * (strainDef?.speed ?? 1) * rules.speed,
+      speed: spec.speed * this.activeWaveSpeedScale * this.gains.alienSpeed * (strainDef?.speed ?? 1) * rules.speed,
       armor: spec.armor,
       flying: spec.flying,
       ranged: spec.ranged,
@@ -2610,6 +2627,46 @@ export class XenocryptEngine {
         if (this.mode === 'play' && look.voice === 'pigeon') this.radio.enqueueOnce('birds_back');
       },
     });
+  }
+
+  // ------------------------------------------------------------------ guests
+
+  /** When there is a party, whoever is not on shift stands by the cake between the waves. Patch is on his feet anyway (`Caretaker`) */
+  private readonly guests: Array<{ who: CharacterId; at: THREE.Vector3; home: number; yaw: number; hop: number }> = [];
+
+  private settleGuests(): void {
+    for (const g of this.guests) if (g.who !== this.shift.who) this.bodyOf(g.who).root.visible = false;
+    this.guests.length = 0;
+    const spots = (this.dungeon as SectorDungeonVisuals).guests ?? [];
+    const others = CHARACTERS.map((c) => c.id).filter((id) => id !== this.shift.who && id !== 'patch');
+    spots.slice(0, others.length).forEach((s, i) => this.guests.push({ who: others[i], at: new THREE.Vector3(s.x, s.y, s.z), home: s.yaw, yaw: s.yaw, hop: 3 + i * 2.3 }));
+  }
+
+  private updateGuests(dt: number): void {
+    if (this.guests.length === 0) return;
+    const here = !this.waveActive && !this.order && (this.mode === 'play' || this.director.active);
+    for (const g of this.guests) {
+      const { root } = this.bodyOf(g.who);
+      const far = this.camera.position.distanceToSquared(g.at);
+      root.visible = here && far < 90 * 90;
+      if (!root.visible) continue;
+      const rig = this.bodyOf(g.who);
+      const dx = this.playerPos.x - g.at.x;
+      const dz = this.playerPos.z - g.at.z;
+      const near = Math.hypot(dx, dz);
+      const want = near < 9 && near > 0.4 && !this.director.active ? Math.atan2(dx, dz) : g.home;
+      g.yaw += Math.atan2(Math.sin(want - g.yaw), Math.cos(want - g.yaw)) * Math.min(1, dt * 2.6);
+      root.position.copy(g.at);
+      root.rotation.set(0, g.yaw, 0);
+      rig.putAway();
+      rig.setMood?.('happy');
+      if ((g.hop -= dt) < 0) {
+        g.hop = 4 + Math.random() * 7;
+        rig.triggerHappyBounce?.();
+      }
+      rig.updateAnim(this.elapsed + g.home, dt, 0, false, 0, true, 0);
+      if (near < 4 && this.mode === 'play' && !this.director.active) this.radio.enqueueOnce(`${g.who}_party`);
+    }
   }
 
   private updateLife(dt: number): void {
@@ -3054,7 +3111,7 @@ export class XenocryptEngine {
     this.airJumpAvailable = false;
     this.playerGrounded = true;
     this.coyoteTimer = 0;
-    this.mods = this.upgrades.computeModifiers();
+    this.refreshMods();
     const rebuild = !this.titleWorldReady;
     if (rebuild) this.rebuildTitleWorld();
     this.setMode('title');
@@ -3463,7 +3520,8 @@ export class XenocryptEngine {
     this.lastClearReport = null;
     this.showcaseAllSectorsUnlocked = false;
     this.upgrades.reset();
-    this.mods = this.upgrades.computeModifiers();
+    setMended([]);
+    this.refreshMods();
     this.scrap = 1800;
     this.kills = 0;
     this.score = 0;
@@ -4014,6 +4072,8 @@ export class XenocryptEngine {
     if (this.tacticalCam) return;
     const look = this.camera.getWorldDirection(this.tmpInteractDir);
     const ahead = Math.hypot(look.x, look.z) || 1;
+    const job = this.jobHere();
+    if (job && Math.hypot(job.at.x - p.x, job.at.z - p.z) < NOTE_REACH + 0.6 && Math.abs(job.at.y - p.y) < 2.6) offer({ kind: 'job', job: job.def }, job.at.x, job.at.y + 1.1, job.at.z);
     for (const spot of this.crewNotes.spots) {
       const dx = spot.x - p.x;
       const dz = spot.z - p.z;
@@ -4054,10 +4114,11 @@ export class XenocryptEngine {
 
   private interactPrompt(): InteractPrompt | null {
     const t = this.interactTarget;
-    if (!t || this.openNote || this.mode !== 'play') return null;
+    if (!t || this.openNote || this.openJob || this.mode !== 'play') return null;
     if (t.kind === 'sentry') return { kind: 'sentry', label: "Swap the sentry's magazine", ready: true };
     if (t.kind === 'mission') return { kind: 'mission', ...t.offer };
     if (t.kind === 'note') return { kind: 'note', label: `Read: ${t.note.title}`, ready: true };
+    if (t.kind === 'job') return { kind: 'note', label: `Work order: ${t.job.name}`, ready: true };
     const { label, ready, activeRemaining, cooldownRemaining } = t.prop;
     return {
       kind: 'prop',
@@ -4068,8 +4129,9 @@ export class XenocryptEngine {
   }
 
   private interact(): void {
-    if (this.openNote) {
+    if (this.openNote || this.openJob) {
       this.closeNote();
+      this.closeJob();
       return;
     }
     this.updateInteractTarget();
@@ -4078,6 +4140,7 @@ export class XenocryptEngine {
     if (t.kind === 'mission') this.mission?.interact();
     else if (t.kind === 'sentry') this.rearmSentry(t.tower);
     else if (t.kind === 'note') this.readNote(t.note, t.spot);
+    else if (t.kind === 'job') this.readJob();
     else if (t.prop.ready) this.triggerPropById(t.prop.id);
     else this.sound.playError();
   }
@@ -4116,6 +4179,120 @@ export class XenocryptEngine {
     const { spot } = this.openNote;
     const away = Math.hypot(spot.x - this.playerPos.x, spot.z - this.playerPos.z) > NOTE_REACH + 1.2;
     if (away || this.mode !== 'play' || this.tacticalCam || this.playerDownTimer > 0 || this.gameOver || this.victory || this.director.active) this.closeNote();
+  }
+
+  // ------------------------------------------------------------------ the big repairs
+
+  /** The repair this map is still waiting for, and where its work order stands */
+  private jobHere(): { def: MendDef; at: { x: number; y: number; z: number } } | null {
+    const def = MEND_MAP[this.activeSector.mapId];
+    const at = this.sectorDungeon?.job;
+    return def && at && !this.order && !this.endless && !isMended(def.map) ? { def, at } : null;
+  }
+
+  private readJob(): void {
+    this.openJob = true;
+    this.sound.playNote('paper', true);
+    this.emitHud();
+  }
+
+  private closeJob(): void {
+    if (!this.openJob) return;
+    this.openJob = false;
+    this.sound.playNote('paper', false);
+    this.escapeSpentAt = performance.now();
+    this.emitHud();
+  }
+
+  private updateOpenJob(): void {
+    const job = this.jobHere();
+    // Patch mentions it once per map, when there is money and nobody is coming
+    if (job && !this.waveActive && this.mode === 'play' && !this.director.active && this.jobWaits(job.def) === null) this.radio.enqueueOnce(`mend_${job.def.map}`);
+    if (!this.openJob) return;
+    const away = !job || Math.hypot(job.at.x - this.playerPos.x, job.at.z - this.playerPos.z) > NOTE_REACH + 1.8;
+    if (away || this.mode !== 'play' || this.tacticalCam || this.playerDownTimer > 0 || this.gameOver || this.victory || this.director.active) this.closeJob();
+  }
+
+  /** Why it cannot be done now, or null */
+  private jobWaits(def: MendDef): string | null {
+    if (this.waveActive) return 'Not while they are coming';
+    const left = def.last ? mendsLeft() : 0;
+    if (left > 0) return left === 1 ? 'One other repair comes first' : `${left} other repairs come first`;
+    if (this.scrap < def.cost) return `${(def.cost - Math.floor(this.scrap)).toLocaleString('en')} scrap short`;
+    return null;
+  }
+
+  private jobView(): HudSnapshot['openJob'] {
+    const job = this.openJob ? this.jobHere() : null;
+    return job && { map: job.def.map, wait: this.jobWaits(job.def) };
+  }
+
+  /** Pays for the repair on the sheet in his hand and has it done: a dark night, a new map, and a look at it */
+  private mend(): void {
+    const job = this.jobHere();
+    if (!this.openJob || !job) return;
+    const wait = this.jobWaits(job.def);
+    if (wait) {
+      this.showBanner(wait, '#ff6b7a');
+      this.sound.playError();
+      return;
+    }
+    const { def, at } = job;
+    this.openJob = false;
+    this.scrap -= def.cost;
+    this.sound.playBuild();
+    this.radio.clear();
+    this.leftMouseDown = false;
+    const eye = { pos: this.camera.position.clone(), look: this.camera.position.clone().addScaledVector(this.camera.getWorldDirection(new THREE.Vector3()), 12), fov: this.camera.fov };
+    const spot = new THREE.Vector3(at.x, at.y + 0.6, at.z);
+    this.director.play(
+      mendingNight(
+        this.cineHost,
+        def,
+        eye,
+        () => {
+          if (Math.random() < 0.3) this.sound.playRivetSet(spot);
+          else this.sound.playHit(Math.random() < 0.6 ? 'metal' : 'wood', spot);
+        },
+        () => this.unveil(def)
+      )
+    );
+    this.emitHud();
+  }
+
+  private unveil(def: MendDef): void {
+    markMended(def.map);
+    this.wavePrepRemaining = this.wavePrepRemaining > 0 ? Math.max(20, this.wavePrepRemaining) : 0;
+    this.saveGame();
+    this.restoreFromSave(this.lastSave!);
+    // At the party there is a place by the cake for whoever paid for it
+    const place = (this.dungeon as SectorDungeonVisuals).guests?.at(-1);
+    if (place) {
+      this.playerPos.set(place.x, place.y, place.z);
+      this.playerYaw = place.yaw;
+      this.camYaw = place.yaw + Math.PI;
+      this.snapCameraNextFrame = true;
+      this.playerRig.putAway();
+      this.playerRig.setMood?.('happy');
+    }
+    const aboard = new Set<string>(CHARACTERS.filter((c) => c.joinsAfter === null || this.clearedSectors.has(c.joinsAfter)).map((c) => c.id));
+    this.bannerText = null;
+    this.sound.musicStinger('clear');
+    this.director.play(
+      mendedScene(
+        this.cineHost,
+        this.activeSector,
+        def,
+        def.said.filter((l) => !l.if || aboard.has(l.if)).map((l) => l.line),
+        () => {
+          this.endCinematic();
+          this.holdWeapon();
+          this.showBanner(def.gain, '#ffd166');
+          this.sound.playPatchChirp('happy');
+        }
+      )
+    );
+    this.emitHud();
   }
 
   /** The gun in slot 1 belongs to whoever is on shift, the others to the ship */
@@ -4197,6 +4374,7 @@ export class XenocryptEngine {
     this.holdWeapon();
     this.refitBarricades();
     this.caretaker.place(who !== 'patch');
+    this.settleGuests();
   }
 
   /** Barricades hold more while Mags is on shift, and only then */
@@ -4232,7 +4410,8 @@ export class XenocryptEngine {
       grounded: () => this.playerGrounded,
       eye: () => this.camera.position,
       power: () => this.mods.weaponDamageMult,
-      dashWait: () => this.mods.playerDashCooldownMult,
+      dashWait: () => this.mods.playerDashCooldownMult * this.gains.ability,
+      abilityWait: () => this.gains.ability,
       aim: (from) => this.computeAimPoint(from),
       ray: (from, dir, max) => this.raycastWorldSurface(from, dir, max),
       middle: (a) => this.alienAimY(a, 0.5),
@@ -4602,10 +4781,16 @@ export class XenocryptEngine {
     this.emitHud();
   }
 
+  /** The tree, and what has been mended */
+  private refreshMods(): void {
+    this.mods = applyMends(this.upgrades.computeModifiers());
+    this.gains = mendGains();
+  }
+
   private recomputeModifiers(): void {
     const prevShieldMax = this.mods.coreMaxShield;
     const prevSentryBarrels = this.mods.sentryBarrelCount;
-    this.mods = this.upgrades.computeModifiers();
+    this.refreshMods();
     this.shift.refresh(this.rankOf);
     this.playerHp += Math.max(0, this.shift.stats.health - this.playerMaxHp);
     this.playerMaxHp = this.shift.stats.health;
@@ -5018,7 +5203,7 @@ export class XenocryptEngine {
     },
     page: () => `${this.mode} ${this.paused} ${this.gameOver} ${this.victory}`,
     handsFull: () => (this.selectedBuild ? 'build' : this.removeMode ? 'sell' : null),
-    reading: () => this.openNote !== null,
+    reading: () => this.openNote !== null || this.openJob,
     waiting: () => !this.waveActive,
     turn: (yaw, pitch) => {
       this.camYaw += yaw;
@@ -5177,7 +5362,10 @@ export class XenocryptEngine {
       document.hasFocus()
     ) {
       // Escape puts away what is in the hands first. The browser frees the pointer on the same press, before or after telling us of the key
-      if (this.openNote) this.closeNote();
+      if (this.openNote || this.openJob) {
+        this.closeNote();
+        this.closeJob();
+      }
       else if (this.putAway()) this.escapeSpentAt = performance.now();
       else if (performance.now() - this.escapeSpentAt > 400) this.pauseGame();
       else this.emitHud();
@@ -5209,8 +5397,9 @@ export class XenocryptEngine {
       e.preventDefault();
       // Some browsers free the pointer before they tell of the key: something was put away on this very press
       if (performance.now() - Math.max(this.lastPauseToggleTime, this.escapeSpentAt) < 120) return;
-      if (this.openNote && !this.paused) {
+      if ((this.openNote || this.openJob) && !this.paused) {
         this.closeNote();
+        this.closeJob();
         return;
       }
       if (!this.paused && this.mode === 'play' && this.putAway()) {
@@ -5266,7 +5455,10 @@ export class XenocryptEngine {
       this.openPhoto();
       return;
     }
-    if (e.code === kb.upgrade && !e.repeat) this.upgradeAimedTower();
+    if (e.code === kb.upgrade && !e.repeat) {
+      if (this.openJob) this.mend();
+      else this.upgradeAimedTower();
+    }
     if (e.code === kb.interact && !e.repeat) this.interact();
     // Never sells outright: the player aims first, then clicks
     if (e.code === kb.salvage && !e.repeat) this.toggleRemoveMode();
@@ -5938,6 +6130,7 @@ export class XenocryptEngine {
       this.updateInteractTarget();
     }
     this.updateOpenNote();
+    this.updateOpenJob();
     if (this.mode === 'play') this.crewNotes.update(dt, this.elapsed, this.camera.position, !this.openNote && this.interactTarget?.kind === 'note' ? this.interactTarget.spot.id : null);
 
     this.camera.updateMatrixWorld();
@@ -5959,6 +6152,7 @@ export class XenocryptEngine {
     this.updateAliens(sdt);
     this.updateLoose(sdt);
     this.updateLife(sdt);
+    this.updateGuests(sdt);
     this.hits.update(sdt);
     this.surfaceTimer -= dt;
     if (this.surfaceTimer <= 0) {
@@ -6494,7 +6688,7 @@ export class XenocryptEngine {
 
     // Gentle nanite recovery when out of acid hazards
     if (this.mode === 'play' && !poolDmg && this.playerTimeSinceDamage >= 4.5 && this.playerHp < this.playerMaxHp) {
-      this.playerHp = Math.min(this.playerMaxHp, this.playerHp + this.shift.stats.mend * dt);
+      this.playerHp = Math.min(this.playerMaxHp, this.playerHp + this.shift.stats.mend * this.gains.recovery * dt);
     }
 
     const go = this.steering();
@@ -7225,6 +7419,7 @@ export class XenocryptEngine {
       const bonus = Math.round((200 + this.activeSectorWave * 95 + sector.index * 80) * this.activeWaveBountyScale);
       this.scrap += bonus;
       this.sectorScrapEarned += bonus;
+      this.coreHp = Math.min(this.coreMaxHp, this.coreHp + this.coreMaxHp * this.gains.core);
       const prevBest = this.bestWaves.get(sector.mapId) ?? 0;
       if (this.activeSectorWave > prevBest) this.bestWaves.set(sector.mapId, this.activeSectorWave);
 
@@ -10385,7 +10580,7 @@ export class XenocryptEngine {
     if (knockX !== 0 || knockZ !== 0) this.playerKnock.set(knockX, 0, knockZ);
     if (this.playerHp > 0) return;
     this.playerHp = 0;
-    this.playerDownTimer = XenocryptEngine.REBOOT_SECONDS;
+    this.playerDownTimer = XenocryptEngine.REBOOT_SECONDS * this.gains.down;
     this.playerDowns++;
     this.leftMouseDown = false;
     this.shift.interrupt();
@@ -10402,7 +10597,7 @@ export class XenocryptEngine {
     if (this.playerDownTimer <= 0) return false;
     this.playerDownTimer = Math.max(0, this.playerDownTimer - dt);
     const root = this.playerRig.root;
-    const fallen = Math.min(1, (XenocryptEngine.REBOOT_SECONDS - this.playerDownTimer) * 3.2);
+    const fallen = Math.min(1, (XenocryptEngine.REBOOT_SECONDS * this.gains.down - this.playerDownTimer) * 3.2);
     root.rotation.x = -1.35 * fallen * fallen;
     root.position.set(this.playerPos.x, this.playerPos.y + 0.25 * fallen, this.playerPos.z);
     this.playerRig.updateDown();
@@ -11884,6 +12079,9 @@ export class XenocryptEngine {
       const [cx, cz] = coreCentre(this.activeSector);
       const core = project(cx, this.terrain.heightAt(cx, cz), cz);
       if (core) drawCoreMark(ctx, ...core, u * 1.25);
+      const job = this.jobHere();
+      const order = job && project(job.at.x, job.at.y, job.at.z);
+      if (order) drawJobMark(ctx, ...order, u * 1.2);
     }
     for (const g of gatesInOrder(this.gateMarks())) {
       const at = project(g.x, this.terrain.heightAt(g.x, g.z), g.z);
@@ -12043,6 +12241,7 @@ export class XenocryptEngine {
       nextWave: this.describeWave(),
       interact: this.interactPrompt(),
       openNote: this.openNote && { map: this.activeSector.mapId, id: this.openNote.note.id },
+      openJob: this.jobView(),
       retryWave: this.waveCheckpoint?.activeSectorWave ?? null,
       sentries: this.towers
         .filter((t) => t.type === 'sentry')
@@ -12110,6 +12309,7 @@ export class XenocryptEngine {
       defenses: this.buildDefenseMarks(),
       gates: this.gateMarks(),
       mission: this.mission?.hud().marks ?? null,
+      job: this.jobHere()?.at ?? null,
       breached: this.coreBreachTimer > 0,
     };
   }

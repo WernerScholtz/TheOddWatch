@@ -36,6 +36,8 @@ import { quarters } from './quarters';
 import { smelter } from './smelter';
 import { switchback } from './switchback';
 import { xenocrypt } from './xenocrypt';
+import { MEND_MAP } from '../../game/mending';
+import { mendedPlate, workOrder } from '../props/mending';
 import { hangingLoad, loadHeight, loadHook, loadOf } from '../props/loads';
 
 export type { Dressing } from './dressing';
@@ -61,6 +63,7 @@ export function dressMap(map: SectorDef, terrain: SectorTerrain, runs: WallRun[]
   }
   const stage = new Stage(map, terrain, runs, rooms, sectorGates(map));
   dressing.dress(stage);
+  layJob(stage);
   firstSteps(stage);
   for (const p of map.props) {
     if (p.kind !== 'cargo_drop') continue;
@@ -76,6 +79,16 @@ export function dressMap(map: SectorDef, terrain: SectorTerrain, runs: WallRun[]
   settleLife(stage, sectorGates(map));
   terrain.setObstacles(stage.obstacles);
   return stage;
+}
+
+/** The work order of the big repair, or the plate that says that it is done */
+function layJob(stage: Stage): void {
+  const def = MEND_MAP[stage.map.mapId];
+  if (!def) return;
+  const [col, row, yaw] = def.at;
+  stage.spot(col, row, yaw).put(stage.mended ? mendedPlate(def.name) : workOrder(def.name), 0, 0);
+  const [x, z] = sectorGridToWorld(stage.map, col, row);
+  stage.job = { x, y: stage.deckAt(x, z), z };
 }
 
 /** Furnishes a map without drawing it, for tools that only need to know what stands where */

@@ -1,7 +1,7 @@
 import { TOWER_MAP } from '../game/data';
 import type { DefenseGroup, DefenseMark, MountKind, TowerType } from '../types';
 import { getTowerFootprintSpec } from '../world/pathfinding';
-import { drawAlienMark, drawCoreMark, drawGateMark, drawPatchMark, drawMissionMark } from './mapMarks';
+import { drawAlienMark, drawCoreMark, drawGateMark, drawJobMark, drawPatchMark, drawMissionMark } from './mapMarks';
 import type { MissionMark } from '../game/missions/types';
 
 /**
@@ -145,7 +145,7 @@ export function drawDefenseOverlay(
 }
 
 /** Legend for the large map, with each shape drawn by the same code as the marks */
-export function mapLegendMarkup(mission = false): string {
+export function mapLegendMarkup(mission = false, job = false): string {
   const icon = (draw: (ctx: CanvasRenderingContext2D) => void): string => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 48;
@@ -182,6 +182,7 @@ export function mapLegendMarkup(mission = false): string {
     [icon((ctx) => drawCoreMark(ctx, 24, 24, 2)), mission ? 'Crumb' : 'Core'],
     [icon((ctx) => drawAlienMark(ctx, 24, 24, false, 2.4)), 'Alien'],
     ...place,
+    ...(job ? [[icon((ctx) => drawJobMark(ctx, 24, 24, 2.2)), 'Work order']] : []),
     [block(false), 'Barricade'],
     [block(true), 'Damaged barricade'],
     [glyph('turret'), 'Turret'],

@@ -67,6 +67,25 @@ export function drawAlienMark(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.fill();
 }
 
+/** Work order of a big repair: a sheet of paper on a board, the only thing on a map with two corners to read */
+export function drawJobMark(ctx: CanvasRenderingContext2D, x: number, y: number, u: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(u, u);
+  ctx.beginPath();
+  ctx.rect(-5.5, -7, 11, 14);
+  ctx.fillStyle = '#e9dfc0';
+  ctx.strokeStyle = '#1f1a10';
+  ctx.lineWidth = 1.6;
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#c0811c';
+  ctx.fillRect(-4.7, -6.2, 9.4, 3.2);
+  ctx.fillStyle = '#5a5344';
+  for (const [y0, w] of [[-0.8, 7], [1.7, 7], [4.2, 4]] as const) ctx.fillRect(-3.5, y0, w, 1.2);
+  ctx.restore();
+}
+
 /** Yellow arrow along Patch's facing; `angle` is on the canvas, 0 = right, clockwise */
 export function drawPatchMark(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, u: number): void {
   ctx.save();

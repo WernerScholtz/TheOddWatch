@@ -1,7 +1,8 @@
-import type { HudSnapshot, MapSummaryHud, MissionId, SectorId, SectorSummaryHud, ShipSectorId } from '../types';
+import type { HudSnapshot, MapId, MapSummaryHud, MissionId, SectorId, SectorSummaryHud, ShipSectorId } from '../types';
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from '../game/data';
 import { foundOn, notesOf } from '../game/notes';
 import { DIFFICULTIES, DIFFICULTY_MAP } from '../game/difficulty';
+import { MEND_MAP, isMended, mendsLeft } from '../game/mending';
 import { ORDERS, ORDER_MAP, stampsOn } from '../game/orders';
 import { PATCH_MAP } from '../game/patchwork';
 import { CHARACTERS } from '../game/characters/roster';
@@ -63,6 +64,15 @@ function mapChooser(maps: MapSummaryHud[]): string {
     </button></li>`;
   };
   return `<h4>Choose a map</h4><ul class="dp-maps">${maps.map(row).join('')}</ul>`;
+}
+
+/** The big repair of a map: what it costs, or what everybody has of it */
+function mendLine(map: MapId): string {
+  const job = MEND_MAP[map];
+  if (!job) return '';
+  if (isMended(map)) return `<p class="dp-mend done"><b>Mended: ${esc(job.name)}</b><span>${esc(job.brief)}</span></p>`;
+  const wait = job.last && mendsLeft() > 0 ? `When the other ${mendsLeft() === 1 ? 'one is' : `${mendsLeft()} are`} done` : `${num(job.cost)} scrap. ${esc(job.brief)}`;
+  return `<p class="dp-mend"><b>To be mended: ${esc(job.name)}</b><span>${wait}</span></p>`;
 }
 
 /** `orders` is the panel that takes the place of the briefing, as long as it is open */
@@ -164,6 +174,7 @@ export function deckPlanMarkup(snap: HudSnapshot, everything: SectorSummaryHud[]
         <h2>${esc(sel.name)}</h2>
         <p class="dp-line">${isMission(sel.id) ? MISSION_BRIEF[sel.id] : BRIEF[sel.id]}</p>
         ${isMission(sel.id) ? stageList(sel.id) : mapChooser(sel.maps)}
+        ${open(sel) ? mendLine(sel.mapId) : ''}
         <div class="dp-kit">
           <section><h4>Expect</h4><ul class="dp-foes">${sel.enemyPreview.filter((id) => !ALIEN_SPECIES[id].rooted).map((id) => `<li title="${esc(ALIEN_SPECIES[id].name)}">${iconImg(id)}<span>${esc(shortSpecies(ALIEN_SPECIES[id].name))}</span></li>`).join('')}</ul></section>
           ${gear.length > 0 ? `<section><h4>You get</h4><ul class="dp-gear">${gear.map(([i, n]) => `<li>${i}<span>${esc(n)}</span></li>`).join('')}</ul></section>` : ''}

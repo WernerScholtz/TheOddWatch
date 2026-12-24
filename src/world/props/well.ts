@@ -38,12 +38,17 @@ const INKS: Array<[Matter, number]> = [
   [M.glow(0xe8d8b0, 0.34), 5], [M.glow(0xffc870, 0.6), 3], [M.glow(0xa8c4e4, 0.42), 3], [M.paper(0xd0c6ac), 2], [M.glow(0xe0a898, 0.34), 1],
 ];
 const TOTAL = INKS.reduce((s, [, n]) => s + n, 0);
-const star = (k: number): Model => {
+const star = (k: number, inks: Array<[Matter, number]>): Model => {
   let n = k % TOTAL;
-  for (const [mat, share] of INKS) if ((n -= share) < 0) return new Model().geo(FOLDED, mat);
-  return new Model().geo(FOLDED, INKS[0][0]);
+  for (const [mat, share] of inks) if ((n -= share) < 0) return new Model().geo(FOLDED, mat);
+  return new Model().geo(FOLDED, inks[0][0]);
 };
-const STARS = Array.from({ length: TOTAL }, (_, i) => star(i));
+const STARS = Array.from({ length: TOTAL }, (_, i) => star(i, INKS));
+/** The same with a lamp behind them */
+const SHINING = (() => {
+  const lit: Array<[Matter, number]> = [[M.glow(0xffe2ae, 1.5), 5], [M.glow(0xffc870, 2.1), 3], [M.glow(0xb8d4f4, 1.7), 3], [M.glow(0xf0e0c0, 1), 2], [M.glow(0xf0a898, 1.5), 1]];
+  return Array.from({ length: TOTAL }, (_, i) => star(i, lit));
+})();
 const THREAD = M.cloth(0x6a7078);
 
 /** One folded star, `size` metres across, for a table or a jar */
@@ -55,7 +60,7 @@ export const foldedStar = prop((m, size: number = 0.1, k: number = 0) => {
  * Paper stars on threads in the shape of a spiral galaxy, for an actor that turns about its middle. `r` metres to
  * the end of the arms, `arms` of them, `n` stars in all; the middle lies at y = 0, threads run up to `up`.
  */
-export const starGalaxy = prop((m, n: number = 900, r: number = 36, up: number = 16, arms: number = 2, seed: number = 1) => {
+export const starGalaxy = prop((m, n: number = 900, r: number = 36, up: number = 16, arms: number = 2, seed: number = 1, lit: boolean = false) => {
   const rnd = dice(seed);
   const gauss = (): number => (rnd() + rnd() + rnd() - 1.5) / 1.5;
   for (let i = 0; i < n; i++) {
@@ -67,9 +72,36 @@ export const starGalaxy = prop((m, n: number = 900, r: number = 36, up: number =
     const y = core ? gauss() * (3.1 - t * 6) : gauss() * 1.1 + Math.sin(a * 2 + t * 5) * 0.4;
     const p: V3 = [Math.cos(a) * d, y, Math.sin(a) * d];
     const size = (0.13 + Math.pow(rnd(), 3) * 0.3) * (core ? 1.1 : 1);
-    m.add(STARS[Math.floor(rnd() * TOTAL)], { at: p, rot: [gauss() * 18, rnd() * 360, gauss() * 24], scale: size });
+    m.add((lit ? SHINING : STARS)[Math.floor(rnd() * TOTAL)], { at: p, rot: [gauss() * 18, rnd() * 360, gauss() * 24], scale: size });
     if (i % 4 === 0) m.tube([[p[0], p[1] + size * 0.45, p[2]], [p[0], up, p[2]]], 0.004, THREAD, { sides: 3 });
   }
+});
+
+/** The lamp Ilse drew for the middle: a globe of folded paper in three brass rings, 2.6 m; hangs from y = `up` */
+export const starLamp = prop((m, up: number = 6) => {
+  const ring = (r: number, tilt: number, turn: number): void => {
+    const pts: V3[] = Array.from({ length: 40 }, (_, i): V3 => {
+      const a = (i / 40) * TAU;
+      const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
+      const [t, q] = [(tilt * Math.PI) / 180, (turn * Math.PI) / 180];
+      const [y1, z1] = [z * Math.sin(t), z * Math.cos(t)];
+      return [x * Math.cos(q) + z1 * Math.sin(q), y1, z1 * Math.cos(q) - x * Math.sin(q)];
+    });
+    m.tube(pts, 0.035, BRASS, { closed: true, sides: 7, segments: 40 });
+  };
+  ring(1.3, 12, 0);
+  ring(1.18, 74, 30);
+  ring(1.06, 68, 118);
+  m.ball(0.62, M.glow(0xffe0a0, 5), { sides: 20 });
+  // Paper round it, in panels, so that it is a lamp and not a bulb
+  for (let i = 0; i < 26; i++) {
+    const y = 1 - (2 * (i + 0.5)) / 26;
+    const a = i * 2.39996;
+    const q = Math.sqrt(1 - y * y);
+    m.add(SHINING[(i * 5) % TOTAL], { at: [Math.cos(a) * q * 0.8, y * 0.8, Math.sin(a) * q * 0.8], rot: [(-Math.asin(y) * 360) / TAU, 90 - (a * 360) / TAU, i * 31], scale: 0.42 });
+  }
+  m.tube([[0, 1.28, 0], [0, up, 0]], 0.03, BRASS).lathe([[0.02, 0], [0.12, 0.04], [0.05, 0.16], [0.03, 0.3]], BRASS, { at: [0, 1.26, 0], sides: 14 });
+  m.light([0, 0, 0], 0xffd890, 3.6, 24);
 });
 
 /** Brass hoop, `r` metres, that the threads are tied to: spokes, and wires up to y = `up` */

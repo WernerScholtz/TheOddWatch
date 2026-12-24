@@ -13,6 +13,8 @@ import { archiveShelves, companyCamera, companyLamp, metalDesk, officeFiling } f
 import { label } from '../props/patch';
 import { bowlingGear, crewMug, paperRocket } from '../props/people';
 import { scrapAnimal } from '../props/scrapAnimals';
+import { deckChair } from '../props/foundry';
+import { bulbString, lanternString } from '../props/streetOverhead';
 import type { Spot, Stage } from '../stage/stage';
 import type { RoomWish } from '../stage/wallRuns';
 import { M } from '../stage/matter';
@@ -107,6 +109,13 @@ function crane(stage: Stage): void {
   const at = 3;
   s.put(gantryTrolley(), at, 0, 0, { abs: H + g + 0.05, over: true }).put(gantryCab(true), at - 8, 1.65, 0, { abs: H, over: true });
   const hook = H + g + 0.7;
+  for (const x of [-side, side]) s.put(craneRail(12), x, 0, 0, { abs: x < 0 ? 4 : 0, solid: false });
+  s.note('dock_parlour', side - 0.9, 1.5, { y: 0.03 });
+  if (stage.mended) {
+    // Job done: the hook is up out of the way, with the frame still on it
+    s.put(hookBlock(hook - 14.4), at, 0, 0, { abs: hook, over: true }).put(spreader(12), at, 0, 0, { abs: 14.4, over: true });
+    return home(stage);
+  }
   // Still a little in motion, after two hundred years: somebody gives it a push now and then
   const swing = (o: { rotation: { x: number; y: number; z: number } }, t: number): void => {
     o.rotation.y = Math.sin(t * 0.21) * 0.02;
@@ -116,8 +125,18 @@ function crane(stage: Stage): void {
   s.actor(parlour(), at, 0, 0, swing, { abs: 10.6 - 1.55 - 2.75, over: true });
   const h = stage.spot(57, (north + south) / 2, -90);
   h.light(at, 4.6, 1, 0xffb060, 1.4, 9);
-  for (const x of [-side, side]) s.put(craneRail(12), x, 0, 0, { abs: x < 0 ? 4 : 0, solid: false });
-  s.note('dock_parlour', side - 0.9, 1.5, { y: 0.03 });
+}
+
+/** Where the parlour stands now: on the freight island, on its own four feet, with the awning out */
+function home(stage: Stage): void {
+  stage.spot(60, 16, 0, (s) => {
+    s.put(parlour(), 0, -0.3, 0, { abs: 4 });
+    for (const [x, k] of [[-3.4, 0], [0.4, 1], [3.6, 2]] as const) s.light(x, 6, 0.5, [0xffb870, 0xffc888, 0xffa860][k], 3.4, 9);
+    s.put(lanternString(11, 0.7, 4), 0, 1.7, 0, { abs: 7.3, solid: false, over: true }).put(bulbString(11.6, 0.5, 1, false, 0), 0, -1.2, 0, { abs: 7.5, solid: false, over: true });
+    // A front garden, one metre deep
+    s.put(deckChair(0x7a3428, 0xb8ae94), -4.6, 1.6, 24, { abs: 4 }).put(deckChair(0x3a5a4e, 0xb8ae94), -3.2, 1.7, -14, { abs: 4 });
+    for (const [x, kind, c] of [[-5.6, 'fern', 0x8a5636], [1.6, 'daisy', 0x4a6a7a], [4.4, 'monstera', 0x7a4a2c], [5.4, 'tulip', 0x8a5636]] as const) s.put(pottedPlant(kind, 0.24, c, 1), x, 1.7, x * 40, { abs: 4 });
+  });
 }
 
 /** A hold full of boxes under the edge of a bay */
@@ -141,7 +160,7 @@ function bays(stage: Stage): void {
   for (const [c, r, a] of [[36, 18.6, 82], [54, 22.4, 96], [70, 21.6, 70], [89, 21.8, 88], [47, 18.6, 100]] as const) stage.spot(c, r, a).put(forkliftSkid(5), 0, 0, 0, { solid: false });
 
   // Freight island in the middle bay: a street of boxes on top of it
-  const isle: Array<[number, number, number]> = [[60.7, 16, 2], [62.7, 15.9, 1], [64.7, 16.05, 2], [66.7, 16.3, 1]];
+  const isle: Array<[number, number, number]> = stage.mended ? [[64.7, 16.05, 2], [66.7, 16.3, 1]] : [[60.7, 16, 2], [62.7, 15.9, 1], [64.7, 16.05, 2], [66.7, 16.3, 1]];
   for (const [i, [c, r, high]] of isle.entries()) stage.spot(c, r, 0).put(containerStack(6, high, 11 + i * 3), 0, 0, i % 2 ? 0 : 180 + 2, { abs: 4 });
   stage.spot(68.2, 16.5, 0, (s) => s.put(jibCrane(4.4, 4, 0.8, 2), 0, 0, 160, { abs: 4 }).light(0, 8, 0, 0xffb060, 2.4, 9));
   hold(stage, 33, 13.4, 5, 3);

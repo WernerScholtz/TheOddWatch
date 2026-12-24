@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import type { AlienSpeciesId, AlienStrain, CineCaption, CineState, RadioSpeaker } from '../types';
 import type { SectorTerrain } from '../world/terrain';
 import { ALIEN_SPECIES } from './data';
+import { placeName } from './maps';
+import type { MendDef } from './mending';
 import { SECTORS, sectorGridToWorld, type SectorDef } from './sectors';
+import type { RadioLine } from './characters/lines';
 import { STRAINS } from './strains';
 
 interface Shot {
@@ -348,6 +351,66 @@ export function missionArrival(host: CineHost, sector: SectorDef, missions: numb
         caption: { kind: 'place' as const, kicker, title: sector.name, lines: [s.line], color: sector.accentColor },
       };
     }),
+    onEnd,
+  };
+}
+
+/** The way to the work: the picture goes dark, and one hears how it is going */
+export function mendingNight(host: CineHost, job: MendDef, eye: { pos: THREE.Vector3; look: THREE.Vector3; fov: number }, knock: () => void, onEnd: () => void): Cutscene {
+  const still = (): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } => eye;
+  let next = 0;
+  // Three or four blows, a pause to look at it, and again
+  const work = (_k: number, _t: number, dt: number): void => {
+    next -= dt;
+    if (next > 0) return;
+    knock();
+    next = Math.random() < 0.24 ? 0.7 : 0.17 + Math.random() * 0.12;
+  };
+  const dark = { cam: still, enter: () => host.setFade(1), fadeIn: 1e6 };
+  return {
+    id: 'mending',
+    simScale: 0.3,
+    skippable: true,
+    shots: [
+      { dur: 1.1, fadeOut: 1, cam: still },
+      { ...dark, dur: 3.4, tick: work, caption: { kind: 'crawl', lines: [job.later] } },
+      { ...dark, dur: 3.6, tick: work, caption: line('patch', job.dark) },
+      { ...dark, dur: 0.4 },
+    ],
+    onEnd,
+  };
+}
+
+/** Patch pulls the sheet off: one slow look at what has been put right, while somebody says something */
+export function mendedScene(host: CineHost, sector: SectorDef, job: MendDef, said: RadioLine[], onEnd: () => void): Cutscene {
+  const terrain = host.terrain();
+  const at = ([c, r, h]: [number, number, number]): THREE.Vector3 => {
+    const [x, z] = sectorGridToWorld(sector, c, r);
+    return V(x, (terrain.isWalkable(x, z) ? terrain.heightAt(x, z) : 0) + h, z);
+  };
+  const move = (shot: MendDef['shot'], parts: number) => {
+    const [from, to, look] = [at(shot.from), at(shot.to), at(shot.look)];
+    return (part: number) => (k: number) => ({ pos: mix(from, to, ease((part + k) / parts)), look, fov: shot.fov ?? 50 });
+  };
+  const cam = move(job.shot, said.length + (job.close ? 0 : 1));
+  const close = job.close && move(job.close, 1);
+  return {
+    id: 'mended',
+    simScale: 1,
+    skippable: true,
+    shots: [
+      {
+        dur: 4.6,
+        fadeIn: 1.6,
+        enter: () => {
+          host.setFade(1);
+          host.sting('title');
+        },
+        cam: cam(0),
+        caption: { kind: 'place', kicker: placeName(sector), title: job.name, lines: [job.gain], color: sector.accentColor },
+      },
+      ...said.map(([who, text], i): Shot => ({ dur: 3.2 + text.length * 0.045, cam: close && i === said.length - 1 ? close(0) : cam(i + 1), caption: line(who, text), fadeOut: i === said.length - 1 ? 0.7 : 0 })),
+    ],
     onEnd,
   };
 }

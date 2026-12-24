@@ -25,6 +25,8 @@ export interface BerthLook {
   shell: number;
   /** 0 dry, 1 frost on the pipes, 2 icicles on everything */
   cold: 0 | 1 | 2;
+  /** Everybody has a night light again */
+  lit?: boolean;
   paint?: ClinicPaint;
 }
 
@@ -46,8 +48,17 @@ export const rime = prop((m, w: number, len: number, seed: number) => {
   }
 });
 
+const NIGHT = [0xffb050, 0xffc070, 0xff9a48, 0xffd090, 0xffa860];
+/** A small bulb under a paper shade at the foot of a berth. No two are quite the same, because one person made them all. */
+const nightLight = prop((m, k: number, view: 'close' | 'near' | 'far') => {
+  const sides = view === 'far' ? 5 : 9;
+  if (view !== 'far') m.cyl(0.05, 0.02, M.wood(0x6a4a2c), { sides });
+  const s = view === 'far' ? 1.5 : 1.15;
+  m.lathe([[0.03 * s, 0.02], [(0.062 + k * 0.004) * s, 0.05], [0.052 * s, (0.15 + k * 0.008) * s], [0.03 * s, (0.17 + k * 0.008) * s]], M.glow(NIGHT[k], view === 'far' ? 6 : 4), { sides });
+});
+
 /** One deck of a rack, `n` berths across `w` metres. `real` uses the pods one can walk up to. */
-const deck = prop((m, w: number, n: number, shell: number, seed: number, cold: number, view: 'close' | 'near' | 'far', light: boolean) => {
+const deck = prop((m, w: number, n: number, shell: number, seed: number, cold: number, view: 'close' | 'near' | 'far', light: boolean, lit: boolean = false) => {
   const real = view === 'close';
   const frame = M.paint(FRAME, { wear: 0.6 });
   const step = w / n;
@@ -65,12 +76,13 @@ const deck = prop((m, w: number, n: number, shell: number, seed: number, cold: n
       continue;
     }
     if (real) m.add(podBody(k % PEOPLE_COUNT, shell, 'rack'), { at: [x, 0.13, 0.02] });
-    else m.add(farPod(k % 6, shell, sleepOf(k, cold), view === 'far'), { at: [x, 0.13, 0.1] });
+    else m.add(farPod(k % 6, shell, sleepOf(k, lit ? 0 : cold), view === 'far'), { at: [x, 0.13, 0.1] });
+    if (lit) m.add(nightLight(k % NIGHT.length, view), { at: [x + (k % 2 ? 0.3 : -0.3), 0.13, view === 'close' ? 0.5 : 0.36] });
     if (view === 'far') continue;
     cellPrint(m, berths, 8, 8, (seed * 13 + i * 29) % 64, 0.17, 0.085, { at: [x + step / 2 - 0.16, 0.06, 0.382] });
     m.box(0.5, 0.012, 0.03, M.glow(0xbfe0ee, 0.8), { at: [x, PITCH - 0.02, 0.34], bevel: 0 });
   }
-  if (light) m.light([0, 1.5, 1], WARM, real ? 0.9 : 1.1, real ? 3.4 : 5.5);
+  if (light || (lit && seed % 3 !== 0)) m.light([0, lit ? 0.5 : 1.5, 1], WARM, real ? (lit ? 1.6 : 0.9) : lit ? 3 : 1.1, real ? 3.8 : 6);
 });
 
 /** Post between two racks with the frosted feed line of its berths */
@@ -143,7 +155,7 @@ export function berthWalls(stage: Stage, opts: BerthOptions): void {
   }
 
   function bay(b: Bay, ward: boolean, k: number): void {
-    const { shell, cold, paint } = opts.look(b);
+    const { shell, cold, paint, lit } = opts.look(b);
     const p = paint ?? CLINIC_PALETTES[1];
     const plain = (y0: number, y1: number, foot: boolean): void => {
       for (const r of around(b, y0, y1)) fill(b, (w, q) => clinicPlain(w, q, p, foot && r.y0 < 0.1), r.y0, r.y1, { x0: r.x0, x1: r.x1 });
@@ -177,7 +189,7 @@ export function berthWalls(stage: Stage, opts: BerthOptions): void {
       const real = b.footed && y < 1 && (opts.close?.(b) ?? true);
       const seed = (k * 3 + j * 5) % 12;
       const light = real ? nth++ % 2 === 0 : (k * 2 + j * 3) % 7 === 0;
-      if (isClear(b, y, y + PITCH)) fill(b, (w) => deck(w, n, shell, seed, cold, real ? 'close' : y < 5.5 ? 'near' : 'far', light), y, y + PITCH, { step: PITCH });
+      if (isClear(b, y, y + PITCH)) fill(b, (w) => deck(w, n, shell, seed, cold, real ? 'close' : y < 5.5 ? 'near' : 'far', light, lit), y, y + PITCH, { step: PITCH });
       else plain(y, y + PITCH, false);
       if (j >= 2 && j % 2 === 0) {
         const clear = isClear(b, y - 0.6, y + 1.1);
@@ -207,7 +219,7 @@ export function berthWalls(stage: Stage, opts: BerthOptions): void {
  * Tower of sleepers, for standing in the middle of something: eight berths round a mast, `rows` decks high, with a ring
  * gallery on every other deck. 5.6 m across. The foot is all frosted pipes and may stand in water.
  */
-export const berthTower = prop((m, rows: number, shell: number, seed: number) => {
+export const berthTower = prop((m, rows: number, shell: number, seed: number, lit: boolean = false) => {
   const frame = M.paint(FRAME, { wear: 0.6 });
   const iron = M.paint(0x3a454c, { wear: 0.7 });
   const frost = M.stone(0xa9bcc6, { rough: 0.92 });
@@ -228,7 +240,8 @@ export const berthTower = prop((m, rows: number, shell: number, seed: number) =>
       const a = i * 45;
       const rad = (a * Math.PI) / 180;
       const k = seed * 5 + i * 7 + j * 11;
-      if (k % 19 !== 4) m.add(farPod(k % 6, shell, sleepOf(k, 2)), { at: [Math.sin(rad) * 1.56, y + 0.13, Math.cos(rad) * 1.56], rot: [0, a, 0] });
+      if (k % 19 !== 4) m.add(farPod(k % 6, shell, sleepOf(k, lit ? 0 : 2)), { at: [Math.sin(rad) * 1.56, y + 0.13, Math.cos(rad) * 1.56], rot: [0, a, 0] });
+      if (lit) m.add(nightLight(k % NIGHT.length, 'far'), { at: [Math.sin(rad + 0.16) * 1.96, y + 0.14, Math.cos(rad + 0.16) * 1.96] });
       const b = rad + Math.PI / 8;
       m.box(0.1, PITCH, 0.3, frame, { at: [Math.sin(b) * 1.72, y, Math.cos(b) * 1.72], rot: [0, a + 22.5, 0], bevel: 0.012 });
     }
@@ -243,7 +256,7 @@ export const berthTower = prop((m, rows: number, shell: number, seed: number) =>
     }
     for (const s of [0, 180]) {
       const a = ((s + j * 90 + seed * 40) * Math.PI) / 180;
-      m.light([Math.sin(a) * 3, y + 1.4, Math.cos(a) * 3], WARM, 1.3, 6);
+      m.light([Math.sin(a) * 3, y + 1.4, Math.cos(a) * 3], WARM, lit ? 4 : 1.3, 7);
     }
   }
   // Collar and hoses up into the roof

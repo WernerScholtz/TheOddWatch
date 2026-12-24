@@ -3,8 +3,9 @@ import { brokenFurniture, rubbleHeap, scorchMark, shellCasings, sparkingCables, 
 import { suitcase } from '../props/freight';
 import { pottedPlant } from '../props/gardenGrowing';
 import { crawlerMoult, eggCluster, hangingPod, resinFloor, slimePool } from '../props/hive';
-import { cradleNest, greatNest, nestHalfBuilt, nestInDrawer, nestInPram, nestInSuitcase, nestOnDesk, softPile, teddyBear } from '../props/hiveNests';
-import { floorLamp, sideTable } from '../props/home';
+import { cradleNest, greatNest, nestHalfBuilt, nestInDrawer, nestInPram, nestInSuitcase, nestOnDesk, plushSquid, softPile, teddyBear } from '../props/hiveNests';
+import { blanketHeap, floorLamp, sideTable } from '../props/home';
+import { paperMoon } from '../props/mending';
 import { tinStack } from '../props/homeKitchen';
 import { cot } from '../props/hospital';
 import { companyCamera, companyChair, companyCrate, companyDesk, companyDeskBits, companyFiling, companyLamp } from '../props/office';
@@ -102,7 +103,18 @@ function nursery(stage: Stage): void {
       if (i % 2 === 0) t.light(0, 1.6, 0.6, 0xffb060, 2.4, 6);
     });
     for (const a of [40, 160, 280]) s.put(lullabySpeaker('large'), Math.sin((a * Math.PI) / 180) * 2.3, Math.cos((a * Math.PI) / 180) * 2.3, a, { y: 4.4, solid: false, over: true });
-    s.hum('lullaby', 0, 2.6, 1.2, 4.4);
+    s.hum(stage.mended ? 'song' : 'lullaby', 0, 2.6, 1.2, 4.4);
+    if (stage.mended) {
+      // The whole song, with the light on, and everybody who was small has been tucked in
+      arc(s, 4.4, 0, 315, 8, (t, i) => {
+        t.put(blanketHeap([0x6a5a7a, 0x8a5a44, 0x4a6a6a, 0x8a7a44][i % 4], 1, i), 0, 0, i * 40, { y: 0.42, solid: false }).light(0, 1.4, 0, 0xffb868, 2.4, 6);
+        if (i % 2) t.put((i % 4 === 1 ? teddyBear : plushSquid)(), 0.5, 0.6, 200, { y: 0.5, solid: false });
+      });
+      for (const [a, c, y] of [[20, 0xffb060, 6.6], [70, 0xe8a0a0, 7.4], [130, 0xa8c0f0, 6.8], [190, 0xffc878, 7.6], [250, 0xc0a0e8, 6.7], [310, 0xffb060, 7.2]] as const) {
+        const [x, z] = [Math.sin((a * Math.PI) / 180) * 5.4, Math.cos((a * Math.PI) / 180) * 5.4];
+        s.actor(paperMoon(c), x, z, a, (o, t) => void ((o.position.y = Math.sin(t * 0.5 + a) * 0.12), (o.rotation.y = Math.sin(t * 0.23 + a) * 0.6)), { y, over: true });
+      }
+    }
     s.put(paperRocket(0xb8573a), 1.2, 2.4, 30, { y: 6.2, solid: false, over: true });
   });
   for (const [c, r, seed, size] of [[17, 23.4, 21, 1.5], [18.6, 26, 22, 1.3], [27.6, 18.8, 23, 1.6], [21, 17.2, 24, 1.4]] as const) stage.wall(c, r, 2, (w) => w.put(cradleNest(size, seed), 0, 1.4, 180).light(0, 2, 1.6, 0xffb060, 2.6, 7));

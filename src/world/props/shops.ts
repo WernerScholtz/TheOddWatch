@@ -456,7 +456,7 @@ const bulbs = (m: Model, a: V3, b: V3, gap: number, dead: (i: number) => boolean
  * Front of the Meridian, 9.4 m wide, against a wall: canopy with the programme in loose letters, rows of bulbs with
  * a broken stretch, a blade sign 6 m high, glass doors, poster frames and a ticket window. Top at 9.6 m.
  */
-export const cinemaFront = prop((m) => {
+export const cinemaFront = prop((m, whole: boolean = false) => {
   const W = 9.4;
   const stone = M.stone(0x8a7a62, { rough: 0.7 });
   const navy = M.paint(0x22344a, { metal: 0.1, rough: 0.4 });
@@ -478,7 +478,7 @@ export const cinemaFront = prop((m) => {
   const w1 = 5.2;
   m.plate([[-w0 / 2, 0], [w0 / 2, 0], [w1 / 2, D], [-w1 / 2, D]], 1.0, navy, { at: [0, y, 0.25], rot: [90, 0, 0], bevel: 0.02 });
   m.plate([[-w0 / 2, 0], [w0 / 2, 0], [w1 / 2, D], [-w1 / 2, D]], 0.02, M.glow(0xffd8a0, 0.45), { at: [0, y - 0.99, 0.25], rot: [90, 0, 0], bevel: 0 });
-  const board = drawn('cinema-programme', 900, 170, (g, w, h, rnd) => {
+  const board = drawn(whole ? 'cinema-programme-new' : 'cinema-programme', 900, 170, (g, w, h, rnd) => {
     g.fillStyle = '#e8dcba';
     g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(120,90,50,0.14)';
@@ -490,28 +490,28 @@ export const cinemaFront = prop((m) => {
         x += size * 0.6;
       }
     };
-    row('The Last Good Mop', 74, 60);
-    row('final night  sold out  thank y u', 142, 42);
+    row(whole ? 'Home before dark' : 'The Last Good Mop', 74, 60);
+    row(whole ? 'every night  come in  sit anywhere' : 'final night  sold out  thank y u', 142, 42);
   });
   m.print(board, w1 - 0.3, 0.86, { at: [0, y - 0.5, 0.25 + D + 0.012], glow: 0.9 });
   const lean = (Math.atan2((w0 - w1) / 2, D) * 180) / Math.PI;
   for (const s of [-1, 1]) m.print(signPrint('Meridian', 500, 190, '#e8dcba', '#8c2a22', 'script'), 2.2, 0.84, { at: [s * ((w0 + w1) / 4 + 0.012), y - 0.5, 0.25 + D / 2], rot: [0, s * (90 - lean), 0], glow: 0.8 });
   for (const yy of [y - 1.02, y + 0.03]) {
-    const broken = (i: number): boolean => yy > y && i > 13 && i < 21;
+    const broken = (i: number): boolean => !whole && yy > y && i > 13 && i < 21;
     bulbs(m, [-w1 / 2, yy, 0.27 + D], [w1 / 2, yy, 0.27 + D], 0.2, broken);
-    for (const s of [-1, 1]) bulbs(m, [(s * w1) / 2, yy, 0.25 + D], [(s * w0) / 2, yy, 0.4], 0.2, (i) => i % 9 === 4);
+    for (const s of [-1, 1]) bulbs(m, [(s * w1) / 2, yy, 0.25 + D], [(s * w0) / 2, yy, 0.4], 0.2, (i) => !whole && i % 9 === 4);
   }
   for (const s of [-1, 1]) m.tube([[s * 2.2, y, 0.25 + D - 0.4], [s * 2.2, y + 2.6, 0.3]], 0.03, IRON);
   // Blade sign
   m.box(0.5, 5.4, 1.5, navy, { at: [0, y + 0.6, 1.1], bevel: 0.05 }).box(0.56, 0.2, 1.6, gold, { at: [0, y + 6, 1.1], bevel: 0.04 }).box(0.4, 0.5, 1.1, gold, { at: [0, y + 6.2, 0.9], bevel: 0.05 });
-  const blade = drawn('cinema-blade', 220, 860, (g, w, h) => {
+  const blade = drawn(whole ? 'cinema-blade-new' : 'cinema-blade', 220, 860, (g, w, h) => {
     g.fillStyle = '#22344a';
     g.fillRect(0, 0, w, h);
-    [...'MERIDIAN'].forEach((c, i) => text(g, c, w / 2, 100 + i * 100, 104, i === 5 ? '#6a5a44' : '#ffd08a', { font: FACE.heavy, align: 'center' }));
+    [...'MERIDIAN'].forEach((c, i) => text(g, c, w / 2, 100 + i * 100, 104, i === 5 && !whole ? '#6a5a44' : '#ffd08a', { font: FACE.heavy, align: 'center' }));
   });
   for (const s of [-1, 1]) {
     m.print(blade, 1.3, 5.1, { at: [s * 0.256, y + 3.3, 1.1], rot: [0, s * 90, 0], glow: 1.3 });
-    for (const z of [0.42, 1.78]) bulbs(m, [s * 0.27, y + 0.75, z], [s * 0.27, y + 5.85, z], 0.26, (i) => i > 9 && i < 13);
+    for (const z of [0.42, 1.78]) bulbs(m, [s * 0.27, y + 0.75, z], [s * 0.27, y + 5.85, z], 0.26, (i) => !whole && i > 9 && i < 13);
     m.light([s * 1, y + 3.3, 1.4], 0xffb870, 2.2, 9);
   }
   m.light([0, y - 1.2, 1.6], 0xffcf90, 2.4, 8, [0, -1, 0]).light([0, y - 0.4, 3.4], 0xffdca8, 1.6, 7);

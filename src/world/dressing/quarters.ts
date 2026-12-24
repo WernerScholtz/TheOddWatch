@@ -17,6 +17,7 @@ import { parlourPalm, topiary, tree } from '../props/plantTrees';
 import { dryingCarousel, playRocket, ropeBarrier, tableTennis } from '../props/quarters';
 import { scrapAnimal } from '../props/scrapAnimals';
 import { bicycle, litterBin, parkBench, phoneBooth, pram, streetSign } from '../props/streetFurniture';
+import { candelabra, jarCandle, soupTureen } from '../props/mending';
 import { bulbString, bunting, lanternString } from '../props/streetOverhead';
 import { lullabySpeaker } from '../props/speaker';
 import { M, TINT } from '../stage/matter';
@@ -538,6 +539,14 @@ function musterHall(stage: Stage): void {
         }
       });
     }
+    // Supper: lit, and somebody there to watch it
+    if (stage.mended) for (const [half, mid] of [[0, -90], [1, 90]]) arc(s, R, mid - step * 1.5, mid + step * 1.5, 4, (t, i) => {
+      const y = 0.745;
+      t.put(candelabra(), -0.75, 0, 0, { y, solid: false }).put(candelabra(), 0.75, 0, 12, { y, solid: false });
+      for (const x of [-1.32, -0.38, 0.38, 1.32]) t.put(jarCandle(), x, 0.06 * (x > 0 ? 1 : -1), 0, { y, solid: false });
+      if ((i + half) % 2) t.put(soupTureen(), 0, 0, half * 180, { y, solid: false });
+      t.light(-0.75, 1.5, 0, 0xffb45c, 2.6, 5).light(0.75, 1.5, 0, 0xffa850, 2.6, 5);
+    });
     // Place number sixty-five: a crate, a cushion, a plate. He put it at the end, where it does not bother anybody.
     arc(s, R, 90 + step * 2.55, 0, 1, (t) => {
       t.put(crate(0.7, 0.72, 0.6, 0x8a6a2a, 2), 0, 0).put(placeSetting('Patch', 0xc49a2c, 4), 0, 0.02, 0, { y: 0.725, solid: false });
@@ -547,7 +556,7 @@ function musterHall(stage: Stage): void {
     // Bulbs from the walls to a ring over the core
     for (let i = 0; i < 10; i++) {
       const a = (i * 36 + 18) * (Math.PI / 180);
-      s.put(bulbString(13.4, 0.9, 0, false, 0.1), Math.cos(a) * 11.6, Math.sin(a) * 11.6, -i * 36 - 18, { y: 8.2, solid: false, over: true });
+      s.put(bulbString(13.4, 0.9, 0, false, stage.mended ? 0 : 0.1), Math.cos(a) * 11.6, Math.sin(a) * 11.6, -i * 36 - 18, { y: 8.2, solid: false, over: true });
     }
     for (const [x, z, seed] of [[-8, -9.5, 1], [8, -9.5, 2], [-8, 9.5, 3], [8, 9.5, 4]] as const) s.put(bunting(12, 1, seed), x, z, x * z > 0 ? 40 : -40, { y: 7.4, solid: false, over: true });
     s.put(farewellBanner(9), -17.4, 0, 90, { y: 7.6, solid: false, over: true });

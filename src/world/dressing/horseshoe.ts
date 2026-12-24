@@ -13,7 +13,7 @@ import { crewMug, paperRocket, pimCorner } from '../props/people';
 import { fern } from '../props/plants';
 import { scrapAnimal } from '../props/scrapAnimals';
 import { globeLamp, lanternPost } from '../props/streetFurniture';
-import { foldedStar, starBox, starGalaxy, starHeap, starHoop, starTable, wellRail } from '../props/well';
+import { foldedStar, starBox, starGalaxy, starHeap, starHoop, starLamp, starTable, wellRail } from '../props/well';
 import { M } from '../stage/matter';
 import type { Stage } from '../stage/stage';
 import type { RoomWish } from '../stage/wallRuns';
@@ -90,9 +90,14 @@ function galaxy(stage: Stage): void {
   const s = stage.spot(...GALAXY, 0);
   const y = 7.5;
   const top = stage.map.ceilingHeight - y - 2.4;
-  s.actor(starGalaxy(820, 34, top, 2, 1), 0, 0, 0, (o, t) => void (o.rotation.y = t * 0.02), { y, over: true });
-  s.actor(starGalaxy(520, 37, top, 2, 2), 0, 0, 90, (o, t) => void (o.rotation.y = Math.PI / 2 + t * 0.016), { y: y + 0.4, over: true });
+  const lit = stage.mended;
+  s.actor(starGalaxy(820, 34, top, 2, 1, lit), 0, 0, 0, (o, t) => void (o.rotation.y = t * 0.02), { y, over: true });
+  s.actor(starGalaxy(520, 37, top, 2, 2, lit), 0, 0, 90, (o, t) => void (o.rotation.y = Math.PI / 2 + t * 0.016), { y: y + 0.4, over: true });
   for (const [r, h] of [[7, 0.2], [17, 0.6], [29, 1]] as const) s.put(starHoop(r, 2.6 - h), 0, 0, r * 7, { y: y + top + h - 0.6, solid: false, over: true });
+  if (lit) {
+    s.put(starLamp(top), 0, 0, 0, { y, solid: false, over: true });
+    for (let i = 0; i < 12; i++) s.light(Math.cos(i * 0.524) * (i % 2 ? 24 : 12), y - 1, Math.sin(i * 0.524) * (i % 2 ? 24 : 12), i % 3 ? 0xffdca0 : 0xb8d0f0, 2.2, 18);
+  }
   // One that is not a star. Pim threw it from the upper gallery, and it is still up there.
   s.put(paperRocket(0xc8785a), 9, -6, 60, { y: y + 2.6, tip: 40, solid: false, over: true });
   // Loose ones that never made it to the middle

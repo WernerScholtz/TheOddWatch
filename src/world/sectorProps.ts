@@ -181,7 +181,8 @@ const KIND_SUBTITLES: Record<InteractivePropKind, string> = {
   repair_terminal: 'TURRET OVERDRIVE',
 };
 
-export function createSectorProps(tex: TextureLibrary, sector: SectorDef): SectorShipPropsSystem {
+/** `pace`: how long the levers take to be ready again, 1 = as marked */
+export function createSectorProps(tex: TextureLibrary, sector: SectorDef, pace = 1): SectorShipPropsSystem {
   const group = new THREE.Group();
   group.name = `SectorProps_${sector.id}`;
 
@@ -233,7 +234,7 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef): Secto
     targetCol: p.targetCol,
     targetRow: p.targetRow,
     effectRadius: p.effectRadius,
-    cooldown: p.cooldown,
+    cooldown: p.cooldown * pace,
     activeDuration: p.activeDuration,
     accentColor: p.accentColor,
   }));

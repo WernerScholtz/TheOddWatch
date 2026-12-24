@@ -93,6 +93,48 @@ function wild(stage: Stage, c: XY, r0: number, r1: number, n: number, keep: (deg
   }
 }
 
+/** Bashir's rain: pipes under the three domes, and everything that had been waiting for it */
+function rain(stage: Stage): void {
+  const pipe = M.polished(0x9a7a3c, { wear: 0.4 });
+  for (const [c, r] of [[POND, 11.4], [[35, 14] as XY, 11.4], [MAZE, 11.6]] as const) {
+    const s = stage.spot(...c, 0);
+    const p = s.world(0, 0, 0);
+    stage.showers.push({ x: p.x, z: p.z, r: r * 3.2, top: 10.6 });
+    for (const [q, n] of [[0.32, 10], [0.62, 18], [0.9, 26]] as const) {
+      const R = r * 3.2 * q;
+      const m = new Model().tube(Array.from({ length: 48 }, (_, i): V3 => [Math.cos((i / 48) * Math.PI * 2) * R, 0, Math.sin((i / 48) * Math.PI * 2) * R]), 0.045, pipe, { closed: true, sides: 6, segments: 64 });
+      for (let i = 0; i < n; i++) m.lathe([[0.02, 0], [0.07, -0.08], [0.075, -0.1], [0, -0.1]].reverse() as Array<[number, number]>, pipe, { at: [Math.cos((i / n) * Math.PI * 2) * R, -0.03, Math.sin((i / n) * Math.PI * 2) * R], sides: 8 });
+      s.put(m, 0, 0, 0, { abs: 10.7, solid: false, over: true });
+    }
+    for (let a = 0; a < 360; a += 60) s.cable([[Math.cos(a * RAD) * r * 1, 10.7, Math.sin(a * RAD) * r * 1], [Math.cos(a * RAD) * r * 2.9, 10.7, Math.sin(a * RAD) * r * 2.9]], 0.04, pipe);
+    for (const a of [30, 150, 270]) s.hum('rain', Math.cos(a * RAD) * r * 1.7, Math.sin(a * RAD) * r * 1.7, 0.001, 3);
+    for (const a of [0, 72, 144, 216, 288]) s.light(Math.cos(a * RAD) * r * 1.9, 5, Math.sin(a * RAD) * r * 1.9, 0xffe0b0, 3, 15);
+  }
+  // Flowers wherever there is room for one
+  const kinds = ['poppy', 'daisy', 'tulip', 'lavender', 'marigold'] as const;
+  const bloom = (c: XY, r0: number, r1: number, n: number, k0: number): void => {
+    for (let i = 0; i < n; i++) {
+      const deg = (i * 137.508 + 40) % 360;
+      const r = Math.sqrt(r0 * r0 + ((r1 * r1 - r0 * r0) * (i + 0.5)) / n);
+      const [col, row] = at(c, r, deg);
+      const p = stage.spot(col, row).world(0, 0, 0);
+      if (!stage.terrain.isWalkable(p.x, p.z) || stage.terrain.wallDistance(p.x, p.z) < 0.6) continue;
+      stage.spot(col, row, i * 71).put(flowers(kinds[(Math.floor(deg / 50) + k0 + (i % 5 === 0 ? 2 : 0)) % 5], 8 + (i % 3) * 3, 0.9, undefined, i % 6), 0, 0, 0, { solid: false });
+    }
+  };
+  bloom(POND, 7, 12.2, 260, 0);
+  bloom(HILL, 1.6, 5.7, 90, 2);
+  bloom([35, 14], 9.2, 12, 150, 1);
+  bloom(MAZE, 5.4, 7.4, 60, 3);
+  bloom(MAZE, 8.8, 12.2, 190, 4);
+  for (let i = 0; i < 22; i++) {
+    const d = (i * 137.5 + 63) % 360;
+    const [c, r] = pond(0.42 + ((i * 5) % 9) * 0.06, d);
+    if (Math.abs((c - 8) * 0.53 - (r - 33.6) * 0.85) < 2.3) continue;
+    stage.spot(c, r, i * 47).put(waterLily(1.1 + (i % 3) * 0.3, [0xe0a8c0, 0xf0e4c8, 0xd87a9a][i % 3], i % 5), 0, 0, 0, { y: -1.47, solid: false });
+  }
+}
+
 function pondDome(stage: Stage): void {
   const onBridge = (deg: number): boolean => Math.abs(((deg - 217 + 540) % 360) - 180) < 15 || Math.abs(((deg - 32 + 540) % 360) - 180) < 15;
   // Everything that likes wet feet
@@ -395,6 +437,7 @@ export const clover: Dressing = {
       stage.spot(c, r, yaw, (s) => s.put(glasshouseArch(8, 5.2), 0, 0, 0, { solid: false, over: true }).put(gardenLanterns(6), 0, 1.4, 0, { y: 1.6, solid: false, over: true }));
     }
     for (const [c, r, y, len] of [[16, 30.4, 11, 2.6], [25, 40, 11, 2.6], [8, 41, 11, 2.6], [42, 16, 11, 2.6], [28, 17, 11, 2.6], [58, 33, 11, 2.6], [72, 29, 11, 2.6], [65, 38, 11, 2.6], [36, 68, 9, 2.4], [45, 66, 9, 2.4]] as const) stage.spot(c, r, (c * 37) % 180).put(growLamp(len, 1), 0, 0, 0, { y, solid: false, over: true }).cable([[0, y - 0.1, 0], [0, y + 9, 0]], 0.02).hum('neon', 0, 0, 0.3, 4);
+    if (stage.mended) rain(stage);
     const over = glassRoof(stage, { iron: 0x2a4a3c, dusk: [0xffb070, 0x5a6a90], sun: [-1, -0.4], broken: 0.12, vines: true });
     burrowGrowth(stage);
     resinCeiling(stage, { over });

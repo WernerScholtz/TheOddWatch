@@ -136,3 +136,21 @@ For each: what the place was, what it looks like, the one picture people should 
 ### Atrium
 
 **Starlight Atrium** (`atrium`). The ship's town square and cathedral: gardens, balconies, the monument to the launch, and forty thousand names on the walls in very small letters. Pim is somewhere among them, with a sticker next to it.
+
+## What gets mended
+
+In the game now, year 212, Patch can finish the list (`src/game/mending.ts`). Each is the picture of its map, put right:
+
+| Map | What | How it looks afterwards |
+| --- | --- | --- |
+| dock | Mags's parlour | The parlour the crane has held in the air since year 12 stands on the freight island with its lamp on |
+| nautilus | The night lights | A small warm light in every pod, and Pim's rocket turns over the bed |
+| switchback | Ladle three | The ladle is upright and full, and the bell for the arrival hangs in its frame |
+| clover | The rain | It rains every couple of minutes, with a rainbow. Everything has flowered |
+| corner | The picture house | All the bulbs, a queue of lanterns, and the film about a horse, to the end |
+| hourglass | The great clock | It goes. It shows the time where the player is, eleven minutes slow |
+| quarters | Supper | Sixty-four candles and soup, at the table that is laid every year |
+| horseshoe | The lamp behind the stars | Ilse's paper stars shine by themselves |
+| nest | The loudspeaker | It had been stuck on one bar. Now the hive hears the whole lullaby |
+| islands | Home | The stretch nobody painted has its hills, and a family of plywood stands on them |
+| atrium | The party | The second one ever. Two people, a robot, a hunter and a cake |

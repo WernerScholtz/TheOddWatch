@@ -142,6 +142,14 @@ Everything on the deck was nailed to it. Now 30 to 45 things per map are not: `s
 - Tested with a made-up pad only (`tools/play/pad_check.js`, on commons and smelter, and every page at 1280 x 720). Nobody has held a real one yet: turning speed and the feel of the steady hand are guesses.
 - On the way: `Esc put away` in the build prompt was not true, it paused the game. It puts away now, and pauses with empty hands.
 
+## Big repairs (`src/game/mending.ts`)
+
+One per new map, 2,600 to 6,000 scrap, and the party in the atrium for 10,000 when the other ten are done. It is what scrap is for once the upgrade tree is finished, and it is the same story as the maps: this ship was looked after.
+
+- The map is built again with `stage.mended`, so the good version can change anything: the crane's parlour stands on the floor, the picture house is lit, the hall of hills has all its colours, the clock shows the real time (minus eleven minutes).
+- What it costs in frames: clover 150 to 127, atrium 105 to 86 (1600 x 900, this Mac), the others nothing.
+- The order stands on the large map and the minimap as a small sheet, the deck plan says what is to be mended, and Patch mentions it once on the radio as soon as there is enough scrap.
+
 ## Commands
 
 ```sh

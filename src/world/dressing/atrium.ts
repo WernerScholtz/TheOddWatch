@@ -6,11 +6,16 @@ import { bellFrame, childrensRocket, nameSlab, orreryArm, orreryHub, pew, shipBe
 import { companyCamera } from '../props/office';
 import { featherDuster, label, longDuster, polishTin } from '../props/patch';
 import { cushionLadder } from '../props/patchNook';
-import { crewMug, paperRocket, pimCorner, pimDrawing } from '../props/people';
+import { crewMug, doubleBass, drumKit, eddoTrumpet, paperRocket, pimCorner, pimDrawing } from '../props/people';
 import { appleTree, boxHedge, tree } from '../props/plantTrees';
 import { scrapAnimal } from '../props/scrapAnimals';
 import { globeLamp } from '../props/streetFurniture';
-import type { Stage } from '../stage/stage';
+import { bunting, lanternString } from '../props/streetOverhead';
+import { balloons, partyBanner, partyCake, tentString } from '../props/mending';
+import { confettiScatter } from '../props/garden';
+import { M } from '../stage/matter';
+import { Model } from '../stage/model';
+import type { Spot, Stage } from '../stage/stage';
 import { burrowGrowth } from '../walls/burrow';
 import { clothBanner, ductCeiling, resinCeiling, vaultCeiling } from '../walls/ceilings';
 import { STYLED } from '../walls/kit';
@@ -122,6 +127,51 @@ function cloister(stage: Stage): void {
   for (const d of [22, 68, 112, 158, 202, 248, 292, 338]) stage.spot(...at(7.5, d), inward(d)).put(globeLamp(3.6, 1, 0x4a3a22), 0, 0);
 }
 
+/** The evening of the party. Everything hangs or stands by a wall: the hall still has to be a hall */
+function party(stage: Stage): void {
+  const chord = (r: number, n: number, y: number, from: number, what: (len: number, i: number) => Model): void => {
+    const len = 2 * r * 3.2 * Math.sin(Math.PI / n);
+    for (let i = 0; i < n; i++) {
+      const d = from + ((i + 0.5) * 360) / n;
+      stage.spot(...at(r * Math.cos(Math.PI / n), d), inward(d)).put(what(Number(len.toFixed(1)), i), 0, 0, 0, { abs: y, solid: false, over: true });
+      const [c, q] = at(r, from + (i * 360) / n);
+      stage.spot(c, q).put(new Model().tube([[0, y, 0], [0, stage.map.ceilingHeight + 2, 0]], 0.012, M.steel(0x5a6062), { sides: 4 }), 0, 0, 0, { abs: 0, solid: false, over: true });
+    }
+  };
+  // A big top of lamps, from the works of the sky down to the pillars, and paper lanterns from pillar to pillar
+  const R = 15.6;
+  for (let i = 0; i < 24; i++) {
+    const [c, q] = at(3.4, i * 15);
+    stage.spot(c, q, -i * 15).put(tentString((R - 3.4) * 3.2, 9.4, 1.9, i), 0, 0, 0, { abs: 19.8, solid: false, over: true });
+  }
+  chord(R, 12, 10.4, 15, (len, i) => new Model().add(lanternString(len / 1.9, 1, i + 3), { scale: 1.9 }));
+  chord(R, 12, 9.6, 0, (len, i) => new Model().add(bunting(len / 1.5, 1.6, i + 1, 0), { scale: 1.5 }));
+  for (const d of [90, 270]) stage.spot(...at(17.4, d), d === 90 ? 0 : 180).put(partyBanner(11), 0, 0, 0, { y: 8.2, solid: false, over: true });
+  for (let d = 0; d < 360; d += 30) stage.spot(...at(12.6, d + 10), 0).light(0, 5, 0, d % 60 ? 0xffc070 : 0xffa888, 4, 14);
+  // Confetti, wherever feet have been
+  for (let i = 0; i < 80; i++) {
+    const s = stage.spot(...at(7.8 + ((i * 7) % 12) * 0.72, i * 137.5), i * 50);
+    const p = s.world(0, 0, 0);
+    if (stage.terrain.isWalkable(p.x, p.z) && stage.terrain.edgeDistance(p.x, p.z) > 1.4) s.put(confettiScatter(1.5 + (i % 3) * 0.5), 0, 0, 0, { solid: false });
+  }
+  for (const [i, d] of [22, 68, 112, 158, 202, 248, 292, 338].entries()) stage.spot(...at(8.1, d), 0).put(balloons(5 + (i % 3), i + 1), 0, 0, 0, { solid: false });
+  // The cake, the soup and the band
+  stage.spot(...at(12.2, 112), inward(112), (s) => {
+    s.put(partyCake(), 0, 0).put(balloons(7, 3), -1.6, -0.5, 0, { solid: false }).put(balloons(6, 5), 1.7, -0.4, 0, { solid: false });
+    for (const [x, z] of [[-2.5, 1.1], [0.5, 2.3], [2.5, 0.9], [-1.1, 2.2]] as const) stage.guests.push(guest(s, x, z));
+  });
+  stage.spot(...at(12.2, 68), inward(68), (s) => {
+    s.put(drumKit(), 0, -0.4).put(doubleBass(), -1.7, 0, 24).put(eddoTrumpet(), 1.4, 0.3, -20, { y: 0.02, solid: false }).put(crewMug('Eddo'), 1.1, 0.9, 30, { solid: false });
+    s.hum('jukebox', 0, 0, 1.6, 1.4).light(0, 3, 1, 0xffb870, 2.6, 8);
+  });
+}
+/** Somewhere to stand and look at the cake */
+const guest = (s: Spot, x: number, z: number): { x: number; y: number; z: number; yaw: number } => {
+  const p = s.world(x, 0, z);
+  const q = s.world(0, 0, 0);
+  return { x: p.x, y: p.y, z: p.z, yaw: Math.atan2(q.x - p.x, q.z - p.z) };
+};
+
 function gates(stage: Stage): void {
   cradle(stage, 9.6, 30.2, { size: 2, seed: 4 });
   cradle(stage, 77.4, 41, { size: 1.8, seed: 7 });
@@ -174,6 +224,7 @@ export const atrium: Dressing = {
     gates(stage);
     ductCeiling(stage, { level: 'roofs', paint: 0x5a5444, duct: 0x8a7a5a, pipes: [0xa8843c, 0x3a4a5a], glow: 0xffd8a0, tubes: false });
     const over = vaultCeiling(stage, { field: 0x1c2c4e, frame: 0x7a725c, brass: 0xb08a3c, stars: true, glow: 0xffcf90 });
+    if (stage.mended) party(stage);
     burrowGrowth(stage);
     resinCeiling(stage, { over });
     alongWalls(stage, THINGS, { every: [2, 3], z: 0.3 });

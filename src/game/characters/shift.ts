@@ -40,6 +40,8 @@ export interface ShiftHost {
   power(): number;
   /** What they make of the wait for the next dash */
   dashWait(): number;
+  /** And for the next ability */
+  abilityWait(): number;
   aim(from: THREE.Vector3): THREE.Vector3;
   ray(from: THREE.Vector3, dir: THREE.Vector3, max: number): RayHit | null;
   /** Middle of an alien, where one would aim */
@@ -751,7 +753,7 @@ export class Shift {
     const { host, stats } = this;
     const now = host.now();
     if (this.charges < stats.abilityCharges) {
-      this.recharge += (dt * this.haste) / stats.abilityCooldown;
+      this.recharge += (dt * this.haste) / (stats.abilityCooldown * host.abilityWait());
       if (this.recharge >= 1) {
         this.charges++;
         this.recharge = this.charges < stats.abilityCharges ? this.recharge - 1 : 0;

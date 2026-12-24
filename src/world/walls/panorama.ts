@@ -22,6 +22,8 @@ export interface PanoramaOptions {
   mill?: V2;
   /** From tile to tile, against the way the wall is counted or along it */
   bare?: [V2, V2];
+  /** Finished after all: every window lit, the letters straight, and five people nobody painted before on the last hill */
+  done?: V2;
 }
 
 interface Land {
@@ -143,6 +145,43 @@ const portal = prop((m) => {
   m.plate([[1.25, -0.5], ...ring(1.25), [-1.25, -0.5]], 0.09, stone, { bevel: 0.01 });
   m.plate([[0.74, -0.06], ...ring(0.74), [-0.74, -0.06]], 0.02, M.paper(0x0c0b0d), { at: [0, 0, 0.085], bevel: 0 });
   m.box(0.34, 0.5, 0.06, painted(0xa39a88), { at: [0, 1.62, 0.07], bevel: 0.01 });
+});
+
+/** Six metres of family, sawn out of what was left: Patch, Mags in Duchess, Oona, the hunter, Pim, and a squid on a string */
+const everybody = prop((m) => {
+  const dark = painted(0x2e2a28);
+  const disc = (x: number, y: number, r: number, c: number, z = 0): void => void m.cyl(r, 0.03, painted(c), { at: [x, y, z], rot: [90, 0, 0], sides: 18, bevel: 0 });
+  const card = (x: number, y: number, w: number, h: number, c: number, z = 0, roll = 0): void => void m.box(w, h, 0.03, painted(c), { at: [x, y, z], rot: [0, 0, roll], bevel: 0.005 });
+  // Mags, all of three metres of her
+  for (const s of [-1, 1]) {
+    card(-2.3 + s * 0.42, -0.3, 0.34, 1.1, 0x5a5e5c);
+    card(-2.3 + s * 0.86, 0.95, 0.28, 1.1, 0xc08a2a, 0.01, s * 14);
+  }
+  card(-2.3, 0.7, 1.3, 1.35, 0xc99a34, 0.02);
+  card(-2.3, 1.15, 0.72, 0.72, 0x3a2f28, 0.04);
+  disc(-2.3, 1.55, 0.24, 0xc89878, 0.06);
+  card(-2.3, 1.72, 0.44, 0.14, 0x8c3a28, 0.08);
+  // Oona, with her hat
+  m.plate([[-0.36, -0.3], [0.36, -0.3], [0.2, 1.15], [-0.2, 1.15]], 0.03, painted(0x7a3a34), { at: [-0.75, 0, 0], bevel: 0 });
+  disc(-0.75, 1.36, 0.2, 0x9a6a4a, 0.02);
+  m.plate([[-0.42, 0], [0.42, 0], [0.2, 0.1], [0.16, 0.34], [-0.16, 0.34], [-0.2, 0.1]], 0.03, painted(0x4a3a2c), { at: [-0.75, 1.46, 0.04], bevel: 0 });
+  // Patch in the middle, waving
+  card(0.35, 0.05, 0.62, 0.7, 0xd9a53a, 0.02);
+  card(0.35, 0.8, 0.86, 0.56, 0xd9a53a, 0.03);
+  card(0.35, 0.89, 0.68, 0.36, 0x23282c, 0.05);
+  for (const s of [-1, 1]) m.cyl(0.075, 0.02, M.glow(0x8ff0e4, 1.6), { at: [0.35 + s * 0.17, 1.09, 0.085], rot: [90, 0, 0], sides: 12, bevel: 0 });
+  for (const s of [-1, 1]) card(0.35 + s * 0.17, -0.3, 0.16, 0.4, 0x5a5e5c);
+  card(-0.1, 0.4, 0.13, 0.4, 0xb98a2e, 0, -20);
+  card(0.88, 0.62, 0.13, 0.62, 0xb98a2e, 0, -34);
+  m.box(0.02, 0.26, 0.02, dark, { at: [0.52, 1.34, 0.03], bevel: 0 }).ball(0.05, M.glow(0xffc060, 2.4), { at: [0.52, 1.64, 0.03], sides: 8 });
+  // Pim holds the other hand
+  m.plate([[-0.2, -0.3], [0.2, -0.3], [0.13, 0.46], [-0.13, 0.46]], 0.03, painted(0x4a6a8a), { at: [1.36, 0, 0], bevel: 0 });
+  disc(1.36, 0.6, 0.16, 0xd8a888, 0.02);
+  // The hunter, sitting, with its tail round everybody
+  m.plate([[-0.5, -0.3], [0.6, -0.3], [0.5, 0.5], [0.16, 1.1], [0.1, 1.7], [-0.12, 1.7], [-0.2, 1.05]], 0.03, painted(0x2f3a48), { at: [2.5, 0, 0], bevel: 0 });
+  m.plate([[-0.62, 0.02], [-0.2, -0.16], [0.24, -0.1], [0.34, 0.12], [0.1, 0.26], [-0.3, 0.2]], 0.04, painted(0x2f3a48), { at: [2.5, 1.78, 0.02], bevel: 0 });
+  disc(2.36, 1.84, 0.045, 0xe8c050, 0.06);
+  m.tube([[3, -0.1, 0], [3.7, 0.05, 0], [3.9, 0.6, 0], [3.6, 0.8, 0]], 0.09, painted(0x2f3a48), { r2: 0.03, sides: 6 });
 });
 
 const letter = prop((m, which: string, h: number) => {
@@ -283,7 +322,7 @@ export function panorama(stage: Stage, opts: PanoramaOptions = {}): void {
         const row = Math.floor(i / 9);
         const y = high(x);
         const lean = (Math.atan2(high(x + 0.5) - high(x - 0.5), 1) * 180) / Math.PI;
-        if (i % 9 < 6 && hash(row, k + 20) > (k === 3 ? 0.62 : 0.3)) put(house(size, 1 + Math.floor(hash(i, k) * 5), bare), x, y, land.z - 0.034);
+        if (i % 9 < 6 && hash(row, k + 20) > (k === 3 ? 0.62 : 0.3)) put(house(size, opts.done ? 5 : 1 + Math.floor(hash(i, k) * 5), bare), x, y, land.z - 0.034);
         else if (!bare && hash(i, k + 30) > 0.25) {
           const round = hash(row, k + 40) > 0.5;
           put(flatTree(Math.round((round ? 1.5 : 2.3) * size * (0.8 + 0.5 * hash(i, 5)) * 5) / 5, round, [0, 0x7a7078, 0x4a6648, 0x2a4630][k]), x, y - 0.05, land.z - 0.032, lean * 0.2);
@@ -325,11 +364,12 @@ export function panorama(stage: Stage, opts: PanoramaOptions = {}): void {
   if (opts.sign) {
     const b = nearest(opts.sign);
     // The last letter has let go on one side
+    const loose = !opts.done;
     [...'HOME'].forEach((c, i) => {
       const x = (i - 1.5) * 3.7;
-      b.spot.put(letter(c, 4.2), x, LANDS[1].z - 0.05, 0, { abs: ridge[1](b.s - x) + 0.5 - (i === 3 ? 0.5 : 0), roll: i === 3 ? -13 : 0, solid: false });
+      b.spot.put(letter(c, 4.2), x, LANDS[1].z - 0.05, 0, { abs: ridge[1](b.s - x) + 0.5 - (i === 3 && loose ? 0.5 : 0), roll: i === 3 && loose ? -13 : 0, solid: false });
     });
-    b.spot.light(0, ridge[1](b.s) + 2 - b.baseY, 3.4, 0xffdca0, 6, 15);
+    b.spot.light(0, ridge[1](b.s) + 2 - b.baseY, 3.4, 0xffdca0, loose ? 6 : 5, 15);
   }
   if (opts.mill) {
     const b = nearest(opts.mill);
@@ -337,6 +377,11 @@ export function panorama(stage: Stage, opts: PanoramaOptions = {}): void {
     b.spot.put(mill(), 0, LANDS[2].z - 0.07, 0, { abs: y, solid: false });
     b.spot.actor(sails(), 0, LANDS[2].z + 0.12, 0, (o, t) => (o.rotation.z = t * 0.32), { abs: y + 3.7, solid: false, over: true });
     b.spot.light(0, y + 3 - b.baseY, 2.6, 0xffd8a0, 3, 9);
+  }
+  if (opts.done) {
+    const b = nearest(opts.done);
+    b.spot.put(everybody(), 0, LANDS[3].z + 0.03, 0, { abs: Math.min(...[-5, 0, 5].map((x) => ridge[3](b.s - x))) - 0.1, scale: 1.75, solid: false });
+    b.spot.light(0, ridge[3](b.s) + 3 - b.baseY, 5, 0xffe0b0, 3.6, 13);
   }
   if (from >= 0) {
     const b = bays.reduce((best, q) => (Math.abs(q.s - (from + to) / 2) < Math.abs(best.s - (from + to) / 2) ? q : best));

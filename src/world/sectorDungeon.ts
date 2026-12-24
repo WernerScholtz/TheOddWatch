@@ -44,6 +44,10 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   life: LifeSet | null;
   /** Where the crew's notes lie; the texts are in game/notes */
   notes: NoteSpot[];
+  /** Where the work order of the big repair stands */
+  job: { x: number; y: number; z: number } | null;
+  /** Where whoever is not on shift stands when there is a party */
+  guests: Array<{ x: number; y: number; z: number; yaw: number }>;
   /** Alert level (0 calm .. 1 red alert) and whether aliens are still on their way through the breaches (0..1) */
   setAlert: (alert: number, activity: number) => void;
   /** The gates the aliens come through: their state, and everything solid about them */
@@ -859,6 +863,8 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     spaceExterior,
     steamVents: clutter?.vents ?? stage?.vents ?? [],
     notes: [...(stage?.notes ?? []), ...noteSpots(sector, terrain)],
+    job: stage?.job ?? null,
+    guests: stage?.guests ?? [],
     hums: stage?.hums ?? [],
     loose: props?.loose ?? null,
     surfaces: props ? new DrawnSurfaces(props.still, own?.decks ?? {}) : null,

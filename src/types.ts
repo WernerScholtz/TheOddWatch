@@ -409,6 +409,8 @@ export interface MinimapSnapshot {
   breached: boolean;
   /** Off the ship: nests, goals and the bucket */
   mission: MissionMark[] | null;
+  /** Where the work order of a big repair is waiting */
+  job: { x: number; z: number } | null;
 }
 
 export interface HudSnapshot {
@@ -430,6 +432,8 @@ export interface HudSnapshot {
   interact: InteractPrompt | null;
   /** The note in Patch's hand */
   openNote: { map: MapId; id: string } | null;
+  /** The work order in his hand; `wait` says why it cannot be done now */
+  openJob: { map: MapId; wait: string | null } | null;
   /** Wave the player can go back to after losing the core */
   retryWave: number | null;
   sentries: Array<{ id: number; tier: number; ammo: number; max: number; reload: number; firing: boolean }>;

@@ -18,14 +18,14 @@ const EMBER = M.glow(0xd8451a, 1.1, 'pulse');
 const TAU = Math.PI * 2;
 
 /** Steel ladle, `r` metres across half its mouth, hanging from trunnions at y = 0 and tipped by itself: turn the whole thing about Z. Lip to +X. */
-export const ladle = prop((m, r: number = 3.4) => {
+export const ladle = prop((m, r: number = 3.4, full: boolean = true) => {
   const h = r * 1.9;
   const top = r * 0.62;
   m.lathe([[0, -h + top], [r * 0.6, -h + top], [r * 0.78, -h + top + r * 0.12], [r * 0.86, -h + top + r * 0.5], [r, top], [r * 1.05, top + 0.02], [r * 1.05, top + 0.16], [r * 0.86, top + 0.16], [r * 0.84, top - 0.1]], IRON, { sides: 56 });
   // Lining of firebrick, and a skull of cold metal with a hot heart
   m.lathe([[r * 0.86, top + 0.15], [r * 0.8, top - 0.3], [r * 0.72, -h + top + r * 0.6], [0, -h + top + r * 0.5]], FIREBRICK, { sides: 48 });
-  m.lathe([[0, top - r * 0.52], [r * 0.4, top - r * 0.5], [r * 0.7, top - r * 0.42], [r * 0.79, top - r * 0.3]].reverse() as [number, number][], BLACK, { sides: 40 });
-  for (let i = 0; i < 9; i++) {
+  if (full) m.lathe([[0, top - r * 0.52], [r * 0.4, top - r * 0.5], [r * 0.7, top - r * 0.42], [r * 0.79, top - r * 0.3]].reverse() as [number, number][], BLACK, { sides: 40 });
+  for (let i = 0; i < 9 && full; i++) {
     const a = i * 0.72;
     m.tube([[Math.cos(a) * r * 0.1, top - r * 0.5, Math.sin(a) * r * 0.1], [Math.cos(a + 0.2) * r * 0.4, top - r * 0.475, Math.sin(a + 0.2) * r * 0.4], [Math.cos(a - 0.1) * r * 0.7, top - r * 0.4, Math.sin(a - 0.1) * r * 0.7]], r * 0.016, EMBER, { sides: 4 });
   }
@@ -40,7 +40,7 @@ export const ladle = prop((m, r: number = 3.4) => {
     m.cyl(r * 0.24, r * 0.12, IRON, { at: [0, 0, s * r * 1.0], rot: [s * 90, 0, 0], sides: 28, bevel: 0.03 });
     m.cyl(r * 0.12, r * 0.4, STEEL, { at: [0, 0, s * r * 1.08], rot: [s * 90, 0, 0], sides: 24 });
   }
-  m.print(stencil([['Ladle 1', 120], ['40 tonnes. Stand back.', 40], ['Further.', 40]], 560, 280, '#d8a63c', { align: 'center', worn: 0.7 }), r * 1.1, r * 0.55, { at: [0, -r * 0.42, r * 0.955], rot: [8, 0, 0] });
+  m.print(stencil([['Ladle 3', 120], ['40 tonnes. Stand back.', 40], ['Further.', 40]], 560, 280, '#d8a63c', { align: 'center', worn: 0.7 }), r * 1.1, r * 0.55, { at: [0, -r * 0.42, r * 0.955], rot: [8, 0, 0] });
 });
 
 /** Yoke that carries the ladle: hangs from ropes at y = `up`, arms down to the trunnions at y = 0 */

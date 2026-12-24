@@ -12,7 +12,7 @@ import { crewMug, farewellBanner, paperRocket, paperStar, personalBit, pimCorner
 import { tree } from '../props/plantTrees';
 import { advertColumn, flowerTower, kiosk, marketPavilion } from '../props/plaza';
 import { noticeBoard, posterCase } from '../props/posters';
-import { TEAMS, type Team, clockLadder, greatClock, iceMachine, porterCart, rinkBoards, skateAid, skatePair, teamBanner } from '../props/rink';
+import { TEAMS, type Team, clockLadder, clockHand, clockMiddle, greatClock, iceMachine, porterCart, rinkBoards, skateAid, skatePair, teamBanner } from '../props/rink';
 import { scrapAnimal } from '../props/scrapAnimals';
 import { barStool, departures, marketStall, popcornCart } from '../props/shops';
 import { lullabySpeaker } from '../props/speaker';
@@ -152,8 +152,23 @@ function landmarks(stage: Stage): void {
 }
 
 function neck(stage: Stage): void {
-  stage.spot(44, 23, 90, (s) => s.put(greatClock(21, 4.6), 0, 0, 0, { y: 6.4, solid: false }));
+  stage.spot(44, 23, 90, (s) => {
+    s.put(greatClock(21, 4.6, stage.mended), 0, 0, 0, { y: 6.4, solid: false });
+    // Runs with the clock on the wall of whoever is playing, eleven minutes late
+    if (stage.mended) for (const side of [-1, 1]) for (const small of [true, false]) {
+      s.actor(clockHand(4.6, small), 0, side * (small ? 0.6 : 0.65), 0, (o) => {
+        const now = new Date();
+        const m = now.getHours() * 60 + now.getMinutes() - 11 + Math.floor(now.getSeconds() / 5) / 12;
+        o.rotation.z = -side * Math.PI * 2 * (small ? m / 720 : m / 60);
+      }, { y: 6.4 + clockMiddle(4.6), over: false });
+    }
+  });
   stage.wall(45.9, 26.2, 1, (w) => {
+    if (stage.mended) {
+      w.put(clockLadder(7), 0.4, 0.75, 0).put(sparePartsTray(), 1.3, 0.9, 20).put(label('TRY 213. IT WAS THE SMALL HAND', 0.6, 1), -1, 0.32, 0, { y: 1.6, solid: false });
+      w.note('hourglass_clock', -1, 0.32, { wall: true, y: 1.3 });
+      return;
+    }
     w.put(clockLadder(7), 0, 2, 0).put(sparePartsTray(), 1, 0.9, 20).put(label('TRY 212. MAYBE THE BIG HAND FIRST', 0.6, 1), -1, 0.32, 0, { y: 1.6, solid: false });
     w.note('hourglass_clock', -1, 0.32, { wall: true, y: 1.3 });
   });

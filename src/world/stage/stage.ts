@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { isMended } from '../../game/mending';
 import { type SectorDef, sectorGridToWorld } from '../../game/sectors';
 import { seededRandom } from '../kit';
 import type { NoteSpot } from '../noteSpots';
 import { LIFE, type LifeName, type LifePart } from '../props/creatures';
 import type { LooseKind } from '../props/looseKinds';
+import { Rain, type RainPlace } from '../rain';
 import type { Obstacle, SectorTerrain } from '../terrain';
 import type { LifePlan, LifeSet } from './lifeSet';
 import type { LooseItem, LooseSet, PlannedGame } from './looseSet';
@@ -46,7 +48,7 @@ export interface Fixture {
   depth: number;
 }
 
-export const HUMS = ['fridge', 'fan', 'server', 'transformer', 'neon', 'steam', 'water', 'drip', 'radio', 'clock', 'fire', 'creak', 'hive', 'wind', 'jukebox', 'projector', 'pump', 'lullaby'] as const;
+export const HUMS = ['fridge', 'fan', 'server', 'transformer', 'neon', 'steam', 'water', 'drip', 'radio', 'clock', 'fire', 'creak', 'hive', 'wind', 'jukebox', 'projector', 'pump', 'lullaby', 'song', 'rain'] as const;
 export type HumKind = (typeof HUMS)[number];
 
 export interface StageHum {
@@ -334,6 +336,10 @@ export class Stage {
   readonly lights: StageLight[] = [];
   readonly hums: StageHum[] = [];
   readonly notes: NoteSpot[] = [];
+  /** The big repair of this map is done: build it that way */
+  readonly mended: boolean;
+  /** Where its work order stands */
+  job: { x: number; y: number; z: number } | null = null;
   /** Wall points that leak steam */
   readonly vents: Array<{ x: number; y: number; z: number; nx: number; nz: number }> = [];
   readonly actors: Actor[] = [];
@@ -348,6 +354,10 @@ export class Stage {
   private readonly chunks = new Map<string, { batch: BatchName; over: boolean; data: MeshData }>();
   private readonly prints: PrintRef[] = [];
   private readonly pendingActors: Array<{ model: Model; m: THREE.Matrix4; update: Actor['update']; over: boolean }> = [];
+  /** Where the others stand when there is a party, and which way they look */
+  readonly guests: Array<{ x: number; y: number; z: number; yaw: number }> = [];
+  /** Domes that have rain now and then */
+  readonly showers: RainPlace[] = [];
   /** Birds, mice and moths */
   life: LifePlan | null = null;
   private readonly looseItems = new Map<LooseKind, LooseItem[]>();
@@ -363,6 +373,7 @@ export class Stage {
     private readonly fittedRooms: FittedRoom[],
     private readonly breaches: Array<{ x: number; z: number }>
   ) {
+    this.mended = isMended(map.mapId);
     this.rnd = seededRandom(map.cols * 131 + map.rows * 17 + map.index * 7);
     this.group.name = `Stage_${map.mapId}`;
   }
@@ -669,6 +680,8 @@ export class Stage {
     if (moving) for (const b of BATCHES) track.mat(moving[b]);
     const loose = moving && this.finishLoose(moving, mesh);
     const life = moving && this.finishLife(moving, mesh);
+    const rain = this.showers.length ? new Rain(this.showers, this.terrain, this.rnd, this.hums, track) : null;
+    if (rain) this.overhead.add(rain.group);
     return {
       still,
       deckShade,
@@ -682,6 +695,7 @@ export class Stage {
         view.power = power;
         view.patch = patch;
         for (const a of this.actors) a.update(a.object, t, dt, view);
+        rain?.update(t);
       },
     };
   }

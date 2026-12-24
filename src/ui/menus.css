@@ -620,6 +620,18 @@
 .dp-gear img {
   background: radial-gradient(circle at 50% 40%, #3a3427, #15130e);
 }
+/* The work order of the map: a strip of the same paper as in the game */
+.dp-mend {
+  margin-top: 10px;
+  padding: 7px 10px 6px;
+  border-left: 5px solid #c0811c;
+  background: #cfc7a8;
+  color: #2a2620;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.dp-mend b { display: block; font-weight: 600; }
+.dp-mend.done { border-left-color: #6f8f5c; background: #1b2320; color: #d9dcd6; }
 .dp-props {
   margin-top: 9px;
   color: #d9dcd6;

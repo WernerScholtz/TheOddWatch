@@ -13,6 +13,7 @@ import type { MissionHud } from '../game/missions/types';
 import { mapLegendMarkup } from './defenseMarks';
 import { findNote } from '../game/notes';
 import { ORDER_MAP } from '../game/orders';
+import { jobMarkup } from './jobSheet';
 import { fitNote, noteMarkup } from './noteSheet';
 import { mountPatches, patchImg } from './quiltPage';
 import { renderSpeaker, speakerName } from './portraits';
@@ -256,7 +257,7 @@ export class PlayHud {
   }
 
   private updateWave(s: HudSnapshot): void {
-    this.set('legendKind', s.mission ? 'mission' : 'ship', (v) => (this.el('legend').innerHTML = mapLegendMarkup(v === 'mission')));
+    this.set('legendKind', s.mission ? 'mission' : s.minimap?.job ? 'job' : 'ship', (v) => (this.el('legend').innerHTML = mapLegendMarkup(v === 'mission', v === 'job')));
     this.set('horde', s.mission ? 'task' : '', (v) => this.el('hordeBar').classList.toggle('task', v === 'task'));
     this.set('showcase', s.mission ? '' : 'yes', (v) => ['allBtn', 'bossBtn'].forEach((b) => (this.el(b).hidden = v === '')));
     if (s.mission) return this.updateMission(s, s.mission);
@@ -480,7 +481,8 @@ export class PlayHud {
     const to = s.interact;
     const prompt = !to ? '' : to.ready ? `<kbd>${key}</kbd> ${esc(to.label)}` : `<span class="wait">${esc(to.label)} ${esc(to.wait ?? '')}</span>`;
     this.html('prompt', prompt);
-    this.set('note', s.openNote ? `${s.openNote.map}/${s.openNote.id}/${key}` : '', () => this.showNote(s, key));
+    const job = s.openJob;
+    this.set('note', s.openNote ? `${s.openNote.map}/${s.openNote.id}/${key}` : job ? `${job.map}|${job.wait}|${Math.floor(s.scrap)}|${key}` : '', () => this.showNote(s, key));
 
     let warn = '';
     let tone = '';
@@ -530,8 +532,13 @@ export class PlayHud {
   private showNote(s: HudSnapshot, key: string): void {
     const el = this.el('note');
     const note = s.openNote && findNote(s.openNote.map, s.openNote.id);
-    this.root.classList.toggle('reading', Boolean(note));
-    el.innerHTML = note ? `${noteMarkup(note)}<span class="ph-note-key"><kbd>${key}</kbd> Put it back</span>` : '';
+    const job = s.openJob;
+    this.root.classList.toggle('reading', Boolean(note || job));
+    const back = `<span class="ph-note-key"><kbd>${key}</kbd> Put it back</span>`;
+    if (job) {
+      const does = job.wait ? `<span class="ph-note-key wait">${esc(job.wait)}</span>` : `<span class="ph-note-key"><kbd>${actionCap(s.settings.keyboard, 'upgrade')}</kbd> Have it mended</span>`;
+      el.innerHTML = `${jobMarkup(job.map, s.scrap)}<div class="ph-note-keys">${does}${back}</div>`;
+    } else el.innerHTML = note ? `${noteMarkup(note)}${back}` : '';
     fitNote(el);
   }
 

@@ -115,6 +115,8 @@ export interface SaveGameData {
   unlockedWeapons: WeaponId[];
   unlockedTowers: TowerType[];
   upgradeRanks: Record<string, number>;
+  /** Maps whose big repair is done */
+  mended?: MapId[];
   savedTowers: Partial<Record<MapId, SavedTower[]>>;
 }
 

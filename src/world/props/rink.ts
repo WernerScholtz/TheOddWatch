@@ -50,8 +50,18 @@ const face = print('great-clock', 512, 512, (g, w) => {
   g.fillText('Aegis-IX', c, c + r * 0.36);
 });
 
+/** One hand of the great clock (`d` as there), pointing at twelve from the middle of the face. The small one is new. */
+export const clockHand = prop((m, d: number, small: boolean) => {
+  const len = d * (small ? 0.26 : 0.4);
+  const mat = small ? M.polished(0x8a6a2c, { rough: 0.35 }) : M.cast(0x141816);
+  m.tube([[0, -len * 0.2, 0], [0, len, 0]], small ? 0.06 : 0.045, mat, { sides: 6, r2: 0.022 });
+  if (small) m.lathe([[0, -0.03], [0.13, -0.03], [0.13, 0.03], [0, 0.03]], mat, { at: [0, len * 0.66, 0], rot: [90, 0, 0], sides: 14 });
+});
+/** Height of the middle of the faces over the underside of the bridge */
+export const clockMiddle = (d: number): number => 0.5 + d / 2;
+
 /** Station clock with two faces, `d` metres across, on an iron bridge `span` metres long. The bridge's underside is y = 0. */
-export const greatClock = prop((m, span: number = 20, d: number = 4.4) => {
+export const greatClock = prop((m, span: number = 20, d: number = 4.4, runs: boolean = false) => {
   // Lattice bridge
   for (const z of [-0.7, 0.7]) {
     for (const y of [0, 1.05]) m.box(span, 0.12, 0.14, IRON, { at: [0, y, z] });
@@ -70,19 +80,19 @@ export const greatClock = prop((m, span: number = 20, d: number = 4.4) => {
   m.lathe([[r * 0.98, -0.62], [r * 1.05, -0.62], [r * 1.1, -0.5], [r * 1.02, -0.42], [r * 1.02, 0.42], [r * 1.1, 0.5], [r * 1.05, 0.62], [r * 0.98, 0.62]], IRON, { at: [0, cy, 0], rot: [90, 0, 0], sides: 48 });
   for (const s of [-1, 1]) {
     const yaw = s > 0 ? 0 : 180;
-    m.cyl(r, 0.02, M.glow(0xf0d8a0, 0.5), { at: [0, cy, s * 0.5], rot: [90, 0, 0], sides: 48, bevel: 0 });
-    m.print(face, d * 0.97, d * 0.97, { at: [0, cy, s * 0.535], rot: [0, yaw, 0], glow: 0.55 });
-    // Ten to three, since the eleventh year
+    m.cyl(r, 0.02, M.glow(0xf0d8a0, runs ? 0.55 : 0.5), { at: [0, cy, s * 0.5], rot: [90, 0, 0], sides: 48, bevel: 0 });
+    m.print(face, d * 0.97, d * 0.97, { at: [0, cy, s * 0.535], rot: [0, yaw, 0], glow: runs ? 0.6 : 0.55 });
+    // Ten to three, since the eleventh year. When it runs, the hands are `clockHand`s of their own
     const hand = (len: number, w: number, deg: number, z: number): void => {
       const a = (deg * Math.PI) / 180;
       const x = Math.sin(a) * len * s;
       const y = Math.cos(a) * len;
       m.tube([[-x * 0.18, cy - y * 0.18, z], [x, cy + y, z]], w, M.cast(0x141816), { sides: 6, r2: w * 0.4 });
     };
-    hand(r * 0.52, 0.06, 85, s * 0.6);
-    hand(r * 0.8, 0.045, 300, s * 0.65);
+    if (!runs) hand(r * 0.52, 0.06, 85, s * 0.6);
+    if (!runs) hand(r * 0.8, 0.045, 300, s * 0.65);
     m.cyl(0.11, 0.06, BRASS, { at: [0, cy, s * 0.62], rot: [s * 90, 0, 0], sides: 16 });
-    m.light([0, cy, s * 1.7], 0xffdca0, 3.2, 12);
+    m.light([0, cy, s * 1.7], 0xffdca0, runs ? 2.4 : 3.2, 12);
     // Scrolls on either side
     for (const k of [-1, 1]) {
       const pts: V3[] = Array.from({ length: 16 }, (_, i): V3 => {

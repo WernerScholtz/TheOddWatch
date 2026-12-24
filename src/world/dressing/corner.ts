@@ -196,7 +196,8 @@ function mainStreet(stage: Stage): void {
   });
   // The cinema, and the queue that is still in order
   stage.wall(53, 6.6, 9.4, (w) => {
-    w.put(cinemaFront(), 0, 0.28);
+    w.put(cinemaFront(stage.mended), 0, 0.28);
+    if (stage.mended) for (const x of [-3.4, 0, 3.4]) w.light(x, 3, 5.4, 0xffd08a, 1.3, 8).light(x, 8.4, 4, 0xffc070, 1, 9);
     w.put(popcornCart(), 5.9, 1.5, -24).put(ropeBarrier(3, 'QUEUE STARTS HERE. YOU ARE FIRST. PATCH'), -3.6, 2.7, 0);
     w.put(paperRocket(0xc8b070), 1.6, 1.6, 40, { y: 5.6, tip: 74, solid: false });
     w.each(personalBit('shopping'), [[-2.6, 2.1, 20], [-3.4, 2.2, -10]]);
@@ -335,6 +336,14 @@ function overhead(stage: Stage): void {
   cross(64, 45.6, -4, 8.4, bunting(38, 2, 6));
   cross(66, 53, -3, 9.2, lanternString(38, 2.2, 5));
   cross(65.6, 60, 4, 8.6, bulbString(36, 2.4, 2, false, 0.3));
+  // The night the picture house opened again
+  if (stage.mended) {
+    cross(53, 9.6, 0, 7.6, bulbString(22, 1.6, 2, true, 0));
+    cross(53, 12.4, 4, 7.8, lanternString(26, 1.8, 7));
+    cross(56.8, 15.4, -8, 8.4, bulbString(30, 2, 1, false, 0));
+    cross(58.6, 26.2, 60, 8, lanternString(24, 1.6, 8));
+    cross(58.6, 26.2, -30, 8.4, bulbString(26, 1.8, 3, true, 0));
+  }
   // Work lamps on wires in the alleys
   for (const [c, r, yaw] of [[27.4, 25.6, 0], [28.6, 20, 0], [46, 24.4, 20], [52, 28.6, 70], [51, 47, 90], [56, 46.6, 90]] as const) cross(c, r, yaw, 5.4, spanLamp(13, 0.5));
 }

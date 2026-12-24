@@ -1,7 +1,7 @@
 import type { MinimapSnapshot } from '../types';
 import type { SectorTerrain } from '../world/terrain';
 import { barricadeCorners, drawBarricadeFill, drawBarricadeRim, drawDefenseGlyph } from './defenseMarks';
-import { drawAlienMark, drawGateMark, drawPatchMark, gateRadius, gatesInOrder, drawMissionMark, missionInOrder } from './mapMarks';
+import { drawAlienMark, drawGateMark, drawJobMark, drawPatchMark, gateRadius, gatesInOrder, drawMissionMark, missionInOrder } from './mapMarks';
 import { drawSectorBlueprint, framePlan, type PlanFrame } from './sectorPlanArt';
 
 /** Canvas pixels per HUD pixel: enough for a dense display at the largest interface size */
@@ -63,6 +63,7 @@ export class Minimap {
       );
     }
     for (const m of missionInOrder(map.mission ?? [])) drawMissionMark(ctx, m, this.toX(m.x), this.toY(m.z), U, t);
+    if (map.job) drawJobMark(ctx, this.toX(map.job.x), this.toY(map.job.z), U);
     for (const e of map.enemies) drawAlienMark(ctx, this.toX(e.x), this.toY(e.z), e.boss, U);
     const { x, z, yaw } = map.player;
     drawPatchMark(ctx, this.toX(x), this.toY(z), Math.atan2(Math.cos(yaw), Math.sin(yaw)), U);
