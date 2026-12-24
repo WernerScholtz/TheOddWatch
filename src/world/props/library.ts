@@ -1,5 +1,6 @@
 import type { Model } from '../stage/model';
 import type { Spot, Stage } from '../stage/stage';
+import * as ceilings from '../walls/ceilings';
 import * as clinic from '../walls/clinic';
 import * as freightWalls from '../walls/freight';
 import * as greenhouse from '../walls/greenhouse';
@@ -60,5 +61,6 @@ export const LIBRARIES: Record<string, Library> = {
   'walls-clinic': { samples: clinic.samples, walls: clinic.clinicWalls },
   'walls-freight': { samples: freightWalls.samples, walls: freightWalls.walls },
   'walls-greenhouse': { samples: greenhouse.samples, walls: greenhouse.greenhouseWalls },
+  ceilings: { samples: ceilings.samples, walls: ceilings.walls },
   markings: { samples: markings },
 };
