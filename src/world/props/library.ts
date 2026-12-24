@@ -3,27 +3,27 @@ import type { Spot, Stage } from '../stage/stage';
 import * as clinic from '../walls/clinic';
 import * as greenhouse from '../walls/greenhouse';
 import * as officer from '../walls/officer';
-import * as street from '../walls/street';
+import * as streetWalls from '../walls/street';
 import * as cabins from '../walls/streetCabins';
 import { samples as basics } from './basics';
 import { samples as command } from './command';
 import { samples as sleepers } from './cryo';
 import { samples as damage } from './damage';
+import { samples as freight } from './freight';
+import { samples as garden } from './garden';
 import { samples as hive } from './hive';
 import { samples as hiveNests } from './hiveNests';
 import { samples as home } from './home';
+import { samples as markings } from './markings';
 import { samples as medical } from './medical';
 import { samples as office } from './office';
 import { samples as patch } from './patch';
 import { samples as people } from './people';
-import { samples as speakers } from './speaker';
-import { samples as vault } from './vault';
-import { samples as garden } from './garden';
 import { samples as plants } from './plants';
-import { samples as freight } from './freight';
 import { samples as posters } from './posters';
+import { samples as speakers } from './speaker';
 import { samples as street } from './street';
-import { samples as markings } from './markings';
+import { samples as vault } from './vault';
 
 /** What a prop file shows on the workbench: single props by name, or a small scene. `width` in metres for scenes. */
 export type Samples = Record<string, Model | { width: number; build: (s: Spot) => void }>;
@@ -53,7 +53,7 @@ export const LIBRARIES: Record<string, Library> = {
   freight: { samples: freight },
   street: { samples: street },
   posters: { samples: posters },
-  'walls-street': { samples: street.samples, walls: street.streetWalls },
+  'walls-street': { samples: streetWalls.samples, walls: streetWalls.streetWalls },
   'walls-cabins': { samples: cabins.samples, walls: cabins.cabinWalls },
   'walls-officer': { samples: officer.samples, walls: officer.officerWalls },
   'walls-clinic': { samples: clinic.samples, walls: clinic.clinicWalls },
