@@ -14,11 +14,14 @@
  * Options in window.__autoplayOptions: { maps, warp, fight, walk, waves, order, campaign }. `order` is the id
  * of an odd order (src/game/orders.ts). `campaign` plays the maps one after the other as one new game: the scrap
  * a new game starts with, only what is unlocked by then, and everything earned carried on to the next map.
+ * `traps` (18) is how many he builds on a map, `more` how many more on each later sector. `tune` tries out numbers
+ * without a new build: { corner: { hp: 1.3, bounty: 0.8 } } or a list with one of these per wave. `trails`: what a
+ * run with `keepTrails` left in its result, which saves the walks of the next one.
  */
 (() => {
   const X = window.__XENOCRYPT;
   const E = X.engine;
-  const opt = { maps: null, warp: 10, walk: true, fight: true, waves: 99, ...(window.__autoplayOptions ?? {}) };
+  const opt = { maps: null, warp: 10, walk: true, fight: true, waves: 99, traps: 18, more: 0, ...(window.__autoplayOptions ?? {}) };
   const STEP = 1 / 30;
   const DPS = 90;
   const STUCK_AFTER = 10;
@@ -200,19 +203,39 @@
       E.scrap = 2200 + index * 500;
     }
     const count = { n: 0 };
+    const limit = Math.round(opt.traps + opt.more * index);
     const waves = Math.min(opt.waves, E.activeSector.waves.length);
+    // Everything that gets through, also what the shield takes
+    const hit = E.applyCoreDamage;
+    let through = 0;
+    E.applyCoreDamage = function (d) { through += d; hit.call(this, d); };
+    let had = E.scrap;
+    let earned = 0;
+    const count$ = () => { if (E.scrap > had) earned += E.scrap - had; had = E.scrap; };
     for (let n = 1; n <= waves; n++) {
       out.now = `${id} fight wave ${n}`;
       if (E.mode !== 'play') break;
-      const bought = shop(trails, count, 18);
-      if (count.n >= 18 || n > 1) improve(E.scrap - 300);
+      const w = E.activeSector.waves[n - 1];
+      const tune = [opt.tune?.[id] ?? {}].flat();
+      const { hp = 1, bounty = 1 } = tune[Math.min(n, tune.length) - 1];
+      const was = [w.hpScale, w.bountyScale];
+      w.hpScale = (w.hpScale ?? 1) * hp;
+      w.bountyScale = (w.bountyScale ?? 1) * bounty;
+      count$();
+      const bought = shop(trails, count, limit);
+      if (count.n >= limit || n > 1) improve(E.scrap - 300);
       if (n === 1) res.misses = bought.misses;
+      had = E.scrap;
+      earned = 0;
+      through = 0;
+      const shield = E.coreShield;
       X.sendWave(n);
       let t = 0, harm = 0, met = 0, empty = 0;
       res.slowAt = -99;
       const full = E.coreMaxHp;
       perStep = (dt) => {
         t += dt;
+        count$();
         E.playerHp = E.playerMaxHp;
         E.gameOver = false;
         harm += Math.max(0, full - E.coreHp);
@@ -231,11 +254,14 @@
       };
       await until(() => (!E.waveActive && t > 2) || t > 700 || E.mode !== 'play');
       perStep = null;
+      count$();
+      [w.hpScale, w.bountyScale] = was;
       const share = Math.round((100 * harm) / full);
       res.lost += share;
-      res.waves.push(`${n}: ${Math.round(t)} s (first one near after ${Math.round(met)} s, nobody near for ${Math.round(empty)} s), core lost ${share}%, scrap ${E.scrap}, traps ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, upgrades ${E.upgrades.getTotalRanks()}`);
+      res.waves.push(`${n}: ${Math.round(t)} s (first one near after ${Math.round(met)} s, nobody near for ${Math.round(empty)} s), core lost ${share}% (${Math.round((100 * through) / full)}% got through, shield ${Math.round((100 * shield) / full)}%), earned ${Math.round(earned)}, scrap ${E.scrap}, traps ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, upgrades ${E.upgrades.getTotalRanks()}`);
       if (t > 700) X.killAllAliensDebug();
     }
+    delete E.applyCoreDamage;
     res.misfits = X.misfitTowers();
     return res;
   }
@@ -249,8 +275,10 @@
     if (opt.campaign) {
       const trails = {};
       for (const id of ids) {
+        if (opt.trails?.[id]) { trails[id] = opt.trails[id]; out.maps[id] = {}; continue; }
         const w = await walk(id);
         trails[id] = w.trails;
+        if (opt.keepTrails) (out.trails ??= {})[id] = w.trails.filter((_, i) => i % 6 === 0).map((p) => p.map(Math.round));
         out.maps[id] = { walk: w.res };
         console.log(`autoplay ${id} ${JSON.stringify(w.res)}`);
       }
