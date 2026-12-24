@@ -152,7 +152,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 2px 0 6px;
+  margin: 6px 0 6px;
 }
 .ph-core-row svg {
   width: 26px;
