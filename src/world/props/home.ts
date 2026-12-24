@@ -2,16 +2,18 @@ import { M, TINT, type Matter } from '../stage/matter';
 import { type V3, Model, arc, roundRect } from '../stage/model';
 import { clothesSamples, foldedCloth } from './homeClothes';
 import { kitchenSamples } from './homeKitchen';
+import { roomSamples } from './homeRooms';
 import { board, bookRow, carcass, clamp, craft, crumple, dice, drape, hang, knob, mix, once, pick, pillow, pull, ringOf, shade, sweep, timber, turnedLeg } from './homeKit';
 import type { Samples } from './library';
 
 export * from './homeClothes';
 export * from './homeKitchen';
+export * from './homeRooms';
 
 /**
  * Homes: beds, chairs, cupboards, lamps, rugs and curtains. Metres, front to +Z, standing on y = 0.
- * Kitchens are in `homeKitchen.ts`, bathrooms and washing in `homeBath.ts`, doors, windows, plants, clocks and
- * music machines in `homeDoors.ts` and `homeParlour.ts`; clothes on hangers in `homeClothes.ts`.
+ * Kitchens are in `homeKitchen.ts`, bathrooms, doors, windows, plants, clocks and media in `homeRooms.ts`,
+ * clothes on hangers in `homeClothes.ts`.
  */
 
 const LINEN = 0xb9b4a6;
@@ -1114,4 +1116,5 @@ export const samples = (): Samples => ({
   'folding screen': foldingScreen(0x5a3c22, 0x9a7a5a),
   ...clothesSamples(),
   ...kitchenSamples(),
+  ...roomSamples(),
 });
