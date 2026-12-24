@@ -413,6 +413,8 @@ export interface MinimapSnapshot {
   mission: MissionMark[] | null;
   /** Where the work order of a big repair is waiting */
   job: { x: number; z: number } | null;
+  /** A camera whose recording nobody has watched, once Patch knows that there are such things */
+  reel: { x: number; z: number } | null;
 }
 
 export interface HudSnapshot {

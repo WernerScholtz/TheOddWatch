@@ -86,6 +86,30 @@ export function drawJobMark(ctx: CanvasRenderingContext2D, x: number, y: number,
   ctx.restore();
 }
 
+/** A camera nobody ordered: a grey box with one round eye */
+export function drawReelMark(ctx: CanvasRenderingContext2D, x: number, y: number, u: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(u, u);
+  ctx.beginPath();
+  ctx.roundRect(-8, -5.5, 11.5, 11, 2);
+  ctx.moveTo(4, -1.8);
+  ctx.lineTo(8.5, -4.8);
+  ctx.lineTo(8.5, 4.8);
+  ctx.lineTo(4, 1.8);
+  ctx.closePath();
+  ctx.fillStyle = '#c3c8cc';
+  ctx.strokeStyle = '#14181b';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(-2.2, 0, 3, 0, Math.PI * 2);
+  ctx.fillStyle = '#4b3f78';
+  ctx.fill();
+  ctx.restore();
+}
+
 /** Yellow arrow along Patch's facing; `angle` is on the canvas, 0 = right, clockwise */
 export function drawPatchMark(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, u: number): void {
   ctx.save();

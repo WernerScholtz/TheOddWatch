@@ -29,7 +29,7 @@ import type {
   PropPromptInfo,
 } from '../types';
 import { defenseGroup, drawDefenseOverlay, isBarricadeDamaged } from '../ui/defenseMarks';
-import { drawAlienMark, drawCoreMark, drawGateMark, drawJobMark, drawPatchMark, gatesInOrder, drawMissionMark, missionInOrder } from '../ui/mapMarks';
+import { drawAlienMark, drawCoreMark, drawGateMark, drawJobMark, drawPatchMark, gatesInOrder, drawMissionMark, drawReelMark, missionInOrder } from '../ui/mapMarks';
 import { coreCentre } from '../ui/sectorPlanArt';
 import { OVERVIEW_FOV, fitOverview, hudZoom, type Overview } from './overview';
 import {
@@ -4233,15 +4233,24 @@ export class XenocryptEngine {
           this.cinePass?.setFilm(FILMS.year12);
         },
         () => {
+          const first = RECORDED.every((id) => !isFound(id, REEL_NOTE));
           markFound(rec.map, REEL_NOTE);
           this.countReading();
           this.dropReel();
           this.endCinematic();
           this.radio.enqueueOnce(`reel_${rec.map}`);
+          if (first) this.radio.enqueueOnce('reel_marks');
         }
       )
     );
     this.emitHud();
+  }
+
+  /** The camera of this map as long as nobody has watched it. The first one has to be found by walking into it */
+  private reelHere(): THREE.Vector3 | null {
+    const { mapId } = this.activeSector;
+    const at = this.sectorDungeon?.reel?.camera;
+    return at && RECORDINGS[mapId] && !isFound(mapId, REEL_NOTE) && RECORDED.some((id) => isFound(id, REEL_NOTE)) ? at : null;
   }
 
   private updateReel(dt: number): void {
@@ -12174,6 +12183,9 @@ export class XenocryptEngine {
       const [cx, cz] = coreCentre(this.activeSector);
       const core = project(cx, this.terrain.heightAt(cx, cz), cz);
       if (core) drawCoreMark(ctx, ...core, u * 1.25);
+      const seen = this.reelHere();
+      const camera = seen && project(seen.x, seen.y, seen.z);
+      if (camera) drawReelMark(ctx, ...camera, u * 1.2);
       const job = this.jobHere();
       const order = job && project(job.at.x, job.at.y, job.at.z);
       if (order) drawJobMark(ctx, ...order, u * 1.2);
@@ -12405,6 +12417,7 @@ export class XenocryptEngine {
       gates: this.gateMarks(),
       mission: this.mission?.hud().marks ?? null,
       job: this.jobHere()?.at ?? null,
+      reel: this.reelHere(),
       breached: this.coreBreachTimer > 0,
     };
   }

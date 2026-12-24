@@ -257,7 +257,7 @@ export class PlayHud {
   }
 
   private updateWave(s: HudSnapshot): void {
-    this.set('legendKind', s.mission ? 'mission' : s.minimap?.job ? 'job' : 'ship', (v) => (this.el('legend').innerHTML = mapLegendMarkup(v === 'mission', v === 'job')));
+    this.set('legendKind', s.mission ? 'mission' : `ship${s.minimap?.job ? ' job' : ''}${s.minimap?.reel ? ' reel' : ''}`, (v) => (this.el('legend').innerHTML = mapLegendMarkup(v === 'mission', v.includes('job'), v.includes('reel'))));
     this.set('horde', s.mission ? 'task' : '', (v) => this.el('hordeBar').classList.toggle('task', v === 'task'));
     this.set('showcase', s.mission ? '' : 'yes', (v) => ['allBtn', 'bossBtn'].forEach((b) => (this.el(b).hidden = v === '')));
     if (s.mission) return this.updateMission(s, s.mission);

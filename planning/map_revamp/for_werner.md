@@ -113,7 +113,7 @@ A new player gets a list in Patch's handwriting, taped to the left of the screen
 
 ## What the camera saw
 
-On each new map stands a small grey camera on three legs that nobody ordered. Walk up to it and press `F`. I will not say more than that: start with the Long dock, then Corner of Main, and keep the atrium for last. If you only want to look, open the console on any map and type `__XENOCRYPT.playRecording()`.
+On each new map stands a small grey camera on three legs that nobody ordered. Walk up to it and press `F`. I will not say more than that: start with the Long dock, then Corner of Main, and keep the atrium for last. After the first one the others are on the map, in grey. If you only want to look, open the console on any map and type `__XENOCRYPT.playRecording()`.
 
 Not sure about: whether one per map is right, and whether you want to walk round in them instead of watching a film.
 

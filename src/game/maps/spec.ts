@@ -38,10 +38,10 @@ export const FACING = { north: 0, west: Math.PI / 2, south: Math.PI, east: -Math
 const LONG_WAY: Partial<Record<SectorId, { tough: number; pay: number }>> = {
   cryo: { tough: 1.15, pay: 1 },
   smelter: { tough: 1.35, pay: 0.95 },
-  hydroponics: { tough: 1.6, pay: 0.9 },
+  hydroponics: { tough: 1.8, pay: 0.9 },
   commons: { tough: 1.6, pay: 0.8 },
-  bridge: { tough: 1.65, pay: 0.7 },
-  xenocrypt: { tough: 1.7, pay: 0.65 },
+  bridge: { tough: 1.85, pay: 0.7 },
+  xenocrypt: { tough: 1.85, pay: 0.65 },
 };
 
 /**
