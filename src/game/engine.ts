@@ -57,6 +57,7 @@ import {
   type SectorDef,
 } from './sectors';
 import { MAPS, MAP_MAP, mapsOf, placeName } from './maps';
+import { PhotoMode } from './photoMode';
 import { type CrewNote, type NoteKind, findNote, isFound, markFound } from './notes';
 import { CrewNotes } from '../entities/crewNotes';
 import type { NoteSpot } from '../world/noteSpots';
@@ -337,6 +338,8 @@ export class XenocryptEngine {
   private hullNoiseTimer = 6;
   private klaxonTimer = 0;
   private paused = false;
+  /** The souvenir camera is out: the game is paused behind it, but still drawn */
+  private photo: PhotoMode | null = null;
   private keyCaptureActive = false;
   private intentionalPointerUnlock = false;
   private lastPauseToggleTime = 0;
@@ -2850,6 +2853,78 @@ export class XenocryptEngine {
     this.emitHud();
   }
 
+  /** Out of play, or out of the pause menu, and back to where it was opened */
+  public openPhoto(): void {
+    if (this.photo || this.mode !== 'play' || this.gameOver || this.victory || this.tacticalCam || this.director.active) return;
+    const fromMenu = this.paused;
+    this.paused = true;
+    this.releaseInputForEndScreen();
+    this.shift.dropString();
+    this.markAimedTower(null);
+    this.clearRemoveHighlight();
+    this.dungeon.buildGhost.visible = false;
+    this.sound.setPaused(false);
+    this.sound.playUiClick();
+    const { root } = this.playerRig;
+    const { camYaw, camPitch, playerYaw } = this;
+    const { visible } = root;
+    const near = new THREE.Vector3();
+    /** A spot the lens can be at: not in a wall, not in a cupboard */
+    const clear = (p: THREE.Vector3): boolean =>
+      !this.isCameraPointBlocked(p.x, p.y, p.z, 0.3) && (!this.flightSpace?.ready || this.flightSpace.sweep(p, p, 0.22));
+    this.photo = new PhotoMode({
+      camera: this.camera,
+      canvas: this.canvas,
+      keys: this.settings.keyboard,
+      who: this.shift.def.shortName,
+      place: placeName(this.activeSector),
+      subject: () => near.copy(this.playerPos).setY(this.playerPos.y + 1.4),
+      clear,
+      draw: (scale) => {
+        if (scale !== 1 || this.renderer.getPixelRatio() !== this.scenePixelRatio()) this.sizeBuffers(this.scenePixelRatio() * scale);
+        this.renderFrame();
+      },
+      click: () => this.sound.playUiClick(),
+      shutter: () => this.sound.playShutter(),
+      closed: () => {
+        this.photo = null;
+        this.camYaw = camYaw;
+        this.camPitch = camPitch;
+        this.playerYaw = playerYaw;
+        root.rotation.y = playerYaw;
+        root.visible = visible;
+        this.playerRig.setMood?.(this.patchMood);
+        this.cinePass?.setFilm(null);
+        this.lastPauseToggleTime = performance.now();
+        if (fromMenu && !this.gameOver && !this.victory) {
+          this.sound.setPaused(true);
+          this.redrawBackdrop();
+          this.emitHud();
+        } else this.resumeGame();
+      },
+    });
+    this.emitHud();
+  }
+
+  /** What moves in front of the souvenir camera while everything else stands still */
+  private updatePhoto(photo: PhotoMode, dt: number): void {
+    photo.update(dt);
+    const { root } = this.playerRig;
+    root.visible = photo.look.shown;
+    if (photo.look.faces) {
+      const at = this.camera.position;
+      const to = Math.atan2(at.x - this.playerPos.x, at.z - this.playerPos.z) - this.playerYaw;
+      const off = Math.atan2(Math.sin(to), Math.cos(to));
+      this.camYaw += off * (1 - Math.exp(-dt * 6));
+      this.playerYaw = this.camYaw + Math.PI;
+      this.camPitch *= Math.exp(-dt * 6);
+      root.rotation.y = this.playerYaw;
+      this.playerRig.setMood?.('happy');
+      if (!photo.rolling) this.playerRig.updateAnim(this.wall, dt, 0, false, this.camPitch * 0.85, this.playerGrounded, this.playerVelY);
+    }
+    if (!photo.rolling) this.lightPool.update(this.camera, this.playerPos, false, dt);
+  }
+
   public togglePause(): void {
     if (this.paused) this.resumeGame();
     else this.pauseGame();
@@ -4833,6 +4908,7 @@ export class XenocryptEngine {
     this.leftMouseDown = false;
     this.rightMouseDown = false;
     this.sound.updatePlayerLaser(false, false, 1);
+    this.photo?.letGoOfKeys();
   };
 
   public dispose(): void {
@@ -4858,22 +4934,28 @@ export class XenocryptEngine {
     this.overview = null;
     this.redrawBackdrop();
     // The window may have moved to a display with a different pixel density
-    this.renderer.setPixelRatio(this.scenePixelRatio());
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / Math.max(1, h);
-    this.camera.updateProjectionMatrix();
-    if (this.composer) {
-      this.composer.setPixelRatio(this.renderer.getPixelRatio());
-      this.composer.setSize(w, h);
-      if (this.bloomPass) {
-        this.bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
-      }
-    }
+    this.sizeBuffers(this.scenePixelRatio());
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.overlayCanvas.width = Math.floor(w * dpr);
     this.overlayCanvas.height = Math.floor(h * dpr);
     this.overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
+
+  private sizeBuffers(ratio: number): void {
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / Math.max(1, h);
+    this.camera.updateProjectionMatrix();
+    if (this.composer) {
+      this.composer.setPixelRatio(ratio);
+      this.composer.setSize(w, h);
+      if (this.bloomPass) {
+        this.bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
+      }
+    }
+  }
 
   private handlePointerLockChange = (): void => {
     const wasLocked = this.pointerLocked;
@@ -4906,6 +4988,7 @@ export class XenocryptEngine {
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
+    if (this.photo) return this.photo.key(e, true);
     if (this.keyCaptureActive) return;
     if (this.director.active) {
       if (['Space', 'Enter', 'Escape'].includes(e.code)) {
@@ -4976,6 +5059,10 @@ export class XenocryptEngine {
     }
     if (e.code === kb.tacticalCam) this.toggleTacticalCam();
     if (e.code === kb.lockAim) this.requestPointerLock();
+    if (e.code === kb.photo && !e.repeat) {
+      this.openPhoto();
+      return;
+    }
     if (e.code === kb.upgrade && !e.repeat) this.upgradeAimedTower();
     if (e.code === kb.interact && !e.repeat) this.interact();
     // Never sells outright: the player aims first, then clicks
@@ -5010,6 +5097,7 @@ export class XenocryptEngine {
   };
 
   private handleKeyUp = (e: KeyboardEvent): void => {
+    this.photo?.key(e, false);
     this.keys.delete(e.code);
   };
 
@@ -5532,7 +5620,8 @@ export class XenocryptEngine {
     this.rafId = requestAnimationFrame(this.loop);
     const frameStart = performance.now();
     const rawDt = Math.max(0.001, (now - this.lastTime) / 1000);
-    const dt = Math.min(0.05, rawDt);
+    const { photo } = this;
+    const dt = Math.min(0.05, rawDt) * (photo?.rolling ? 0.25 : 1);
     this.lastTime = now;
     this.wall += dt;
 
@@ -5554,7 +5643,8 @@ export class XenocryptEngine {
       return;
     }
 
-    if (this.paused) {
+    if (photo) this.updatePhoto(photo, Math.min(0.05, rawDt));
+    if (this.paused && !photo?.rolling) {
       this.sound.updatePlayerLaser(false, false, 1);
       this.renderFrame();
       this.tickHudEmit(dt);
@@ -5728,6 +5818,9 @@ export class XenocryptEngine {
       dt
     );
 
+    // Time ran on for the picture, and something came of it that must be seen in full
+    if (photo && (this.gameOver || this.victory || this.director.active || this.mode !== 'play')) photo.close();
+
     const tBeforeRender = performance.now();
     this.perfSimMs = tBeforeRender - frameStart;
     this.renderFrame();
@@ -5757,7 +5850,12 @@ export class XenocryptEngine {
 
   private renderFrame(): void {
     // Nothing moves while paused, so the last frame can stay on the canvas
-    if (this.paused && performance.now() > this.backdropRedrawUntil) return;
+    if (this.paused && !this.photo && performance.now() > this.backdropRedrawUntil) return;
+    if (this.photo) {
+      this.photo.aim();
+      this.dungeon.raftersGroup.visible = this.camera.position.y < this.activeSector.ceilingHeight - 0.8;
+      this.cinePass?.setFilm(this.photo.film, this.photo.look.blur, this.photo.focus);
+    }
     if (this.debugCam) {
       this.camera.position.copy(this.debugCam.pos);
       this.camera.lookAt(this.debugCam.look);
@@ -5771,7 +5869,7 @@ export class XenocryptEngine {
     const overhead = this.tacticalCam && this.mode === 'play';
     // Haze made for looking along a hall would swallow the decks from up there
     this.dungeonFog.density = moodOf(this.activeSector).fogDensity * (overhead ? Math.min(0.2, 24 / this.getOverview().distance) : 1);
-    this.renderer.toneMappingExposure = this.settings.graphics.exposure * (overhead ? 2.4 : this.mode === 'lab' ? 1 : 1.18);
+    this.renderer.toneMappingExposure = this.settings.graphics.exposure * (overhead ? 2.4 : this.mode === 'lab' ? 1 : 1.18) * (this.photo?.look.light ?? 1);
     this.renderer.info.reset();
     if (this.bloomPass) this.bloomPass.enabled = this.settings.graphics.bloom;
     this.cinePass?.update(this.elapsed, 1 / 60);
@@ -11527,7 +11625,7 @@ export class XenocryptEngine {
       aimedTowerInfo,
       tacticalCam: this.tacticalCam,
       pointerLocked: this.pointerLocked,
-      paused: this.paused,
+      paused: this.paused && !this.photo,
       runActive: this.hasActiveRun,
       muted: this.sound.muted,
       settings: this.paused ? cloneSettings(this.settings) : this.settings,

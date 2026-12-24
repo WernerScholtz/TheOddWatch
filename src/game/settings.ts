@@ -18,7 +18,8 @@ export type KeyBindAction =
   | 'tacticalCam'
   | 'sendWave'
   | 'upgradeTree'
-  | 'lockAim';
+  | 'lockAim'
+  | 'photo';
 
 export type KeyBindings = Record<KeyBindAction, string>;
 
@@ -88,6 +89,7 @@ export const KEY_BIND_LIST: KeyBindMeta[] = [
   { action: 'tacticalCam', label: 'Large map', group: 'Interface' },
   { action: 'upgradeTree', label: 'Upgrade tree', group: 'Interface' },
   { action: 'lockAim', label: 'Capture mouse', group: 'Interface' },
+  { action: 'photo', label: 'Take a photo', group: 'Interface' },
 ];
 
 export const DEFAULT_KEY_BINDINGS: KeyBindings = {
@@ -106,6 +108,7 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   sendWave: 'KeyG',
   upgradeTree: 'KeyU',
   lockAim: 'KeyL',
+  photo: 'KeyP',
 };
 
 /** `scale` is the rendered width and height as a share of what the display can show */

@@ -101,6 +101,12 @@ Everything on the deck was nailed to it. Now 30 to 45 things per map are not: `s
 - Standing still for 5.5 s without shooting or building brings a bird to the head of whoever is on shift (`crownWorldPos` of the rig).
 - All of it is instanced per part and costs 0.03 to 0.11 ms a frame. They are drawn within 75, 34 and 26 m.
 
+## The souvenir camera (photo mode)
+
+- `P`, or "Take a photo" in the pause menu. Move with the walking keys, `Q` and `E` for down and up, drag to look, click what should be sharp, hold `T` to let time run at a quarter, `H` hides the controls, `Enter` takes it. It stays within 17 m of the player and out of the furniture (`FlightSpace`).
+- Six films, four frames with a caption, whoever is on shift can look into the lens (Patch smiles).
+- If the slow time brings the end of a wave, a defeat or a cutscene, the camera is put away by itself.
+
 ## Commands
 
 ```sh

@@ -44,6 +44,7 @@ const TAKES: Partial<Record<SoundName, number>> = {
   life_chirp: 5,
   life_squeak: 4,
   life_click: 4,
+  shutter: 2,
   knock_tin: 4,
   knock_cup: 3,
   knock_glass: 3,

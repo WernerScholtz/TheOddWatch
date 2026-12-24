@@ -259,6 +259,7 @@ export function pauseMarkup(snap: HudSnapshot): string {
       <p class="pm-where">${esc(snap.placeName ?? snap.playerZone)}, ${snap.mission ? 'stage' : 'wave'} ${snap.wave} of ${snap.maxWaves}. ${snap.mission ? 'Crumb' : 'Core'} at ${Math.round((snap.coreHp / Math.max(1, snap.coreMaxHp)) * 100)}%.</p>
       <nav class="tt-menu">
         <button class="lead" data-act="pause-resume">Resume</button>
+        <button data-act="pause-photo">Take a photo</button>
         <button data-act="pause-open-settings">Settings</button>
         <button data-act="open-staging">Deck plan</button>
         <button data-act="exit-title">Save and leave</button>

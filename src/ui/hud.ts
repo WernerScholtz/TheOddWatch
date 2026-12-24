@@ -796,7 +796,8 @@ export class HudRenderer {
         else if (act === 'pause-resume') {
           this.engine.playUiClick();
           this.engine.resumeGame();
-        } else if (act === 'pause-open-settings') {
+        } else if (act === 'pause-photo') this.engine.openPhoto();
+        else if (act === 'pause-open-settings') {
           this.engine.playUiClick();
           this.pauseTab = 'settings';
           this.forceRerender();

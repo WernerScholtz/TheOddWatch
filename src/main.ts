@@ -3,6 +3,7 @@ import './ui/play.css';
 import './ui/menus.css';
 import './ui/notes.css';
 import './ui/cinema.css';
+import './ui/photo.css';
 import { XenocryptEngine } from './game/engine';
 import { HudRenderer } from './ui/hud';
 

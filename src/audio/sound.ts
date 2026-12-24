@@ -1798,6 +1798,10 @@ export class SoundEngine {
     this.oscAt(out.in, 0.09, 168, 148, 0.1, 'triangle', 0.12, 0.004, 520);
   }
 
+  public playShutter(): void {
+    this.playTake('shutter', this.getSpatial(undefined, 0), 0.5, { ui: true });
+  }
+
   public playUiClick(): void {
     if (!this.canPlay('ui_click', 45, true)) return;
     const out = this.createVoiceOutput(this.getSpatial(undefined, 0.02), 0.09, { ui: true });

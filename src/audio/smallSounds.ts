@@ -93,4 +93,19 @@ export const SMALL_RECIPES = {
         at += between(rng, 0.028, 0.06);
       }
     }),
+
+  // The souvenir camera: the mirror slaps up, the blades snap shut, and a small motor pulls the next frame along
+  shutter: (sr: number, rng: Rng): Take =>
+    take(sr, rng, 0.75, (t) => {
+      burst(t, { at: 0, attack: 0.0006, lo: 240, hi: 1500, decay: 0.011, level: 0.8 });
+      struck(t, { at: 0.001, lo: 1300, hi: 5200, modes: 6, decay: 0.007, level: 0.6 });
+      const shut = between(rng, 0.058, 0.066);
+      burst(t, { at: shut, lo: 1500, hi: 8500, decay: 0.003, level: 1 });
+      struck(t, { at: shut, lo: 2300, hi: 8200, modes: 7, decay: 0.008, level: 0.7 });
+      burst(t, { at: shut + 0.028, attack: 0.001, lo: 300, hi: 1900, decay: 0.014, level: 0.5 });
+      for (let at = shut + 0.09; at < 0.5; at += 0.0107) {
+        burst(t, { at, attack: 0.0015, lo: 900, hi: 3600, decay: 0.0026, level: between(rng, 0.16, 0.24) });
+      }
+      struck(t, { at: 0.51, lo: 1000, hi: 4300, modes: 5, decay: 0.01, level: 0.3 });
+    }),
 };

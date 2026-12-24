@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { AirPass } from './airPass';
+import { type Film, FILMS } from './films';
 import type { GlowPass } from './glowPass';
 import type { SectorMood } from './sectorMoods';
 
@@ -37,6 +38,13 @@ export class CinematicPass extends Pass {
     /** Finished glow of `GlowPass`, and whether there is one this frame */
     tGlow: { value: null as THREE.Texture | null },
     uGlow: { value: 0 },
+    /** Souvenir camera: 0 = everything sharp, up to 1; and what is in focus, 0 to 1 from the lower left */
+    uBlur: { value: 0 },
+    uFocus: { value: new THREE.Vector2(0.5, 0.5) },
+    /** The film in it: colour, contrast, grain, and what black and white turn into */
+    uFilm: { value: new THREE.Vector3(1, 1, 1) },
+    uFilmLow: { value: new THREE.Vector3(0, 0, 0) },
+    uFilmHigh: { value: new THREE.Vector3(1, 1, 1) },
   };
 
   /** Haze and corner shade, laid over the picture here */
@@ -71,7 +79,9 @@ export class CinematicPass extends Pass {
         uniform vec3 uShadows, uHighlights, uDangerColor;
         uniform sampler2D tAir, tDepth, tGlow;
         uniform float uAir, uGlow;
-        uniform vec2 uAirSize, uClip;
+        uniform vec2 uAirSize, uClip, uFocus;
+        uniform float uBlur;
+        uniform vec3 uFilm, uFilmLow, uFilmHigh;
         varying vec2 vUv;
         #include <tonemapping_pars_fragment>
         #include <colorspace_pars_fragment>
@@ -100,6 +110,30 @@ export class CinematicPass extends Pass {
           }
           return sum / w;
         }
+        // A round aperture. Walks outwards in a spiral and lets a neighbour in if its own disc reaches this far
+        float disc( float z, float sharp ) { return clamp( abs( z - sharp ) / z * uBlur * 1.7, 0.0, 1.0 ) * 0.021; }
+        vec3 lens( vec2 uv ) {
+          float sharp = far( uFocus );
+          float z = far( uv );
+          float own = disc( z, sharp );
+          vec3 sum = min( texture2D( tDiffuse, uv ).rgb, vec3( 9.0 ) );
+          float n = 1.0;
+          float r = 0.0009;
+          float a = hash( gl_FragCoord.xy ) * 0.7;
+          for ( int i = 0; i < 230; i ++ ) {
+            if ( r > 0.021 ) break;
+            a += 2.39996323;
+            vec2 at = uv + vec2( cos( a ) / uAspect, sin( a ) ) * r;
+            float zt = far( at );
+            float d = disc( zt, sharp );
+            if ( zt > z ) d = min( d, own * 2.0 );
+            vec3 c = min( texture2D( tDiffuse, at ).rgb, vec3( 9.0 ) );
+            sum += mix( sum / n, c, smoothstep( r - 0.0006, r + 0.0006, d ) );
+            n += 1.0;
+            r += 0.0000011 / r;
+          }
+          return sum / n;
+        }
         void main() {
           vec2 uv = vUv;
           if ( uGlitch > 0.001 ) {
@@ -111,6 +145,7 @@ export class CinematicPass extends Pass {
           float r2 = dot( c, c );
           vec2 shift = c * r2 * ( uAberration * 6.0 + uDanger * 0.012 + uGlitch * 0.05 );
           vec3 col = vec3( texture2D( tDiffuse, uv + shift ).r, texture2D( tDiffuse, uv ).g, texture2D( tDiffuse, uv - shift ).b );
+          if ( uBlur > 0.001 ) col = lens( uv );
           if ( uGlow > 0.5 ) col += texture2D( tGlow, uv ).rgb;
           if ( uAir > 0.5 ) {
             vec4 air = airAt( uv );
@@ -133,8 +168,11 @@ export class CinematicPass extends Pass {
           col *= 1.0 - edge * uVignette;
           col = mix( col, uDangerColor * ( 0.35 + l ), edge * uDanger * 0.85 );
 
+          col = mix( vec3( dot( col, vec3( 0.3, 0.59, 0.11 ) ) ), col, uFilm.x );
+          col = mix( uFilmLow, uFilmHigh, clamp( ( col - 0.46 ) * uFilm.y + 0.46, 0.0, 1.0 ) );
+
           float g = hash( gl_FragCoord.xy + fract( uTime ) * 311.7 ) - 0.5;
-          col += g * uGrain * ( 1.0 - smoothstep( 0.2, 1.0, l ) * 0.7 );
+          col += g * uGrain * uFilm.z * ( 1.0 - smoothstep( 0.2, 1.0, l ) * 0.7 );
           col *= 1.0 - uFade;
           gl_FragColor = vec4( clamp( col, 0.0, 1.0 ), 1.0 );
         }
@@ -154,6 +192,16 @@ export class CinematicPass extends Pass {
     if (instant) this.update(0, 1000);
   }
 
+  /** For the souvenir camera; null is what the game looks like */
+  public setFilm(film: Film | null, blur = 0, focus?: THREE.Vector2): void {
+    const f = film ?? FILMS.plain;
+    this.uniforms.uFilm.value.set(f.color, f.contrast, f.grain);
+    this.uniforms.uFilmLow.value.fromArray(f.low);
+    this.uniforms.uFilmHigh.value.fromArray(f.high);
+    this.uniforms.uBlur.value = blur;
+    if (focus) this.uniforms.uFocus.value.copy(focus);
+  }
+
   public update(time: number, dt: number): void {
     const k = 1 - Math.exp(-dt * 2.5);
     this.uniforms.uTime.value = time % 1000;
@@ -171,9 +219,9 @@ export class CinematicPass extends Pass {
     this.uniforms.tDiffuse.value = readBuffer.texture;
     const air = this.air?.active ? this.air : null;
     this.uniforms.uAir.value = air ? 1 : 0;
+    this.uniforms.tDepth.value = readBuffer.depthTexture;
     if (air) {
       this.uniforms.tAir.value = air.result.texture;
-      this.uniforms.tDepth.value = readBuffer.depthTexture;
       this.uniforms.uAirSize.value.set(air.result.width, air.result.height);
     }
     const glow = this.bloom?.enabled ? this.bloom.glow : null;
