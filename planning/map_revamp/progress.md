@@ -171,3 +171,6 @@ A shot is `name=col,row,height>col,row,height` in tiles, height in metres above 
 Werner, 25 December: "Use the new maps in the game. Don't worry about the original maps." Until then every sector opened on its
 original map and a new game began on the old freight yard. Now `mapsOf` lists the newer maps first and `mainMap(sector)` is the
 one a sector opens on. A run saved in the middle of an original map stays there. Spend no more time on the originals.
+
+- Radio: each new map has lines of its own (`src/game/mapLines.ts`) about its frost door, bridges, metro and so on. The plot lines of a wave with a Matriarch were dropped, which on the new maps cost four of them; they are said after hers now.
+- `tools/play/autoplay.js` with `campaign: true` plays the maps as one new game, with only the scrap and gear a player has by then.

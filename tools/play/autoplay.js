@@ -11,8 +11,9 @@
  * own feet: finds aliens that get stuck. "Fight": the same scrap for every map, traps bought along the trails
  * the aliens took, and Patch shooting for `DPS`: tells how hard a map is next to the others of its sector.
  *
- * Options in window.__autoplayOptions: { maps, warp, fight, walk, waves, order }. `order` is the id of an
- * odd order (src/game/orders.ts).
+ * Options in window.__autoplayOptions: { maps, warp, fight, walk, waves, order, campaign }. `order` is the id
+ * of an odd order (src/game/orders.ts). `campaign` plays the maps one after the other as one new game: the scrap
+ * a new game starts with, only what is unlocked by then, and everything earned carried on to the next map.
  */
 (() => {
   const X = window.__XENOCRYPT;
@@ -135,7 +136,8 @@
     const misses = {};
     let built = 0;
     for (let tries = 0; tries < 400 && count.n < limit; tries++) {
-      const type = SHOPPING[count.n % SHOPPING.length];
+      const list = opt.campaign ? SHOPPING.filter((t) => E.unlockedTowers.has(t)) : SHOPPING;
+      const type = list[count.n % list.length];
       const [x, z, far] = trails[Math.floor(Math.random() * trails.length)];
       // The last third of the way, where all the roads come together
       if (far < 14 || far > 62) continue;
@@ -150,7 +152,7 @@
       }
       if (p.sealsPaths || p.sealsLarge) continue;
       E.selectedBuild = type;
-      E.unlockedTowers.add(type);
+      if (!opt.campaign) E.unlockedTowers.add(type);
       E.currentBuildPreview = p;
       E.tryPlaceSelectedTower();
       E.selectedBuild = null;
@@ -183,14 +185,20 @@
   }
 
   async function fight(id, trails) {
-    await fresh(id);
     const res = { waves: [], lost: 0 };
+    if (opt.campaign) {
+      if (E.activeSector.mapId !== id || E.mode !== 'play') X.deployToMap(id);
+      await until(() => !E.director.active && E.mode === 'play' && E.activeSector.mapId === id);
+      res.start = `scrap ${E.scrap}, upgrades ${E.upgrades.getTotalRanks()}, traps to choose from ${E.unlockedTowers.size}`;
+    } else await fresh(id);
     const index = E.activeSector.index;
     // What the sectors before this one would have paid for
-    E.upgrades.reset();
-    E.scrap = index * 5200;
-    improve(E.scrap);
-    E.scrap = 2200 + index * 500;
+    if (!opt.campaign) {
+      E.upgrades.reset();
+      E.scrap = index * 5200;
+      improve(E.scrap);
+      E.scrap = 2200 + index * 500;
+    }
     const count = { n: 0 };
     const waves = Math.min(opt.waves, E.activeSector.waves.length);
     for (let n = 1; n <= waves; n++) {
@@ -200,7 +208,7 @@
       if (count.n >= 18 || n > 1) improve(E.scrap - 300);
       if (n === 1) res.misses = bought.misses;
       X.sendWave(n);
-      let t = 0, harm = 0;
+      let t = 0, harm = 0, met = 0, empty = 0;
       res.slowAt = -99;
       const full = E.coreMaxHp;
       perStep = (dt) => {
@@ -212,6 +220,8 @@
         const [cx, cz] = core();
         let best = null, near = 60;
         for (const a of E.aliens) if (!a.dead) { const d = Math.hypot(a.pos.x - cx, a.pos.z - cz); if (d < near) { near = d; best = a; } }
+        if (best && !met) met = t;
+        if (!best) empty += dt;
         if (best) E.damageAlien(best, DPS * (1 + index * 0.25) * dt, false, false, 'player');
         // A wave that drags on: who is left, and what is it doing?
         if (t > 260 && t - (res.slowAt ?? -99) > 60 && E.spawnQueue.length === 0) {
@@ -223,7 +233,7 @@
       perStep = null;
       const share = Math.round((100 * harm) / full);
       res.lost += share;
-      res.waves.push(`${n}: ${Math.round(t)} s, core lost ${share}%, scrap ${E.scrap}, traps ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, upgrades ${E.upgrades.getTotalRanks()}`);
+      res.waves.push(`${n}: ${Math.round(t)} s (first one near after ${Math.round(met)} s, nobody near for ${Math.round(empty)} s), core lost ${share}%, scrap ${E.scrap}, traps ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, upgrades ${E.upgrades.getTotalRanks()}`);
       if (t > 700) X.killAllAliensDebug();
     }
     res.misfits = X.misfitTowers();
@@ -236,6 +246,24 @@
     const ids = opt.maps ?? X.listMaps().map((s) => s.split(' ')[0]);
     warp = opt.warp;
     const t0 = performance.now();
+    if (opt.campaign) {
+      const trails = {};
+      for (const id of ids) {
+        const w = await walk(id);
+        trails[id] = w.trails;
+        out.maps[id] = { walk: w.res };
+        console.log(`autoplay ${id} ${JSON.stringify(w.res)}`);
+      }
+      X.setShowcaseUnlockAllSectors(false);
+      E.startFreshGame('custodian');
+      for (const id of ids) {
+        out.maps[id].fight = await fight(id, trails[id]);
+        console.log(`campaign ${id} ${JSON.stringify(out.maps[id].fight)}`);
+      }
+      warp = 1;
+      out.done = true;
+      return JSON.stringify(out, null, 1);
+    }
     for (const id of ids) {
       const from = out.errors.length;
       const m = (out.maps[id] = {});

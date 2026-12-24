@@ -1,6 +1,7 @@
 import type { AlienSpeciesId, PatchMood, RadioMessage, SectorId, TowerType, WeaponId, WingId } from '../types';
 
 import { CREW_LINES, type RadioLine } from './characters/lines';
+import { MAP_LINES } from './mapLines';
 import { MISSION_LINES } from './missions/talk';
 
 export interface StoryActDef {
@@ -68,13 +69,13 @@ export function getStoryUnlockedTowersForWave(wave: number): TowerType[] {
 /** Radio talk by beat. Time on air follows the length of the line. */
 const LINES: Record<string, RadioLine[]> = {
   ...CREW_LINES,
+  ...MAP_LINES,
   ...MISSION_LINES,
   // ----- Cargo Airlock -----
   sector_airlock_intro: [
     ['solaris', 'They are coming in by the freight doors, straight for the core. You have sentries, spikes and a very good mop.'],
     ['patch', 'Sentries first. Then spikes where they have to walk. Then, if anyone is left, the mop.', 'build'],
   ],
-  sector_airlock_w2: [['solaris', 'They are cutting through the other dock now, the south one. Sentries run dry quickly, so stay close enough to feed them.']],
   sector_airlock_w3: [
     ['solaris', 'Odd. They walked past the food stores, the reactor and two unlocked escape pods.'],
     ['patch', 'Maybe they are lost. Should I put up a sign?', 'idle'],

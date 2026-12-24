@@ -3571,10 +3571,12 @@ export class XenocryptEngine {
       this.radio.enqueueOnce('sector_atrium_finale_wave7', { replace: true });
     } else if (this.mission) {
       this.radio.enqueueOnce(`${this.shift.who}_${this.activeSector.id}_s${this.activeSectorWave}`, { replace: true });
-    } else if (def.entries.some((e) => e.species === 'matriarch')) {
-      this.unlockWeapon('singularity', { silent: true });
-      this.radio.enqueueOnce('boss_spawn', { replace: true });
     } else {
+      if (def.entries.some((e) => e.species === 'matriarch')) {
+        this.unlockWeapon('singularity', { silent: true });
+        this.radio.enqueueOnce('boss_spawn', { replace: true });
+      }
+      this.radio.enqueueOnce(`map_${this.activeSector.mapId}_w${this.activeSectorWave}`);
       this.radio.enqueueOnce(`sector_${this.activeSector.id}_w${this.activeSectorWave}`);
       if (this.activeSectorWave === 4) this.radio.enqueueOnce(`${this.shift.who}_talk_${this.activeSector.id}`);
     }
