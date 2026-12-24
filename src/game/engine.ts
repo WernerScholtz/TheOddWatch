@@ -213,7 +213,7 @@ export class XenocryptEngine {
   private hemiLight!: THREE.HemisphereLight;
   private studioEnv: THREE.WebGLRenderTarget | null = null;
   private sectorEnv: THREE.WebGLRenderTarget | null = null;
-  private sectorEnvId: SectorId | null = null;
+  private sectorEnvId: MapId | null = null;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private dungeonFog = new THREE.FogExp2(0x050a12, 0.0085);
@@ -1147,10 +1147,10 @@ export class XenocryptEngine {
       this.rimDirLight.intensity = inLab ? 0.88 : mood.rim;
     }
     if (this.studioEnv) {
-      if (this.sectorEnvId !== this.activeSector.id) {
+      if (this.sectorEnvId !== this.activeSector.mapId) {
         this.sectorEnv?.dispose();
         this.sectorEnv = createDungeonEnvironment(this.renderer, mood.env);
-        this.sectorEnvId = this.activeSector.id;
+        this.sectorEnvId = this.activeSector.mapId;
       }
       this.scene.environment = inLab ? this.studioEnv.texture : this.sectorEnv!.texture;
       this.scene.environmentIntensity = inLab ? 1 : mood.env.intensity * 1.3;
@@ -1724,7 +1724,8 @@ export class XenocryptEngine {
         this.terrain.isWalkable(x, z) &&
         Math.abs(this.terrain.heightAt(x, z) - y) < 0.3 &&
         this.terrain.isLevel(sampleFootprintPoints(x, z, s.yaw, fp), 0.3) &&
-        this.terrain.propDistance(x, z, y + 0.05, y + 2.2, 0.5) > 0 &&
+        !this.dungeon.propColliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.radius + fp.radius * 0.8) &&
+        [[x, z] as [number, number], ...sampleFootprintPoints(x, z, s.yaw, fp)].every(([px, pz]) => this.terrain.propDistance(px, pz, y + 0.05, y + 2.2, 0.5) > 0) &&
         !breaches.refuses(x, z, fp.radius * 0.8)
       );
     }
@@ -1737,6 +1738,7 @@ export class XenocryptEngine {
     return (
       Math.abs(this.terrain.wallDistance(x, z)) < 1.6 &&
       y > this.groundY(x, z, y - 2) + 0.8 &&
+      this.sectorDungeon!.wallStandoff(x, y, z) <= MAX_WALL_RELIEF &&
       !breaches.blocksPoint(x, y, z, 0.3) &&
       !this.dungeon.droneHatches.some((h) => trapHitsBay(h, x, y, z))
     );
@@ -4329,7 +4331,8 @@ export class XenocryptEngine {
 
     if (e.code === 'Escape') {
       e.preventDefault();
-      if (performance.now() - this.lastPauseToggleTime < 120) return;
+      // Some browsers free the pointer before they tell of the key: the note went away on this very press
+      if (performance.now() - Math.max(this.lastPauseToggleTime, this.noteClosedAt) < 120) return;
       if (this.openNote && !this.paused) {
         this.closeNote();
         return;
@@ -7008,8 +7011,8 @@ export class XenocryptEngine {
       const dir = this.tmpLaserDir.set(e[8], e[9], e[10]).normalize();
       let len = range * 1.1;
       if (target) len = Math.min(len, Math.max(1, from.distanceTo(target.pos) - target.radius * 0.6));
-      const hit =
-        this.terrain.raycast(from.x, from.y, from.z, dir.x, dir.y, dir.z, len) ?? this.terrain.raycastProps(from.x, from.y, from.z, dir.x, dir.y, dir.z, len, false);
+      const wall = this.terrain.raycast(from.x, from.y, from.z, dir.x, dir.y, dir.z, len);
+      const hit = this.terrain.raycastProps(from.x, from.y, from.z, dir.x, dir.y, dir.z, wall?.dist ?? len, false) ?? wall;
       if (hit) len = Math.max(0.5, hit.dist - 0.05);
       this.laserSights.add(from, this.tmpLaserB.copy(from).addScaledVector(dir, len), target ? 0.95 : 0.42);
     }

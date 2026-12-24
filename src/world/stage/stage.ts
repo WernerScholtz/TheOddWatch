@@ -135,7 +135,9 @@ export class Spot {
 
   /** A model that moves. Keep these few: each one is a draw call of its own. */
   actor(model: Model, x: number, z: number, yaw: number, update: Actor['update'], opts: PutOptions = {}): this {
-    this.stage.addActor(model, this.matrix(x, z, yaw, opts), update, { solid: opts.solid ?? false });
+    const m = this.matrix(x, z, yaw, opts);
+    const low = this.floor ?? this.stage.deckAt(...this.xz(x, z));
+    this.stage.addActor(model, m, update, { solid: opts.solid ?? false, over: opts.over ?? (this.room < 0 && m.elements[13] - low > OVERHEAD) });
     return this;
   }
 
@@ -339,7 +341,7 @@ export class Stage {
 
   private readonly chunks = new Map<string, { batch: BatchName; over: boolean; data: MeshData }>();
   private readonly prints: PrintRef[] = [];
-  private readonly pendingActors: Array<{ model: Model; m: THREE.Matrix4; update: Actor['update'] }> = [];
+  private readonly pendingActors: Array<{ model: Model; m: THREE.Matrix4; update: Actor['update']; over: boolean }> = [];
   private readonly bounds = new WeakMap<Model, { w: number; y0: number; y1: number; z1: number }>();
   private stamps = 0;
 
@@ -409,11 +411,11 @@ export class Stage {
     }
   }
 
-  /** Moving things are drawn on their own and never block the way */
-  addActor(model: Model, m: THREE.Matrix4, update: Actor['update'], opts: { solid: boolean }): void {
+  /** Moving things are drawn on their own and never block the way. `over`: hidden on the large map, like the ceiling */
+  addActor(model: Model, m: THREE.Matrix4, update: Actor['update'], opts: { solid: boolean; over: boolean }): void {
     if (opts.solid) this.takeSolids(model, m);
     this.takeLights(model, m);
-    this.pendingActors.push({ model, m, update });
+    this.pendingActors.push({ model, m, update, over: opts.over });
     for (const p of model.prints) this.usePrint(p);
   }
 
@@ -564,7 +566,7 @@ export class Stage {
       root.quaternion.identity();
       root.scale.set(1, 1, 1);
       holder.add(root);
-      this.group.add(holder);
+      (a.over ? this.overhead : this.group).add(holder);
       this.actors.push({ object: root, update: a.update });
     }
     const view: ActorView = { alert: 0, power: 1, patch: null };

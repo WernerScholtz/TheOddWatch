@@ -711,7 +711,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       depthWrite: false,
     })
   );
-  sporeMat.customProgramCacheKey = () => `xenocrypt-sector-spores-${sector.id}`;
+  sporeMat.customProgramCacheKey = () => `xenocrypt-sector-spores-${maxSporeH.toFixed(1)}`;
   sporeMat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = sporeUniforms.uTime;
     shader.vertexShader = shader.vertexShader

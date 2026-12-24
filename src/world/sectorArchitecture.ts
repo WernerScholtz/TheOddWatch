@@ -800,9 +800,11 @@ export function buildSectorArchitecture(
   }
   instanced(mats.steel, machines);
 
-  group.traverse((o) => {
-    if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) track.geo(o.geometry);
-  });
+  for (const part of [group, overhead]) {
+    part.traverse((o) => {
+      if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) track.geo(o.geometry);
+    });
+  }
 
   return {
     group,

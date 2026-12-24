@@ -424,8 +424,9 @@ export class Ambience {
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
-    // Two of a kind a few metres apart must not run in step
-    src.playbackRate.value = 0.97 + ((Math.abs(hum.x * 7.3 + hum.z * 3.1) % 1) * 0.06) * (hum.kind === 'lullaby' || hum.kind === 'jukebox' ? 0 : 1);
+    // Two of a kind a few metres apart must not run in step. Music keeps its pitch and its bar
+    const music = hum.kind === 'lullaby' || hum.kind === 'jukebox';
+    src.playbackRate.value = music ? 1 : 0.97 + (Math.abs(hum.x * 7.3 + hum.z * 3.1) % 1) * 0.06;
     const tone = ctx.createBiquadFilter();
     tone.type = 'lowpass';
     tone.Q.value = 0.5;
