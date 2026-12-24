@@ -139,9 +139,9 @@ export const ringLamp = prop((m, drop: number, r: number = 1.1, state: LampState
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
     const at: V3 = [Math.cos(a) * r, y - 0.13, Math.sin(a) * r];
-    m.lathe([[0.1, 0], [0.105, 0.01], [0.045, 0.12], [0.02, 0.15], [0.012, 0.19]], cup, { at, sides: 12 });
-    m.lathe([[0.03, 0.11], [0.098, 0.002]], inside, { at, sides: 12 });
-    m.ball(0.042, glowOf(state === 'faulty' && i % 3 === 0 ? 'faulty' : state === 'dead' ? 'dead' : 'lit', glow, 3), { at: [at[0], at[1] + 0.02, at[2]], sides: 8 });
+    m.lathe([[0.1, 0], [0.105, 0.01], [0.045, 0.12], [0.02, 0.15], [0.012, 0.19]], cup, { at, sides: 9 });
+    m.lathe([[0.03, 0.11], [0.098, 0.002]], inside, { at, sides: 9 });
+    m.ball(0.042, glowOf(state === 'faulty' && i % 3 === 0 ? 'faulty' : state === 'dead' ? 'dead' : 'lit', glow, 3), { at: [at[0], at[1] + 0.02, at[2]], sides: 6 });
   }
   shine(m, [0, y - 0.45, 0], state, glow, 5.4, 19);
 });

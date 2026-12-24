@@ -3,7 +3,7 @@ import { M } from '../stage/matter';
 import { type V3, prop } from '../stage/model';
 import { type PrintRef, FONT, print, text } from '../stage/prints';
 import type { Stage } from '../stage/stage';
-import { type CeilingOptions, type Cell, type Level, Overlay, evenly, hash, levels } from './ceilingsPlan';
+import { type CeilingOptions, type Cell, type Level, Overlay, type Underside, evenly, hash, levels } from './ceilingsPlan';
 import { type LampState, dishLamp, globeLamp, lanternLamp } from './ceilingsLamps';
 import type { V2 } from './kit2';
 
@@ -349,7 +349,7 @@ type Fault = 'none' | 'dead' | 'faulty' | 'lost' | 'astray' | 'brushed' | 'empty
 const wrap = (i: number): number => ((i % PICTURE) + PICTURE) % PICTURE;
 
 /** Screens with an evening sky over every hall that asks for one */
-export function skyCeiling(stage: Stage, opts: SkyOptions = {}): void {
+export function skyCeiling(stage: Stage, opts: SkyOptions = {}): Underside {
   const [level] = levels(stage, opts.where, 'hall');
   const mood = opts.mood ?? 'evening';
   const ink = INKS[mood];
@@ -399,6 +399,7 @@ export function skyCeiling(stage: Stage, opts: SkyOptions = {}): void {
 
   if (opts.lamps !== false) hangLamps(over, level, opts, high);
   over.done();
+  return () => level.y - 0.3;
 }
 
 function faultsOf(cells: Cell[], share: number, density: number): Map<Cell, Fault> {

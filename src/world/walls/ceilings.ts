@@ -10,7 +10,9 @@ import { skyCeiling } from './ceilingsSky';
  */
 export * from './ceilingsLamps';
 export { type SkyMood, type SkyOptions, skyCeiling } from './ceilingsSky';
-export type { CeilingOptions } from './ceilingsPlan';
+export { type GlassRoofOptions, glassRoof } from './ceilingsGlass';
+export { type VaultOptions, vaultCeiling } from './ceilingsVault';
+export type { CeilingOptions, Underside } from './ceilingsPlan';
 
 export const samples = (): Samples => ({
   'dish lamp': lamps.dishLamp(1.6),

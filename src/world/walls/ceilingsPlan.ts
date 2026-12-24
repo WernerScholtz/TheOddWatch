@@ -24,6 +24,9 @@ export interface CeilingOptions {
   lamps?: boolean;
 }
 
+/** World height of the underside of a finished ceiling, so that `resinCeiling` can grow on it */
+export type Underside = (x: number, z: number) => number;
+
 /** Everything that hangs is seen from below, a few metres away at the least */
 const STEP = 0.8;
 const BLOCK = 15;
@@ -81,15 +84,6 @@ export interface Line {
   length: number;
 }
 
-/** A line from the wall to the middle of the hall */
-export interface Vein {
-  /** Points every `STEP / 2`, with the distance to the wall at each */
-  pts: Array<{ x: number; z: number; d: number }>;
-  /** Which line it starts on, and how far along it */
-  line: number;
-  s: number;
-}
-
 export interface Crossing {
   x0: number;
   z0: number;
@@ -136,6 +130,22 @@ export class Level {
     let out = (d[k] * (1 - u) + d[k + 1] * u) * (1 - v) + (d[k + nx] * (1 - u) + d[k + nx + 1] * u) * v;
     for (const s of this.skylights) out = Math.min(out, Math.hypot(x - s.x, z - s.z) - s.r);
     return out;
+  }
+
+  /** The same ceiling as if it had no skylights, for vaults that go on over them */
+  bare(): Level {
+    return new Level(this.stage, this.y, this.roof, this.field, this.where, this.gates, []);
+  }
+
+  /** The widest it gets: distance from the wall to the middle of the biggest hall */
+  get widest(): number {
+    let d = 0;
+    const { nx, d: all } = this.field;
+    const { halfW, halfD } = this.stage.terrain;
+    all.forEach((v, i) => {
+      if (v > d && this.where((i % nx) * STEP - halfW, Math.floor(i / nx) * STEP - halfD)) d = v;
+    });
+    return d;
   }
 
   /** In the hall and in the part that was asked for */
@@ -295,35 +305,6 @@ export class Level {
     return { pts: out, closed, length: s };
   }
 
-  /** Lines from the walls to the middle, about `gap` apart where they start, `d0` metres from the wall */
-  veins(gap: number, d0 = 0.3, longest = 40): Vein[] {
-    const out: Vein[] = [];
-    this.lines(d0).forEach((line, li) => {
-      const n = Math.max(1, Math.round(line.length / gap));
-      for (let k = 0; k < n + (line.closed ? 0 : 1); k++) {
-        const s = (line.length * k) / n;
-        const p = pointAt(line, s);
-        const pts = [{ x: p.x, z: p.z, d: this.at(p.x, p.z) }];
-        let [gx, gz] = [p.nx, p.nz];
-        while (pts.length < longest * 2) {
-          const q = pts[pts.length - 1];
-          const [ax, az] = this.away(q.x, q.z);
-          // Turning round means that the middle has been passed
-          if (ax * gx + az * gz < 0.35) break;
-          const l = Math.hypot(ax + gx, az + gz);
-          [gx, gz] = [(ax + gx) / l, (az + gz) / l];
-          const x = q.x + gx * STEP * 0.5;
-          const z = q.z + gz * STEP * 0.5;
-          const d = this.at(x, z);
-          if (d < q.d + STEP * 0.12 || !this.where(x, z)) break;
-          pts.push({ x, z, d });
-        }
-        if (pts.length > 2) out.push({ pts, line: li, s });
-      }
-    });
-    return out;
-  }
-
   /** How far one can go in a direction before something is in the way */
   reach(x: number, z: number, dx: number, dz: number, most = 60, inset = 0): number {
     let t = 0;
@@ -383,14 +364,14 @@ export class Level {
     return picked;
   }
 
-  /** Places for lamps and other single things: as far from the walls as can be, at least `gap` apart */
-  spots(gap: number, edge = 2, wide = 7): Array<{ x: number; z: number; d: number }> {
+  /** Places for lamps and other single things: as far from the walls as can be, at least `gap` apart, not over pits */
+  spots(gap: number, edge = 2, wide = 7, pits = false): Array<{ x: number; z: number; d: number }> {
     const { halfW, halfD } = this.stage.terrain;
     const tries: Array<{ x: number; z: number; d: number }> = [];
     for (let z = -halfD + 1; z < halfD; z += 1.6) {
       for (let x = -halfW + 1; x < halfW; x += 1.6) {
         const d = this.at(x, z);
-        if (d > edge && this.where(x, z)) tries.push({ x, z, d: Math.min(d, wide) + this.stage.rnd() * 1.2 });
+        if (d > edge && this.where(x, z) && (pits || this.stage.terrain.kindAt(x, z) !== 'pit')) tries.push({ x, z, d: Math.min(d, wide) + this.stage.rnd() * 1.2 });
       }
     }
     tries.sort((a, b) => b.d - a.d);
@@ -591,6 +572,21 @@ export class Overlay {
     if (ends) for (const [p, s] of [[a, -1], [b, 1]] as Array<[V3, number]>) this.quad(mat, [at(p, -w / 2, 0), at(p, w / 2, 0), at(p, w / 2, h), at(p, -w / 2, h)], [dx * s, 0, dz * s]);
   }
 
+  /** Square bar between any two points: both sides and the face that looks down. For trusses and braces. */
+  strut(mat: Matter, a: V3, b: V3, w: number, deep = w): void {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1;
+    const t: V3 = [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l];
+    const h = Math.hypot(t[0], t[2]);
+    const s: V3 = h > 0.02 ? [-t[2] / h, 0, t[0] / h] : [1, 0, 0];
+    // Down, but square to the bar
+    const d: V3 = [t[1] * s[2] - t[2] * s[1], t[2] * s[0] - t[0] * s[2], t[0] * s[1] - t[1] * s[0]];
+    if (d[1] > 0) d.forEach((v, i) => (d[i] = -v));
+    const v = (p: V3, o: number, q: number): V3 => [p[0] + s[0] * o + d[0] * q, p[1] + s[1] * o + d[1] * q, p[2] + s[2] * o + d[2] * q];
+    const [x, y] = [w / 2, deep / 2];
+    this.quad(mat, [v(a, -x, y), v(b, -x, y), v(b, x, y), v(a, x, y)], d, [[0, 0], [l, 0], [l, w], [0, w]]);
+    for (const q of [-1, 1]) this.quad(mat, [v(a, q * x, -y), v(b, q * x, -y), v(b, q * x, y), v(a, q * x, y)], [s[0] * q, s[1] * q, s[2] * q], [[0, 0], [l, 0], [l, deep], [0, deep]]);
+  }
+
   /** Section [away from the wall, up] carried along a line */
   sweep(line: Line | Station[], section: V2[], mat: Matter, y = 0, opts: SectionOptions = {}): void {
     const all = Array.isArray(line) ? line : line.pts;
@@ -616,6 +612,10 @@ export class Overlay {
 
   /** Four corners of a picture as seen from its front: bottom left, bottom right, top right, top left */
   picture(ref: PrintRef, p: [V3, V3, V3, V3], n: V3, o: PictureOptions = {}): void {
+    const e = [0, 1, 2].map((i) => p[1][i] + p[2][i] - p[0][i] - p[3][i]);
+    const f = [0, 1, 2].map((i) => p[3][i] + p[2][i] - p[0][i] - p[1][i]);
+    // Handed in the wrong way round it would not be drawn at all: turn it over
+    if ((e[1] * f[2] - e[2] * f[1]) * n[0] + (e[2] * f[0] - e[0] * f[2]) * n[1] + (e[0] * f[1] - e[1] * f[0]) * n[2] < 0) p = [p[1], p[0], p[3], p[2]];
     const b = this.block((p[0][0] + p[2][0]) / 2, (p[0][2] + p[2][2]) / 2);
     b.m.print(ref, 1, 1, { glow: o.glow, glowMode: o.mode ?? 'steady', tint: o.tint });
     const g = (o.glow ?? 0) > 0 ? b.m.parts.solid : b.m.parts.decal;
@@ -637,6 +637,17 @@ export class Overlay {
 
   light(x: number, y: number, z: number, color: number, strength: number, reach: number, aim: V3 | undefined = [0, -1, 0]): void {
     this.stage.lights.push({ x, y: this.y + y, z, color, strength, reach, aim });
+  }
+
+  /**
+   * Light on the ceiling itself. The baked light only reaches about 8.5 m over the highest deck, and whatever hangs
+   * higher takes the light of its top layer, so a lamp that shines up has to stand just below that.
+   */
+  uplight(x: number, z: number, color: number, strength: number, reach = 13): void {
+    const { terrain } = this.stage;
+    const deck = Math.max(0, ...terrain.layers.filter((l) => l.kind === 'floor' || l.kind === 'slope').map((l) => Math.max(l.y0, l.y1)));
+    const y = Math.min(this.y - 0.8, deck + 7.2);
+    this.stage.lights.push({ x, y, z, color, strength, reach, aim: [0, 1, 0] });
   }
 
   done(): number {
