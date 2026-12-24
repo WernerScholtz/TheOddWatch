@@ -35,7 +35,7 @@ function layout() {
   L.floor('bridge', 0, path(curve([[53, 46], [58.6, 44.6], [64, 45.8]]), 3.2));
   L.floor('bridge', 0, path(curve([[47, 47], [41.6, 49], [36, 48.6]]), 3.2));
   // The great vein to the heart, and a narrow one below it
-  slope(0, 2.4, [[34, 42.6], [26.6, 41]], 5.8);
+  slope(0, 2.4, [[34.2, 42.6], [27.7, 41.2]], 5.8);
   L.floor('hive', 0, path(curve([[39, 54.4], [33, 57.4], [27, 56.4]]), 4.6));
   slope(0, 2.4, [[27.4, 56.6], [21.4, 53.4]], 4.6);
   L.floor('sanctum', 2.4, ellipse(15.6, 43.4, 12.4, 11.4));
@@ -106,7 +106,7 @@ export const guest = defineMission({
           { at: [36, 9.2], litters: [['drone', 'drone', 'drone', 'drone'], ['stalker', 'stalker'], ['drone', 'drone', 'drone', 'stalker']] },
           { at: [25, 24.8], litters: [['drone', 'drone', 'drone'], ['spitter', 'drone', 'drone'], ['stalker', 'stalker']] },
         ],
-        hp: 6.4,
+        hp: 6.2,
         bounty: 0.5,
       },
       {
@@ -122,22 +122,22 @@ export const guest = defineMission({
           { at: [71.8, 21], yaw: -90, wakes: ['squid', 'squid', 'spitter'] },
           { at: [55.8, 20.2], yaw: 120, wakes: ['juggernaut', 'drone', 'drone', 'drone', 'drone'] },
         ],
-        hp: 7.4,
+        hp: 6.8,
         bounty: 0.5,
       },
       {
         title: 'The stomach',
         goal: 'nests',
         task: 'Three nests have settled in its stomach. Destroy them',
-        camp: [55.6, 30.6],
+        camp: [58.4, 36.2],
         opens: ['gullet'],
         nests: [
-          { at: [50, 45.6], litters: [['spitter', 'drone', 'drone', 'drone'], ['juggernaut', 'drone', 'drone'], ['spitter', 'spitter']] },
-          { at: [65, 49], litters: [['stalker', 'stalker', 'stalker'], ['squid', 'squid', 'drone', 'drone']] },
-          { at: [35, 46], litters: [['drone', 'drone', 'drone', 'drone', 'drone'], ['stalker', 'stalker'], ['squid', 'squid']] },
+          { at: [50, 45.6], litters: [['spitter', 'drone', 'drone', 'drone'], ['juggernaut', 'drone', 'drone'], ['spitter', 'spitter']], tough: 0.75 },
+          { at: [65, 49], litters: [['stalker', 'stalker', 'stalker'], ['squid', 'squid', 'drone', 'drone']], tough: 0.75 },
+          { at: [35, 46], litters: [['drone', 'drone', 'drone', 'drone', 'drone'], ['stalker', 'stalker'], ['squid', 'squid']], tough: 0.75 },
         ],
         stalks: [[41, 41.4], [58.6, 50.4]],
-        hp: 8.6,
+        hp: 7.2,
         bounty: 0.45,
       },
       {
@@ -147,13 +147,13 @@ export const guest = defineMission({
         camp: [28.6, 42],
         opens: ['vein', 'narrow'],
         nests: [
-          { at: [16, 33.8], litters: [['drone', 'drone', 'drone', 'drone'], ['spitter', 'spitter']], tough: 0.85 },
-          { at: [5.8, 37.4], litters: [['stalker', 'stalker', 'stalker'], ['juggernaut']], tough: 0.85 },
-          { at: [9.4, 51], litters: [['squid', 'squid', 'drone', 'drone'], ['drone', 'drone', 'drone', 'drone', 'drone']], tough: 0.85 },
-          { at: [22.4, 49.6], litters: [['juggernaut', 'drone', 'drone'], ['stalker', 'stalker', 'spitter']], tough: 0.85 },
+          { at: [16, 33.8], litters: [['drone', 'drone', 'drone', 'drone'], ['spitter', 'spitter']], tough: 0.7 },
+          { at: [5.8, 37.4], litters: [['stalker', 'stalker', 'stalker'], ['juggernaut']], tough: 0.7 },
+          { at: [9.4, 51], litters: [['squid', 'squid', 'drone', 'drone'], ['drone', 'drone', 'drone', 'drone', 'drone']], tough: 0.7 },
+          { at: [22.4, 49.6], litters: [['juggernaut', 'drone', 'drone'], ['stalker', 'stalker', 'spitter']], tough: 0.7 },
         ],
         stalks: [[12.4, 53]],
-        hp: 10,
+        hp: 8,
         bounty: 0.45,
       },
     ],

@@ -15,6 +15,10 @@ import type { DoorPlan, MarkPlan, MissionDef, MissionHud, MissionMark, Spot, Sta
 
 /** Most aliens on their feet at once */
 const CROWD = 34;
+/** How much more a nest can take than its species says */
+const NEST_TOUGH = 2;
+/** Metres from anything a stage is about, beyond which a defense is of no use to it */
+const USEFUL = 46;
 /** From how far one can set a charge */
 const REACH = 3.4;
 const FUSE = 5;
@@ -156,7 +160,7 @@ export class Mission {
       this.growths.push(g);
       this.byAlien.set(a.id, g);
     };
-    for (const n of s.nests) add('brood', n.at, n.tough ?? 1, (a) => new Nest(host, a, n, (nest, species, x, z) => this.bear(nest, species, x, z)));
+    for (const n of s.nests) add('brood', n.at, NEST_TOUGH * (n.tough ?? 1), (a) => new Nest(host, a, n, (nest, species, x, z) => this.bear(nest, species, x, z)));
     for (const at of s.stalks ?? []) add('stalk', at, 1, (a) => new Stalk(host, a));
     for (const at of s.lashes ?? []) add('lash', at, 1, (a) => new Lash(host, a));
     // She sits there from the beginning, where one can see her from the way down
@@ -224,6 +228,15 @@ export class Mission {
     return best;
   }
 
+  /** Whether a defense here can do anything for this stage */
+  matters(x: number, z: number): boolean {
+    const s = this.plan;
+    return [s.camp, ...(s.road ?? []), ...s.nests.map((n) => n.at), ...(s.marks ?? []).map((k) => k.at)].some((spot) => {
+      const [sx, sz] = this.at(spot);
+      return Math.hypot(sx - x, sz - z) < USEFUL;
+    });
+  }
+
   /** The bucket has reached the camp, so a stage can start */
   get ready(): boolean {
     return this.bucket.arrived;
@@ -281,9 +294,10 @@ export class Mission {
   }
 
   /** What becomes of a hit; 0 while it sleeps */
-  worth(a: AlienEntity): number {
+  worth(a: AlienEntity, fromMachine = false): number {
     const g = this.byAlien.get(a.id);
-    return g ? (g.awake ? g.worth : 0) : 1;
+    if (!g) return 1;
+    return g.awake ? g.worth * (fromMachine ? g.machines : 1) : 0;
   }
 
   /** Its stage has not begun: nobody has met it yet */

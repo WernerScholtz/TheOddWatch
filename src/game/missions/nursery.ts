@@ -112,7 +112,7 @@ export const nursery = defineMission({
           { at: nestIn(2), litters: [['squid', 'squid', 'squid'], ['drone', 'drone', 'drone', 'drone', 'drone', 'drone']] },
         ],
         stalks: [turnAt(306, 1.8)],
-        hp: 13,
+        hp: 10,
         bounty: 0.45,
       },
       {
@@ -122,8 +122,8 @@ export const nursery = defineMission({
         camp: turnAt(349),
         opens: ['second'],
         nests: [
-          { at: nestIn(3), litters: [['stalker', 'stalker', 'stalker'], ['spitter', 'spitter', 'drone', 'drone']], every: 8 },
-          { at: nestIn(4), litters: [['juggernaut', 'squid', 'squid'], ['drone', 'drone', 'drone', 'drone', 'drone', 'drone']], every: 8 },
+          { at: nestIn(3), litters: [['stalker', 'stalker', 'stalker'], ['spitter', 'spitter', 'drone', 'drone']], every: 9, most: 7, tough: 0.7 },
+          { at: nestIn(4), litters: [['juggernaut', 'squid', 'squid'], ['drone', 'drone', 'drone', 'drone', 'drone', 'drone']], every: 9, most: 7, tough: 0.7 },
         ],
         stalks: [turnAt(414, 1.7)],
         marks: [
@@ -131,7 +131,7 @@ export const nursery = defineMission({
           { at: turnAt(424, -1.4), yaw: facing(424) + 180, wakes: ['juggernaut', 'spitter', 'spitter'] },
           { at: turnAt(464, -1.4), yaw: facing(464) + 180, wakes: ['matriarch'] },
         ],
-        hp: 14,
+        hp: 9.8,
         bounty: 0.45,
       },
       {
@@ -142,7 +142,7 @@ export const nursery = defineMission({
         opens: ['hall'],
         nests: [],
         marks: [{ at: [MID, MID] }],
-        hp: 2.1,
+        hp: 6,
         bounty: 0.45,
       },
     ],

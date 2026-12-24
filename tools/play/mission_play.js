@@ -7,9 +7,9 @@
  *     --eval "window.__missionOptions = { maps: ["gullet"], dps: 400 }" \
  *     --script tools/play/mission_play.js "p=now"
  *
- * Options in window.__missionOptions: { maps, dps, warp, who, from }.
+ * Options in window.__missionOptions: { maps, dps, warp, who, from, earned }.
  */
-const opt = { maps: [E.activeSector.mapId], dps: 400, warp: 6, who: 'patch', from: 1, ...(window.__missionOptions ?? {}) };
+const opt = { maps: [E.activeSector.mapId], dps: 400, warp: 6, who: 'patch', from: 1, earned: 38000, ...(window.__missionOptions ?? {}) };
 const STEP = 1 / 30;
 const out = { errors: [] };
 addEventListener('error', (e) => out.errors.push(String(e.message)));
@@ -39,8 +39,9 @@ const until = (test) => new Promise((done) => { const look = () => (test() ? don
 const ROOTED = new Set(['brood', 'stalk', 'lash', 'mother']);
 const G = 1.6;
 /** The next steps of the shortest way there on foot */
-function way(tx, tz, stop) {
+function way(tx, tz, stop, tight = 1) {
   const T = E.terrain, p = E.playerPos;
+  const shut = E.towers.filter((t) => t.mountKind === 'floor' && t.type !== 'spikes');
   const key = (i, j) => i * 4096 + j;
   const [si, sj] = [Math.round(p.x / G) + 1000, Math.round(p.z / G) + 1000];
   const at = (i, j) => [(i - 1000) * G, (j - 1000) * G];
@@ -58,7 +59,7 @@ function way(tx, tz, stop) {
         const k = key(i + a, j + b);
         if (from.has(k)) continue;
         const [nx, nz] = at(i + a, j + b);
-        if (!T.isWalkable(nx, nz) || Math.abs(T.heightAt(nx, nz) - y) > 1.2 || T.propDistance(nx, nz, y + 0.3, y + 1.8) < 0.5) continue;
+        if (!T.isWalkable(nx, nz) || Math.abs(T.heightAt(nx, nz) - y) > 0.6 || T.propDistance(nx, nz, y + 0.3, y + 1.8) < tight || T.wallDistance(nx, nz) < tight || shut.some((t) => Math.hypot(t.pos.x - nx, t.pos.z - nz) < 0.9 + tight)) continue;
         from.set(k, key(i, j));
         next.push([i + a, j + b]);
       }
@@ -89,12 +90,38 @@ function shop(count, limit) {
   }
 }
 
+/** Upgrades, the cheapest open one first, then better defenses */
+function improve(budget) {
+  let left = Math.min(budget, E.scrap);
+  for (let i = 0; i < 90; i++) {
+    const before = E.scrap;
+    const open = Object.keys(E.upgrades.ranks).map((id) => [id, X.upgradeCost(id)]).filter(([, c]) => c > 0 && c <= left).sort((a, b) => a[1] - b[1]);
+    if (open.length === 0 || !E.purchaseUpgrade(open[0][0])) break;
+    left -= before - E.scrap;
+  }
+  for (const tw of E.towers) {
+    if (left < 150 || tw.tier >= E.mods.maxTowerTier) continue;
+    const before = E.scrap;
+    const aimed = E.getAimedTower;
+    E.getAimedTower = () => tw;
+    E.upgradeAimedTower();
+    E.getAimedTower = aimed;
+    left -= before - E.scrap;
+  }
+}
+
 async function play(map) {
   X.deployToMap(map === 'dock' ? 'airlock' : 'dock');
   X.setCharacter(opt.who);
   X.deployToMap(map);
   await until(() => !E.director.active && E.mode === 'play' && E.mission);
-  const res = [];
+  // What the ship before this would have paid for
+  const purse = E.scrap;
+  E.upgrades.reset();
+  E.scrap = opt.earned;
+  improve(E.scrap);
+  E.scrap = purse;
+  const res = [`${E.upgrades.getTotalRanks()} upgrades, ${purse} scrap`];
   const M = E.mission;
   const stages = E.activeSector.mission.stages;
   if (opt.from > 1) { E.activeSectorWave = opt.from; M.prepare(opt.from, true); }
@@ -107,15 +134,15 @@ async function play(map) {
     perStep = (dt) => { walked += dt; const b = M.bucket.pos; E.playerPos.set(b.x + 2, b.y, b.z + 1); E.playerHp = E.playerMaxHp; };
     await until(() => M.ready || walked > 240);
     perStep = null;
-    // Defenses that are too far away to be of any use are sold
-    for (const t of [...E.towers]) if (Math.hypot(t.pos.x - M.bucket.pos.x, t.pos.z - M.bucket.pos.z) > 40) { const g = E.getAimedTower; E.getAimedTower = () => t; try { E.sellAimedTower?.(); } catch { /* its own business */ } E.getAimedTower = g; }
     const count = { n: 0, no: {} };
+    const dealt = hurt.dealt;
     const before = E.towers.length;
     shop(count, 9);
+    improve(E.scrap - 200);
     E.startWave();
     let t = 0, tick = 9, path = [], downs = 0, low = 1, wasDown = false, loss = 0, core = E.coreHp;
     const log = count.n < 5 ? [`could not build: ${JSON.stringify(count.no)}`] : [];
-    let told = 0;
+    let told = 0, stuck = 0, last = [0, 0];
     perStep = (dt) => {
       t += dt; tick += dt;
       const p = E.playerPos;
@@ -143,8 +170,9 @@ async function play(map) {
       else if ((goal === 'tune' || goal === 'plant') && mark) goalAt = [mark.x, mark.z, goal === 'tune' ? 3 : 2];
       // Crumb is in trouble
       if (E.coreHp < E.coreMaxHp * 0.45 && goal !== 'boss') goalAt = [b.x, b.z, 7];
-      if (tick > 0.8) { tick = 0; path = Math.hypot(p.x - goalAt[0], p.z - goalAt[1]) > goalAt[2] ? way(...goalAt) : []; }
-      if (t > 120 && t - told > 90) { told = t; log.push(`at ${Math.round(t)} s ${goal}: ${Math.hypot(p.x - goalAt[0], p.z - goalAt[1]).toFixed(0)} m from what it wants, path ${path.length}, marks ${M.marks.map((m) => (m.done ? 'done' : m.set ? 'set' : m.progress.toFixed(1)))}, nests ${roots.filter((a) => a.species === 'brood').length}, walkers ${walkers.length}`); }
+      if (tick > 0.8) { tick = 0; path = Math.hypot(p.x - goalAt[0], p.z - goalAt[1]) > goalAt[2] ? way(...goalAt, stuck > 3 ? Math.random() : 1) : [];
+      if (tick === 0) { stuck = path.length > 0 && Math.hypot(p.x - last[0], p.z - last[1]) < 0.4 ? stuck + 1 : 0; last = [p.x, p.z]; } }
+      if (t > 200 && t - told > 200) { told = t; log.push(`at ${Math.round(t)} s ${goal}: ${Math.hypot(p.x - goalAt[0], p.z - goalAt[1]).toFixed(0)} m from what it wants, path ${path.length}, marks ${M.marks.map((m) => (m.done ? 'done' : m.set ? 'set' : m.progress.toFixed(1)))}, nests ${roots.filter((a) => a.species === 'brood').length}, walkers ${walkers.length}, on tile ${(p.x / 3.2 + E.activeSector.cols / 2 - 0.5).toFixed(1)},${(p.z / 3.2 + E.activeSector.rows / 2 - 0.5).toFixed(1)}`); }
       const close = walkers[0] && far(walkers[0]) < 14 ? walkers[0] : null;
       let left = speed * (close ? 0.6 : 1) * dt;
       while (left > 0 && path.length > 0) {
@@ -155,12 +183,14 @@ async function play(map) {
       p.y = E.terrain.heightAt(p.x, p.z);
       if (goal === 'plant' && mark && Math.hypot(p.x - mark.x, p.z - mark.z) < 2.6 && M.offer()?.ready) M.interact();
       const root = roots.find((a) => far(a) < (a.species === 'mother' ? 30 : a.species === 'lash' ? 12 : 24));
-      const aim = close ?? root ?? (walkers[0] && far(walkers[0]) < 30 ? walkers[0] : null);
+      // Whatever has just opened is worth more than whoever bites
+      const soft = root && M.worth(root) > 0.5 && !(close && far(close) < 4 && E.playerHp < E.playerMaxHp * 0.4) ? root : null;
+      const aim = soft ?? close ?? root ?? (walkers[0] && far(walkers[0]) < 30 ? walkers[0] : null);
       if (aim) { const was = aim.hp; E.damageAlien(aim, opt.dps * dt, false, false, 'player'); hurt.dealt += was - aim.hp; }
     };
     await until(() => !E.waveActive || t > 900);
     perStep = null;
-    res.push(`${s} ${goal}: ${Math.round(t)} s${t > 900 ? ' TIMED OUT' : ''}, walk ${Math.round(walked)} s, Crumb lost ${Math.round((100 * loss) / E.coreMaxHp)}% (lowest ${Math.round(low * 100)}%), falls ${downs}, bought ${count.n}, defenses ${before + count.n} -> ${E.towers.length}, scrap ${E.scrap}${log.length ? ' | ' + log.join(', ') : ''}`);
+    res.push(`${s} ${goal}: ${Math.round(t)} s${t > 900 ? ' TIMED OUT' : ''}, walk ${Math.round(walked)} s, Crumb lost ${Math.round((100 * loss) / E.coreMaxHp)}% (lowest ${Math.round(low * 100)}%), falls ${downs}, bought ${count.n}, defenses ${before + count.n} -> ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, scrap ${E.scrap}, shot ${Math.round((hurt.dealt - dealt) / Math.max(1, t))}/s${log.length ? ' | ' + log.join(', ') : ''}`);
     console.log(`${map} ${res[res.length - 1]}`);
     if (t > 900) break;
   }

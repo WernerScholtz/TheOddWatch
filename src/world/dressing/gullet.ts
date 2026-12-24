@@ -30,7 +30,7 @@ function arrival(stage: Stage): void {
   });
   stage.spot(6.6, 14.8, 40, (s) => s.put(pavementBoard('Back soon.\nGone to see a\nship about\na cat.'), 0, 0).put(trafficCone(1), 1.2, 0.3));
   stage.spot(14.2, 9.2, 200, (s) => s.put(wetFloorSign(0), 0, 0));
-  stage.wall(8, 18, 2, (w) => w.put(mopAndBucket(0), 0, 1.6, 20));
+  stage.wall(8, 18, 2, (w) => w.put(mopAndBucket(0), 0, 1.6, 20).note('gullet_tooth', 1.1, 2.2, { y: 0.04 }));
 }
 
 /** Teeth in rows round the mouth and, bigger, round the jaw where the hooks are */
@@ -61,8 +61,11 @@ function swallowed(stage: Stage): void {
   stage.spot(64.4, 39.6, 24, (s) => {
     s.put(tram(), 0, 0, 0, { y: -0.35, roll: 5, tip: 6 });
     s.put(acidPuddle(3, 2, 2), -1, 2.4, 0, { solid: false }).put(gland(0.8, 4), 4.2, 2.4).put(globeLamp(3.6, 3), -5.6, 1.8, 30, { roll: 11 });
+    s.note('gullet_ticket', -4.4, 2.6, { y: 0.04 });
   });
   stage.spot(37, 37.6, 0, (s) => s.put(lighthouse(9), 0, 0, 20, { y: -0.7, roll: -7, tip: 4 }).put(gland(1, 6), 2.4, 0.6).put(gland(0.7, 7), -1.9, 1.6));
+  stage.spot(39.7, 38.8, 60, (s) => s.note('gullet_keeper', 0, 0, { y: 0.04 }));
+  stage.spot(24.6, 44.4, 30, (s) => s.note('gullet_pump', 0, 0, { y: 0.04 }));
   stage.wall(51, 58, 7, (w) => {
     w.put(chapelEnd(), 0, 0.5, 0, { y: -0.4, roll: 3 });
     w.put(pew(2.6, 1), -2, 3.4, 170).put(pew(2.6, 2), 1.6, 3.9, 200, { tip: 5 });

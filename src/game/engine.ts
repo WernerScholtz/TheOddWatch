@@ -4363,14 +4363,33 @@ export class XenocryptEngine {
   }
 
   public removeTowerById(id: number): boolean {
-    const idx = this.towers.findIndex((t) => t.id === id);
-    if (idx === -1) return false;
-    const tw = this.towers[idx];
+    const tw = this.towers.find((t) => t.id === id);
+    if (!tw) return false;
+    const val = this.getTowerSellValue(tw);
+    this.takeDown(tw, val);
+    this.sound.playSalvage();
+    this.showBanner(`Sold for ${val} scrap`, '#7dffb3');
+    this.saveGame();
+    this.emitHud();
+    return true;
+  }
+
+  /** The bucket has moved on: what it left behind with nothing to guard is folded up and paid back in full */
+  private packCamp(): void {
+    const left = this.towers.filter((t) => !this.mission!.matters(t.pos.x, t.pos.z));
+    if (left.length === 0) return;
+    const back = left.reduce((sum, t) => sum + t.investedScrap, 0);
+    for (const t of left) this.takeDown(t, t.investedScrap);
+    this.sound.playSalvage();
+    this.showBanner(`Old camp packed up. +${back} scrap`, '#7dffb3');
+  }
+
+  private takeDown(tw: TowerEntity, val: number): void {
+    const idx = this.towers.indexOf(tw);
     if (this.removeHighlightTowerRef === tw) {
       this.clearRemoveHighlight();
     }
     this.releaseCrushersForSource(tw.id);
-    const val = this.getTowerSellValue(tw);
     this.scrap += val;
     this.gameplayGroup.remove(tw.rig.root);
     tw.ammoCounter?.dispose();
@@ -4395,11 +4414,6 @@ export class XenocryptEngine {
       maxLife: 1.05,
       crit: true,
     });
-    this.sound.playSalvage();
-    this.showBanner(`Sold for ${val} scrap`, '#7dffb3');
-    this.saveGame();
-    this.emitHud();
-    return true;
   }
 
   private getTowerSellValue(tw: TowerEntity): number {
@@ -6670,6 +6684,7 @@ export class XenocryptEngine {
           this.coreHp = this.coreMaxHp;
           this.mission.prepare(this.activeSectorWave, false);
           this.syncPathfinder();
+          this.packCamp();
           this.radio.enqueueOnce(`${sector.id}_won_${this.activeSectorWave - 1}`, { replace: true });
         }
       } else {
@@ -9128,7 +9143,7 @@ export class XenocryptEngine {
     if (a.dead) return;
     const rooted = ALIEN_SPECIES[a.species].rooted ?? false;
     /** What gets through the horn of something rooted, at this moment */
-    const worth = rooted ? (this.mission?.worth(a) ?? 0) : 1;
+    const worth = rooted ? (this.mission?.worth(a, source === 'tower') ?? 0) : 1;
     if (worth === 0) {
       if (source === 'player') this.hintAsleep();
       return;

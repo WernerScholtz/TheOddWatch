@@ -1,5 +1,6 @@
 import { MAP_MAP, mapsOf } from '../game/maps';
 import { type CrewNote, foundOn, isFound, mapsWithNotes, notesOf } from '../game/notes';
+import { MISSIONS } from '../game/missions';
 import { SECTORS } from '../game/sectors';
 import type { MapId } from '../types';
 import { KIND_NAME, noteMarkup } from './noteSheet';
@@ -34,7 +35,7 @@ export function notesTabMarkup(open: string | null): string {
       ? `<li><button class="ns-slip ns-${n.kind}${n.screen === 'green' ? ' green' : ''}" data-note="${key}" aria-pressed="${key === open}"><b>${esc(n.title)}</b><span>${place}</span></button></li>`
       : `<li><div class="ns-slip ns-blank"><span>${place}</span></div></li>`;
   };
-  const sections = SECTORS.map((s) => {
+  const sections = [...SECTORS, ...MISSIONS].map((s) => {
     const here = maps.filter((m) => MAP_MAP[m].id === s.id);
     if (here.length === 0) return '';
     const got = here.reduce((n, m) => n + foundOn(m), 0);

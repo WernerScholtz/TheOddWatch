@@ -31,7 +31,7 @@ function shelves(stage: Stage): void {
 function gallery(stage: Stage): void {
   const d = dice(5);
   for (let deg = 206; deg < 524; deg += 7.6) {
-    if ([355, 476, 384, 424, 464].some((q) => Math.abs(q - deg) < 6.5)) continue;
+    if ([355, 406, 476, 384, 424, 464].some((q) => Math.abs(q - deg) < 6.5)) continue;
     const [c, r] = turnAt(deg, -2.25 + (d() - 0.5) * 0.24);
     const back = 90 - deg;
     const n = Math.floor(d() * 40);
@@ -110,7 +110,10 @@ export const cradle: Dressing = {
     alcoves(stage);
     hall(stage);
     const [sc, sr] = turnAt(190);
-    stage.spot(sc - 1, sr + 2.2, 40, (s) => s.put(wetFloorSign(0), 0, 0).put(mopAndBucket(0), 1.2, 0.3, 30));
+    stage.spot(sc - 1, sr + 2.2, 40, (s) => s.put(wetFloorSign(0), 0, 0).put(mopAndBucket(0), 1.2, 0.3, 30).note('cradle_crane', 2.3, 0.6, { y: 0.04 }));
+    stage.spot(...turnAt(239, 1.4), 60, (s) => s.note('cradle_blanket', 0, 0, { y: 0.04 }));
+    stage.spot(...turnAt(317, 1.9), 20, (s) => s.note('cradle_wall', 0, 0, { y: 0.04 }));
+    stage.spot(...turnAt(406, -1.7), 200, (s) => s.put(nestInPram(), 0, 0).note('cradle_tally', 1.1, 0.3, { y: 0.04 }));
     for (const n of stage.map.mission!.stages.flatMap((s) => s.nests)) {
       stage.spot(n.at[0], n.at[1], n.at[0] * 40, (s) => {
         s.put(resinFloor(5.4, 4.8, Math.round(n.at[1])), 0, 0, 0, { solid: false }).put(eggCluster(3, Math.round(n.at[0])), 2.8, 1.2, 0, { solid: false });

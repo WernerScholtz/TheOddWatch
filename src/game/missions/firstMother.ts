@@ -46,7 +46,14 @@ export class FirstMother extends Growth {
 
   get worth(): number {
     if (this.calm) return 0;
+    // A quarter is gone: nothing more goes through before she has called
+    if (this.doing !== 'call' && this.a.hp / this.a.maxHp < this.patience) return 0.02;
     return this.doing === 'call' ? 1.5 : this.doing === 'down' ? 1.2 : 0.62;
+  }
+
+  /** A row of sentries does not impress her. Somebody has to come and see her in person. */
+  get machines(): number {
+    return 0.2;
   }
 
   get exposed(): boolean {

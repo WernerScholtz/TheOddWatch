@@ -1,0 +1,63 @@
+import type { CrewNote } from '../notes';
+
+/** Two parties were here before: people with spears, for nine hundred years, and people with a cool box, for one afternoon */
+export const lowtide: CrewNote[] = [
+  {
+    id: 'lowtide_list',
+    kind: 'printout',
+    title: 'Survey four, equipment and results',
+    from: 'A. Crane, for the company',
+    when: 'The date has been cut out',
+    body: `Flags, 12. Used: 6.
+Lunch, 5. Used: 5.
+Cool box, 1. Used: see below.
+
+Result: one (1) item, collected. Forty centimetres. It was under a heap of weed and somebody's shed skin, out of the wind.
+
+I have put down that nobody was with it.
+
+It was warm. The weed was warm as well. I have not put that down.`,
+  },
+  {
+    id: 'lowtide_card',
+    kind: 'paper',
+    title: 'Postcard, never sent',
+    from: 'Somebody from survey four',
+    body: `Dear Mum,
+
+You would hate it here. The sun does not go down and there is sand in everything.
+
+There are harps on the beach as big as churches. Nobody plays them, so I had a go. It took me and Dev both to pull one string. It made my teeth hum. Mr Crane told us off.
+
+About a minute later something a long way off sang the same note back.
+
+We left before pudding.
+
+Love, J.`,
+  },
+  {
+    id: 'lowtide_spear',
+    kind: 'recording',
+    title: 'Marks cut into a spear, read by Solaris',
+    from: 'Walks-After\'s people',
+    when: 'Nine hundred years ago, or so',
+    body: `Solaris: This one for the first queen. This one for her daughter. This one for the daughter of the daughter.
+Solaris: Then there is a long row of small ones. They have stopped writing down for whom.
+Solaris: The last line is cut deeper. "We have spears left. We have run out of songs we like."
+Solaris: I have turned the recorder off now. No. Now.`,
+  },
+  {
+    id: 'lowtide_floor',
+    kind: 'sticky',
+    title: 'Note under a stone',
+    from: 'PATCH',
+    when: 'Today',
+    body: `WET FLOOR.
+
+ALL OF IT.
+
+I STARTED ON THE LEFT. IT CAME BACK. I HAVE NEVER MET A PUDDLE WITH THIS MUCH AMBITION.
+
+I AM LEAVING THE MOP HERE OVERNIGHT, SO THAT IT KNOWS I AM SERIOUS.`,
+  },
+];

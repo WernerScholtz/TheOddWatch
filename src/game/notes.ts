@@ -1,5 +1,6 @@
 import type { MapId } from '../types';
 import { MAP_MAP, mapsOf } from './maps';
+import { MISSIONS } from './missions';
 import { SECTORS } from './sectors';
 import { NOTES } from './notes/index';
 
@@ -38,9 +39,11 @@ export const findNote = (map: MapId, id: string): CrewNote | null => notesOf(map
 
 /** Maps that have notes, in deck plan order. A retired map stays while the player still owns something from it */
 export function mapsWithNotes(): MapId[] {
-  return SECTORS.flatMap((s) => [...new Set([...mapsOf(s.id).map((m) => m.mapId), ...(Object.keys(NOTES) as MapId[]).filter((id) => MAP_MAP[id].id === s.id && foundOn(id) > 0)])]).filter(
+  const aboard = SECTORS.flatMap((s) => [...new Set([...mapsOf(s.id).map((m) => m.mapId), ...(Object.keys(NOTES) as MapId[]).filter((id) => MAP_MAP[id].id === s.id && foundOn(id) > 0)])]).filter(
     (id) => notesOf(id).length > 0
   );
+  // Nobody is told of a place before they have been there
+  return [...aboard, ...MISSIONS.map((m) => m.mapId).filter((id) => foundOn(id) > 0)];
 }
 
 // ---------- What the player has found: keepsakes, kept apart from the run ----------

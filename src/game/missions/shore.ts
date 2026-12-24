@@ -104,7 +104,7 @@ export const shore = defineMission({
           { at: [34, 39.4], litters: [['stalker', 'stalker', 'drone', 'drone'], ['squid', 'squid'], ['juggernaut']] },
         ],
         stalks: [[43, 27.4]],
-        hp: 9.4,
+        hp: 8,
         bounty: 0.45,
       },
       {
@@ -114,15 +114,15 @@ export const shore = defineMission({
         camp: [37.4, 31.4],
         opens: ['pools'],
         nests: [
-          { at: [60.6, 26.4], litters: [['drone', 'drone', 'drone', 'drone', 'spitter'], ['juggernaut', 'drone', 'drone'], ['stalker', 'stalker', 'stalker']], every: 9 },
-          { at: [55.2, 43], litters: [['squid', 'squid', 'squid'], ['stalker', 'stalker', 'drone', 'drone']], every: 10 },
+          { at: [60.6, 26.4], litters: [['drone', 'drone', 'drone', 'drone', 'spitter'], ['juggernaut', 'drone', 'drone'], ['stalker', 'stalker', 'stalker']], every: 9, tough: 0.75 },
+          { at: [55.2, 43], litters: [['squid', 'squid', 'squid'], ['stalker', 'stalker', 'drone', 'drone']], every: 10, tough: 0.75 },
         ],
         stalks: [[59.4, 32.6]],
         marks: [
           { at: [51.4, 17.6], yaw: 0, wakes: ['stalker', 'stalker', 'stalker', 'drone', 'drone'] },
           { at: [50.6, 42.2], yaw: 200, wakes: ['juggernaut', 'spitter', 'spitter'] },
         ],
-        hp: 10.4,
+        hp: 8.6,
         bounty: 0.45,
       },
       {
@@ -137,7 +137,7 @@ export const shore = defineMission({
           { at: [82.8, 44.6], litters: [['stalker', 'stalker', 'stalker'], ['spitter', 'drone', 'drone', 'drone'], ['juggernaut']], every: 9 },
         ],
         lashes: LASHES,
-        hp: 11.4,
+        hp: 8.8,
         bounty: 0.45,
       },
       {
@@ -146,12 +146,12 @@ export const shore = defineMission({
         task: 'Tune the great harp under the cliff',
         camp: [78, 28],
         nests: [
-          { at: [71.6, 22.4], litters: [['drone', 'drone', 'drone', 'drone', 'drone'], ['juggernaut', 'spitter']], every: 8 },
-          { at: [84.4, 23], litters: [['stalker', 'stalker', 'stalker', 'stalker'], ['squid', 'squid', 'squid']], every: 8 },
+          { at: [71.6, 22.4], litters: [['drone', 'drone', 'drone', 'drone', 'drone'], ['juggernaut', 'spitter']], every: 8, tough: 0.8 },
+          { at: [84.4, 23], litters: [['stalker', 'stalker', 'stalker', 'stalker'], ['squid', 'squid', 'squid']], every: 8, tough: 0.8 },
         ],
         stalks: [[71.4, 28.4], [83.4, 12.4]],
         marks: [{ at: [78, 12], yaw: 0, wakes: ['matriarch', 'drone', 'drone', 'drone', 'drone'] }],
-        hp: 12.6,
+        hp: 10,
         bounty: 0.45,
       },
     ],

@@ -23,16 +23,16 @@ function landing(stage: Stage): void {
     s.light(0, 2, 3.4, 0xffd8a0, 5, 11);
   });
   stage.spot(9.4, 32, 200).put(chute(4.4, 2), 0, 0, 0, { solid: false });
-  stage.spot(15.4, 31.4, 30, (s) => s.put(dayOut(), 0, 0));
+  stage.spot(15.4, 31.4, 30, (s) => s.put(dayOut(), 0, 0).note('lowtide_card', 1.9, 1.3, { y: 0.04 }));
   stage.spot(6, 28.8, 90, (s) => s.put(pavementBoard('Shore leave.\nBack by tide.\nPlease do not\nfeed the sea.'), 0, 0).put(mopAndBucket(0), 1.5, 0.2, 30));
-  stage.spot(24.4, 36.4, 160).put(wetFloorSign(0), 0, 0);
+  stage.spot(24.4, 36.4, 160, (s) => s.put(wetFloorSign(0), 0, 0).note('lowtide_floor', 0.9, 0.5, { y: 0.04 }));
 }
 
 /** One fire, two tents, and more spears than there were hands left to carry them home */
 function hunters(stage: Stage): void {
   stage.spot(23.4, 16.6, 8, (s) => {
     s.put(hideTent(1), -2.4, -0.4, 14).put(hideTent(2), 2, -0.9, -12).put(boneFire(1), 0.2, 2.2);
-    s.put(spearRack(6, 1), 5.6, -0.2, -8);
+    s.put(spearRack(6, 1), 5.6, -0.2, -8).note('lowtide_spear', 5.4, 1.3, { y: 0.04 });
   });
   stage.spot(48.6, 21, 60, (s) => s.put(hideTent(3), 0, 0, 0).put(boneFire(2), 0.6, 2.6));
   stage.spot(73, 29.8, -60, (s) => s.put(spearRack(4, 3), 0, 0));
@@ -62,7 +62,7 @@ function queens(stage: Stage): void {
 
 function people(stage: Stage): void {
   for (const [i, [c, r]] of [[20.6, 34], [30.4, 36.6], [42.4, 27.6], [49, 33.2], [60, 24.4]].entries()) stage.spot(c, r, i * 50).put(surveyFlag(i + 1), 0, 0, 0, { roll: (i % 3) * 6 - 6 });
-  stage.spot(61.4, 26, -70, (s) => s.put(eggBox(), 0, 0).put(surveyFlag(6), 1.1, -0.4, 40, { roll: 11 }));
+  stage.spot(61.4, 26, -70, (s) => s.note('lowtide_list', -1.3, 1, { y: 0.04 }).put(eggBox(), 0, 0).put(surveyFlag(6), 1.1, -0.4, 40, { roll: 11 }));
 }
 
 /** Things that grow and lie along the edge of the water, all the way round */

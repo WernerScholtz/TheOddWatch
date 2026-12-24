@@ -34,6 +34,11 @@ export abstract class Growth {
   /** 0 to 1: share of a hit that counts */
   abstract get worth(): number;
 
+  /** How much of that counts when it comes from a defense, not from a hand */
+  get machines(): number {
+    return 1;
+  }
+
   /** Something a gun would aim at now */
   get exposed(): boolean {
     return this.awake;
@@ -111,6 +116,9 @@ export abstract class Growth {
 const OPEN_FOR = 3.4;
 const BIRTH_AT = 0.7;
 const BIRTH_EVERY = 0.34;
+/** A nest that nobody has come near takes its time */
+const ROUSED_AT = 36;
+const DROWSY = 0.42;
 
 /** Opens, lets a litter out, shuts again. The longer it is left alone, the more often. */
 export class Nest extends Growth {
@@ -145,7 +153,8 @@ export class Nest extends Growth {
   protected live(dt: number): void {
     const { a, host, plan, pose } = this;
     this.t += dt;
-    this.wait -= dt;
+    const roused = this.open || a.sinceHit < 8 || this.far(host.player.x, host.player.z) < ROUSED_AT;
+    this.wait -= roused ? dt : dt * DROWSY;
     if (!this.open && this.wait <= 0) {
       this.open = true;
       this.opened++;

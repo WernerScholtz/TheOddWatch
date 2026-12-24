@@ -6,12 +6,15 @@ import { bridge } from './bridge';
 import { clover } from './clover';
 import { commons } from './commons';
 import { corner } from './corner';
+import { cradle } from './cradle';
 import { cryo } from './cryo';
 import { dock } from './dock';
+import { gullet } from './gullet';
 import { horseshoe } from './horseshoe';
 import { hourglass } from './hourglass';
 import { hydroponics } from './hydroponics';
 import { islands } from './islands';
+import { lowtide } from './lowtide';
 import { nautilus } from './nautilus';
 import { nest } from './nest';
 import { quarters } from './quarters';
@@ -39,4 +42,7 @@ export const NOTES: Partial<Record<MapId, CrewNote[]>> = {
   horseshoe,
   nest,
   islands,
+  gullet,
+  lowtide,
+  cradle,
 };
