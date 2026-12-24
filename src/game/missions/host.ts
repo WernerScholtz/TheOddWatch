@@ -21,6 +21,8 @@ export interface MissionHost {
   /** Lies on the ground, being started again */
   playerDown(): boolean;
   fighting(): boolean;
+  /** A stage is being laid out: what is born from now on is as tough as it says. Returns how much more it can take than its species says */
+  stage(n: number): number;
   spawn(species: AlienSpeciesId, x: number, z: number): AlienEntity;
   /** Falls over dead, without a reward */
   fell(a: AlienEntity): void;

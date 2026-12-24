@@ -256,7 +256,7 @@ export function pauseMarkup(snap: HudSnapshot): string {
   return `
     <div class="tt pm interactive" role="dialog" aria-modal="true" aria-label="Paused">
       <h1>Paused</h1>
-      <p class="pm-where">${esc(snap.placeName ?? snap.playerZone)}, wave ${snap.wave} of ${snap.maxWaves}. Core at ${Math.round((snap.coreHp / Math.max(1, snap.coreMaxHp)) * 100)}%.</p>
+      <p class="pm-where">${esc(snap.placeName ?? snap.playerZone)}, ${snap.mission ? 'stage' : 'wave'} ${snap.wave} of ${snap.maxWaves}. ${snap.mission ? 'Crumb' : 'Core'} at ${Math.round((snap.coreHp / Math.max(1, snap.coreMaxHp)) * 100)}%.</p>
       <nav class="tt-menu">
         <button class="lead" data-act="pause-resume">Resume</button>
         <button data-act="pause-open-settings">Settings</button>

@@ -226,7 +226,8 @@ export class PlayHud {
     this.set('pips', `m${m.stage}/${m.stages}/${s.waveActive}`, () => {
       this.el('pips').innerHTML = Array.from({ length: m.stages }, (_, i) => `<i class="${i + 1 < m.stage ? 'done' : i + 1 === m.stage ? (s.waveActive ? 'now' : 'next') : ''}"></i>`).join('');
     });
-    this.html('waveLine', prep ? `Next: ${esc(m.title)}` : esc(m.title));
+    // The big bar says who it is
+    this.html('waveLine', prep ? `Next: ${esc(m.title)}` : s.bossInfo ? '' : esc(m.title));
     this.set('urgent', '', () => this.el('waveLine').classList.remove('urgent'));
     this.set('next', '', () => (this.el('next').innerHTML = ''));
     const steps = m.total > 1 || m.goal === 'nests' ? `${m.step} ${m.done} of ${m.total}` : m.step;

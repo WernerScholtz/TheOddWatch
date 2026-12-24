@@ -100,8 +100,8 @@ export const shore = defineMission({
         task: 'Two nests lie between the pools. Destroy them',
         camp: [12.6, 27],
         nests: [
-          { at: [38.8, 18.4], litters: [['drone', 'drone', 'drone', 'drone', 'drone'], ['stalker', 'stalker', 'stalker'], ['spitter', 'drone', 'drone']] },
-          { at: [34, 39.4], litters: [['stalker', 'stalker', 'drone', 'drone'], ['squid', 'squid'], ['juggernaut']] },
+          { at: [38.8, 18.4], litters: [['drone', 'drone', 'drone', 'drone', 'drone'], ['stalker', 'stalker', 'stalker'], ['spitter', 'drone', 'drone']], tough: 0.65 },
+          { at: [34, 39.4], litters: [['stalker', 'stalker', 'drone', 'drone'], ['squid', 'squid'], ['juggernaut']], tough: 0.65 },
         ],
         stalks: [[43, 27.4]],
         hp: 8,
@@ -114,8 +114,8 @@ export const shore = defineMission({
         camp: [37.4, 31.4],
         opens: ['pools'],
         nests: [
-          { at: [60.6, 26.4], litters: [['drone', 'drone', 'drone', 'drone', 'spitter'], ['juggernaut', 'drone', 'drone'], ['stalker', 'stalker', 'stalker']], every: 9, tough: 0.75 },
-          { at: [55.2, 43], litters: [['squid', 'squid', 'squid'], ['stalker', 'stalker', 'drone', 'drone']], every: 10, tough: 0.75 },
+          { at: [60.6, 26.4], litters: [['drone', 'drone', 'drone', 'drone', 'spitter'], ['juggernaut', 'drone', 'drone'], ['stalker', 'stalker', 'stalker']], every: 9, tough: 0.8 },
+          { at: [55.2, 43], litters: [['squid', 'squid', 'squid'], ['stalker', 'stalker', 'drone', 'drone']], every: 10, tough: 0.8 },
         ],
         stalks: [[59.4, 32.6]],
         marks: [
@@ -133,8 +133,8 @@ export const shore = defineMission({
         road: [[56, 29], [61.6, 30.4], [65.4, 34.6], [69.6, 39.4], [74.4, 40.8], [78, 38], [78, 30.4]],
         opens: ['tide', 'island'],
         nests: [
-          { at: [69, 47.6], litters: [['drone', 'drone', 'drone', 'drone'], ['squid', 'squid']], every: 9 },
-          { at: [82.8, 44.6], litters: [['stalker', 'stalker', 'stalker'], ['spitter', 'drone', 'drone', 'drone'], ['juggernaut']], every: 9 },
+          { at: [69, 47.6], litters: [['drone', 'drone', 'drone', 'drone'], ['squid', 'squid']], every: 9, tough: 0.7 },
+          { at: [82.8, 44.6], litters: [['stalker', 'stalker', 'stalker'], ['spitter', 'drone', 'drone', 'drone'], ['juggernaut']], every: 9, tough: 0.7 },
         ],
         lashes: LASHES,
         hp: 8.8,

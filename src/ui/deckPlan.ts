@@ -27,6 +27,8 @@ const PLACE: Record<ShipSectorId, [number, number, number]> = {
   atrium: [55, 50, 22],
 };
 
+const isMission = (id: SectorId): id is MissionId => id in MISSION_BRIEF;
+
 const BRIEF: Record<ShipSectorId, string> = {
   airlock: 'Where the freight comes in. Lately the freight has legs.',
   cryo: 'Forty thousand sleepers behind frosted glass. Try not to wake them.',
@@ -61,7 +63,6 @@ function mapChooser(maps: MapSummaryHud[]): string {
 }
 
 export function deckPlanMarkup(snap: HudSnapshot, everything: SectorSummaryHud[], sel: SectorSummaryHud): string {
-  const isMission = (id: SectorId): id is MissionId => id in MISSION_BRIEF;
   const all = everything.filter((s) => !isMission(s.id));
   const missions = everything.filter((s) => isMission(s.id));
   const away = isMission(sel.id);
@@ -187,7 +188,7 @@ export function titleMarkup(snap: HudSnapshot, picking: boolean): string {
         <button class="tt-back" data-title-view="main">Back</button>
       </div>`
     : `<nav class="tt-menu">
-        ${save ? `<button class="lead" data-act="continue-game">Continue<small>${esc(save.placeName)}, wave ${save.wave}</small></button>` : ''}
+        ${save ? `<button class="lead" data-act="continue-game">Continue<small>${esc(save.placeName)}, ${isMission(save.sectorId) ? 'stage' : 'wave'} ${save.wave}</small></button>` : ''}
         <button class="${save ? '' : 'lead'}" data-title-view="new">New game</button>
         <button data-act="open-staging">Deck plan</button>
         <button data-act="open-tree">Upgrades</button>

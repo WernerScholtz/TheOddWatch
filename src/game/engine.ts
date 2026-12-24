@@ -3936,6 +3936,13 @@ export class XenocryptEngine {
       player: this.playerPos,
       playerDown: () => this.playerDownTimer > 0,
       fighting: () => this.waveActive,
+      stage: (n) => {
+        const def = this.activeSector.waves[n - 1];
+        this.activeWaveHpScale = def.hpScale ?? 1;
+        this.activeWaveSpeedScale = def.speedScale ?? 1;
+        this.activeWaveBountyScale = def.bountyScale ?? 1;
+        return DIFFICULTY_MAP[this.difficulty].hp * this.activeWaveHpScale;
+      },
       spawn: (species, x, z) => {
         const a = this.spawnAlien(species, x, z);
         if (ALIEN_SPECIES[species].rooted) this.lightPool.captureLights(a.rig.root);
@@ -7868,6 +7875,8 @@ export class XenocryptEngine {
       const a = this.aliens[i];
       if (ALIEN_SPECIES[a.species].rooted) {
         this.tickStatus(a, dt);
+        // Rooted ones are met when somebody comes near them, not from the other end of the map
+        if (!a.dead && !this.introCooldown && Math.hypot(a.pos.x - this.playerPos.x, a.pos.z - this.playerPos.z) < 44) this.maybeIntroduce(a);
         if (this.mission?.drive(a, dt) ?? true) continue;
         this.lightPool.releaseRoot(a.rig.root);
         this.gameplayGroup.remove(a.rig.root);

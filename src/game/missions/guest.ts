@@ -103,8 +103,8 @@ export const guest = defineMission({
         task: 'Two nests sit in its throat. Destroy them',
         camp: [10, 12],
         nests: [
-          { at: [36, 9.2], litters: [['drone', 'drone', 'drone', 'drone'], ['stalker', 'stalker'], ['drone', 'drone', 'drone', 'stalker']] },
-          { at: [25, 24.8], litters: [['drone', 'drone', 'drone'], ['spitter', 'drone', 'drone'], ['stalker', 'stalker']] },
+          { at: [36, 9.2], litters: [['drone', 'drone', 'drone', 'drone'], ['stalker', 'stalker'], ['drone', 'drone', 'drone', 'stalker']], tough: 0.65 },
+          { at: [25, 24.8], litters: [['drone', 'drone', 'drone'], ['spitter', 'drone', 'drone'], ['stalker', 'stalker']], tough: 0.65 },
         ],
         hp: 6.2,
         bounty: 0.5,
@@ -115,7 +115,7 @@ export const guest = defineMission({
         task: 'Three hooks hold on to the ark. Set a charge on each, then keep away',
         camp: [41, 14.4],
         opens: ['jaw'],
-        nests: [{ at: [63, 20.6], litters: [['stalker', 'stalker', 'drone', 'drone'], ['squid', 'squid'], ['juggernaut']], every: 9, most: 10 }],
+        nests: [{ at: [63, 20.6], litters: [['stalker', 'stalker', 'drone', 'drone'], ['squid', 'squid'], ['juggernaut']], every: 9, most: 10, tough: 0.8 }],
         stalks: [[69.4, 11]],
         marks: [
           { at: [63.6, 7.2], yaw: 0, wakes: ['stalker', 'stalker', 'drone', 'drone', 'drone'] },
@@ -132,9 +132,9 @@ export const guest = defineMission({
         camp: [58.4, 36.2],
         opens: ['gullet'],
         nests: [
-          { at: [50, 45.6], litters: [['spitter', 'drone', 'drone', 'drone'], ['juggernaut', 'drone', 'drone'], ['spitter', 'spitter']], tough: 0.75 },
-          { at: [65, 49], litters: [['stalker', 'stalker', 'stalker'], ['squid', 'squid', 'drone', 'drone']], tough: 0.75 },
-          { at: [35, 46], litters: [['drone', 'drone', 'drone', 'drone', 'drone'], ['stalker', 'stalker'], ['squid', 'squid']], tough: 0.75 },
+          { at: [50, 45.6], litters: [['spitter', 'drone', 'drone', 'drone'], ['juggernaut', 'drone', 'drone'], ['spitter', 'spitter']], tough: 0.9 },
+          { at: [65, 49], litters: [['stalker', 'stalker', 'stalker'], ['squid', 'squid', 'drone', 'drone']], tough: 0.9 },
+          { at: [35, 46], litters: [['drone', 'drone', 'drone', 'drone', 'drone'], ['stalker', 'stalker'], ['squid', 'squid']], tough: 0.9 },
         ],
         stalks: [[41, 41.4], [58.6, 50.4]],
         hp: 7.2,

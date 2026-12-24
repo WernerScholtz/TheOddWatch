@@ -77,7 +77,7 @@ const HANG_SECONDS = 4;
 /** How far under a hook in the ceiling the feet are, and under one in a wall */
 const BELOW_BEAM = 2.75;
 const BELOW_WALL = 1.8;
-const small = (a: AlienEntity): boolean => a.species !== 'juggernaut' && a.species !== 'matriarch';
+const small = (a: AlienEntity): boolean => a.species !== 'juggernaut' && a.species !== 'matriarch' && !ALIEN_SPECIES[a.species].rooted;
 
 export class Shift {
   who: CharacterId = 'patch';
@@ -221,7 +221,7 @@ export class Shift {
       else if (a.species === 'juggernaut') host.launch(a, dir.x, dir.z, 13, 5);
       host.damage(a, stats.ram * host.power(), { kind: 'ram', key: 'ram_duchess', dirX: dir.x, dirZ: dir.z });
       // Four tons against forty
-      if (a.species === 'matriarch') {
+      if (a.species === 'matriarch' || ALIEN_SPECIES[a.species].rooted) {
         a.stunTimer = Math.max(a.stunTimer, 0.6);
         host.shake(1);
         go = false;

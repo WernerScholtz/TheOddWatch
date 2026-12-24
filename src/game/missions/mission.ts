@@ -15,8 +15,8 @@ import type { DoorPlan, MarkPlan, MissionDef, MissionHud, MissionMark, Spot, Sta
 
 /** Most aliens on their feet at once */
 const CROWD = 34;
-/** How much more a nest can take than its species says */
-const NEST_TOUGH = 2;
+/** The First Mother has the health of a legend. This is how much of it is patience */
+const PATIENCE = 0.35;
 /** Metres from anything a stage is about, beyond which a defense is of no use to it */
 const USEFUL = 46;
 /** From how far one can set a charge */
@@ -148,10 +148,11 @@ export class Mission {
 
   private grow(s: StagePlan): void {
     const { host } = this;
+    const scale = host.stage(this.stage);
     const add = (species: 'brood' | 'stalk' | 'lash' | 'mother', at: Spot, tough: number, make: (a: AlienEntity) => Growth, face?: Spot): void => {
       const [x, z] = this.at(at);
       const a = host.spawn(species, x, z);
-      a.maxHp = Math.round(a.maxHp * tough);
+      a.maxHp = Math.round(ALIEN_SPECIES[species].hp * scale * tough);
       a.hp = a.maxHp;
       const [bx, bz] = face ? this.at(face) : [this.bucket.pos.x, this.bucket.pos.z];
       a.yaw = Math.atan2(bx - x, bz - z);
@@ -160,13 +161,13 @@ export class Mission {
       this.growths.push(g);
       this.byAlien.set(a.id, g);
     };
-    for (const n of s.nests) add('brood', n.at, NEST_TOUGH * (n.tough ?? 1), (a) => new Nest(host, a, n, (nest, species, x, z) => this.bear(nest, species, x, z)));
+    for (const n of s.nests) add('brood', n.at, n.tough ?? 1, (a) => new Nest(host, a, n, (nest, species, x, z) => this.bear(nest, species, x, z)));
     for (const at of s.stalks ?? []) add('stalk', at, 1, (a) => new Stalk(host, a));
-    for (const at of s.lashes ?? []) add('lash', at, 1, (a) => new Lash(host, a));
+    for (const at of s.lashes ?? []) add('lash', at, 0.6, (a) => new Lash(host, a));
     // She sits there from the beginning, where one can see her from the way down
     const last = this.def.stages.find((o) => o.goal === 'boss');
     if (last && this.count(FirstMother).length === 0) {
-      add('mother', last.marks![0].at, last.hp / s.hp, (a) => new FirstMother(host, a, (sp, x, z) => this.wander(sp, x, z)), last.camp);
+      add('mother', last.marks![0].at, (PATIENCE * last.hp) / s.hp, (a) => new FirstMother(host, a, (sp, x, z) => this.wander(sp, x, z)), last.camp);
     }
   }
 
