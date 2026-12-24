@@ -75,4 +75,10 @@ export function markFound(map: MapId, id: string): void {
   }
 }
 
+/** How much of what lies about on the ship has been read */
+export function readAboard(): { read: number; all: number } {
+  const ids = SECTORS.flatMap((s) => mapsOf(s.id).map((m) => m.mapId));
+  return { read: ids.reduce((n, m) => n + foundOn(m), 0), all: ids.reduce((n, m) => n + notesOf(m).length, 0) };
+}
+
 export const foundOn = (map: MapId): number => notesOf(map).filter((n) => isFound(map, n.id)).length;

@@ -9,6 +9,8 @@ import { crewMarkup } from './crewView';
 import { deckPlanMarkup, difficultyName, titleMarkup } from './deckPlan';
 import { fitNote } from './noteSheet';
 import { noteByKey, notesSignature, notesTabLabel, notesTabMarkup } from './notesTab';
+import { mountPatches, patchCard, quiltMarkup, quiltSignature, quiltTabLabel } from './quiltPage';
+import type { PatchId } from '../game/patchwork';
 import { hudZoom } from '../game/overview';
 import { PlayHud } from './playHud';
 import { SectorPlans } from './sectorPlans';
@@ -45,7 +47,7 @@ interface CampaignEngineHooks {
   dismissRadio?: () => void;
 }
 
-type StagingTab = 'briefing' | 'crew' | 'upgrades' | 'notes' | 'settings';
+type StagingTab = 'briefing' | 'crew' | 'upgrades' | 'notes' | 'quilt' | 'settings';
 
 const FPS_STORAGE_KEY = 'oddwatch.showFps';
 
@@ -74,6 +76,8 @@ export class HudRenderer {
   private crewPick: CharacterId | null = null;
   /** The found note being read in the notes tab */
   private noteOpen: string | null = null;
+  /** The patch being looked at on the quilt */
+  private patchPick: PatchId | null = null;
   private stagingSelectedSector: SectorId | null = null;
   private prevClearReportSig = '';
   private rebindingAction: KeyBindAction | null = null;
@@ -164,6 +168,11 @@ export class HudRenderer {
     this.rebindingAction = null;
     this.engine.setKeyCaptureActive(false);
     this.forceRerender();
+  }
+
+  /** Whether chapter two may be talked about */
+  private ashore(snap: HudSnapshot): boolean {
+    return Boolean(snap.showcaseAllSectorsUnlocked || snap.unlockedSectors?.some(isMission));
   }
 
   private forceRerender(): void {
@@ -326,6 +335,7 @@ export class HudRenderer {
         ALL_UPGRADES.filter((n) => n.branch === 'personal').map((n) => this.engine.upgrades.getRank(n.id)).join(''),
         this.noteOpen,
         notesSignature(),
+        quiltSignature(),
         selectedId,
         this.settingsTab,
         this.rebindingAction,
@@ -460,6 +470,8 @@ export class HudRenderer {
       tabContentHtml = crewMarkup(snap, this.crewPick ?? snap.character, this.engine.upgrades);
     } else if (tabId === 'notes') {
       tabContentHtml = notesTabMarkup(this.noteOpen);
+    } else if (tabId === 'quilt') {
+      tabContentHtml = quiltMarkup(this.patchPick, this.ashore(snap));
     } else {
       tabContentHtml = settingsMarkup(snap, this.settingsView());
     }
@@ -475,7 +487,7 @@ export class HudRenderer {
 
     const tab = (id: StagingTab, label: string): string =>
       `<button type="button" role="tab" aria-selected="${tabId === id}" class="${tabId === id ? 'on' : ''}" data-staging-tab="${id}">${label}</button>`;
-    const tabsHtml = tab('briefing', 'Deck plan') + tab('crew', `Watch ${snap.joined.length}/${CHARACTERS.length}`) + tab('upgrades', `Upgrades ${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks}`) + tab('notes', notesTabLabel()) + tab('settings', 'Settings');
+    const tabsHtml = tab('briefing', 'Deck plan') + tab('crew', `Watch ${snap.joined.length}/${CHARACTERS.length}`) + tab('upgrades', `Upgrades ${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks}`) + tab('notes', notesTabLabel()) + tab('quilt', quiltTabLabel()) + tab('settings', 'Settings');
 
     // Keep the existing overlay root mounted across clicks/updates so the fade animation
     // and backdrop-filter never disappear & reappear (flicker).
@@ -574,6 +586,19 @@ export class HudRenderer {
         this.forceRerender();
         this.contentEl.querySelector<HTMLElement>(`[data-note="${this.noteOpen}"]`)?.focus({ preventScroll: true });
       };
+    });
+    mountPatches(this.contentEl);
+    this.contentEl.querySelectorAll<HTMLElement>('[data-pick-patch]').forEach((el) => {
+      const show = (): void => {
+        const id = el.dataset.pickPatch as PatchId;
+        const card = this.contentEl.querySelector<HTMLElement>('.qp-card');
+        if (id === this.patchPick || !card || !this.currentSnap) return;
+        this.patchPick = id;
+        this.contentEl.querySelectorAll('[data-pick-patch]').forEach((f) => f.setAttribute('aria-pressed', String(f === el)));
+        card.innerHTML = patchCard(id, this.ashore(this.currentSnap));
+        mountPatches(card);
+      };
+      el.onpointerenter = el.onfocus = el.onclick = show;
     });
     const slot = this.contentEl.querySelector<HTMLElement>('.ns-slot');
     if (slot) fitNote(slot, 64);

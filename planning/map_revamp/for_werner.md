@@ -87,6 +87,10 @@ Maps with a street or a garden have birds: Eddo's racing pigeons, two hundred ye
 
 Press `P` for the souvenir camera. Everything stops, and you can walk round the scene, choose a film and a paper frame, make Patch smile and save the picture. The maps have a lot in them that nobody sees during a wave, and this is the way to look at it. Hold `T` to let time run on slowly until the alien is where you want it. The file goes to your downloads, and Patch hangs a small print of the last five over his charging nook, on whatever map you play next.
 
+## A quilt
+
+There is a new page next to the notes: a quilt with thirty squares. On each is a chalk pattern of a patch, and doing what it asks for sews it on: ten skittles, a wave without a single defense, a wave without firing a shot, a pigeon on your head. They stay when you start a new game, and the quilt lies over Patch's cushion in his charging nook with what you have so far. Tell me which ones are too easy, too dull or missing: one is a line of text and a small drawing.
+
 ## With a controller
 
 Plug one in and press any button. Everything works with it, from the title to the souvenir camera: left stick walks, right stick looks, `RT` shoots, places and sells, `LT` is the ability, `A` jumps, `B` dashes, `X` uses, `Y` upgrades, left and right on the d-pad go through the defenses, down sells, up opens the upgrades, and **holding** up starts the wave. The prompts change to the buttons of your controller (Xbox, PlayStation or Nintendo) and back when you touch the mouse. Settings, Controls has the whole list and the turning speed.

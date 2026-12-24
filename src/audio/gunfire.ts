@@ -767,6 +767,24 @@ const RECIPES = {
       struck(t, { at: 0.085, lo: 1900, hi: 6400, modes: 5, decay: 0.006, level: 0.24 });
     }),
 
+  // An old sewing machine: it gets going, runs along one edge and stops, and somebody cuts the thread
+  sewing: (sr: number, rng: Rng): Take =>
+    close(sr, rng, 1.5, (t) => {
+      let at = 0;
+      for (let i = 0; i < 15; i++) {
+        const level = (i < 2 || i > 12 ? 0.6 : 0.9) * between(rng, 0.85, 1);
+        // The needle through the cloth, and the shuttle behind it
+        clack(t, at, level * 0.5, 0.62);
+        burst(t, { at: at + 0.004, lo: 260, hi: 1300, decay: 0.009, level: level * 0.55 });
+        struck(t, { at: at + 0.026, lo: 1500, hi: 5200, modes: 5, decay: 0.01, level: level * 0.26 });
+        at += i < 3 ? 0.105 - i * 0.012 : i > 11 ? 0.076 + (i - 11) * 0.014 : 0.066;
+      }
+      for (const [d, level] of [[0.12, 0.35], [0.165, 0.8]]) {
+        burst(t, { at: at + d, lo: 3200, hi: 11000, decay: 0.005, level });
+        struck(t, { at: at + d, lo: 2600, hi: 7600, modes: 6, decay: 0.02, level: level * 0.3 });
+      }
+    }),
+
   // Play pressed on an old recorder: lid, key, and the tape taking up its slack
   cassette: (sr: number, rng: Rng): Take =>
     close(sr, rng, 0.8, (t) => {

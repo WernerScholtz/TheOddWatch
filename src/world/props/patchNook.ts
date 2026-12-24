@@ -1,4 +1,5 @@
 import { pictureAt } from '../../game/album';
+import { drawQuilt } from '../../graphics/quilt';
 import { M, TINT } from '../stage/matter';
 import { type V3, prop } from '../stage/model';
 import { FONT, paper, tape, text } from '../stage/prints';
@@ -143,9 +144,12 @@ export const chargingNook = prop((m) => {
   strand(m, cord, 0.02, M.rubber(0x1f2226), { sides: 8, segs: 36 });
   m.box(0.09, 0.06, 0.12, DARK_IRON, { at: [0.18, 0.01, 0.68], rot: [0, 35, 0], bevel: 0.01 });
 
-  // Soft quilted cushion & folded wool blanket right under the charger (where he sits to charge)
+  // Soft cushion right under the charger (where he sits to charge)
   m.box(0.96, 0.14, 0.82, M.cloth(0x465c70, { rough: 0.92 }), { at: [-0.26, 0, 0.54], bevel: 0.055 });
-  m.box(0.84, 0.06, 0.68, M.cloth(0x7c463c, { rough: 0.94 }), { at: [-0.24, 0.12, 0.56], rot: [0, 6, 0], bevel: 0.025 });
+  // The quilt, with whatever has been sewn on it so far. New patches lie here from the next map on
+  const quilt = sharedPrint('patch-quilt', 576, 480, (g, pw, ph) => drawQuilt(g, pw, ph));
+  m.box(1.02, 0.05, 0.86, M.cloth(0x7c2f2a, { rough: 0.94 }), { at: [-0.22, 0.13, 0.6], rot: [0, 6, 0], bevel: 0.022 });
+  m.print(quilt, 0.98, 0.817, { at: [-0.22, 0.1825, 0.6], rot: [-90, 0, 6], tint: 0xa8a29c });
   // Little throw pillow with a stitched stripe
   m.box(0.36, 0.14, 0.28, M.cloth(0xb88f44), { at: [-0.54, 0.15, 0.3], rot: [-18, 16, 0], bevel: 0.045 });
 

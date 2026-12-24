@@ -73,6 +73,9 @@ export function markHit(ledger: Map<string, number>, key: string, now: number): 
   ledger.set(key, now);
 }
 
+/** Everything that has had a go at it in the last few seconds */
+export const hitBy = (ledger: Map<string, number>, now: number): string[] => [...ledger].filter(([k, t]) => now - t <= WINDOW && (k === 'gun' || LABELS[k])).map(([k]) => k);
+
 /** Reward for one kill, or null for a plain one */
 export function scoreKill(
   ledger: Map<string, number>,

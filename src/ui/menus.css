@@ -490,6 +490,9 @@
 .dp-map:has(.dp-report) :is([data-select-sector='atrium'], [data-select-sector='airlock']) .dp-art {
   height: 96px;
 }
+.dp-map:has(.dp-more) .dp-ship { min-height: 330px; }
+.dp-map:has(.dp-more) .dp-art { height: 40px; }
+.dp-map:has(.dp-more) :is([data-select-sector='atrium'], [data-select-sector='airlock']) .dp-art { height: 74px; }
 .dp-tour {
   display: flex;
   align-items: center;
@@ -651,8 +654,9 @@
 }
 .dp-report {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 26px;
+  gap: 12px 26px;
   padding: 14px 22px;
   background: var(--plate);
 }
@@ -667,6 +671,9 @@
 .dp-grade.g-S { color: var(--amber); }
 .dp-grade.g-A { color: var(--green); }
 .dp-grade.g-C { color: #c98b74; }
+.dp-report > div:nth-child(2) {
+  flex: 1 1 0;
+}
 .dp-report h3 {
   font: 700 29px/1 var(--font-display);
 }
@@ -1539,11 +1546,17 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  max-width: 330px;
 }
 .dp-joins img {
-  width: 92px;
-  height: 92px;
+  width: 66px;
+  height: 66px;
+}
+/* Second row of a report: who came, and what there is to sew on */
+.dp-more {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  flex-basis: 100%;
 }
 .dp-joins b {
   display: block;

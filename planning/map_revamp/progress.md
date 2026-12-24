@@ -118,6 +118,14 @@ Everything on the deck was nailed to it. Now 30 to 45 things per map are not: `s
 
 - `src/world/dressing/firstSteps.ts`: the first picture of every map was a wide bare floor. It has to stay free, so what lies there is flat: the ship's crest that Patch was halfway through mopping (airlock), a nautilus with a chamber for every ten years (nautilus), a cast plate with the hands of the first shift (smelter), a sunflower (hydroponics), a compass (horseshoe, atrium), a chess board for night shift against day shift (hourglass), a zebra crossing (corner), and so on. To look at all of them: deploy, skip the arrival, `snap`.
 
+## The quilt
+
+- Thirty patches (`src/game/patchwork.ts`), drawn as flat shapes and sewn by `src/graphics/embroidery.ts` in about 4 ms each. Story: Inge Halloran drew a pattern for everything worth a patch and the First Watch never got round to most of them.
+- Some are there to make people play differently: a wave without a single defense, a wave without a shot, five different things on one alien, a sector with each of the four.
+- To look at all of them at once: `import('/src/graphics/embroidery.ts')` in a `tools/shoot.mjs` script, `sew(MOTIFS[id])` for each.
+- On the way: a fall into a pit was counted as the last hit of whoever threw (`hitKey`), so a plain fall paid as "Skeet shot" and two-part falls paid nothing. Its key is `pit` now.
+- The report of a held sector has a second row for whoever joins and what is new on the quilt. With four new things, a new face and patches in one row it had fallen to pieces.
+
 ## Controller
 
 - `src/game/pad/`. Sticks have a round dead middle, the right one turns finer near the middle and quicker after 0.4 s right at the edge. "Steady hand" slows the crosshair to 42 % over an alien it can see and lets it lean along with it (`underCrosshair` in the engine, 0.03 ms).

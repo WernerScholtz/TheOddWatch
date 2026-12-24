@@ -62,7 +62,7 @@ import { PadControl, type PadHost, type PadTarget } from './pad/control';
 import { PhotoMode } from './photoMode';
 import { SurfaceHits } from '../entities/surfaceHits';
 import type { SurfaceTouch } from '../world/drawnSurfaces';
-import { type CrewNote, type NoteKind, findNote, isFound, markFound } from './notes';
+import { type CrewNote, type NoteKind, findNote, isFound, markFound, readAboard } from './notes';
 import { CrewNotes } from '../entities/crewNotes';
 import type { NoteSpot } from '../world/noteSpots';
 import { ALL_UPGRADES, UpgradeState } from './upgrades';
@@ -145,7 +145,8 @@ import {
   type VortexEntity,
 } from './combatTypes';
 import type { DungeonVisuals } from '../world/dungeon';
-import { markHit, scoreKill, streakAt, type ComboAward } from './combos';
+import { hitBy, markHit, scoreKill, streakAt, type ComboAward } from './combos';
+import { PATCHES, type PatchDef, type PatchId, Sewing, sewnCount } from './patchwork';
 import { ShaderKeep } from '../graphics/shaderKeep';
 import { Director, guestEnding, nurseryEnding, shoreEnding, missionArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
 import { ExteriorSet } from '../world/exteriorSet';
@@ -305,6 +306,11 @@ export class XenocryptEngine {
   private sectorStartElapsed = 0;
   private sectorScrapEarned = 0;
   private sectorKills = 0;
+  /** What has been sewn on the quilt since this map was started */
+  private sectorSewn: PatchId[] = [];
+  /** What the player has done in this wave that a patch asks not to do. A wave out of a save counts as spoilt */
+  private waveBook = { shots: 1, built: true };
+  private readonly sewing = new Sewing({ who: () => this.shift.who, where: () => this.activeSector.mapId, done: (p) => this.sewnOn(p) });
   private activeWaveHpScale = 1;
   private activeWaveSpeedScale = 1;
   private activeWaveBountyScale = 1;
@@ -502,7 +508,7 @@ export class XenocryptEngine {
   private launchTraps!: LaunchTraps;
   private readonly laserSights = new LaserSights();
   private readonly casings = new CasingPool((x, y, z) => this.sound.playCasing({ x, y, z }));
-  private comboFeed: Array<{ id: number; award: ComboAward; until: number }> = [];
+  private comboFeed: Array<{ id: number; award: ComboAward; until: number; patch?: PatchId }> = [];
   private comboFeedId = 0;
   private difficulty: DifficultyId = 'custodian';
   private endless = false;
@@ -1492,6 +1498,7 @@ export class XenocryptEngine {
     this.score = Math.max(0, data.score);
     this.sectorScrapEarned = Math.max(0, data.sectorScrapEarned ?? 0);
     this.sectorKills = Math.max(0, Math.round(data.sectorKills ?? 0));
+    this.sectorSewn = [];
     this.sectorStartElapsed = this.elapsed - Math.max(0, data.sectorElapsedSec ?? 0);
   }
 
@@ -1507,6 +1514,8 @@ export class XenocryptEngine {
       restoreTowers: true,
       unlockGear: false,
     });
+    this.countHeld();
+    this.countReading();
 
     this.coreHp = Math.max(1, Math.min(this.coreMaxHp, data.coreHp));
     this.coreShield = Math.max(0, Math.min(this.mods.coreMaxShield, data.coreShield ?? 0));
@@ -2016,6 +2025,8 @@ export class XenocryptEngine {
       this.sectorStartElapsed = this.elapsed;
       this.sectorScrapEarned = 0;
       this.sectorKills = 0;
+    this.sectorSewn = [];
+      this.sectorSewn = [];
       if (!this.clearedSectors.has(sectorId) && def.startingScrapBonus > 0 && this.sectorBestWaves(sectorId) === 0) {
         this.scrap += def.startingScrapBonus;
       }
@@ -2145,6 +2156,7 @@ export class XenocryptEngine {
       rig.head.add(entity.ammoCounter.root);
     }
     this.towers.push(entity);
+    this.waveBook.built = true;
     return entity;
   }
 
@@ -2537,6 +2549,7 @@ export class XenocryptEngine {
         if (this.mode !== 'play') return;
         this.sound.playPatchChirp('happy');
         if (look.voice === 'click') return;
+        this.sewing.reach('company', 1);
         this.radio.enqueueOnce(`${this.shift.who}_visit`);
         const once = `visited:${this.activeSector.mapId}`;
         if (this.seenIntros.has(once)) return;
@@ -2592,6 +2605,7 @@ export class XenocryptEngine {
       this.radio.enqueueOnce('play_own');
       return;
     }
+    this.sewing.reach(game === 'goal' ? 'goal' : game === 'skittles' ? 'strike' : 'shelf', 1);
     this.spawnBurst(at.x, at.y + 0.8, at.z, 26, '#ffe0a0', 7);
     this.sound.playPatchChirp('happy');
     this.playerRig.triggerHappyBounce?.();
@@ -2904,6 +2918,7 @@ export class XenocryptEngine {
       },
       click: () => this.sound.playUiClick(),
       shutter: () => this.sound.playShutter(),
+      taken: () => this.sewing.add('cheese'),
       closed: () => {
         this.photo = null;
         this.camYaw = camYaw;
@@ -3486,6 +3501,7 @@ export class XenocryptEngine {
     this.spawnQueue.sort((a, b) => a.spawnAt - b.spawnAt);
     if (this.mission) this.spawnQueue = [];
     this.waveActive = true;
+    this.waveBook = { shots: 0, built: this.towers.length > 0 };
     this.stageWon = false;
     this.mission?.begin();
     this.sound.playWaveHorn();
@@ -4016,8 +4032,15 @@ export class XenocryptEngine {
   private readNote(note: CrewNote, spot: NoteSpot): void {
     this.openNote = { note, spot };
     markFound(this.activeSector.mapId, note.id);
+    this.countReading();
     this.sound.playNote(note.kind, true);
     this.emitHud();
+  }
+
+  private countReading(): void {
+    const { read, all } = readAboard();
+    this.sewing.reach('nosy', read);
+    if (read >= all) this.sewing.reach('drawer', 1);
   }
 
   /** For the notes tab, where nothing is picked up in the world */
@@ -4624,6 +4647,7 @@ export class XenocryptEngine {
     this.guide.did('better');
     tw.investedScrap += cost;
     tw.tier = nextTier;
+    if (nextTier === 3) this.sewing.reach('top', 1);
     tw.maxHp = this.getTowerMaxHp(tw.type, tw.tier);
     tw.hp = tw.maxHp;
     this.rebuildTowerRigInPlace(tw);
@@ -5809,6 +5833,7 @@ export class XenocryptEngine {
       if (this.newlyUnlockedTowersTimer <= 0) this.newlyUnlockedTowers.clear();
     }
     this.updateWaveSpawner(sdt);
+    this.sewing.update(dt);
     if (
       this.mode === 'play' &&
       !this.waveActive &&
@@ -6793,6 +6818,7 @@ export class XenocryptEngine {
   }
 
   private fireContinuousLaser(dt: number, muzzle: THREE.Vector3, aimPoint: THREE.Vector3): void {
+    this.waveBook.shots++;
     const spec = WEAPON_MAP.laser;
     const dir = aimPoint.clone().sub(muzzle).normalize();
     let maxLen = spec.range;
@@ -6887,6 +6913,7 @@ export class XenocryptEngine {
     const strength = spec.drawn ? 0.25 + 0.75 * pulled * pulled : 1;
     const own = spec.id === this.shift.def.weapon ? this.shift.stats.weaponPower : 1;
     const speed = spec.projectileSpeed * (spec.drawn ? 0.55 + 0.45 * pulled : 1);
+    this.waveBook.shots++;
     this.sound.playWeapon(spec.id);
     this.life?.startle(this.playerPos.x, this.playerPos.y, this.playerPos.z, 13);
 
@@ -7111,6 +7138,12 @@ export class XenocryptEngine {
       const prevBest = this.bestWaves.get(sector.mapId) ?? 0;
       if (this.activeSectorWave > prevBest) this.bestWaves.set(sector.mapId, this.activeSectorWave);
 
+      if (!this.mission) {
+        this.sewing.reach('day_one', 1);
+        if (!this.waveBook.built) this.sewing.reach('by_hand', 1);
+        if (this.waveBook.shots === 0) this.sewing.reach('pockets', 1);
+        if (this.endless) this.sewing.reach('overtime', this.activeSectorWave);
+      }
       if (this.endless) this.endlessBest.set(sector.mapId, Math.max(this.endlessBest.get(sector.mapId) ?? 0, this.activeSectorWave));
       if (this.endless || this.activeSectorWave < sectorWaves.length) {
         this.showBanner(
@@ -7159,6 +7192,14 @@ export class XenocryptEngine {
           this.bestGrade.set(sector.mapId, grade);
         }
 
+        if (this.mission) this.sewing.reach(sector.id === 'guest' ? 'biscuit' : sector.id === 'shore' ? 'harp' : 'lights_out', 1);
+        else {
+          if (this.coreHp >= this.coreMaxHp) this.sewing.reach('spotless', 1);
+          if (this.difficulty === 'nightmare') this.sewing.reach('night_light', 1);
+          this.sewing.shared();
+          this.countHeld();
+        }
+
         let nextSectorId: SectorId | null = null;
         for (const s of [...SECTORS, ...MISSIONS]) {
           if (s.requiresSectors.every((req) => this.clearedSectors.has(req))) {
@@ -7192,6 +7233,7 @@ export class XenocryptEngine {
           unlockedWeapons: unlockedW,
           unlockedTowers: unlockedT,
           joined,
+          sewn: [...this.sectorSewn],
           debriefSpeaker: SECTOR_DEBRIEF[sector.id][0],
           debriefText: SECTOR_DEBRIEF[sector.id][1],
         };
@@ -9679,6 +9721,7 @@ export class XenocryptEngine {
     if (a.hp <= 0 && rooted) {
       a.hp = 0;
       const end = this.mission?.strikeDown(a) ?? 'dead';
+      if (end === 'sent') this.sewing.reach('excuse', 1);
       if (end === 'spared') return;
       this.payFor(a, hitKey, sourceTower);
       if (end === 'dead') {
@@ -9785,9 +9828,41 @@ export class XenocryptEngine {
     this.rewardKill(a, hitKey, bounty);
   }
 
+  /** Sectors, maps and people, as they stand in this run */
+  private countHeld(): void {
+    this.sewing.reach('decks', SECTORS.filter((s) => this.clearedSectors.has(s.id)).length);
+    this.sewing.reach('full_round', SECTORS.reduce((n, s) => n + mapsOf(s.id).filter((m) => this.bestGrade.has(m.mapId)).length, 0));
+    this.sewing.reach('table', CHARACTERS.filter((c) => c.joinsAfter === null || this.clearedSectors.has(c.joinsAfter)).length);
+  }
+
+  /** What a kill is worth on the quilt. Comes before the scrap for it, so that both are on one slip */
+  private countKill(a: AlienEntity, last: string): void {
+    const { sewing } = this;
+    const by = hitBy(a.hitLedger, this.elapsed);
+    sewing.add('thousand');
+    if (a.species === 'matriarch') sewing.reach('mothers_day', 1);
+    if (last === 'pit') {
+      sewing.add('wet_floor');
+      if (by.includes('mag_plate')) sewing.reach('sender', 1);
+    } else if (a.launch !== null && last !== 'slam') sewing.add('skeet');
+    if (last === 'ceil_crusher' && by.includes('cryo')) sewing.reach('crushed_ice', 1);
+    if (by.length >= 5) sewing.reach('housekeeping', 1);
+    if (this.combo >= 60) sewing.reach('deep_clean', 1);
+  }
+
+  /** One more on the quilt */
+  private sewnOn(p: PatchDef): void {
+    this.sectorSewn.push(p.id);
+    this.comboFeed.push({ id: ++this.comboFeedId, award: { title: p.name, detail: '', color: '#ffd98a', scrap: 0 }, until: this.elapsed + 6.5, patch: p.id });
+    if (this.comboFeed.length > 4) this.comboFeed.shift();
+    this.sound.playSewing();
+    this.radio.enqueueOnce(sewnCount() === PATCHES.length ? 'last_patch' : 'first_patch');
+  }
+
   /** Combo and streak bonuses for one kill */
   private rewardKill(a: AlienEntity, last: string, bounty: number): void {
     if (this.mode !== 'play') return;
+    this.countKill(a, last);
     const award = scoreKill(a.hitLedger, last, a.launch !== null, bounty, this.elapsed, this.shift.def.shortName);
     if (award) {
       this.grantAward(award);
@@ -9815,7 +9890,7 @@ export class XenocryptEngine {
     const same = this.comboFeed.find((f) => f.award.title === award.title && f.until > this.elapsed);
     if (same) {
       same.award = { ...award, scrap: same.award.scrap + award.scrap };
-      same.until = this.elapsed + 3.4;
+      same.until = Math.max(same.until, this.elapsed + 3.4);
       return;
     }
     this.comboFeed.push({ id: ++this.comboFeedId, award, until: this.elapsed + 3.4 });
@@ -9867,7 +9942,7 @@ export class XenocryptEngine {
         const liquid = this.liquidSplash.fillAt(a.pos.x, a.pos.z);
         const speed = -(a.launch?.vy ?? 0);
         if (!liquid) this.sound.playAlienFall(a.pos);
-        this.damageAlien(a, a.hp + a.maxHp * 2, true, false, fromPlayer ? 'player' : 'tower', by, { kind: 'burn', drowned: liquid !== null });
+        this.damageAlien(a, a.hp + a.maxHp * 2, true, false, fromPlayer ? 'player' : 'tower', by, { kind: 'burn', key: 'pit', drowned: liquid !== null });
         if (liquid) this.liquidSplash.swallow(a, liquid, speed);
       },
     });
@@ -11806,7 +11881,7 @@ export class XenocryptEngine {
       maxUpgradeRanks: this.upgrades.getMaxRanks(),
       allUpgradesUnlocked: this.upgrades.isAllMaxed(),
       cinematic: this.mode === 'play' ? this.director.state() : null,
-      comboFeed: this.comboFeed.filter((f) => f.until > this.elapsed).map((f) => ({ id: f.id, ...f.award })),
+      comboFeed: this.comboFeed.filter((f) => f.until > this.elapsed).map((f) => ({ id: f.id, ...f.award, patch: f.patch })),
       comboLeft: this.combo > 0 ? this.comboTimer / 4.2 : 0,
       playerDown: this.playerDownTimer,
       nextWave: this.describeWave(),

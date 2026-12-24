@@ -27,6 +27,8 @@ export interface PhotoLook {
 }
 
 export interface PhotoHost {
+  /** One more picture */
+  taken: () => void;
   camera: THREE.PerspectiveCamera;
   canvas: HTMLCanvasElement;
   keys: KeyBindings;
@@ -260,6 +262,7 @@ export class PhotoMode {
     g.drawImage(canvas, 0, 0);
     this.host.draw(1);
     keepPicture(out, this.look.caption);
+    this.host.taken();
     drawFrame(g, out.width, out.height, this.look.frame, this.look.caption);
     const blob = await new Promise<Blob | null>((done) => out.toBlob(done, 'image/png'));
     if (!blob) return;

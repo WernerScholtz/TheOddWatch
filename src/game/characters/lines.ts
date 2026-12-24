@@ -314,6 +314,8 @@ const VISIT: Record<string, RadioLine[]> = {
   mags_visit: [['mags', 'Something just sat down on me.'], ['patch', 'That is one of Eddo\'s! Its great, great, great... I would need a minute.', 'happy'], ['mags', 'Tell it the meter is running.']],
   oona_visit: [['oona', 'Nobody breathe.'], ['solaris', 'I do not.'], ['oona', 'Its feet are warm. I never thought they would have warm feet.']],
   hunter_visit: [['hunter', 'There is a small animal on my head.'], ['patch', 'It means you stood still very well.', 'happy'], ['hunter', 'It does not know what I am.'], ['solaris', 'Shall I tell it?'], ['hunter', 'No.']],
+  first_patch: [['solaris', 'The needle in the laundry was still threaded. I have been wondering for two hundred years what for.'], ['patch', 'I have sewn it on. It is a little crooked.', 'happy'], ['solaris', 'It is very crooked. Leave it exactly like that.']],
+  last_patch: [['patch', 'That was the last pattern. The tin is empty.', 'idle'], ['solaris', 'And what does one do with an empty tin?'], ['patch', 'Draw some more.', 'happy']],
   birds_back: [['patch', 'The pigeons are down again. That means it is over.', 'happy'], ['solaris', 'Two hundred years of sensors, and he goes by the pigeons.'], ['patch', 'Have they ever been wrong?', 'idle'], ['solaris', 'No. It is very annoying.']],
 };
 

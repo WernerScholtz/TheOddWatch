@@ -1840,6 +1840,12 @@ export class SoundEngine {
     this.playTake(name, this.getSpatial(undefined, 0.04), open ? gain : gain * 0.6, { rate: open ? rate : rate * 1.12, ui: true });
   }
 
+  /** A patch goes on the quilt */
+  public playSewing(): void {
+    if (!this.canPlay('sewing', 900, true)) return;
+    this.playTake('sewing', this.getSpatial(undefined, 0.04), 0.34, { rate: 1, ui: true });
+  }
+
   public playDroneHatch(pos?: AudioPos): void {
     if (!this.canPlay('drone_hatch', 650, false)) return;
     const out = this.createVoiceOutput(this.getSpatial(pos, 0.24), 0.42);

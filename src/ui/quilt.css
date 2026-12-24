@@ -1,0 +1,155 @@
+/* ============ THE QUILT ============ */
+.qp {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 52px;
+  height: 100%;
+  min-height: 0;
+}
+.qp-quilt {
+  position: relative;
+  align-self: start;
+  height: 660px;
+  aspect-ratio: 6 / 5;
+  margin: 4px 0 0 6px;
+  padding: 9px;
+  border-radius: 9px;
+  background: repeating-linear-gradient(90deg, #7c2f2a 0 5px, #702924 5px 8px);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.6), 0 22px 40px rgba(0, 0, 0, 0.5);
+  transform: rotate(-0.5deg);
+}
+.qp-quilt > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 3px;
+}
+.qp-grid {
+  position: absolute;
+  inset: 9px;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), 1fr);
+}
+.menu .qp-field {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.qp-pic {
+  display: block;
+}
+.qp-pic canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.qp-field .qp-pic {
+  width: 86%;
+  aspect-ratio: 1;
+  transform: rotate(calc(var(--r) * 0.8deg));
+  transition: transform 0.16s ease-out, opacity 0.16s ease-out;
+}
+.qp-field.sewn .qp-pic { filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.65)); }
+.qp-field:not(.sewn) .qp-pic { opacity: 0.72; }
+.qp-field.shy .qp-pic { opacity: 0.4; }
+.qp-field:is(:hover, :focus-visible) .qp-pic { opacity: 1; transform: rotate(0) scale(1.07); }
+.menu .qp-field[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 3px solid var(--amber);
+  border-radius: 5px;
+  pointer-events: none;
+}
+.qp-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 0;
+  max-width: 460px;
+  padding-bottom: 20px;
+}
+.qp-card > .qp-pic {
+  width: 250px;
+  height: 250px;
+  margin: 0 0 18px -10px;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.6));
+}
+.qp-card h2 {
+  margin-bottom: 8px;
+  font: 700 40px/1.05 var(--font-display);
+}
+.qp-how {
+  font-size: 21px;
+  line-height: 1.35;
+}
+.qp-count {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+}
+.qp-count i {
+  flex: 1;
+  height: 8px;
+  background: linear-gradient(90deg, var(--amber) calc(var(--v) * 100%), rgba(238, 240, 236, 0.14) 0);
+}
+.qp-count b { font-weight: 600; }
+.qp-by {
+  margin-top: 12px;
+  color: var(--amber);
+}
+.qp-tale {
+  margin-top: 16px;
+  color: #c9cec8;
+  font-size: 18px;
+  line-height: 1.45;
+}
+.qp-says {
+  color: var(--dim);
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+/* While playing: the patch itself, for as long as it takes to look at it */
+.ph-combo.patch {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 340px;
+  margin-bottom: 16px;
+  animation: ph-sewn 0.45s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+.ph-combo.patch .qp-pic {
+  flex: none;
+  width: 104px;
+  height: 104px;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.6));
+}
+@keyframes ph-sewn {
+  from { opacity: 0; transform: scale(1.5) rotate(9deg); }
+}
+
+/* In the report of a held sector */
+.menu .dp-sewn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  color: var(--dim);
+  background: none;
+}
+.menu .dp-sewn small {
+  margin-right: 8px;
+  font: 500 16px var(--font-ui);
+}
+.menu .dp-sewn:is(:hover, :focus-visible) small { color: var(--bone); }
+.dp-sewn .qp-pic {
+  width: 66px;
+  height: 66px;
+}

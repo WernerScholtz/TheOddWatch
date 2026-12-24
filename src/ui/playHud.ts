@@ -13,6 +13,7 @@ import type { MissionHud } from '../game/missions/types';
 import { mapLegendMarkup } from './defenseMarks';
 import { findNote } from '../game/notes';
 import { fitNote, noteMarkup } from './noteSheet';
+import { mountPatches, patchImg } from './quiltPage';
 import { renderSpeaker, speakerName } from './portraits';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -338,7 +339,12 @@ export class PlayHud {
       const el = document.createElement('div');
       el.className = 'ph-combo';
       el.style.setProperty('--c', c.color);
-      el.innerHTML = `<strong>${esc(c.title)}</strong><span>${esc(c.detail)}${c.scrap > 0 ? ` <b>+${c.scrap}</b>` : ''}</span>`;
+      const says = `<strong>${esc(c.title)}</strong><span>${c.patch ? 'Sewn on the quilt' : esc(c.detail)}${c.scrap > 0 ? ` <b>+${c.scrap}</b>` : ''}</span>`;
+      el.innerHTML = c.patch ? `${patchImg(c.patch)}<div>${says}</div>` : says;
+      if (c.patch) {
+        el.classList.add('patch');
+        mountPatches(el);
+      }
       this.el('feed').prepend(el);
       this.combos.set(c.id, el);
     }

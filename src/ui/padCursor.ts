@@ -7,7 +7,7 @@ import type { Stick } from '../game/pad/device';
 const CLICKABLE =
   'button:not(:disabled), a[href], input:not(:disabled), [role="button"], [data-act], [data-node], [data-note], [data-map], [data-select-sector]';
 /** What a page is about, where the mark starts */
-const FIRST = '.ut-node.sel, .lead, .mbtn.big, .lb-list .on';
+const FIRST = '.ut-node.sel, .qp-field[aria-pressed="true"], .lead, .mbtn.big, .lb-list .on';
 /** Pixels a second at full tilt, in a window 900 high */
 const SPEED = 1150;
 

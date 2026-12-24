@@ -2,6 +2,7 @@ import type { GuideView } from './game/guide';
 import type { MissionHud, MissionMark } from './game/missions/types';
 import type { CharacterId } from './game/characters/roster';
 import type { PadBrand } from './game/pad/device';
+import type { PatchId } from './game/patchwork';
 import type { GameSettings } from './game/settings';
 import type { SavedGameSummary } from './game/save';
 import type { SectorDef } from './game/sectors';
@@ -113,6 +114,8 @@ export interface SectorClearReport {
   unlockedTowers: TowerType[];
   /** Who joined the watch because of it */
   joined?: CharacterId;
+  /** What was sewn on the quilt while it was held */
+  sewn?: PatchId[];
   debriefSpeaker: RadioSpeaker;
   debriefText: string;
 }
@@ -411,7 +414,8 @@ export interface HudSnapshot {
   mode: GameMode;
   wave: number;
   cinematic: CineState | null;
-  comboFeed: Array<{ id: number; title: string; detail: string; color: string; scrap: number }>;
+  /** With a `patch` it has just been sewn on the quilt */
+  comboFeed: Array<{ id: number; title: string; detail: string; color: string; scrap: number; patch?: PatchId }>;
   comboLeft: number;
   playerDown: number;
   /** Off the ship: what there is to do in this stage, and how far that is */

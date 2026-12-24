@@ -2,10 +2,12 @@ import type { HudSnapshot, MapSummaryHud, MissionId, SectorId, SectorSummaryHud,
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from '../game/data';
 import { foundOn, notesOf } from '../game/notes';
 import { DIFFICULTIES, DIFFICULTY_MAP } from '../game/difficulty';
+import { PATCH_MAP } from '../game/patchwork';
 import { CHARACTERS } from '../game/characters/roster';
 import { shiftRow } from './crewView';
 import { renderPatchPortrait, renderSolarisPortrait } from './portraits';
 import { iconImg } from './playHud';
+import { patchImg } from './quiltPage';
 import { MISSION_BRIEF, stageList, starChartMarkup } from './starChart';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -111,7 +113,15 @@ export function deckPlanMarkup(snap: HudSnapshot, everything: SectorSummaryHud[]
               ].join('')}</div>`
             : ''
         }
-        ${joiner ? `<div class="dp-joins" style="--c:${joiner.color}">${iconImg(`face:${joiner.id}`)}<p><b>${esc(joiner.shortName)} joins the watch</b>${esc(joiner.arrives)}</p></div>` : ''}
+        ${joiner || r.sewn?.length
+          ? `<div class="dp-more">${
+              joiner ? `<div class="dp-joins" style="--c:${joiner.color}">${iconImg(`face:${joiner.id}`)}<p><b>${esc(joiner.shortName)} joins the watch</b>${esc(joiner.arrives)}</p></div>` : ''
+            }${
+              r.sewn?.length
+                ? `<button class="dp-sewn" data-staging-tab="quilt" title="Look at the quilt"><small>New on the quilt</small>${r.sewn.slice(-5).map((id) => `<span title="${esc(PATCH_MAP[id].name)}">${patchImg(id)}</span>`).join('')}</button>`
+                : ''
+            }</div>`
+          : ''}
       </div>`
     : '';
 
