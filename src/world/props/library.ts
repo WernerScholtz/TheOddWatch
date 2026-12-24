@@ -16,6 +16,7 @@ import { samples as plaza } from './plaza';
 import { samples as rink } from './rink';
 import { samples as shops } from './shops';
 import * as coil from './coil';
+import * as hospital from './hospital';
 import { samples as sleepers } from './cryo';
 import { samples as damage } from './damage';
 import { samples as freight } from './freight';
@@ -78,6 +79,7 @@ export const LIBRARIES: Record<string, Library> = {
   'walls-greenhouse': { samples: greenhouse.samples, walls: greenhouse.greenhouseWalls },
   ceilings: { samples: ceilings.samples, walls: ceilings.walls },
   coil: { samples: coil.samples },
+  hospital: { samples: hospital.samples },
   'walls-berths': { samples: berths.samples },
   'walls-burrow': { samples: burrow.samples, walls: burrow.walls },
   markings: { samples: markings },

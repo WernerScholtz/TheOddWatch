@@ -166,14 +166,14 @@ function cryo(): SectorPlan {
   L.floor('hive', 0, path(curve([[7, 14], [11, 26.5], [7, 39]]), 4.6));
 
   // High sleeper arc (north)
-  L.floor('cryo', 2.4, arcBand(cx, cy, 18.4, 5, 222, 352));
-  for (const [c, r] of around(cx, cy, 21.4, 236, 249, 262, 275, 288, 301, 314)) L.floor('cryo', 2.4, circle(c, r, 1.9));
+  L.floor('plaza', 2.4, arcBand(cx, cy, 18.4, 5, 222, 352));
+  for (const [c, r] of around(cx, cy, 21.4, 236, 249, 262, 275, 288, 301, 314)) L.floor('plaza', 2.4, circle(c, r, 1.9));
   L.floor('hive', 0, path([[7, 14], [13, 14.2]], 4.6));
   L.stairs('bridge', 0, 2.4, [[12.4, 14.3], [18.4, 13.4]], 4.6);
 
   // Low sleeper arc (south), half of it under a roof
-  L.floor('cryo', -2.4, arcBand(cx, cy, 18.4, 5, 12, 138));
-  for (const [c, r] of around(cx, cy, 21.4, 46, 59, 72, 85, 98, 111, 124)) L.floor('cryo', -2.4, circle(c, r, 1.9));
+  L.floor('smelter', -2.4, arcBand(cx, cy, 18.4, 5, 12, 138));
+  for (const [c, r] of around(cx, cy, 21.4, 46, 59, 72, 85, 98, 111, 124)) L.floor('smelter', -2.4, circle(c, r, 1.9));
   L.floor('hive', 0, path([[7, 39], [13, 38.8]], 4.6));
   L.stairs('bridge', 0, -2.4, [[12.4, 38.7], [18.4, 39.6]], 4.6);
   L.roof(arcBand(cx, cy, 19, 9, 62, 118), 4.4, 7.4);
@@ -196,8 +196,8 @@ function cryo(): SectorPlan {
   L.floor('sanctum', 2.4, circle(61, cy, 8.2));
   L.floor('sanctum', 2.4, path([[48.6, cy], [56, cy]], 7));
   L.stairs('sanctum', 0, 2.4, [[43.2, cy], [49, cy]], 7);
-  L.floor('cryo', 2.4, path(curve([[50.2, 23.6], [53, 23.4], [56, 24]]), 4));
-  L.floor('cryo', -2.4, path(curve([[49.8, 30.6], [48.6, 35], [51.4, 37.6]]), 4.6));
+  L.floor('plaza', 2.4, path(curve([[50.2, 23.6], [53, 23.4], [56, 24]]), 4));
+  L.floor('smelter', -2.4, path(curve([[49.8, 30.6], [48.6, 35], [51.4, 37.6]]), 4.6));
   L.stairs('bridge', -2.4, 2.4, [[51, 37.4], [57.2, 32.4]], 4.2);
 
   // Waist-high curved screens to fight around, and columns
@@ -231,12 +231,7 @@ function cryo(): SectorPlan {
       cr_decoy: { at: [22.8, 22.6], target: [18, 26.5] },
       cr_repair: { at: [58, 21.6], target: [57, 26.5] },
     },
-    decor: [
-      ...around(cx, cy, 22, 236, 249, 262, 275, 288, 301, 314).map(([col, row]) => ({ kind: 'pod' as const, col, row })),
-      ...around(cx, cy, 22, 46, 59, 72, 85, 98, 111, 124).map(([col, row]) => ({ kind: 'pod' as const, col, row })),
-      { kind: 'console', col: 61, row: 19.8 },
-      { kind: 'console', col: 61, row: 33.2 },
-    ],
+    decor: [],
   };
 }
 

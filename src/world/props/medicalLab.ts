@@ -66,7 +66,7 @@ export const theatreLamp = prop((m, drop: number = 1.9, lit: boolean = true) => 
   // Rim grab handle
   head.tube([[-0.38, 0.03, 0.18], [-0.42, 0.01, 0.28], [0.42, 0.01, 0.28], [0.38, 0.03, 0.18]], 0.01, st, { sides: 8, corner: 0.08 });
   m.add(head, { at: [0.1, -drop + 0.16, 0.32], rot: [12, 0, -8] });
-  if (lit) m.light([0.1, -drop - 0.06, 0.32], 0xebf4ff, 4.2, 11, [0, -1, 0]);
+  if (lit) m.light([0.1, -drop - 0.06, 0.32], 0xebf4ff, 2.6, 8, [0, -1, 0]);
 });
 
 /** Wheeled anaesthetic trolley with gas cylinders, rotameter flowmeters, bellows and corrugated breathing hoses */
