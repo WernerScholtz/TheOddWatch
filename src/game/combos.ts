@@ -10,8 +10,14 @@ export interface ComboAward {
 }
 
 const LABELS: Record<string, string> = {
-  gun: 'Patch',
   grenade: 'Concussion',
+  soap: 'Soap',
+  forks: 'Forks',
+  ram_duchess: 'Duchess',
+  rivet: 'Rivets',
+  welder: 'Arc welder',
+  scrapling: 'Scrapling',
+  harpoon: 'Harpoon',
   sentry: 'Sentry',
   arc: 'Arc',
   cryo: 'Cryo',
@@ -35,6 +41,13 @@ const SYNERGIES: Array<{ needs: string[]; last?: string; title: string; mult: nu
   { needs: ['mag_plate', 'pit'], title: 'Return to sender', mult: 0.6 },
   { needs: ['wall_ram', 'pit'], title: 'Mind the gap', mult: 0.6 },
   { needs: ['grenade', 'pit'], title: 'Man overboard', mult: 0.6 },
+  { needs: ['forks', 'pit'], title: 'Gutter ball', mult: 0.6 },
+  { needs: ['ram_duchess', 'pit'], title: 'Signed for and shipped', mult: 0.6 },
+  { needs: ['harpoon', 'pit'], title: 'Threw it back', mult: 0.6 },
+  { needs: ['soap', 'pit'], title: 'Caution, wet floor', mult: 0.6 },
+  { needs: ['rivet', 'ceil_crusher'], last: 'ceil_crusher', title: 'Hold still', mult: 0.5 },
+  { needs: ['harpoon', 'spikes'], title: 'Special delivery', mult: 0.4 },
+  { needs: ['scrapling', 'wall_flame'], title: 'Good dog', mult: 0.4 },
   { needs: ['mine', 'pit'], title: 'Express exit', mult: 0.6 },
   { needs: ['cryo', 'ceil_crusher'], last: 'ceil_crusher', title: 'Crushed ice', mult: 0.5 },
   { needs: ['cryo', 'wall_ram'], last: 'wall_ram', title: 'Shattered', mult: 0.5 },
@@ -66,10 +79,13 @@ export function scoreKill(
   last: string,
   airborne: boolean,
   bounty: number,
-  now: number
+  now: number,
+  /** Who holds the gun */
+  shooter: string
 ): ComboAward | null {
   const used: string[] = [];
-  for (const [k, t] of ledger) if (now - t <= WINDOW && LABELS[k]) used.push(k);
+  const label = (k: string): string | undefined => (k === 'gun' ? shooter : LABELS[k]);
+  for (const [k, t] of ledger) if (now - t <= WINDOW && label(k)) used.push(k);
   const n = used.length;
   const syn = SYNERGIES.find((s) => s.needs.every((k) => used.includes(k)) && (!s.last || s.last === last));
   const skeet = airborne && last !== 'pit' && last !== 'slam';
@@ -77,7 +93,7 @@ export function scoreKill(
   const mult = Math.max(0, n - 1) * 0.06 + (syn?.mult ?? 0) * 0.7 + (skeet ? 0.3 : 0);
   return {
     title: syn?.title ?? (skeet ? 'Skeet shot' : COUNT_TITLES[Math.min(n, COUNT_TITLES.length - 1)]),
-    detail: used.map((k) => LABELS[k]).join(' + '),
+    detail: used.map(label).join(' + '),
     color: syn ? '#ffd166' : skeet ? '#8ef2ff' : '#ff9d5c',
     scrap: Math.max(2, Math.round(bounty * mult)),
   };

@@ -35,6 +35,8 @@ export interface HitImpulseInfo {
   /** Went under in a liquid, which makes its own splash */
   drowned?: boolean;
   kind: HitReactionKind;
+  /** What the combo scores call it, if not the obvious */
+  key?: string;
   dirX?: number;
   dirZ?: number;
   dirY?: number;
@@ -69,6 +71,13 @@ export interface AlienEntity {
   slowAmount: number;
   slowTimer: number;
   stunTimer: number;
+  /** Riveted or nailed to the deck: cannot walk, can still claw */
+  pinTimer: number;
+  /** Rivets in it, and seconds until they no longer count */
+  rivets: number;
+  rivetTimer: number;
+  /** Seconds the hunter's mark lasts */
+  markTimer: number;
   burnTimer: number;
   attackCooldown: number;
   spawnTimer: number;
@@ -263,6 +272,8 @@ export interface ProjectileEntity {
   isFlame?: boolean;
   isSentryBolt?: boolean;
   weaponId?: WeaponId;
+  /** How far the weapon was drawn */
+  pulled?: number;
   pierceLeft: number;
   hitIds: Set<number>;
   aoeRadius?: number;

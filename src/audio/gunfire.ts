@@ -582,6 +582,136 @@ const RECIPES = {
       struck(t, { at: 0.13, lo: 2100, hi: 8800, modes: 6, decay: 0.035, level: 0.32 });
     }),
 
+  // Mags: a steam hammer that spits. Charge, piston hitting its stop, the belt pulling the next one up
+  rivet: (sr: number, rng: Rng): Take =>
+    gun(sr, rng, {
+      bore: 0.00078,
+      crack: 0.35,
+      gas: [
+        { lo: 2600, hi: 11000, decay: 0.008, level: 1.1 },
+        { lo: 700, hi: 2800, decay: 0.024, level: 1.6 },
+        { lo: 180, hi: 720, decay: 0.045, level: 1.5 },
+        { lo: 50, hi: 200, decay: 0.06, level: 0.95 },
+      ],
+      drive: 4,
+      dry: 0.42,
+      length: 1.15,
+      room: { level: 0.09, rt: 1.15, gap: 0.012, slaps: 6 },
+      action: (t) => {
+        struck(t, { at: 0.004, lo: 420, hi: 5200, modes: 14, decay: 0.075, level: 0.4 });
+        clack(t, 0.075, 0.24, 1.7);
+        hiss(t, { at: 0.085, lo: 1700, hi: 8800, attack: 0.004, hold: 0.012, decay: 0.03, level: 0.07 });
+        clack(t, 0.15, 0.13, 1.2);
+      },
+    }),
+
+  // The last of a row of rivets going home: shell and deck are one piece now
+  rivet_set: (sr: number, rng: Rng): Take =>
+    scene(sr, rng, 0.8, 1.2, { level: 0.07, rt: 1.1, gap: 0.011, slaps: 5 }, 2.6, (t) => {
+      blastWave(t, 0, 0.0005, 1.6);
+      burst(t, { lo: 1300, hi: 9000, decay: 0.006, level: 1 });
+      burst(t, { lo: 240, hi: 1300, decay: 0.03, level: 1 });
+      struck(t, { lo: 640, hi: 6800, modes: 18, decay: 0.24, level: 1.1 });
+    }),
+
+  // Two forks and four tons brought down on deck plate
+  deck_slam: (sr: number, rng: Rng): Take =>
+    scene(sr, rng, 2, 2.7, { level: 0.16, rt: 2, gap: 0.016, slaps: 9 }, 4.4, (t) => {
+      slam(t, 0, 1.7, 2.8);
+      slam(t, 0.021, 1.1, 1.6);
+      burst(t, { lo: 30, hi: 150, decay: 0.26, level: 1.6 });
+      struck(t, { at: 0.002, lo: 90, hi: 900, modes: 14, decay: 0.42, level: 0.9 });
+      debris(t, 0.1, 1.2, 16, 0.07);
+    }),
+
+  // An engine that means it: valves open, everything loose rattling
+  ram_charge: (sr: number, rng: Rng): Take =>
+    scene(sr, rng, 0.9, 1.3, { level: 0.08, rt: 1.1, gap: 0.012, slaps: 5 }, 3.2, (t) => {
+      let at = 0;
+      for (let i = 0; i < 15; i++) {
+        const k = Math.sin(((i + 1) / 16) * Math.PI);
+        blastWave(t, at, 0.0011, 0.9 * k + 0.25);
+        burst(t, { at, lo: 70, hi: 420, decay: 0.022, level: 1.1 * k + 0.2 });
+        burst(t, { at, lo: 500, hi: 2600, decay: 0.009, level: 0.5 * k });
+        if (i % 3 === 1) clack(t, at + 0.01, 0.16 * k, 1.8);
+        at += 0.058 - k * 0.024;
+      }
+      hiss(t, { at: 0.5, lo: 900, hi: 7000, attack: 0.01, hold: 0.05, decay: 0.08, level: 0.24 });
+    }),
+
+  weld_loop: (sr: number, rng: Rng): Take => {
+    // Stick welding: mains hum chopped into crackle, never the same twice
+    const d = arcLoop(sr, rng, 1.6, 100, true);
+    const fry = noiseBand(d.length, sr, rng, 2400, 11000, 2);
+    const gate = noiseBand(d.length, sr, rng, 0, 70);
+    for (let i = 0; i < d.length; i++) d[i] = d[i] * 0.55 + fry[i] * Math.max(0, gate[i]) * 0.5;
+    return finish([d], sr, true);
+  },
+
+  // Bowstring: sinew let go, the limbs slapping forward, a tear in the air
+  thornbow: (sr: number, rng: Rng): Take =>
+    scene(sr, rng, 0.5, 0.95, { level: 0.07, rt: 0.9, gap: 0.01, slaps: 5 }, 2.6, (t) => {
+      sonicCrack(t, 0.001, 0.00035, 1.2);
+      burst(t, { lo: 900, hi: 7000, decay: 0.006, level: 1.2 });
+      burst(t, { lo: 160, hi: 900, decay: 0.026, level: 1.25 });
+      struck(t, { at: 0.002, lo: 150, hi: 1500, modes: 9, decay: 0.05, level: 0.9 });
+      burst(t, { at: 0.004, lo: 1800, hi: 9000, attack: 0.012, decay: 0.045, level: 0.5 });
+      clack(t, 0.016, 0.3, 1.6);
+    }),
+
+  // Drawing it: wood and sinew complaining, faster as it tightens
+  thorn_draw: (sr: number, rng: Rng): Take =>
+    close(sr, rng, 0.8, (t) => {
+      let at = 0;
+      for (let i = 0; i < 26 && at < 0.72; i++) {
+        const k = at / 0.72;
+        burst(t, { at, lo: 340 + k * 520, hi: 1500 + k * 1700, decay: 0.0035, level: between(rng, 0.25, 0.7) * (0.5 + k * 0.7) });
+        struck(t, { at, lo: 260 + k * 300, hi: 1300, modes: 4, decay: 0.012, level: 0.22 });
+        at += between(rng, 0.02, 0.05) * (1.15 - k * 0.6);
+      }
+    }),
+
+  thorn_hit: (sr: number, rng: Rng): Take =>
+    close(sr, rng, 0.3, (t) => {
+      blastWave(t, 0, 0.0004, 1);
+      burst(t, { lo: 700, hi: 5200, decay: 0.006, level: 1.2 });
+      burst(t, { lo: 150, hi: 800, decay: 0.022, level: 1.2 });
+      struck(t, { lo: 240, hi: 1800, modes: 8, decay: 0.045, level: 0.7 });
+    }, 1.8),
+
+  // The harpoon leaves; the line runs off its bobbin of bone
+  hook_shot: (sr: number, rng: Rng): Take =>
+    scene(sr, rng, 0.7, 1, { level: 0.06, rt: 0.9, gap: 0.01, slaps: 4 }, 2.8, (t) => {
+      sonicCrack(t, 0, 0.0004, 1.4);
+      burst(t, { lo: 300, hi: 4200, decay: 0.016, level: 1.5 });
+      struck(t, { lo: 300, hi: 2400, modes: 8, decay: 0.05, level: 0.7 });
+      let at = 0.03;
+      for (let i = 0; i < 34; i++) {
+        burst(t, { at, lo: 1300, hi: 5600, decay: 0.0024, level: 0.34 * (1 - i / 46) });
+        at += 0.0095 + i * 0.0003;
+      }
+    }),
+
+  // Tin teeth
+  tin_bite: (sr: number, rng: Rng): Take =>
+    close(sr, rng, 0.2, (t) => {
+      clack(t, 0, 0.8, 0.8);
+      struck(t, { lo: 1500, hi: 7200, modes: 8, decay: 0.03, level: 0.6 });
+      burst(t, { at: 0.004, lo: 500, hi: 3000, decay: 0.012, level: 0.8 });
+      clack(t, 0.052, 0.4, 0.7);
+    }, 1.4),
+
+  // A key in the back of something small
+  wind_up: (sr: number, rng: Rng): Take =>
+    close(sr, rng, 0.62, (t) => {
+      let at = 0;
+      for (let i = 0; i < 13; i++) {
+        clack(t, at, 0.42 + (i % 4 === 0 ? 0.3 : 0), 0.55);
+        struck(t, { at, lo: 2400, hi: 8200, modes: 4, decay: 0.016, level: 0.3 });
+        at += i % 4 === 3 ? 0.075 : 0.031;
+      }
+    }),
+
   // A round going into chitin: shell breaks, wet behind it
   hit: (sr: number, rng: Rng): Take =>
     close(

@@ -22,6 +22,8 @@ export class DynamicPointLightPool {
   private readonly pool: THREE.PointLight[] = [];
   private readonly muzzleHardwareLight: THREE.PointLight;
   private muzzleVirtual: VirtualPointLight | null = null;
+  /** One for every body that has been on shift */
+  private readonly muzzles = new Map<THREE.PointLight, VirtualPointLight>();
   private readonly slotOwner: Array<VirtualPointLight | null> = [];
   private readonly slotBlend: Float32Array;
   private readonly assignedFlags: Uint8Array;
@@ -102,11 +104,17 @@ export class DynamicPointLightPool {
       };
       if (pl === muzzleLight) {
         this.muzzleVirtual = vl;
+        this.muzzles.set(pl, vl);
       } else {
         this.virtualLights.push(vl);
       }
     }
     return found.length;
+  }
+
+  /** Somebody else has the gun now */
+  public useMuzzle(light: THREE.PointLight): void {
+    this.muzzleVirtual = this.muzzles.get(light) ?? this.muzzleVirtual;
   }
 
   public get virtualCount(): number {

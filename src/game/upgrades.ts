@@ -1,5 +1,9 @@
 import type { ComputedModifiers, UpgradeNodeDef } from '../types';
 import { UPGRADE_TREE } from './data';
+import { PERSONAL_UPGRADES } from './characters/roster';
+
+/** The tree of the ship and everybody's own branch */
+export const ALL_UPGRADES: UpgradeNodeDef[] = [...UPGRADE_TREE, ...PERSONAL_UPGRADES];
 
 /** Deeper tiers are priced to last the whole campaign */
 const TIER_COST = [1, 1.9, 2.9, 3.6, 8];
@@ -20,7 +24,7 @@ export class UpgradeState {
   public ranks: Record<string, number> = {};
 
   constructor() {
-    for (const node of UPGRADE_TREE) {
+    for (const node of ALL_UPGRADES) {
       this.ranks[node.id] = 0;
     }
   }
@@ -46,7 +50,7 @@ export class UpgradeState {
   }
 
   public purchase(id: string, scrap: number): { ok: boolean; cost: number } {
-    const node = UPGRADE_TREE.find((n) => n.id === id);
+    const node = ALL_UPGRADES.find((n) => n.id === id);
     if (!node || !this.canPurchase(node, scrap)) return { ok: false, cost: 0 };
     const rank = this.getRank(id);
     const cost = this.getNodeCost(node, rank);
@@ -55,19 +59,19 @@ export class UpgradeState {
   }
 
   public unlockAll(): void {
-    for (const node of UPGRADE_TREE) {
+    for (const node of ALL_UPGRADES) {
       this.ranks[node.id] = node.maxRank;
     }
   }
 
   public reset(): void {
-    for (const node of UPGRADE_TREE) {
+    for (const node of ALL_UPGRADES) {
       this.ranks[node.id] = 0;
     }
   }
 
   public getTotalRanks(): number {
-    return Object.values(this.ranks).reduce((a, b) => a + b, 0);
+    return UPGRADE_TREE.reduce((a, n) => a + this.getRank(n.id), 0);
   }
 
   public getMaxRanks(): number {
@@ -80,7 +84,7 @@ export class UpgradeState {
 
   public getTotalSpent(): number {
     let total = 0;
-    for (const node of UPGRADE_TREE) {
+    for (const node of ALL_UPGRADES) {
       const rank = this.getRank(node.id);
       for (let i = 0; i < rank; i++) {
         total += this.getNodeCost(node, i);

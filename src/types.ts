@@ -1,3 +1,4 @@
+import type { CharacterId } from './game/characters/roster';
 import type { GameSettings } from './game/settings';
 import type { SavedGameSummary } from './game/save';
 import type { SectorDef } from './game/sectors';
@@ -388,7 +389,6 @@ export interface HudSnapshot {
   cinematic: CineState | null;
   comboFeed: Array<{ id: number; title: string; detail: string; color: string; scrap: number }>;
   comboLeft: number;
-  grenadeReady: number;
   playerDown: number;
   /** What the coming (or current) wave brings, biggest threat last */
   nextWave: { title: string; entries: Array<{ species: AlienSpeciesId; count: number }>; gates: number[] } | null;
@@ -425,7 +425,14 @@ export interface HudSnapshot {
   playerCorroding: boolean;
   playerInPool: 'none' | 'damage' | 'slow' | 'both';
   playerZone: string;
-  dashReady: number;
+  /** Who is on shift, and who could be */
+  character: CharacterId;
+  joined: CharacterId[];
+  /** Uses left, how many fit, how far the next one is (0 to 1), and how many of them are running about */
+  ability: { charges: number; max: number; progress: number; running: number };
+  dash: { charges: number; max: number; progress: number };
+  /** How far a drawn weapon is pulled */
+  drawn: number;
   doubleJumpUnlocked?: boolean;
   doubleJumpReady?: boolean;
   activeWeapon: WeaponId;

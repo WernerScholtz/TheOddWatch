@@ -36,9 +36,9 @@ import {
   TILE_SIZE,
   TOWERS,
   TOWER_MAP,
-  UPGRADE_TREE,
   WEAPON_MAP,
   WEAPONS,
+  loadout,
   gridToWorld,
 } from './data';
 import {
@@ -56,7 +56,7 @@ import { MAPS, MAP_MAP, mapsOf, placeName } from './maps';
 import { type CrewNote, type NoteKind, findNote, isFound, markFound } from './notes';
 import { CrewNotes } from '../entities/crewNotes';
 import type { NoteSpot } from '../world/noteSpots';
-import { UpgradeState } from './upgrades';
+import { ALL_UPGRADES, UpgradeState } from './upgrades';
 import {
   RadioQueueController,
   SECTOR_DEBRIEF,
@@ -171,7 +171,10 @@ import { LiquidSplash } from '../entities/liquidSplash';
 import { CleanupDroneSwarm, type CorpseTarget, type FlightMover } from '../entities/cleanupDrones';
 import { createTowerRig, disposeTowerRig } from '../entities/towers';
 import { isLaunchTrap } from '../entities/trapRigs';
-import { createPlayerRig, type PlayerVisualRig } from '../entities/player';
+import type { PlayerVisualRig } from '../entities/player';
+import { createCharacterRig } from '../entities/characters';
+import { CHARACTERS, CHARACTER_MAP, isCharacter, type CharacterId } from './characters/roster';
+import { Shift } from './characters/shift';
 
 const SPECIES_TAGLINES: Record<AlienSpeciesId, string> = {
   drone: 'Eight legs, no brakes. One is a nuisance. Forty are a flood.',
@@ -225,7 +228,10 @@ export class XenocryptEngine {
   private shipProps: ShipPropsSystem;
   private sectorProps: SectorShipPropsSystem | null = null;
   private lab: SpecimenLab;
+  /** The body of whoever is on shift; bodies that have been on shift are kept */
   private playerRig: PlayerVisualRig;
+  private readonly bodies = new Map<CharacterId, PlayerVisualRig>();
+  private shift!: Shift;
   private cleanupSwarm!: CleanupDroneSwarm;
   private flightSpace!: FlightSpace;
   private readonly flightMovers: FlightMover[] = [];
@@ -388,6 +394,8 @@ export class XenocryptEngine {
   private geoProjCryo = new THREE.SphereGeometry(0.28, 10, 10);
   private geoProjPlasma = new THREE.SphereGeometry(0.16, 8, 8);
   private geoProjBolt = new THREE.BoxGeometry(0.09, 0.09, 0.72);
+  private geoProjRivet = new THREE.CylinderGeometry(0.075, 0.055, 0.34, 8).rotateX(Math.PI / 2);
+  private geoProjThorn = new THREE.ConeGeometry(0.055, 1.25, 7).rotateX(Math.PI / 2);
   private geoProjSentry = new THREE.CylinderGeometry(0.022, 0.052, 1.55, 6);
   private projectileMatCache = new Map<number, THREE.MeshBasicMaterial>();
   private acidProjMatCache = new Map<GooEffectKind, THREE.MeshPhysicalMaterial>();
@@ -446,7 +454,6 @@ export class XenocryptEngine {
   private playerDownTimer = 0;
   private playerDowns = 0;
   private playerKnock = new THREE.Vector3();
-  private grenadeCooldown = 0;
   private launchTraps!: LaunchTraps;
   private readonly laserSights = new LaserSights();
   private readonly casings = new CasingPool((x, y, z) => this.sound.playCasing({ x, y, z }));
@@ -482,7 +489,6 @@ export class XenocryptEngine {
   private slowFlash = 0;
   private corrodeFlash = 0;
   private dashTimer = 0;
-  private dashCooldown = 0;
   private dashDir = new THREE.Vector3();
   private activeWeapon: WeaponId = 'pistol';
   private unlockedWeapons = new Set<WeaponId>(['pistol']);
@@ -668,11 +674,9 @@ export class XenocryptEngine {
     this.lab.setActive(false);
     this.scene.add(this.lab.group);
 
-    this.playerRig = createPlayerRig(() => this.patchGround);
-    this.playerRig.onFootPlant = (pos, left, weight) => this.patchFootfall(pos, left, weight);
+    this.playerRig = this.bodyOf('patch');
     this.playerRig.root.position.copy(this.playerPos);
     this.playerRig.setWeapon(this.activeWeapon);
-    this.scene.add(this.playerRig.root);
 
     this.gameplayGroup.name = 'GameplayEntities';
     this.gameplayGroup.add(this.crewNotes.group);
@@ -680,6 +684,7 @@ export class XenocryptEngine {
     this.scene.add(this.gameplayGroup);
     this.scene.add(this.laserSights.group, this.casings.mesh);
     this.launchTraps = this.createLaunchTraps();
+    this.shift = this.createShift();
     this.corePortals = new CorePortals(
       this.gameplayGroup,
       (weight) => {
@@ -910,6 +915,11 @@ export class XenocryptEngine {
       sendWave: (n?: number) => this.startWave(n),
       spawnAllSpecies: () => this.spawnAllSpeciesShowcase(),
       selectWeapon: (w: WeaponId) => this.selectWeapon(w),
+      /** 'patch', 'mags', 'oona' or 'hunter', whether they have joined or not */
+      setCharacter: (id: CharacterId) => {
+        this.putOnShift(id);
+        this.emitHud();
+      },
       unlockAllWeapons: () => this.unlockAllWeapons(),
       isWeaponUnlocked: (w: WeaponId) => this.isWeaponUnlocked(w),
       unlockAllTowers: () => this.unlockAllTowers(),
@@ -926,7 +936,7 @@ export class XenocryptEngine {
       deployToMap: (id: MapId) => this.deployToMap(id),
       /** Price of the next rank, or 0 if it cannot be bought yet */
       upgradeCost: (id: string) => {
-        const node = UPGRADE_TREE.find((n) => n.id === id);
+        const node = ALL_UPGRADES.find((n) => n.id === id);
         return node && this.upgrades.canPurchase(node, Infinity) ? this.upgrades.getNodeCost(node) : 0;
       },
       /** Standing defenses a save of this map would refund: must be empty on a fresh map */
@@ -1261,6 +1271,8 @@ export class XenocryptEngine {
         scrap: this.scrap,
         coreShield: this.coreShield,
         doubleJumpUnlocked: this.doubleJumpUnlocked,
+        character: this.shift.who,
+        activeWeapon: this.activeWeapon,
         unlockedWeapons: Array.from(this.unlockedWeapons),
         unlockedTowers: Array.from(this.unlockedTowers),
         upgradeRanks: { ...this.upgrades.ranks },
@@ -1351,6 +1363,7 @@ export class XenocryptEngine {
       camPitch: this.camPitch,
       playerHp: this.playerHp,
       doubleJumpUnlocked: this.doubleJumpUnlocked,
+      character: this.shift.who,
       activeWeapon: this.activeWeapon,
       unlockedWeapons: Array.from(this.unlockedWeapons),
       unlockedTowers: Array.from(this.unlockedTowers),
@@ -1392,7 +1405,7 @@ export class XenocryptEngine {
     }
 
     this.upgrades.reset();
-    for (const node of UPGRADE_TREE) {
+    for (const node of ALL_UPGRADES) {
       const rank = data.upgradeRanks[node.id];
       if (typeof rank === 'number' && Number.isFinite(rank)) {
         this.upgrades.ranks[node.id] = Math.max(0, Math.min(node.maxRank, Math.floor(rank)));
@@ -1403,8 +1416,7 @@ export class XenocryptEngine {
     this.unlockedWeapons = new Set<WeaponId>(data.unlockedWeapons.length > 0 ? data.unlockedWeapons : ['pistol']);
     this.unlockedWeapons.add('pistol');
     this.unlockedTowers = new Set<TowerType>(data.unlockedTowers.length > 0 ? data.unlockedTowers : STARTING_TOWERS);
-    this.activeWeapon = this.unlockedWeapons.has(data.activeWeapon) ? data.activeWeapon : 'pistol';
-    this.playerRig.setWeapon(this.activeWeapon);
+    this.putOnShift(isCharacter(data.character) ? data.character : 'patch', data.activeWeapon);
     this.doubleJumpUnlocked = Boolean(data.doubleJumpUnlocked);
     this.airJumpAvailable = this.doubleJumpUnlocked;
 
@@ -1937,7 +1949,7 @@ export class XenocryptEngine {
 
   private getTowerMaxHp(type: TowerType, tier: 1 | 2 | 3): number {
     const spec = TOWER_MAP[type];
-    const mult = (tier === 1 ? 1 : tier === 2 ? 1.55 : 2.25) * (type === 'barricade' ? this.mods.barricadeHpMult : 1);
+    const mult = (tier === 1 ? 1 : tier === 2 ? 1.55 : 2.25) * (type === 'barricade' ? this.mods.barricadeHpMult * this.shift.stats.barricadeStrength : 1);
     return Math.round(spec.maxHp * mult);
   }
 
@@ -2287,6 +2299,10 @@ export class XenocryptEngine {
       slowAmount: 0,
       slowTimer: 0,
       stunTimer: 0,
+      pinTimer: 0,
+      rivets: 0,
+      rivetTimer: 0,
+      markTimer: 0,
       burnTimer: 0,
       attackCooldown: 1.5,
       spawnTimer: 6.5,
@@ -2385,6 +2401,7 @@ export class XenocryptEngine {
 
   public clearAliens(): void {
     this.launchTraps.clear();
+    this.shift.clear();
     this.cleanupSwarm.reset();
     this.liquidSplash.clear();
     this.corePortals.clear();
@@ -3616,16 +3633,144 @@ export class XenocryptEngine {
     if (away || this.mode !== 'play' || this.tacticalCam || this.playerDownTimer > 0 || this.gameOver || this.victory || this.director.active) this.closeNote();
   }
 
+  /** The gun in slot 1 belongs to whoever is on shift, the others to the ship */
   public isWeaponUnlocked(id: WeaponId): boolean {
-    return this.unlockedWeapons.has(id);
+    return id === this.shift.def.weapon || (!WEAPON_MAP[id].personal && id !== 'pistol' && this.unlockedWeapons.has(id));
+  }
+
+  // ------------------------------------------------------------------ who is on shift
+
+  private bodyOf(who: CharacterId): PlayerVisualRig {
+    let rig = this.bodies.get(who);
+    if (!rig) {
+      rig = createCharacterRig(who, () => this.patchGround);
+      rig.onFootPlant = (pos, left, weight) => this.patchFootfall(pos, left, weight);
+      this.bodies.set(who, rig);
+      this.scene.add(rig.root);
+      this.lightPool?.captureLights(rig.root, { muzzleLight: rig.muzzleLight });
+    }
+    return rig;
+  }
+
+  /** Joined by holding a sector; the switch that opens every sector opens everybody too */
+  public hasJoined(id: CharacterId): boolean {
+    const after = CHARACTER_MAP[id].joinsAfter;
+    return after === null || this.showcaseAllSectorsUnlocked || this.clearedSectors.has(after);
+  }
+
+  public get character(): CharacterId {
+    return this.shift.who;
+  }
+
+  /** The choice on the deck plan. Nobody hands over in the middle of a wave */
+  public chooseCharacter(id: CharacterId): void {
+    this.sound.unlock();
+    if (id === this.shift.who) return;
+    const def = CHARACTER_MAP[id];
+    const why = !this.hasJoined(id)
+      ? `${def.shortName} joins once ${SECTOR_MAP[def.joinsAfter!].name} is held`
+      : this.waveActive || this.pendingRun?.waveActive
+      ? 'Nobody hands over in the middle of a wave'
+      : null;
+    if (why) {
+      this.sound.playError();
+      this.showBanner(why, '#ffaa3b');
+      this.emitHud();
+      return;
+    }
+    this.putOnShift(id);
+    this.sound.playUpgrade();
+    this.radio.enqueue(`shift_${id}`, { replace: true });
+    this.saveGame();
+    this.emitHud();
+  }
+
+  private readonly rankOf = (id: string): number => this.upgrades.getRank(id);
+
+  private putOnShift(who: CharacterId, gun?: WeaponId): void {
+    const wasOwn = this.activeWeapon === this.shift.def.weapon;
+    this.shift.set(who, this.rankOf);
+    const next = this.bodyOf(who);
+    if (next !== this.playerRig) {
+      const { visible, position, rotation } = this.playerRig.root;
+      this.playerRig.root.visible = false;
+      next.root.visible = visible;
+      next.root.position.copy(position);
+      next.root.rotation.copy(rotation);
+      this.playerRig = next;
+      next.setMood?.(this.patchMood);
+    }
+    this.lightPool.useMuzzle(next.muzzleLight);
+    this.playerMaxHp = this.shift.stats.health;
+    this.playerHp = this.playerMaxHp;
+    this.dashTimer = 0;
+    this.sound.updatePlayerLaser(false, false, 1);
+    const want = gun ?? (wasOwn ? this.shift.def.weapon : this.activeWeapon);
+    this.activeWeapon = this.isWeaponUnlocked(want) ? want : this.shift.def.weapon;
+    next.setWeapon(this.activeWeapon);
+    this.refitBarricades();
+  }
+
+  /** Barricades hold more while Mags is on shift, and only then */
+  private refitBarricades(): void {
+    for (const tw of this.towers) {
+      if (tw.type !== 'barricade') continue;
+      const max = this.getTowerMaxHp(tw.type, tw.tier);
+      tw.hp = Math.max(1, Math.round((tw.hp / tw.maxHp) * max));
+      tw.maxHp = max;
+    }
+  }
+
+  private createShift(): Shift {
+    const engine = this;
+    return new Shift({
+      aliens: () => this.aliens,
+      towers: () => this.towers,
+      terrain: () => this.terrain,
+      now: () => this.elapsed,
+      sound: this.sound,
+      parent: this.gameplayGroup,
+      rig: () => this.playerRig,
+      get pos() {
+        return engine.playerPos;
+      },
+      grounded: () => this.playerGrounded,
+      eye: () => this.camera.position,
+      power: () => this.mods.weaponDamageMult,
+      dashWait: () => this.mods.playerDashCooldownMult,
+      aim: (from) => this.computeAimPoint(from),
+      ray: (from, dir, max) => this.raycastWorldSurface(from, dir, max),
+      middle: (a) => this.alienAimY(a, 0.5),
+      damage: (a, amount, hit, source = 'player') => this.damageAlien(a, amount, false, false, source, undefined, hit),
+      mark: (a, key) => markHit(a.hitLedger, key, this.elapsed),
+      launch: (a, dx, dz, out, up) => this.launchTraps.launch(a, dx, dz, out, up, undefined, true),
+      explode: (x, y, z, radius, damage, push, key) => {
+        this.launchTraps.explode(x, y, z, radius, damage, push, 'blast', key, undefined, true);
+      },
+      throwGrenade: (from, dir) => this.launchTraps.throwGrenade(from, dir, this.shift.stats.abilityPower * this.mods.weaponDamageMult),
+      burst: (x, y, z, n, hex, speed) => this.spawnBurst(x, y, z, n, hex, speed),
+      ring: (x, y, z, r, hex, life) => this.spawnShockwave(x, y, z, r, hex, life),
+      puff: (pos, normal, n, hex, s0, s1, speed, life, opacity, rise, additive) => this.spawnPuff(pos, normal, n, hex, s0, s1, speed, life, opacity, rise, additive),
+      print: (x, z, map, hex, scale, life) =>
+        this.spawnSurfaceMark(new THREE.Vector3(x, this.terrain.heightAt(x, z), z), new THREE.Vector3(...this.terrain.normalAt(x, z)), map, hex, scale, life, { opacity: 0.85 }),
+      shake: (amount) => {
+        this.recoilShake = Math.max(this.recoilShake, amount);
+      },
+      float: (x, y, z, text, color) => this.floatingTexts.push({ worldPos: new THREE.Vector3(x, y, z), text, color, life: 0, maxLife: 0.95, crit: true }),
+      award: (a) => this.grantAward(a),
+      leap: (speed) => {
+        this.playerVelY = speed;
+        this.playerGrounded = false;
+        this.coyoteTimer = 0;
+      },
+    });
   }
 
   private resetWeaponUnlocks(): void {
     this.unlockedWeapons = new Set<WeaponId>(['pistol']);
     this.newlyUnlockedWeapon = null;
     this.newlyUnlockedTimer = 0;
-    this.activeWeapon = 'pistol';
-    this.playerRig.setWeapon('pistol');
+    this.putOnShift('patch', 'pistol');
   }
 
   private unlockWeapon(id: WeaponId, options?: { silent?: boolean; banner?: boolean }): boolean {
@@ -3715,16 +3860,15 @@ export class XenocryptEngine {
   }
 
   public selectWeapon(id: WeaponId): void {
-    if (!this.unlockedWeapons.has(id)) {
+    if (!this.isWeaponUnlocked(id)) {
       const spec = WEAPON_MAP[id];
       this.sound.playError();
       this.showBanner(`${spec.name} is still locked`, '#ffaa3b');
       this.emitHud();
       return;
     }
-    if (id !== 'laser') {
-      this.sound.updatePlayerLaser(false, false, 1);
-    }
+    if (id !== this.activeWeapon) this.sound.updatePlayerLaser(false, false, 1);
+    this.shift.dropString();
     this.activeWeapon = id;
     this.playerRig.setWeapon(id);
     if (this.newlyUnlockedWeapon === id) {
@@ -3867,6 +4011,11 @@ export class XenocryptEngine {
     const prevShieldMax = this.mods.coreMaxShield;
     const prevSentryBarrels = this.mods.sentryBarrelCount;
     this.mods = this.upgrades.computeModifiers();
+    this.shift.refresh(this.rankOf);
+    this.playerHp += Math.max(0, this.shift.stats.health - this.playerMaxHp);
+    this.playerMaxHp = this.shift.stats.health;
+    this.playerHp = Math.min(this.playerHp, this.playerMaxHp);
+    this.refitBarricades();
     if (this.mods.coreMaxShield > prevShieldMax) {
       this.coreShield += this.mods.coreMaxShield - prevShieldMax;
     }
@@ -3922,6 +4071,15 @@ export class XenocryptEngine {
     tw.rig = newRig;
   }
 
+  /** What a new defense costs, after everything that makes it cheaper */
+  public buildPrice(type: TowerType): number {
+    return Math.round(TOWER_MAP[type].cost * (1 - this.mods.buildDiscount) * (type === 'barricade' ? this.shift.stats.barricadeCost : 1));
+  }
+
+  private upgradePrice(type: TowerType, tier: 1 | 2): number {
+    return Math.round(TOWER_MAP[type].upgradeCosts[tier - 1] * (1 - this.mods.buildDiscount) * this.shift.stats.upgradeCost);
+  }
+
   private upgradeAimedTower(): boolean {
     const tw = this.getAimedTower();
     if (!tw || tw.tier >= 3) {
@@ -3937,8 +4095,7 @@ export class XenocryptEngine {
       return false;
     }
     const spec = TOWER_MAP[tw.type];
-    const baseCost = spec.upgradeCosts[tw.tier - 1];
-    const cost = Math.round(baseCost * (1 - this.mods.buildDiscount));
+    const cost = this.upgradePrice(tw.type, tw.tier as 1 | 2);
     if (this.scrap < cost) {
       this.showBanner('Not enough scrap', '#ff6b7a');
       this.sound.playError();
@@ -4360,16 +4517,9 @@ export class XenocryptEngine {
     }
     if (this.mode !== 'play') return;
 
-    const digitMap: Record<string, WeaponId> = {
-      Digit1: 'pistol',
-      Digit2: 'shotgun',
-      Digit3: 'plasma',
-      Digit4: 'laser',
-      Digit5: 'cryo',
-      Digit6: 'singularity',
-    };
-    if (digitMap[e.code]) {
-      this.selectWeapon(digitMap[e.code]);
+    const slot = /^Digit([1-6])$/.exec(e.code);
+    if (slot) {
+      this.selectWeapon(loadout(this.shift.def.weapon)[Number(slot[1]) - 1].id);
       return;
     }
 
@@ -4380,7 +4530,7 @@ export class XenocryptEngine {
     }
 
     if (e.code === kb.grenade && !e.repeat) {
-      this.tryThrowGrenade();
+      this.useAbility();
       return;
     }
 
@@ -4395,13 +4545,16 @@ export class XenocryptEngine {
     // Never sells outright: the player aims first, then clicks
     if (e.code === kb.salvage && !e.repeat) this.toggleRemoveMode();
     if (e.code === kb.jump && !e.repeat) {
-      if (this.playerGrounded || this.coyoteTimer > 0) {
+      if (this.shift.jumpOff()) {
+        this.airJumpAvailable = true;
+        this.sound.playStep();
+      } else if (this.playerGrounded || this.coyoteTimer > 0) {
         this.playerVelY = XenocryptEngine.SINGLE_JUMP_VEL;
         this.playerGrounded = false;
         this.coyoteTimer = 0;
         this.airJumpAvailable = true;
         this.emitHud();
-      } else if (this.doubleJumpUnlocked && this.airJumpAvailable) {
+      } else if (this.canAirJump && this.airJumpAvailable) {
         this.airJumpAvailable = false;
         this.playerVelY = XenocryptEngine.DOUBLE_JUMP_VEL;
         this.playerRig.triggerDoubleJump?.();
@@ -4412,7 +4565,7 @@ export class XenocryptEngine {
       }
     }
     const isDashKey = e.code === kb.dash || (kb.dash === 'ShiftLeft' && e.code === 'ShiftRight');
-    if (isDashKey && this.dashCooldown <= 0) {
+    if (isDashKey && !e.repeat && this.playerDownTimer <= 0 && this.dashTimer <= 0 && this.shift.takeDash()) {
       this.triggerDash();
     }
     if (e.code === kb.sendWave && !this.waveActive && !this.gameOver) {
@@ -4446,7 +4599,7 @@ export class XenocryptEngine {
         this.rightMouseDown = true;
       } else {
         this.rightMouseDown = true;
-        if (!this.tacticalCam) this.tryThrowGrenade();
+        if (!this.tacticalCam) this.useAbility();
       }
       return;
     }
@@ -4542,7 +4695,7 @@ export class XenocryptEngine {
         return;
       }
       if (!this.settings.mouse.scrollWeaponSwap) return;
-      const unlockedList = WEAPONS.filter((w) => this.unlockedWeapons.has(w.id));
+      const unlockedList = loadout(this.shift.def.weapon).filter((w) => this.isWeaponUnlocked(w.id));
       if (unlockedList.length <= 1) return;
       const idx = unlockedList.findIndex((w) => w.id === this.activeWeapon);
       const safeIdx = idx === -1 ? 0 : idx;
@@ -4559,8 +4712,7 @@ export class XenocryptEngine {
   }
 
   private triggerDash(): void {
-    this.dashTimer = 0.22;
-    this.dashCooldown = 2.6 * this.mods.playerDashCooldownMult;
+    this.dashTimer = this.shift.stats.dashTime;
     const fwd = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
     const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
     this.dashDir.set(0, 0, 0);
@@ -4571,8 +4723,11 @@ export class XenocryptEngine {
     if (this.keys.has(kb.moveLeft) || this.keys.has('ArrowLeft')) this.dashDir.sub(right);
     if (this.dashDir.lengthSq() < 0.01) this.dashDir.copy(fwd);
     this.dashDir.normalize();
-    this.sound.playDash();
-    this.spawnBurst(this.playerPos.x, this.playerPos.y + 1.1, this.playerPos.z, 12, '#4effe6', 7);
+  }
+
+  private get canAirJump(): boolean {
+    const { airJump } = this.shift.def;
+    return airJump === 'always' || (airJump === 'earned' && this.doubleJumpUnlocked);
   }
 
   private getOverview(): Overview {
@@ -4646,7 +4801,7 @@ export class XenocryptEngine {
     const [col, row] = this.sWorldToGrid(px, pz);
 
     const spec = TOWER_MAP[type];
-    const cost = Math.round(spec.cost * (1 - this.mods.buildDiscount));
+    const cost = this.buildPrice(spec.type);
     let valid = true;
     let message: string | null = null;
     if (maxWallY < minWallY) {
@@ -4749,7 +4904,7 @@ export class XenocryptEngine {
 
     const [col, row] = this.sWorldToGrid(hitPos.x, hitPos.z);
     const spec = TOWER_MAP[type];
-    const cost = Math.round(spec.cost * (1 - this.mods.buildDiscount));
+    const cost = this.buildPrice(spec.type);
     let valid = true;
     let message: string | null = null;
 
@@ -4785,7 +4940,7 @@ export class XenocryptEngine {
   private computeFreeFloorPlacement(type: TowerType, hit: THREE.Vector3): BuildPlacementPreview {
     const yaw = this.buildYaw;
     const spec = TOWER_MAP[type];
-    const cost = Math.round(spec.cost * (1 - this.mods.buildDiscount));
+    const cost = this.buildPrice(spec.type);
     const fp = getTowerFootprintSpec(type);
     const [col, row] = this.sWorldToGrid(hit.x, hit.z);
     const floorY = this.groundY(hit.x, hit.z);
@@ -4879,7 +5034,7 @@ export class XenocryptEngine {
   private tryPlaceSelectedTower(): void {
     if (!this.selectedBuild || !this.unlockedTowers.has(this.selectedBuild)) return;
     const spec = TOWER_MAP[this.selectedBuild];
-    const cost = Math.round(spec.cost * (1 - this.mods.buildDiscount));
+    const cost = this.buildPrice(spec.type);
     const preview = this.currentBuildPreview;
 
     if (!preview || !preview.valid) {
@@ -5065,7 +5220,7 @@ export class XenocryptEngine {
     this.casings.update(sdt, this.terrain);
     this.launchTraps.updateGrenades(sdt);
     this.updateVolatileBursts(sdt);
-    this.grenadeCooldown = Math.max(0, this.grenadeCooldown - sdt);
+    if (this.mode === 'play') this.shift.update(this.director.active ? 0 : sdt);
     this.updateAliens(sdt);
     this.corpseTargetsScratch.length = 0;
     for (let i = 0; i < this.aliens.length; i++) {
@@ -5366,10 +5521,11 @@ export class XenocryptEngine {
 
     // Over-the-shoulder 3rd-person spring-arm camera kept strictly inside the dungeon
     const gp = this.settings.gameplay;
-    const maxDist = gp.cameraDistance;
-    const pivotHeight = gp.cameraHeight;
+    const seat = this.shift.def.camera;
+    const maxDist = gp.cameraDistance + seat.back;
+    const pivotHeight = gp.cameraHeight + seat.up;
     const baseLift = gp.cameraLift;
-    const shoulder = gp.cameraShoulder;
+    const shoulder = gp.cameraShoulder + Math.sign(gp.cameraShoulder || 1) * seat.side;
     /** Highest & lowest the camera may sit at a spot: under tunnel roofs, above the local deck */
     const clampCamY = (x: number, y: number, z: number): number => {
       const roof = this.terrain.ceilingAt(x, z);
@@ -5460,14 +5616,14 @@ export class XenocryptEngine {
     this.camera.lookAt(lx, ly, lz);
 
     const baseFov = this.settings.graphics.fov;
-    const targetFov = this.dashTimer > 0 ? Math.min(98, baseFov + 10) : baseFov;
+    // A drawn bow leans in a little
+    const targetFov = this.dashTimer > 0 ? Math.min(98, baseFov + 10) : baseFov - 9 * this.shift.draw * this.shift.draw;
     this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 9));
     this.camera.updateProjectionMatrix();
   }
 
   private updatePlayer(dt: number): void {
     if (this.updatePlayerDown(dt)) return;
-    this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
     this.playerTimeSinceDamage += dt;
     if (this.playerSlowTimer > 0) {
@@ -5533,7 +5689,7 @@ export class XenocryptEngine {
 
     // Gentle nanite recovery when out of acid hazards
     if (this.mode === 'play' && !poolDmg && this.playerTimeSinceDamage >= 4.5 && this.playerHp < this.playerMaxHp) {
-      this.playerHp = Math.min(this.playerMaxHp, this.playerHp + 6.5 * dt);
+      this.playerHp = Math.min(this.playerMaxHp, this.playerHp + this.shift.stats.mend * dt);
     }
 
     const kb = this.settings.keyboard;
@@ -5554,13 +5710,18 @@ export class XenocryptEngine {
 
     const moving = move.lengthSq() > 0.001 ? 1 : 0;
     const slowMult = this.playerSlowTimer > 0 ? Math.max(0.25, 1 - this.playerSlowAmount) : 1;
-    const speed = 13.8 * this.mods.playerMoveSpeedMult * slowMult;
-    const dashSpeed = this.playerSlowTimer > 0 ? 26 : 36;
+    const { stats } = this.shift;
+    const speed = stats.speed * this.mods.playerMoveSpeedMult * slowMult * this.shift.pace;
+    const dashSpeed = stats.dashSpeed * (this.playerSlowTimer > 0 ? 0.72 : 1);
     let nextX = this.playerPos.x;
     let nextZ = this.playerPos.z;
 
-    if (this.dashTimer > 0) {
-      this.dashTimer -= dt;
+    const tow = this.shift.tow(dt);
+    if (tow) {
+      this.dashTimer = 0;
+      this.playerKnock.set(0, 0, 0);
+    } else if (this.dashTimer > 0) {
+      this.dashTimer = this.shift.dashing(dt, this.dashDir) ? this.dashTimer - dt : 0;
       nextX += this.dashDir.x * dashSpeed * dt;
       nextZ += this.dashDir.z * dashSpeed * dt;
     } else if (moving) {
@@ -5575,8 +5736,15 @@ export class XenocryptEngine {
       this.playerKnock.multiplyScalar(Math.pow(0.004, dt));
     }
 
-    this.movePlayerOnTerrain(nextX, nextZ);
-    this.settlePlayerHeight(dt);
+    if (tow) {
+      this.playerPos.copy(tow);
+      this.playerVelY = 0;
+      this.playerGrounded = false;
+      this.airJumpAvailable = true;
+    } else {
+      this.movePlayerOnTerrain(nextX, nextZ);
+      this.settlePlayerHeight(dt);
+    }
 
     this.playerRig.root.position.copy(this.playerPos);
 
@@ -5593,22 +5761,31 @@ export class XenocryptEngine {
     const aimPoint = this.computeAimPoint(muzzle);
 
     const spec = WEAPON_MAP[this.activeWeapon];
-    if (this.leftMouseDown && !this.selectedBuild && !this.removeMode && !this.gameOver) {
-      if (spec.isContinuous) {
-        this.fireContinuousLaser(dt, muzzle, aimPoint);
-      } else {
-        this.laserBeamMesh.visible = false;
-        this.laserBeamCore.visible = false;
-        this.sound.updatePlayerLaser(false, false, 1);
-        if (this.fireCooldown <= 0) {
-          this.fireWeaponProjectile(muzzle, aimPoint);
-          this.fireCooldown = 1 / (spec.fireRate * this.mods.weaponFireRateMult);
-        }
-      }
+    const busy = this.selectedBuild !== null || this.removeMode || this.gameOver;
+    const trigger = this.leftMouseDown && !busy;
+    if (trigger && spec.id === 'welder') {
+      this.laserBeamMesh.visible = false;
+      this.laserBeamCore.visible = false;
+      this.playerRig.triggerRecoil();
+      this.sound.updatePlayerLaser(true, this.shift.weld(dt, muzzle, aimPoint), 1, 'welder');
+    } else if (trigger && spec.isContinuous) {
+      this.fireContinuousLaser(dt, muzzle, aimPoint);
     } else {
+      this.shift.stopWelding();
       this.laserBeamMesh.visible = false;
       this.laserBeamCore.visible = false;
       this.sound.updatePlayerLaser(false, false, 1);
+      if (spec.drawn) {
+        if (busy) this.shift.dropString();
+        const pulled = this.shift.pull(dt, trigger && this.fireCooldown <= 0, this.mods.weaponFireRateMult);
+        if (pulled !== null) {
+          this.fireWeaponProjectile(muzzle, aimPoint, pulled);
+          this.fireCooldown = 0.12;
+        }
+      } else if (trigger && this.fireCooldown <= 0) {
+        this.fireWeaponProjectile(muzzle, aimPoint);
+        this.fireCooldown = 1 / (spec.fireRate * this.mods.weaponFireRateMult);
+      }
     }
 
     const desiredMood: PatchMood =
@@ -5682,9 +5859,11 @@ export class XenocryptEngine {
 
   private patchFootfall(pos: THREE.Vector3, left: boolean, weight: number): void {
     if (this.mode !== 'play' || this.director.active) return;
-    this.sound.playFootstep(left, weight);
-    if (weight > 0.6) {
-      this.spawnPuff(pos, this.yAxis, 1, '#8d8a84', 0.16, 0.6 * weight, 0.5, 0.34, 0.13, 0.25);
+    const { heft } = this.shift.def;
+    this.sound.playFootstep(left, weight, this.shift.who);
+    if (heft > 1.5) this.recoilShake = Math.max(this.recoilShake, 0.09 * weight);
+    if (weight * heft > 0.6) {
+      this.spawnPuff(pos, this.yAxis, heft > 1.5 ? 2 : 1, '#8d8a84', 0.16 * heft, 0.6 * weight * heft, 0.5 * heft, 0.34, 0.13, 0.25);
     }
   }
 
@@ -5694,7 +5873,8 @@ export class XenocryptEngine {
     const totalZ = targetZ - this.playerPos.z;
     const strides = Math.max(1, Math.ceil(Math.hypot(totalX, totalZ) / 0.35));
     const y = this.playerPos.y;
-    const radius = XenocryptEngine.PLAYER_RADIUS;
+    // Patch needs a hand's breadth more than his body, and so does everybody else
+    const radius = XenocryptEngine.PLAYER_RADIUS + this.shift.def.radius - CHARACTER_MAP.patch.radius;
     const breaches = this.sectorDungeon?.breaches;
     const resolve = (x: number, z: number) => {
       const to = this.pathfinder.resolvePlayerCollisions(x, z, radius, this.dungeon.propColliders, y);
@@ -5747,7 +5927,7 @@ export class XenocryptEngine {
       this.playerVelY -= XenocryptEngine.PLAYER_GRAVITY * dt;
       pos.y += this.playerVelY * dt;
 
-      const headroom = this.terrain.ceilingAt(pos.x, pos.z) - XenocryptEngine.PLAYER_HEADROOM;
+      const headroom = this.terrain.ceilingAt(pos.x, pos.z) - Math.max(XenocryptEngine.PLAYER_HEADROOM, this.shift.def.middle * 2 + 0.2);
       if (pos.y > headroom && this.playerVelY > 0) {
         pos.y = Math.max(supportY, headroom);
         this.playerVelY = 0;
@@ -5977,13 +6157,17 @@ export class XenocryptEngine {
     this.sound.updatePlayerLaser(true, beamHit, w);
   }
 
-  private fireWeaponProjectile(muzzle: THREE.Vector3, aimPoint: THREE.Vector3): void {
+  /** `pulled` is how far a drawn weapon was, 0 to 1 */
+  private fireWeaponProjectile(muzzle: THREE.Vector3, aimPoint: THREE.Vector3, pulled = 1): void {
     const spec = WEAPON_MAP[this.activeWeapon];
     const baseDir = aimPoint.clone().sub(muzzle).normalize();
     const color = new THREE.Color(spec.color);
 
     this.playerRig.triggerRecoil();
-    this.recoilShake = Math.max(this.recoilShake, spec.id === 'singularity' ? 1.1 : spec.id === 'shotgun' ? 0.65 : 0.22);
+    this.recoilShake = Math.max(this.recoilShake, spec.id === 'singularity' ? 1.1 : spec.id === 'shotgun' ? 0.65 : spec.id === 'rivet' ? 0.34 : 0.22);
+    const strength = spec.drawn ? 0.25 + 0.75 * pulled * pulled : 1;
+    const own = spec.id === this.shift.def.weapon ? this.shift.stats.weaponPower : 1;
+    const speed = spec.projectileSpeed * (spec.drawn ? 0.55 + 0.45 * pulled : 1);
     this.sound.playWeapon(spec.id);
 
     for (let p = 0; p < spec.pellets; p++) {
@@ -6001,6 +6185,10 @@ export class XenocryptEngine {
           ? this.geoProjCryo
           : spec.id === 'plasma'
           ? this.geoProjPlasma
+          : spec.id === 'rivet'
+          ? this.geoProjRivet
+          : spec.id === 'thornbow'
+          ? this.geoProjThorn
           : this.geoProjBolt;
       const mesh = new THREE.Mesh(geo, this.getProjectileMat(color.getHex()));
       mesh.position.copy(muzzle);
@@ -6010,13 +6198,14 @@ export class XenocryptEngine {
       this.projectiles.push({
         mesh,
         pos: muzzle.clone(),
-        vel: dir.multiplyScalar(spec.projectileSpeed),
+        vel: dir.multiplyScalar(speed),
         life: 0,
-        maxLife: spec.range / spec.projectileSpeed,
-        damage: spec.damage * this.mods.weaponDamageMult,
+        maxLife: spec.range / speed,
+        damage: spec.damage * this.mods.weaponDamageMult * own * strength,
         fromPlayer: true,
         weaponId: spec.id,
-        pierceLeft: (spec.pierce ?? 1) + this.mods.pierceBonus,
+        pulled,
+        pierceLeft: spec.drawn && pulled > 0.98 ? 99 : (spec.pierce ?? 1) + this.mods.pierceBonus,
         hitIds: new Set(),
         aoeRadius: spec.aoeRadius ? spec.aoeRadius * this.mods.aoeMult : undefined,
         slowAmount: spec.slowAmount,
@@ -6304,6 +6493,7 @@ export class XenocryptEngine {
       const fireRate =
         spec.fireRate *
         this.mods.towerFireRateMult *
+        this.shift.rateOf(tw) *
         (tw.type === 'sentry' ? this.mods.sentryFireRateMult : 1) *
         (overcharged ? 1.35 : 1) *
         (tw.type === 'spikes' || tw.type === 'ceil_crusher' ? 1 / this.mods.spikeCooldownMult : 1);
@@ -7321,7 +7511,6 @@ export class XenocryptEngine {
   }
 
   private static readonly SENTRY_RELOAD_SECONDS = 7;
-  private static readonly GRENADE_COOLDOWN = 8;
   private static readonly REBOOT_SECONDS = 4.5;
   private readonly tmpLaserA = new THREE.Vector3();
   private readonly tmpLaserB = new THREE.Vector3();
@@ -7464,6 +7653,9 @@ export class XenocryptEngine {
         if (a.slowTimer <= 0) a.slowAmount = 0;
       }
       if (a.stunTimer > 0) a.stunTimer -= dt;
+      if (a.pinTimer > 0) a.pinTimer -= dt;
+      if (a.rivetTimer > 0) a.rivetTimer -= dt;
+      if (a.markTimer > 0) a.markTimer -= dt;
       if (a.flashTimer > 0) a.flashTimer -= dt;
       if (a.burnTimer > 0) {
         a.burnTimer -= dt;
@@ -7584,7 +7776,7 @@ export class XenocryptEngine {
         }
       }
 
-      const speedMult = a.stunTimer > 0 ? 0.0 : Math.max(0.24, 1 - a.slowAmount) * crushSpeedMult;
+      const speedMult = a.stunTimer > 0 || a.pinTimer > 0 ? 0.0 : Math.max(0.24, 1 - a.slowAmount) * crushSpeedMult;
       // Active tactical prop environmental effects
       if (this.airlockVentTimer > 0 && !a.flying && (a.species === 'drone' || a.species === 'stalker' || a.species === 'spitter')) {
         const vx = this.airlockVentCenter.x - a.pos.x;
@@ -7727,7 +7919,7 @@ export class XenocryptEngine {
         flying: a.flying,
         ranged: a.ranged,
         routePref: a.routePref,
-        stunned: a.stunTimer > 0,
+        stunned: a.stunTimer > 0 || a.pinTimer > 0,
         slowAmount: a.slowAmount,
         attackingBarrier,
         flowDx: dx,
@@ -8038,7 +8230,7 @@ export class XenocryptEngine {
             this.fireEnemyProjectile(a);
           }
         }
-      } else if (a.stunTimer > 0) a.animState = 'stun';
+      } else if (a.stunTimer > 0 || a.pinTimer > 0) a.animState = 'stun';
       else if (a.ai.intent === 'cover' && a.ai.coverArrived) a.animState = 'idle';
       else a.animState = 'walk';
 
@@ -8631,7 +8823,9 @@ export class XenocryptEngine {
       }
     }
 
-    const ccActive = a.slowTimer > 0 || a.stunTimer > 0 || a.crushPhase !== 'none';
+    const ccActive = a.slowTimer > 0 || a.stunTimer > 0 || a.pinTimer > 0 || a.crushPhase !== 'none';
+    if (source === 'player') this.shift.touch(a);
+    else dmg *= this.shift.worth(a);
     if (ccActive && source === 'player') dmg *= this.mods.weakpointStunBonus;
     else if (a.slowTimer > 0 && a.stunTimer > 0) dmg *= this.mods.thermalShockMult;
 
@@ -8645,7 +8839,8 @@ export class XenocryptEngine {
     a.hp -= dmg;
     const hitKind = impulse?.kind ?? 'generic';
     const hitKey =
-      hitKind === 'slam' ? 'slam' : hitKind === 'blast' && source === 'player' ? 'grenade' : sourceTower ? sourceTower.type : source === 'player' ? 'gun' : '';
+      impulse?.key ??
+      (hitKind === 'slam' ? 'slam' : hitKind === 'blast' && source === 'player' ? 'grenade' : sourceTower ? sourceTower.type : source === 'player' ? 'gun' : '');
     if (hitKey) markHit(a.hitLedger, hitKey, this.elapsed);
     a.sinceHit = 0;
     a.revealTimer = Math.max(a.revealTimer, 2.4);
@@ -8760,7 +8955,7 @@ export class XenocryptEngine {
   /** Combo and streak bonuses for one kill */
   private rewardKill(a: AlienEntity, last: string, bounty: number): void {
     if (this.mode !== 'play') return;
-    const award = scoreKill(a.hitLedger, last, a.launch !== null, bounty, this.elapsed);
+    const award = scoreKill(a.hitLedger, last, a.launch !== null, bounty, this.elapsed, this.shift.def.shortName);
     if (award) {
       this.grantAward(award);
       this.sound.playComboSting(Math.min(4, a.hitLedger.size - 1));
@@ -8825,6 +9020,7 @@ export class XenocryptEngine {
         if (this.mode === 'play' && d < 34) this.recoilShake = Math.max(this.recoilShake, amount * (1 - d / 34));
       },
       hazard: (x, z, w) => this.pathfinder.recordHazardHitAt(x, z, w),
+      grenadeDone: (x, y, z) => this.shift.grenadeWentOff(x, y, z),
       wallTrapSees: (tw, a) => this.wallTrapReaches(tw, a),
       swallowed: (a) => {
         const by = a.launch?.by;
@@ -9059,17 +9255,9 @@ export class XenocryptEngine {
     );
   }
 
-  private tryThrowGrenade(): void {
+  private useAbility(): void {
     if (this.playerDownTimer > 0 || this.tacticalCam || this.gameOver) return;
-    if (this.grenadeCooldown > 0) {
-      this.sound.playError();
-      return;
-    }
-    this.grenadeCooldown = XenocryptEngine.GRENADE_COOLDOWN;
-    const muzzle = this.playerRig.muzzleWorldPos();
-    const dir = this.computeAimPoint(muzzle).sub(muzzle).normalize();
-    this.playerRig.triggerRecoil();
-    this.launchTraps.throwGrenade(muzzle, dir, 70 * this.mods.weaponDamageMult);
+    if (this.shift.useAbility() === 'empty') this.sound.playError();
     this.emitHud();
   }
 
@@ -9084,11 +9272,12 @@ export class XenocryptEngine {
     this.playerDownTimer = XenocryptEngine.REBOOT_SECONDS;
     this.playerDowns++;
     this.leftMouseDown = false;
+    this.shift.interrupt();
     this.selectBuild(null);
     this.sound.playPlayerDown();
     this.spawnBurst(this.playerPos.x, this.playerPos.y + 1, this.playerPos.z, 26, '#9fe8ff', 9);
     this.spawnPuff(this.playerPos.clone().setY(this.playerPos.y + 1), this.yAxis, 5, '#2a2f33', 0.6, 2, 1.6, 1.4, 0.6, 1.6);
-    this.radio.enqueue('patch_down');
+    this.radio.enqueue(this.shift.who === 'patch' ? 'patch_down' : `${this.shift.who}_down`);
     this.emitHud();
   }
 
@@ -9126,11 +9315,12 @@ export class XenocryptEngine {
   /** Claws and tails for anyone standing in the way */
   private tryAlienMelee(a: AlienEntity, playerDist: number): boolean {
     if (this.mode !== 'play' || this.playerDownTimer > 0 || a.flying || a.stunTimer > 0 || a.crushPhase !== 'none' || a.meleeCooldown > 0) return false;
-    if (playerDist > a.radius + 1.35 || Math.abs(this.playerPos.y - a.pos.y) > 1.7) return false;
+    const { radius, steady } = this.shift.def;
+    if (playerDist > a.radius + 0.9 + radius || Math.abs(this.playerPos.y - a.pos.y) > 1.7) return false;
     a.meleeCooldown = a.species === 'drone' ? 0.95 : a.species === 'juggernaut' ? 1.6 : 1.2;
     const dmg = a.species === 'matriarch' ? 46 : a.species === 'juggernaut' ? 34 : a.species === 'stalker' ? 19 : a.species === 'spitter' ? 14 : 9;
     const l = playerDist || 1;
-    const push = a.species === 'matriarch' ? 26 : a.species === 'juggernaut' ? 22 : 8;
+    const push = (a.species === 'matriarch' ? 26 : a.species === 'juggernaut' ? 22 : 8) * steady;
     this.hurtPlayer(dmg, ((this.playerPos.x - a.pos.x) / l) * push, ((this.playerPos.z - a.pos.z) / l) * push);
     this.damageFlash = Math.max(this.damageFlash, 0.6);
     this.recoilShake = Math.max(this.recoilShake, dmg > 25 ? 0.7 : 0.35);
@@ -9190,8 +9380,9 @@ export class XenocryptEngine {
 
       if (p.isEnemyAcid) {
         const acidSpec = p.acidSpec ?? ENEMY_ACID_SPECS.spitter;
-        const playerCenter = new THREE.Vector3(this.playerPos.x, this.playerPos.y + 1.1, this.playerPos.z);
-        if (p.pos.distanceTo(playerCenter) < 1.05) {
+        const { middle, radius: girth } = this.shift.def;
+        const playerCenter = new THREE.Vector3(this.playerPos.x, this.playerPos.y + middle + 0.3, this.playerPos.z);
+        if (p.pos.distanceTo(playerCenter) < 0.6 + girth) {
           if (acidSpec.directDamage > 0) {
             this.hurtPlayer(p.damage);
             this.damageFlash = 0.5;
@@ -9402,6 +9593,7 @@ export class XenocryptEngine {
               a.vel.addScaledVector(kd, p.knockback * 1.4);
             }
             this.spawnDirectHitFX(impactKind, p.pos, stepDir, hex);
+            if (!a.dead && (p.weaponId === 'rivet' || p.weaponId === 'thornbow')) this.shift.onHit(a, p.weaponId, p.pulled ?? 0, stepDir);
 
             p.pierceLeft--;
             if (p.pierceLeft <= 0) {
@@ -10543,7 +10735,6 @@ export class XenocryptEngine {
     if (sel) {
       const spec = TOWER_MAP[sel.type];
       const nextTier = sel.tier < 3 ? ((sel.tier + 1) as 2 | 3) : null;
-      const rawUpgrade = sel.tier < 3 ? spec.upgradeCosts[sel.tier - 1] : null;
       aimedTowerInfo = {
         id: sel.id,
         type: sel.type,
@@ -10554,7 +10745,7 @@ export class XenocryptEngine {
             : spec.tierNames[sel.tier - 1],
         tier: sel.tier,
         nextTierName: nextTier ? spec.tierNames[nextTier - 1] : null,
-        upgradeCost: rawUpgrade !== null ? Math.round(rawUpgrade * (1 - this.mods.buildDiscount)) : null,
+        upgradeCost: sel.tier < 3 ? this.upgradePrice(sel.type, sel.tier as 1 | 2) : null,
         sellValue: this.getTowerSellValue(sel),
         kills: sel.kills,
         damageDealt: Math.round(sel.damageDealt),
@@ -10592,11 +10783,15 @@ export class XenocryptEngine {
       playerCorroding: this.playerCorrodeTimer > 0,
       playerInPool: this.playerInPool,
       playerZone: this.getCurrentPlayerZone(),
-      dashReady: 1 - Math.min(1, this.dashCooldown / Math.max(0.1, 2.6 * this.mods.playerDashCooldownMult)),
-      doubleJumpUnlocked: this.doubleJumpUnlocked,
-      doubleJumpReady: this.doubleJumpUnlocked && (this.playerGrounded || this.airJumpAvailable),
+      character: this.shift.who,
+      joined: CHARACTERS.filter((c) => this.hasJoined(c.id)).map((c) => c.id),
+      ability: this.shift.abilityState,
+      dash: this.shift.dashState,
+      drawn: this.shift.draw,
+      doubleJumpUnlocked: this.canAirJump,
+      doubleJumpReady: this.canAirJump && (this.playerGrounded || this.airJumpAvailable),
       activeWeapon: this.activeWeapon,
-      unlockedWeapons: Array.from(this.unlockedWeapons),
+      unlockedWeapons: loadout(this.shift.def.weapon).filter((w) => this.isWeaponUnlocked(w.id)).map((w) => w.id),
       newlyUnlockedWeapon: this.newlyUnlockedWeapon,
       unlockedTowers: Array.from(this.unlockedTowers),
       newlyUnlockedTowers: Array.from(this.newlyUnlockedTowers),
@@ -10643,7 +10838,6 @@ export class XenocryptEngine {
       cinematic: this.mode === 'play' ? this.director.state() : null,
       comboFeed: this.comboFeed.filter((f) => f.until > this.elapsed).map((f) => ({ id: f.id, ...f.award })),
       comboLeft: this.combo > 0 ? this.comboTimer / 4.2 : 0,
-      grenadeReady: 1 - this.grenadeCooldown / XenocryptEngine.GRENADE_COOLDOWN,
       playerDown: this.playerDownTimer,
       nextWave: this.describeWave(),
       interact: this.interactPrompt(),

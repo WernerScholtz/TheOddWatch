@@ -33,6 +33,8 @@ export interface LaunchHost {
   scorch(x: number, z: number, scale: number): void;
   shakeAt(x: number, z: number, amount: number): void;
   hazard(x: number, z: number, weight: number): void;
+  /** A thrown grenade went off here */
+  grenadeDone(x: number, y: number, z: number): void;
   wallTrapSees(tw: TowerEntity, a: AlienEntity): boolean;
   /** An alien left the ship */
   swallowed(a: AlienEntity): void;
@@ -424,6 +426,7 @@ export class LaunchTraps {
         const from = this.v.set(p.x - sx, p.y - sy, p.z - sz);
         if (hit && (!touched || Math.hypot(hit.x - from.x, hit.y - from.y, hit.z - from.z) < from.distanceTo(p))) p.set(hit.x, hit.y, hit.z);
         this.explode(p.x, p.y, p.z, 5.4, g.damage, 11.5, 'blast', 'grenade', undefined, true, false);
+        this.host.grenadeDone(p.x, p.y, p.z);
         this.host.parent.remove(g.mesh);
         this.grenades.splice(i, 1);
       }

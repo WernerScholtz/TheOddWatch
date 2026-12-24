@@ -35,6 +35,8 @@ export interface CharacterDef {
   camera: { up: number; back: number; side: number };
   /** Weight of a footfall: 1 = Patch */
   heft: number;
+  /** How far a claw shoves them: 1 = Patch */
+  steady: number;
   airJump: 'earned' | 'always' | 'never';
   /** A machine reboots at the core, a person is carried back to it */
   downTitle: string;
@@ -59,6 +61,7 @@ export const CHARACTERS: CharacterDef[] = [
     middle: 0.8,
     camera: { up: 0, back: 0, side: 0 },
     heft: 1,
+    steady: 1,
     airJump: 'earned',
     downTitle: 'Rebooting',
     downText: 'Patch is back at the core in a moment. Your guns are not waiting.',
@@ -80,6 +83,7 @@ export const CHARACTERS: CharacterDef[] = [
     middle: 1.3,
     camera: { up: 1.0, back: 1.5, side: 0.35 },
     heft: 1.9,
+    steady: 0.12,
     airJump: 'never',
     downTitle: 'Stalled',
     downText: 'Duchess is being restarted at the core. Your guns are not waiting.',
@@ -101,6 +105,7 @@ export const CHARACTERS: CharacterDef[] = [
     middle: 0.95,
     camera: { up: 0.22, back: 0.1, side: 0 },
     heft: 0.85,
+    steady: 1.05,
     airJump: 'earned',
     downTitle: 'Down',
     downText: 'Patch is carrying Oona back to the core. Your guns are not waiting.',
@@ -122,6 +127,7 @@ export const CHARACTERS: CharacterDef[] = [
     middle: 1.1,
     camera: { up: 0.42, back: 0.3, side: 0 },
     heft: 0.55,
+    steady: 1.1,
     airJump: 'always',
     downTitle: 'Down',
     downText: 'Walks-After has gone back to the core to be annoyed in peace. Your guns are not waiting.',

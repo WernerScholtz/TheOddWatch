@@ -10,7 +10,9 @@ import type {
   WeaponId,
 } from '../types';
 import { SHORTEST, type RoutePreference } from '../world/pathfinding';
-import { ALIEN_SPECIES, TOWER_MAP, UPGRADE_TREE, WEAPON_MAP } from './data';
+import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from './data';
+import type { CharacterId } from './characters/roster';
+import { ALL_UPGRADES } from './upgrades';
 import { MAP_MAP, placeName } from './maps';
 import { SECTORS, SECTOR_MAP } from './sectors';
 
@@ -104,6 +106,8 @@ export interface SaveGameData {
   camPitch: number;
   playerHp: number;
   doubleJumpUnlocked: boolean;
+  /** Who is on shift; missing in saves from when there was only Patch */
+  character?: CharacterId;
   activeWeapon: WeaponId;
   unlockedWeapons: WeaponId[];
   unlockedTowers: TowerType[];
@@ -201,7 +205,7 @@ function isValidSaveData(raw: unknown): raw is SaveGameData {
     if (typeof t !== 'string' || !(t in TOWER_MAP)) return false;
   }
   for (const [k, v] of Object.entries(raw.upgradeRanks)) {
-    if (!UPGRADE_TREE.some((n) => n.id === k) || !isFiniteNum(v)) return false;
+    if (!ALL_UPGRADES.some((n) => n.id === k) || !isFiniteNum(v)) return false;
   }
   for (const [sectorId, mapId] of Object.entries(raw.chosenMaps)) {
     if (MAP_MAP[mapId as MapId]?.id !== sectorId) return false;

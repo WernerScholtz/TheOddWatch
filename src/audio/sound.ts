@@ -1,4 +1,5 @@
 import type { NoteKind } from '../game/notes';
+import type { CharacterId } from '../game/characters/roster';
 import type { RadioSpeaker, WeaponId } from '../types';
 import type { StageHum } from '../world/stage/stage';
 import { Ambience } from './ambience';
@@ -19,6 +20,8 @@ interface SpatialParams {
   wet: number;
   skip: boolean;
 }
+
+type BeamKind = 'laser' | 'welder';
 
 interface LaserRig {
   bus: GainNode;
@@ -100,7 +103,7 @@ export class SoundEngine {
   private softDriveCurve: Float32Array<ArrayBuffer> = makeDriveCurve(2.2);
   private hardDriveCurve: Float32Array<ArrayBuffer> = makeDriveCurve(4.6);
 
-  private laserRig: LaserRig | null = null;
+  private readonly beams = new Map<BeamKind, LaserRig>();
   private bank: SoundBank | null = null;
   private sentryBus: GainNode | null = null;
   private ambience: Ambience | null = null;
@@ -279,7 +282,7 @@ export class SoundEngine {
     this.ambientGain = null;
     this.masterGain = null;
     this.sceneGain = null;
-    this.laserRig = null;
+    this.beams.clear();
     this.ambientStarted = false;
   }
 
@@ -951,8 +954,9 @@ export class SoundEngine {
   // ===================== CONTINUOUS PLAYER LASER BEAM =====================
 
   /** The Helion is a cutting torch the size of a rifle: a hard electric arc, and burning steel where it lands */
-  private ensureLaserRig(): LaserRig | null {
-    if (this.laserRig) return this.laserRig;
+  private ensureLaserRig(kind: BeamKind): LaserRig | null {
+    const made = this.beams.get(kind);
+    if (made) return made;
     const ctx = this.ctx;
     if (!ctx || !this.bank || !this.sfxDryBus || !this.reverbSend) return null;
 
@@ -965,7 +969,7 @@ export class SoundEngine {
     wetSend.connect(this.reverbSend);
 
     const arcSrc = ctx.createBufferSource();
-    arcSrc.buffer = this.bank.get('beam_loop');
+    arcSrc.buffer = this.bank.get(kind === 'welder' ? 'weld_loop' : 'beam_loop');
     arcSrc.loop = true;
     arcSrc.connect(bus);
 
@@ -979,30 +983,33 @@ export class SoundEngine {
 
     arcSrc.start();
     biteSrc.start();
-    this.laserRig = { bus, biteGain, arcSrc, biteSrc, active: false };
-    return this.laserRig;
+    const rig: LaserRig = { bus, biteGain, arcSrc, biteSrc, active: false };
+    this.beams.set(kind, rig);
+    return rig;
   }
 
   private stopLaserInternal(immediate: boolean): void {
-    const rig = this.laserRig;
-    if (!rig || !this.ctx) return;
+    if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    rig.active = false;
-    this.holdParam(rig.bus.gain, now);
-    if (immediate) rig.bus.gain.setValueAtTime(0, now);
-    else rig.bus.gain.setTargetAtTime(0, now, 0.014);
+    for (const rig of this.beams.values()) {
+      if (!rig.active) continue;
+      rig.active = false;
+      this.holdParam(rig.bus.gain, now);
+      if (immediate) rig.bus.gain.setValueAtTime(0, now);
+      else rig.bus.gain.setTargetAtTime(0, now, 0.014);
+    }
   }
 
-  public updatePlayerLaser(active: boolean, hitting: boolean, widthMult = 1): void {
+  public updatePlayerLaser(active: boolean, hitting: boolean, widthMult = 1, kind: BeamKind = 'laser'): void {
     if (!active || this.muted || !this.ctx || !this.sfxDryBus || !this.running) {
-      if (this.laserRig?.active) {
+      if ([...this.beams.values()].some((b) => b.active)) {
         this.stopLaserInternal(this.muted);
         if (!this.muted) this.playTake('beam_cut', this.getSpatial(undefined, 0.12), 0.42);
       }
       return;
     }
 
-    const rig = this.ensureLaserRig();
+    const rig = this.ensureLaserRig(kind);
     if (!rig) return;
     const now = this.ctx.currentTime;
     const power = clamp(0.92 + (widthMult - 1) * 0.16, 0.88, 1.2);
@@ -1034,6 +1041,63 @@ export class SoundEngine {
     else if (weapon === 'plasma') this.playTake('rifle', here, 0.92);
     else if (weapon === 'cryo') this.playTake('frost_gun', here, 1);
     else if (weapon === 'singularity') this.playTake('howitzer', here, 1.4);
+    else if (weapon === 'rivet') this.playTake('rivet', here, 1.1);
+    else if (weapon === 'thornbow') this.playTake('thornbow', here, 0.95);
+  }
+
+  // ===================== THE OTHERS ON SHIFT =====================
+
+  public playRivetSet(pos: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.1, 14, 70);
+    if (sp.skip || !this.canPlay('rivet_set', 60)) return;
+    this.playTake('rivet_set', sp, 0.6);
+  }
+
+  public playDeckSlam(): void {
+    if (!this.canPlay('deck_slam', 200, true)) return;
+    this.playTake('deck_slam', this.getSpatial(undefined, 0.12), 1.25);
+  }
+
+  public playRamCharge(): void {
+    if (!this.canPlay('ram_charge', 200, true)) return;
+    this.playTake('ram_charge', this.getSpatial(undefined, 0.1), 0.75);
+  }
+
+  public playThornDraw(seconds: number): void {
+    if (!this.canPlay('thorn_draw', 120, true)) return;
+    this.playTake('thorn_draw', this.getSpatial(undefined, 0.03), 0.26, { rate: clamp(0.74 / seconds, 0.7, 1.7) });
+  }
+
+  public playThornHit(pos: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.08, 14, 70);
+    if (sp.skip || !this.canPlay('thorn_hit', 45)) return;
+    this.playTake('thorn_hit', sp, 0.55);
+  }
+
+  public playHookShot(): void {
+    if (!this.canPlay('hook_shot', 120, true)) return;
+    this.playTake('hook_shot', this.getSpatial(undefined, 0.08), 0.8);
+  }
+
+  public playTinBite(pos: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.08, 10, 48);
+    if (sp.skip || !this.canPlay('tin_bite', 70)) return;
+    this.playTake('tin_bite', sp, 0.34);
+  }
+
+  public playWindUp(pos?: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.06, 10, 48);
+    if (sp.skip || !this.canPlay('wind_up', 90)) return;
+    this.playTake('wind_up', sp, 0.4);
+  }
+
+  /** Air closing behind somebody who is no longer there */
+  public playStep(): void {
+    if (!this.canPlay('step_away', 60, true)) return;
+    const out = this.createVoiceOutput(this.getSpatial(undefined, 0.14), 0.3);
+    if (!out) return;
+    this.noiseAt(out.in, 'pink', 0, 0.05, 900, 5200, 1.1, 'bandpass', 0.34, 0.004);
+    this.noiseAt(out.in, 'white', 0.045, 0.14, 6200, 1500, 1.2, 'bandpass', 0.16, 0.006);
   }
 
   public playCryoDetonate(pos?: AudioPos): void {
@@ -1403,10 +1467,35 @@ export class SoundEngine {
   }
 
   /** PATCH walks on two small rubber feet with very audible servos */
-  public playFootstep(left: boolean, weight: number): void {
+  public playFootstep(left: boolean, weight: number, who: CharacterId = 'patch'): void {
     if (!this.canPlay('step', 55)) return;
-    const out = this.createVoiceOutput({ gain: 1, pan: left ? -0.08 : 0.08, cutoff: 9000, wet: 0.22, skip: false }, 0.3);
+    const out = this.createVoiceOutput({ gain: 1, pan: left ? -0.08 : 0.08, cutoff: 9000, wet: 0.22, skip: false }, who === 'mags' ? 0.7 : 0.3);
     if (!out) return;
+    if (who === 'mags') {
+      // Half a ton of foot: plate, hydraulics letting go, and something loose in the cab
+      const v = 0.4 + 0.6 * Math.min(1.2, weight);
+      this.noiseAt(out.in, 'brown', 0, 0.16, 210, 80, 1, 'lowpass', 0.5 * v, 0.003);
+      this.noiseAt(out.in, 'pink', 0, 0.06, 1300, 420, 1, 'bandpass', 0.2 * v, 0.002);
+      this.metallicPing(out.in, 0.002, left ? 148 : 161, 0.05 * v, 0.24);
+      this.noiseAt(out.in, 'white', 0.05, 0.16, 3600, 2200, 1.4, 'bandpass', 0.022 * v, 0.03);
+      this.metallicPing(out.in, 0.05, left ? 1180 : 1340, 0.006 * v, 0.1);
+      return;
+    }
+    if (who === 'oona') {
+      // Rubber soles, and a belt full of tools
+      const v = 0.3 + 0.6 * Math.min(1.2, weight);
+      this.noiseAt(out.in, 'brown', 0, 0.07, 420, 160, 0.9, 'lowpass', 0.24 * v, 0.003);
+      this.noiseAt(out.in, 'pink', 0.004, 0.04, 2300, 1300, 1, 'bandpass', 0.05 * v, 0.004);
+      this.metallicPing(out.in, 0.03, left ? 2350 : 2780, 0.005 * v, 0.07);
+      return;
+    }
+    if (who === 'hunter') {
+      // Three claws, one after the other, and next to nothing behind them
+      const v = 0.25 + 0.5 * Math.min(1.2, weight);
+      for (let i = 0; i < 3; i++) this.noiseAt(out.in, 'pink', i * 0.011, 0.014, 2900 - i * 420, 2100, 5, 'bandpass', 0.085 * v, 0.001);
+      this.noiseAt(out.in, 'brown', 0.012, 0.05, 330, 150, 0.9, 'lowpass', 0.12 * v, 0.004);
+      return;
+    }
     // He runs on quick short steps, so each one is quieter than a single stomp
     const v = 0.25 + 0.55 * Math.min(1.2, weight);
     this.oscAt(out.in, 0, randRange(118, 138), 58, 0.07, 'sine', 0.13 * v, 0.002);

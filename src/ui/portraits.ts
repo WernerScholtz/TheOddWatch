@@ -1,4 +1,6 @@
-import type { PatchMood } from '../types';
+import { CHARACTER_MAP } from '../game/characters/roster';
+import { ICONS } from '../graphics/iconStudio';
+import type { PatchMood, RadioSpeaker } from '../types';
 
 export function renderPatchPortrait(mood: PatchMood): string {
   let eyes = '';
@@ -117,3 +119,13 @@ export function renderSolarisPortrait(): string {
     </div>
   `;
 }
+
+/** Everybody else on the watch had their picture taken */
+export function renderCrewPortrait(who: 'mags' | 'oona' | 'hunter'): string {
+  return `<div class="portrait-wrap portrait-photo" style="--p-glow:${CHARACTER_MAP[who].color}"><img data-icon="face:${who}" src="${ICONS.get(`face:${who}`) ?? ''}" alt="" draggable="false"></div>`;
+}
+
+export const renderSpeaker = (who: RadioSpeaker, mood: PatchMood = 'idle'): string =>
+  who === 'solaris' ? renderSolarisPortrait() : who === 'patch' ? renderPatchPortrait(mood) : renderCrewPortrait(who);
+
+export const speakerName = (who: RadioSpeaker): string => (who === 'solaris' ? 'Solaris' : CHARACTER_MAP[who].shortName);

@@ -1,15 +1,17 @@
-import type { HudSnapshot, PatchMood, TowerType, WeaponId } from '../types';
-import { ALIEN_SPECIES, TOWERS, TOWER_MAP, WEAPONS, WEAPON_MAP } from '../game/data';
+import type { HudSnapshot, PatchMood, TowerType, WeaponId, WeaponSpec } from '../types';
+import { ALIEN_SPECIES, TOWERS, TOWER_MAP, WEAPON_MAP, loadout } from '../game/data';
+import { CHARACTER_MAP } from '../game/characters/roster';
 import { SECTORS } from '../game/sectors';
 import { hudZoom } from '../game/overview';
 import { formatKeyCode } from '../game/settings';
 import type { XenocryptEngine } from '../game/engine';
 import { ICONS, onIconsReady } from '../graphics/iconStudio';
+import { abilityGlyph } from './abilityGlyphs';
 import { Minimap } from './minimap';
 import { mapLegendMarkup } from './defenseMarks';
 import { findNote } from '../game/notes';
 import { fitNote, noteMarkup } from './noteSheet';
-import { renderPatchPortrait, renderSolarisPortrait } from './portraits';
+import { renderSpeaker, speakerName } from './portraits';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const num = (n: number): string => Math.round(n).toLocaleString('en-US');
@@ -29,6 +31,7 @@ export class PlayHud {
   private readonly guns: HTMLElement[] = [];
   private scrapShown = -1;
   private lastHp = -1;
+  private rack: WeaponSpec[] = [];
 
   constructor(
     host: HTMLElement,
@@ -84,14 +87,14 @@ export class PlayHud {
       <div class="ph-radio" data-r="radio"></div>
       <div class="ph-tower" data-r="tower"></div>
 
-      <section class="ph-patch" aria-label="Patch">
+      <section class="ph-patch" aria-label="You">
         <div class="ph-vitals">
           <div class="ph-face" data-r="face"></div>
           <div class="ph-hp"><div class="ph-bar hp"><i data-r="hpFill"></i></div><span data-r="hpNum"></span></div>
           <div class="ph-skills">
-            <div class="ph-skill" data-r="skGrenade" title="Grenade"><svg viewBox="0 0 24 24"><path d="M10 3h5l3 3-1.4 1.4L15 6v1.3a7.2 7.2 0 1 1-5 0z"/></svg><kbd data-r="kGrenade"></kbd></div>
-            <div class="ph-skill" data-r="skDash" title="Dash"><svg viewBox="0 0 24 24"><path d="m13 4 8 8-8 8v-5H9V9h4zM3 9h4v6H3z"/></svg><kbd data-r="kDash"></kbd></div>
-            <div class="ph-skill" data-r="skJump" title="Double jump"><svg viewBox="0 0 24 24"><path d="m12 2 7 7h-4.500v4h-5V9H5zM5 16l7-3 7 3-7 6z"/></svg><kbd data-r="kJump"></kbd></div>
+            <div class="ph-skill" data-r="skAbility"><span data-r="picAbility"></span><b data-r="numAbility"></b><kbd data-r="kAbility"></kbd></div>
+            <div class="ph-skill" data-r="skDash"><span data-r="picDash"></span><b data-r="numDash"></b><kbd data-r="kDash"></kbd></div>
+            <div class="ph-skill" data-r="skJump" title="Double jump">${abilityGlyph('jump')}<kbd data-r="kJump"></kbd></div>
             <span class="ph-status" data-r="status"></span>
           </div>
         </div>
@@ -108,7 +111,7 @@ export class PlayHud {
         <div class="ph-gun-list" data-r="gunList"></div>
       </section>
 
-      <div class="ph-down" data-r="down"><strong>Rebooting</strong><div class="ph-bar"><i data-r="downFill"></i></div><span>Patch is back at the core in a moment. Your guns are not waiting.</span></div>
+      <div class="ph-down" data-r="down"><strong data-r="downTitle"></strong><div class="ph-bar"><i data-r="downFill"></i></div><span data-r="downText"></span></div>
       <div data-r="end"></div>`;
     host.replaceChildren(this.root);
     this.root.querySelectorAll<HTMLElement>('[data-r]').forEach((el) => this.els.set(el.dataset.r as string, el));
@@ -119,7 +122,6 @@ export class PlayHud {
         (t) => `<button class="ph-slot" data-build="${t.type}"><kbd>${t.slotKey}</kbd>${iconImg(t.type)}<span class="ph-cost"></span></button>`
       ).join('') + `<button class="ph-slot sell" data-act="toggle-remove" title="Sell a defense for 72% of its price"><kbd data-r="kSell"></kbd><svg viewBox="0 0 24 24"><path d="M4 6h16v3H4zM6 10h12l-1 11H7zM9 3h6v2H9z"/></svg><span class="ph-cost">72%</span></button>`;
     this.els.set('kSell', this.root.querySelector('[data-r="kSell"]') as HTMLElement);
-    this.el('gunList').innerHTML = WEAPONS.map((w) => `<button class="ph-gun" data-weapon="${w.id}" title="${esc(w.name)}">${iconImg('w:' + w.id)}<kbd>${w.index}</kbd></button>`).join('');
     this.bind(this.root);
     this.fit();
     window.addEventListener('resize', this.fit);
@@ -325,7 +327,9 @@ export class PlayHud {
     this.fill('hpFill', k);
     this.text('hpNum', String(s.playerHp));
     const mood: PatchMood = s.playerDown > 0 ? 'hit' : s.patchMood ?? 'idle';
-    this.set('face', mood, (v) => (this.el('face').innerHTML = renderPatchPortrait(v as PatchMood)));
+    this.set('who', s.character, () => this.meet(s.character));
+    // Only Patch wears his heart on a screen
+    this.set('face', s.character === 'patch' ? mood : s.character, () => (this.el('face').innerHTML = renderSpeaker(s.character, mood)));
     this.set('hpState', s.playerCorroding ? 'acid' : k < 0.35 ? 'bad' : '', (v) => (this.el('hpFill').dataset.state = v));
     if (this.lastHp >= 0 && s.playerHp < this.lastHp - 1) {
       const f = this.el('face');
@@ -335,19 +339,37 @@ export class PlayHud {
     }
     this.lastHp = s.playerHp;
     const kb = s.settings.keyboard;
-    this.text('kGrenade', formatKeyCode(kb.grenade));
+    this.text('kAbility', formatKeyCode(kb.grenade));
     this.text('kDash', formatKeyCode(kb.dash).replace(/left|right/i, '').trim());
     this.text('kJump', formatKeyCode(kb.jump));
     const skill = (name: string, ready: number): void => {
       this.css(name, '--k', ready.toFixed(2));
       this.set('r:' + name, ready >= 0.999 ? '1' : '', (v) => this.el(name).classList.toggle('ready', v === '1'));
     };
-    skill('skGrenade', s.grenadeReady);
-    skill('skDash', s.dashReady);
+    for (const [name, x] of [['Ability', s.ability], ['Dash', s.dash]] as const) {
+      skill(`sk${name}`, x.charges > 0 ? 1 : x.progress);
+      this.text(`num${name}`, x.max > 1 ? String(x.charges) : '');
+    }
     skill('skJump', s.doubleJumpUnlocked ? (s.doubleJumpReady ? 1 : 0.35) : 0);
     this.set('jumpLock', s.doubleJumpUnlocked ? '1' : '', (v) => (this.el('skJump').style.display = v ? '' : 'none'));
     const st = s.playerCorroding ? 'Corroding' : s.playerSlowRemaining > 0 && s.playerSlowPct > 0 ? `Slowed ${s.playerSlowPct}%` : '';
     this.text('status', st);
+  }
+
+  /** Pictures, words and the gun in slot 1 of whoever is on shift */
+  private meet(who: HudSnapshot['character']): void {
+    const c = CHARACTER_MAP[who];
+    this.el('picAbility').innerHTML = abilityGlyph(c.ability.id);
+    this.el('skAbility').title = `${c.ability.name}. ${c.ability.does}`;
+    this.el('picDash').innerHTML = abilityGlyph(c.dash.kind);
+    this.el('skDash').title = `${c.dash.name}. ${c.dash.does}`;
+    this.text('downTitle', c.downTitle);
+    this.text('downText', c.downText);
+    this.rack = loadout(c.weapon);
+    const list = this.el('gunList');
+    list.innerHTML = this.rack.map((w, i) => `<button class="ph-gun" data-weapon="${w.id}" title="${esc(w.name)}">${iconImg('w:' + w.id)}<kbd>${i + 1}</kbd></button>`).join('');
+    this.rack.forEach((_, i) => this.cache.delete('w' + i));
+    this.bind(list);
   }
 
   private updateBuild(s: HudSnapshot): void {
@@ -363,13 +385,12 @@ export class PlayHud {
       this.scrapShown = s.scrap;
       this.text('scrap', num(s.scrap));
     }
-    const discount = 1 - this.engine.mods.buildDiscount;
     const have = new Set<TowerType>(s.unlockedTowers ?? []);
     const fresh = new Set<TowerType>(s.newlyUnlockedTowers ?? []);
     const slots = this.el('slots');
     TOWERS.forEach((t, i) => {
       const btn = slots.children[i] as HTMLElement;
-      const cost = Math.round(t.cost * discount);
+      const cost = this.engine.buildPrice(t.type);
       this.set('b' + i, `${have.has(t.type) ? 'have' : 'none'} ${s.selectedBuild === t.type ? 'on' : ''} ${fresh.has(t.type) ? 'fresh' : ''} ${s.scrap < cost ? 'poor' : ''}`, (v) => (btn.className = `ph-slot ${v}`));
       this.set('bc' + i, String(cost), (v) => {
         (btn.querySelector('.ph-cost') as HTMLElement).textContent = v;
@@ -396,7 +417,7 @@ export class PlayHud {
       this.el('gunPic').innerHTML = iconImg('hero:' + w.id);
     });
     const have = new Set<WeaponId>(s.unlockedWeapons ?? ['pistol']);
-    WEAPONS.forEach((x, i) => {
+    this.rack.forEach((x, i) => {
       const btn = this.el('gunList').children[i] as HTMLElement;
       this.set('w' + i, `${have.has(x.id) ? 'have' : ''} ${x.id === s.activeWeapon ? 'on' : ''} ${s.newlyUnlockedWeapon === x.id ? 'fresh' : ''}`, (v) => (btn.className = `ph-gun ${v}`));
     });
@@ -432,8 +453,7 @@ export class PlayHud {
         el.innerHTML = '';
         return;
       }
-      const patch = r.speaker === 'patch';
-      el.innerHTML = `<button class="ph-call ${r.speaker} interactive" data-act="dismiss-radio" title="Dismiss">${patch ? renderPatchPortrait(mood) : renderSolarisPortrait()}<span><strong>${patch ? 'Patch' : 'Solaris'}</strong>${esc(r.text)}</span></button>`;
+      el.innerHTML = `<button class="ph-call ${r.speaker} interactive" data-act="dismiss-radio" title="Dismiss">${renderSpeaker(r.speaker, mood)}<span><strong>${speakerName(r.speaker)}</strong>${esc(r.text)}</span></button>`;
       this.bind(el);
     });
   }

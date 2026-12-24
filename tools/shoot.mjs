@@ -19,7 +19,7 @@ node tools/shoot.mjs [options] [shot ...]
   --script FILE    same, from a file
                    Both know X (the debug API), E (the engine), wait(ms), press('KeyF', holdMs) for a real key
                    press, mouse(x, y) to move the pointer (a third argument of true clicks there) and
-                   click('css selector')
+                   click('css selector'), and snap('name') for a picture right now, in the middle of things
   --store K=V      put a value in localStorage before the game starts (repeatable)
   --wait MS        settle time after deploying (default 1500)
   --hud            keep the HUD in the pictures (hidden by default)
@@ -199,6 +199,12 @@ async function input(job) {
     await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...ev });
     await sleep(job.ms);
     await send('Input.dispatchKeyEvent', { type: 'keyUp', ...ev });
+  } else if (job.snap) {
+    const { data } = await send('Page.captureScreenshot', { format: 'png' });
+    mkdirSync(opt.out, { recursive: true });
+    const file = join(opt.out, `${job.snap}.png`);
+    writeFileSync(file, Buffer.from(data, 'base64'));
+    console.log(file);
   } else {
     const at = { x: job.x, y: job.y };
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
@@ -251,7 +257,7 @@ try {
   await send('Runtime.addBinding', { name: '__shootInput' });
   await run(`window.__shootDone = new Map(); window.__shootAsk = (job) => new Promise((r) => { const id = Math.random(); window.__shootDone.set(id, r); window.__shootInput(JSON.stringify({ id, ...job })); });`);
   const X = `const X = window.__XENOCRYPT; const E = X.engine; const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    const press = (code, ms = 60) => window.__shootAsk({ code, ms }); const mouse = (x, y, down = false) => window.__shootAsk({ x, y, down });
+    const press = (code, ms = 60) => window.__shootAsk({ code, ms }); const mouse = (x, y, down = false) => window.__shootAsk({ x, y, down }); const snap = (name) => window.__shootAsk({ snap: name });
     const click = (sel) => { const el = document.querySelector(sel); if (!el) throw new Error('Nothing to click: ' + sel); el.scrollIntoView({ block: 'nearest' }); const b = el.getBoundingClientRect(); return window.__shootAsk({ x: b.x + b.width / 2, y: b.y + b.height / 2, down: true }); };`;
   if (opt.map) {
     const ms = await run(`${X} X.setShowcaseUnlockAllSectors(true); const t = performance.now(); (X.deployToMap ?? X.deployToSector)(${JSON.stringify(opt.map)}); return Math.round(performance.now() - t);`);
