@@ -34,16 +34,28 @@ export const spoke = (cx: number, cy: number, deg: number, r0: number, r1: numbe
 /** Which way Patch looks when he arrives */
 export const FACING = { north: 0, west: Math.PI / 2, south: Math.PI, east: -Math.PI / 2 } as const;
 
+/** Measured with `tools/play/autoplay.js`, campaign: what gets close to the core, and what is left over to spend */
+const LONG_WAY: Partial<Record<SectorId, { tough: number; pay: number }>> = {
+  cryo: { tough: 1.15, pay: 1 },
+  smelter: { tough: 1.35, pay: 0.95 },
+  hydroponics: { tough: 1.6, pay: 0.9 },
+  commons: { tough: 1.6, pay: 0.8 },
+  bridge: { tough: 1.65, pay: 0.7 },
+  xenocrypt: { tough: 1.7, pay: 0.65 },
+};
+
 /**
- * The waves of one map, as tough and as well paid as the same wave of its sector (`bounty` changes the pay). Send
+ * The waves of one map, as well paid as the same wave of its sector (`bounty` changes the pay) and as tough times
+ * `tough`: the ways on these maps are longer, so a defense has more time for everybody who comes along. Send
  * something new every 10 to 15 seconds for as long as the slowest alien walks: `check_routes.ts --waves` shows it.
  */
 export function ownWaves(sector: SectorId, waves: Array<{ title: string; bounty?: number; entries: SectorWaveEntry[] }>): WaveSpec[] {
+  const { tough, pay } = LONG_WAY[sector] ?? { tough: 1, pay: 1 };
   const like = SECTOR_MAP[sector].waves;
   return waves.map((w, i) => {
     const { hpScale, speedScale, bountyScale = 1 } = like[Math.min(i, like.length - 1)];
     const gates = [...new Set(w.entries.flatMap((e) => e.gates ?? [1]))].sort((a, b) => a - b);
-    return { title: w.title, hpScale, speedScale, bountyScale: bountyScale * (w.bounty ?? 1), gates, entries: w.entries };
+    return { title: w.title, hpScale: (hpScale ?? 1) * tough, speedScale, bountyScale: bountyScale * (w.bounty ?? 1) * pay, gates, entries: w.entries };
   });
 }
 

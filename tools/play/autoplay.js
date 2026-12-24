@@ -230,7 +230,7 @@
       through = 0;
       const shield = E.coreShield;
       X.sendWave(n);
-      let t = 0, harm = 0, met = 0, empty = 0;
+      let t = 0, harm = 0, met = 0, empty = 0, closest = 60;
       res.slowAt = -99;
       const full = E.coreMaxHp;
       perStep = (dt) => {
@@ -244,6 +244,7 @@
         let best = null, near = 60;
         for (const a of E.aliens) if (!a.dead) { const d = Math.hypot(a.pos.x - cx, a.pos.z - cz); if (d < near) { near = d; best = a; } }
         if (best && !met) met = t;
+        if (best) closest = Math.min(closest, near);
         if (!best) empty += dt;
         if (best) E.damageAlien(best, DPS * (1 + index * 0.25) * dt, false, false, 'player');
         // A wave that drags on: who is left, and what is it doing?
@@ -258,7 +259,7 @@
       [w.hpScale, w.bountyScale] = was;
       const share = Math.round((100 * harm) / full);
       res.lost += share;
-      res.waves.push(`${n}: ${Math.round(t)} s (first one near after ${Math.round(met)} s, nobody near for ${Math.round(empty)} s), core lost ${share}% (${Math.round((100 * through) / full)}% got through, shield ${Math.round((100 * shield) / full)}%), earned ${Math.round(earned)}, scrap ${E.scrap}, traps ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, upgrades ${E.upgrades.getTotalRanks()}`);
+      res.waves.push(`${n}: ${Math.round(t)} s (first one near after ${Math.round(met)} s, nobody near for ${Math.round(empty)} s, closest ${Math.round(closest)} m), core lost ${share}% (${Math.round((100 * through) / full)}% got through, shield ${Math.round((100 * shield) / full)}%), earned ${Math.round(earned)}, scrap ${E.scrap}, traps ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, upgrades ${E.upgrades.getTotalRanks()}`);
       if (t > 700) X.killAllAliensDebug();
     }
     delete E.applyCoreDamage;

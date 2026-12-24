@@ -1425,8 +1425,8 @@ export const SECTORS: SectorDef[] = [
         {
           title: 'The Western Doors',
           gates: [1],
-          hpScale: 9.79,
-          bountyScale: 0.42,
+          hpScale: 11.26,
+          bountyScale: 0.27,
           entries: [
             { species: 'drone', count: 50, interval: 0.24, delay: 0 },
             { species: 'stalker', count: 24, interval: 0.62, delay: 3 },
@@ -1436,8 +1436,8 @@ export const SECTORS: SectorDef[] = [
         {
           title: 'Glass Breakers',
           gates: [2],
-          hpScale: 10.66,
-          bountyScale: 0.42,
+          hpScale: 12.26,
+          bountyScale: 0.27,
           entries: [
             { species: 'squid', count: 24, interval: 0.78, delay: 0 },
             { species: 'spitter', count: 22, interval: 0.85, delay: 4 },
@@ -1447,8 +1447,8 @@ export const SECTORS: SectorDef[] = [
         {
           title: 'Starlight Stampede',
           gates: [1, 2],
-          hpScale: 11.52,
-          bountyScale: 0.42,
+          hpScale: 13.25,
+          bountyScale: 0.27,
           entries: [
             { species: 'juggernaut', count: 16, interval: 2.0, delay: 0 },
             { species: 'stalker', count: 32, interval: 0.48, delay: 4 },
@@ -1459,8 +1459,8 @@ export const SECTORS: SectorDef[] = [
         {
           title: 'First Sovereign Descent',
           gates: [3],
-          hpScale: 12.24,
-          bountyScale: 0.42,
+          hpScale: 14.08,
+          bountyScale: 0.27,
           entries: [
             { species: 'matriarch', count: 1, interval: 1.0, delay: 4 },
             { species: 'spitter', count: 26, interval: 0.75, delay: 0 },
@@ -1471,8 +1471,8 @@ export const SECTORS: SectorDef[] = [
         {
           title: 'Cathedral Crossfire',
           gates: [3, 4],
-          hpScale: 12.96,
-          bountyScale: 0.42,
+          hpScale: 14.9,
+          bountyScale: 0.27,
           entries: [
             { species: 'drone', count: 72, interval: 0.18, delay: 0 },
             { species: 'stalker', count: 36, interval: 0.45, delay: 3 },
@@ -1483,8 +1483,8 @@ export const SECTORS: SectorDef[] = [
         {
           title: 'Twin Matriarch Siege',
           gates: [1, 2, 4],
-          hpScale: 13.82,
-          bountyScale: 0.42,
+          hpScale: 15.89,
+          bountyScale: 0.27,
           entries: [
             { species: 'matriarch', count: 2, interval: 10.0, delay: 3 },
             { species: 'squid', count: 28, interval: 0.7, delay: 0 },
@@ -1495,8 +1495,8 @@ export const SECTORS: SectorDef[] = [
         {
           title: 'Quiet Stars',
           gates: [1, 2, 3, 4],
-          hpScale: 14.98,
-          bountyScale: 0.57,
+          hpScale: 17.23,
+          bountyScale: 0.37,
           entries: [
             { species: 'matriarch', count: 3, interval: 14.0, delay: 4 },
             { species: 'drone', count: 80, interval: 0.17, delay: 0 },
