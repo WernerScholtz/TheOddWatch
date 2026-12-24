@@ -1,5 +1,4 @@
-import type { CharacterId } from '../characters/roster';
-import type { RadioSpeaker, WalkingId } from '../../types';
+import type { WalkingId } from '../../types';
 
 /**
  * A mission off the ship. It is a map like any other, but its waves are stages: each is prepared for, started with G,
@@ -66,8 +65,6 @@ export interface DoorPlan {
   look: 'valve' | 'thorns';
 }
 
-export type MissionLine = [RadioSpeaker, string];
-
 /** One look at the place on arrival; tiles and metres over the deck */
 export interface ArrivalShot {
   from: [number, number, number];
@@ -86,8 +83,6 @@ export interface MissionDef {
   markLook: 'hook' | 'harp' | 'speaker';
   doors: DoorPlan[];
   stages: StagePlan[];
-  /** What is said when a stage begins, by whoever has the shift; `any` for the rest */
-  lines: Array<Partial<Record<CharacterId | 'any', MissionLine[]>>>;
 }
 
 /** What the HUD and the maps show of a mission */

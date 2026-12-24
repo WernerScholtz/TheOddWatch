@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ArkShip } from './arkShip';
+import { Biscuit } from './biscuit';
 import { seededRandom } from './kit';
 
 /** Pins the sky to the far plane round the camera: the play camera's range is far too short for real distances */
@@ -140,7 +141,39 @@ export class ExteriorSet {
     this.scene.add(planet);
   }
 
+  /** The living ship under the keel, for the scenes of chapter two. Built when first asked for */
+  public guest(): Biscuit {
+    if (!this.biscuit) {
+      const b = this.keep(new Biscuit());
+      this.biscuit = b;
+      this.scene.add(b.group);
+      this.ark.group.updateWorldMatrix(true, true);
+      // Hangs so that its arms just reach the keel, wherever that is
+      const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 1, 0), 0, 600);
+      const hull: THREE.Object3D[] = [];
+      this.ark.group.traverse((o) => void ((o as THREE.Mesh).isMesh && hull.push(o)));
+      let keel = 0;
+      for (const [x, z] of [[-40, 12], [-15, -14], [5, 14], [20, -12]]) {
+        ray.ray.origin.set(x, -300, z);
+        keel += (ray.intersectObjects(hull, false)[0]?.point.y ?? -30) / 4;
+      }
+      this.berth.set(0, keel - 53, 0);
+      b.group.position.copy(this.berth);
+    }
+    this.biscuit.group.visible = true;
+    return this.biscuit;
+  }
+
+  /** Where it hangs while it holds on */
+  public readonly berth = new THREE.Vector3();
+  private biscuit: Biscuit | null = null;
+
+  public hideGuest(): void {
+    if (this.biscuit) this.biscuit.group.visible = false;
+  }
+
   public update(t: number): void {
+    this.biscuit?.update(t);
     this.planetUniforms.uTime.value = t;
     this.ark.update(t);
   }

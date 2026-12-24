@@ -154,6 +154,5 @@ export const guest = defineMission({
         bounty: 0.45,
       },
     ],
-    lines: [],
   },
 });

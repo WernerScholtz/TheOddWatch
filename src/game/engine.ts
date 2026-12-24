@@ -139,7 +139,7 @@ import {
 import type { DungeonVisuals } from '../world/dungeon';
 import { markHit, scoreKill, streakAt, type ComboAward } from './combos';
 import { ShaderKeep } from '../graphics/shaderKeep';
-import { Director, missionArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost } from './cinematics';
+import { Director, guestEnding, missionArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost } from './cinematics';
 import { ExteriorSet } from '../world/exteriorSet';
 import { DIFFICULTY_MAP } from './difficulty';
 import { STRAINS, strainForSpawn, styleStrain } from './strains';
@@ -6662,6 +6662,7 @@ export class XenocryptEngine {
           this.coreHp = this.coreMaxHp;
           this.mission.prepare(this.activeSectorWave, false);
           this.syncPathfinder();
+          this.radio.enqueueOnce(`${sector.id}_won_${this.activeSectorWave - 1}`, { replace: true });
         }
       } else {
         // SECTOR SECURED! Save persistent defenses, award bonus, compute report card,
@@ -6736,7 +6737,8 @@ export class XenocryptEngine {
         } else {
           // A breath with the smoke still hanging before the report comes up
           this.sectorHeldTimer = 3.6;
-          this.showBanner(this.mission ? 'All done here' : `${sector.shortName} is ours`, '#ffb45a');
+          if (this.mission) this.playMissionEnd();
+          else this.showBanner(`${sector.shortName} is ours`, '#ffb45a');
         }
       }
       this.saveGame();
@@ -9540,6 +9542,36 @@ export class XenocryptEngine {
     const { id } = this.activeSector;
     this.radio.enqueueOnce(`sector_${id}_intro`, { replace: true });
     this.radio.enqueueOnce(`${this.shift.who}_in_${id}`);
+  }
+
+  /** How a landing ends. The report comes up when it is over */
+  private playMissionEnd(): void {
+    const { id } = this.activeSector;
+    if (id !== 'guest') return this.showBanner('All done here', '#ffb45a');
+    this.radio.clear();
+    this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
+    const set = this.exterior;
+    const biscuit = set.guest();
+    // Until the scene is over
+    this.sectorHeldTimer = 999;
+    this.director.play(
+      guestEnding(
+        this.cineHost,
+        this.activeSector,
+        {
+          hold: (k) => void (biscuit.hold = k),
+          named: (yes) => biscuit.named(yes),
+          drift: (x, y, z) => void biscuit.group.position.copy(set.berth).add(new THREE.Vector3(x, y, z)),
+          berth: set.berth,
+          face: () => biscuit.face(new THREE.Vector3()),
+        },
+        () => {
+          set.hideGuest();
+          this.sectorHeldTimer = 0.4;
+          this.endCinematic();
+        }
+      )
+    );
   }
 
   private playArrival(): void {

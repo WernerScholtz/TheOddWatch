@@ -341,6 +341,84 @@ export function missionArrival(host: CineHost, sector: SectorDef, missions: numb
   };
 }
 
+/** What a scene outside needs of the living ship */
+export interface GuestView {
+  /** 1: holds on to the ark, 0: free */
+  hold(k: number): void;
+  named(yes: boolean): void;
+  /** Metres from where it hung */
+  drift(x: number, y: number, z: number): void;
+  berth: THREE.Vector3;
+  face(): THREE.Vector3;
+}
+
+/** The end of The Guest: a heart finds its rhythm, somebody lets go, and somebody gets a name */
+export function guestEnding(host: CineHost, sector: SectorDef, out: GuestView, onEnd: () => void): Cutscene {
+  const at = (c: number, r: number, h: number): THREE.Vector3 => {
+    const [x, z] = sectorGridToWorld(sector, c, r);
+    return V(x, h, z);
+  };
+  const b = out.berth;
+  const heart = at(15.6, 43, 9.4);
+  return {
+    id: 'mission_end',
+    simScale: 0.6,
+    skippable: true,
+    shots: [
+      {
+        dur: 7,
+        fadeIn: 0.8,
+        fadeOut: 0.8,
+        enter: () => host.sting('rumble'),
+        cam: (k) => ({ pos: mix(at(23.4, 47.4, 3.2), at(21.2, 46, 6), ease(k)), look: heart, fov: 46 }),
+        caption: line('solaris', 'There. One, and two, and a rest. Listen to that. It had forgotten how it goes.'),
+      },
+      {
+        dur: 9,
+        set: 'exterior',
+        fadeIn: 0.9,
+        enter: () => {
+          out.named(false);
+          out.hold(1);
+          out.drift(0, 0, 0);
+          host.sting('title');
+        },
+        tick: (k) => {
+          const go = ease(THREE.MathUtils.clamp((k - 0.28) / 0.6, 0, 1));
+          out.hold(1 - go);
+          out.drift(10 * go * go, -16 * go * go, 34 * go * go);
+        },
+        cam: (k) => ({ pos: mix(V(b.x + 150, b.y - 26, 176), V(b.x + 176, b.y + 6, 150), ease(k)), look: V(b.x + 6, b.y + 26, 0), fov: 44 }),
+        caption: line('solaris', 'It has let go of me. Very carefully, one arm at a time. It says it is sorry about the hull.'),
+      },
+      {
+        dur: 8,
+        set: 'exterior',
+        enter: () => {
+          out.named(true);
+          out.hold(0);
+          host.sting('ping');
+        },
+        tick: (k) => out.drift(14 + 10 * k, -22, 40),
+        cam: (k) => {
+          const f = out.face();
+          return { pos: f.clone().add(mix(V(9, 3.5, 19), V(38, 9, 48), ease(k))), look: f.clone().add(mix(V(0, 0, 0), V(-6, 0, 0), ease(k))), fov: 40 };
+        },
+        caption: line('patch', 'It is asking where we would like to go. Tell it: wherever Crumb is from. And tell it that it is called Biscuit.'),
+      },
+      {
+        dur: 7.5,
+        set: 'exterior',
+        fadeOut: 1.4,
+        tick: (k) => out.drift(40 + 90 * ease(k), -24 - 6 * k, 58 + 26 * k),
+        cam: (k) => ({ pos: mix(V(b.x + 300, b.y + 10, 210), V(b.x + 330, b.y + 26, 236), k), look: V(b.x + 40, b.y + 24, 30), fov: 42 }),
+        caption: line('solaris', 'It likes the name. It would also like to know what a biscuit is.'),
+      },
+    ],
+    onEnd,
+  };
+}
+
 const WEAKNESS: Record<AlienSpeciesId, string> = {
   drone: 'Spikes, tar and anything that shoots without being asked.',
   stalker: 'Fragile once it stops moving. Freeze it, stun it, or throw it down a hole.',
