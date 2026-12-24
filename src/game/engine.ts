@@ -136,6 +136,7 @@ import {
 } from './combatTypes';
 import type { DungeonVisuals } from '../world/dungeon';
 import { markHit, scoreKill, streakAt, type ComboAward } from './combos';
+import { ShaderKeep } from '../graphics/shaderKeep';
 import { Director, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost } from './cinematics';
 import { ExteriorSet } from '../world/exteriorSet';
 import { DIFFICULTY_MAP } from './difficulty';
@@ -592,6 +593,7 @@ export class XenocryptEngine {
   private hitMarkerCrit = false;
   private damageFlash = 0;
   private gameOver = false;
+  private readonly shaderKeep: ShaderKeep;
   private victory = false;
 
   private tmpV1 = new THREE.Vector3();
@@ -617,6 +619,7 @@ export class XenocryptEngine {
       antialias: false,
       powerPreference: 'high-performance',
     });
+    this.shaderKeep = new ShaderKeep(this.renderer);
     this.renderer.info.autoReset = false;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
@@ -2942,6 +2945,7 @@ export class XenocryptEngine {
       const species = this.mode === 'title' || this.mode === 'staging' || this.mode === 'upgrades' ? waiting.shift() : undefined;
       if (!species) {
         target.dispose();
+        this.warmFight();
         return;
       }
       insideLab(() => this.lab.withOnly(species, () => this.renderer.render(this.scene, cam)));
@@ -2956,6 +2960,87 @@ export class XenocryptEngine {
       this.scene.add(this.lab.group);
     });
     void compiled.then(drawNext);
+  }
+
+  /**
+   * Aliens bring shaders into a fight that nothing on the title uses: the ghosts that fade, the arms of a dead squid.
+   * One species at a time, compiled in the background and then drawn once off screen, so the first of its kind does
+   * not stop the game for a moment.
+   */
+  private warmFight(): void {
+    const waiting = [...ALIEN_SPECIES_ORDER];
+    const target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 });
+    const cam = new THREE.PerspectiveCamera(60, 1, 0.25, 200);
+    const next = (): void => {
+      const species = waiting.shift();
+      if (!species) {
+        if (this.mode === 'title' || this.mode === 'staging') this.rehearseEffects(target, cam);
+        target.dispose();
+        return;
+      }
+      const group = new THREE.Group();
+      const rigs = ([null, 'volatile', 'ghost', 'alpha'] as const).flatMap((strain) =>
+        [false, true].map((dead) => {
+          const rig = createAlienRig(species, this.tex);
+          if (strain) styleStrain(rig, strain);
+          if (dead) {
+            triggerAlienDeathPose(rig, 0, 1);
+            updateAlienRigAnimation(rig, 0, 'die', 0, false, 1 / 60);
+          }
+          group.add(rig.root);
+          return rig;
+        })
+      );
+      this.renderer.setRenderTarget(this.composer?.renderTarget1 ?? null);
+      const ready = this.renderer.compileAsync(group, this.camera, this.scene);
+      this.renderer.setRenderTarget(null);
+      void ready.then(() => {
+        this.shaderKeep.hold();
+        if (this.mode === 'title' || this.mode === 'staging') {
+          // In the middle of the map, where the shadow of the key light falls, and nothing else in the picture
+          const others = this.scene.children.filter((o) => o.visible && !(o as THREE.Light).isLight);
+          for (const o of others) o.visible = false;
+          rigs.forEach((r, i) => r.root.position.set((i - rigs.length / 2) * 5, 0, 0));
+          cam.position.set(0, 9, 26);
+          cam.lookAt(0, 1, 0);
+          this.scene.add(group);
+          this.renderer.setRenderTarget(target);
+          this.renderer.render(this.scene, cam);
+          this.renderer.setRenderTarget(null);
+          this.scene.remove(group);
+          for (const o of others) o.visible = true;
+        }
+        for (const r of rigs) disposeAlienRig(r);
+        window.setTimeout(next, 120);
+      });
+    };
+    next();
+  }
+
+  /** Sparks, rings, marks on the deck: one of each, drawn once where nobody looks. They burn out by themselves. */
+  private rehearseEffects(target: THREE.WebGLRenderTarget, cam: THREE.PerspectiveCamera): void {
+    const [x, z] = this.getActiveCoreWorldCenter();
+    const at = new THREE.Vector3(x + 7, this.groundY(x, z) + 1, z);
+    const down = new THREE.Vector3(0, -1, 0);
+    for (const kind of ['laser', 'plasma', 'cryo', 'flame', 'saw', 'arc', 'acid', 'singularity', 'shotgun'] as const) this.spawnDirectHitFX(kind, at, down, '#ffffff');
+    this.spawnShockwave(at.x, at.y, at.z, 1, '#ffffff', 0.2);
+    this.spawnBeamLine(at, at.clone().add(down), '#ffffff', 0.05, 0.1);
+    this.spawnLightningBolt(at, at.clone().add(down), '#ffffff');
+    this.spawnDecal(at.x, at.z, '#40301c', 0.4);
+    const goo = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), this.getAcidProjMat('damage'));
+    goo.position.copy(at);
+    this.gameplayGroup.add(goo);
+    const others = this.scene.children.filter((o) => o.visible && o !== this.gameplayGroup && !(o as THREE.Light).isLight && !(o as THREE.Points).isPoints && !(o as THREE.Sprite).isSprite);
+    for (const o of others) o.visible = false;
+    cam.position.copy(at).add(new THREE.Vector3(0, 5, 6));
+    cam.lookAt(at);
+    cam.updateMatrixWorld();
+    this.renderer.setRenderTarget(target);
+    this.renderer.render(this.scene, cam);
+    this.renderer.setRenderTarget(null);
+    this.gameplayGroup.remove(goo);
+    goo.geometry.dispose();
+    for (const o of others) o.visible = true;
   }
 
   public setMode(newMode: GameMode): void {
@@ -5354,6 +5439,7 @@ export class XenocryptEngine {
     }
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
+    this.shaderKeep.hold();
   }
 
   /** Picks the score and the noises the ship makes on its own */
