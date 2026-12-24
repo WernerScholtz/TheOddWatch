@@ -9,6 +9,8 @@ import { getGooPalette, type GooEffectKind } from '../graphics/gooVisuals';
 import { ContactShadow } from './contactShadow';
 import { LEG, PatchGait, solePose, solveLeg, type GaitInput, type LegJoints, type PatchGround } from './patchGait';
 
+export type BodyAct = 'throw' | 'slam' | 'hook' | 'hang';
+
 export interface PlayerVisualRig {
   root: THREE.Group;
   muzzleWorldPos: () => THREE.Vector3;
@@ -28,6 +30,12 @@ export interface PlayerVisualRig {
   triggerHappyBounce?: () => void;
   triggerDoubleJump?: () => void;
   setGooState?: (intensity: number, kind: GooEffectKind, t: number, dt: number) => void;
+  /** Plays a move of the arms once, over so many seconds */
+  playAct?: (name: BodyAct, seconds: number) => void;
+  /** How far a drawn weapon is pulled, 0 to 1 */
+  setCharge?: (k: number) => void;
+  /** Where the line of a harpoon leaves the arm */
+  hookWorldPos?: () => THREE.Vector3;
   /** Keeps the shadow under him while the engine lays him on the deck */
   updateDown: () => void;
   /** Called for every boot that comes down; weight is about 1 for a running step */

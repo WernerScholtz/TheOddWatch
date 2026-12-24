@@ -86,6 +86,9 @@ const MARKS: Record<WeaponId, [string, string]> = {
   laser: ['HELION', 'CLASS 4 · THREE BEAMS'],
   cryo: ['VEX-196', 'LIQUID N2 · NO BARE HANDS'],
   singularity: ['NOVA', 'DO NOT LOOK INSIDE'],
+  rivet: ['No. 7', 'PROPERTY OF THE DOCK · NOT YOURS'],
+  welder: ['O. M.', 'ASK FIRST · THEN DO NOT TOUCH'],
+  thornbow: ['', ''],
 };
 const MARK_IDS = Object.keys(MARKS) as WeaponId[];
 const MARK_ROW = 80;

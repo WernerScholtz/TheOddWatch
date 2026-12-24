@@ -37,7 +37,7 @@ const PLAN: GunnerPlan = {
 
 export function createOona(ground: () => PatchGround | null): PlayerVisualRig {
   const walker = new Walker(ground, LEG, 1.32, 1.35, 0.95);
-  const top = new Gunner(walker, PLAN, ['pistol', 'shotgun', 'plasma', 'laser', 'cryo', 'singularity']);
+  const top = new Gunner(walker, PLAN, ['welder', 'shotgun', 'plasma', 'laser', 'cryo', 'singularity']);
   const { pelvis } = walker;
   const { spine, chest, head } = top;
   const t = new Tailor(walker.root);

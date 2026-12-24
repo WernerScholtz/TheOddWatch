@@ -7,7 +7,8 @@ import type { PatchMood, WeaponId } from '../../src/types';
  * A photo bench for the playable characters. `bench.html?who=oona&views=...` lays several views of one body side by
  * side; see `tools/characters/sheet.mjs`. A view is `turn,height,distance,look[,pose[,weapon[,time[,pitch]]]]`: the camera
  * turns round the body in degrees (0 = its face, 180 = its back), stands `height` over the deck and looks at height
- * `look`. Poses: stand, ready, run, back, left, right, jump, dash, build.
+ * `look`. Poses: stand, ready, run, back, left, right, jump, dash, build, and `slam`, `throw`, `hook` or `hang` followed by
+ * how far the move is, as in `slam.5`. `draw.7` stands with a drawn weapon pulled that far.
  */
 const q = new URLSearchParams(location.search);
 const who = q.get('who') ?? 'patch';
@@ -67,7 +68,8 @@ console.log(`${who}: ${meshes} meshes, ${Math.round(tris / 1000)}k triangles, bu
 
 views.forEach((v, i) => {
   const [turn, height, dist, look] = v.slice(0, 4).map(Number);
-  const pose = v[4] ?? 'ready';
+  const [, pose, part] = /^([a-z]+)(\.\d+)?$/.exec(v[4] ?? 'ready')!;
+  const move = part && pose !== 'draw' ? pose : null;
   const weapon = (v[5] || 'pistol') as WeaponId;
   const time = Number(v[6] ?? 1.3);
   const pitch = Number(v[7] ?? 0);
@@ -78,6 +80,7 @@ views.forEach((v, i) => {
   rig.setMood?.((pose === 'build' ? 'build' : pose === 'stand' ? 'idle' : 'combat') as PatchMood);
   const way = { run: [0, 1], back: [0, -1], left: [1, 0], right: [-1, 0], dash: [0, 1] }[pose];
   const dt = 1 / 120;
+  let played = false;
   let y = 0;
   let vy = 0;
   for (let k = 0, t = 0; t < time; k++, t += dt) {
@@ -86,6 +89,11 @@ views.forEach((v, i) => {
     if (go) {
       rig.root.position.x += way[0] * s * dt;
       rig.root.position.z += way[1] * s * dt;
+    }
+    if (pose === 'draw') rig.setCharge?.(Number(part));
+    if (move && !played && t >= time - Number(part) * 0.6) {
+      played = true;
+      rig.playAct?.(move as never, 0.6);
     }
     if (pose === 'jump' && t > 0.5) {
       if (vy === 0 && y === 0) vy = 9.4;

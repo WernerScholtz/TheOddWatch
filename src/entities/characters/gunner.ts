@@ -73,6 +73,9 @@ const HOLD: Record<WeaponId, Vec> = {
   laser: [0, 0.01, 0.4],
   cryo: [0, 0.01, 0.4],
   singularity: [0, 0, 0.36],
+  rivet: [0, 0, 0.4],
+  welder: [0, 0.02, 0.32],
+  thornbow: [0, 0.05, 0.3],
 };
 
 export interface GunnerPlan {
@@ -93,6 +96,12 @@ export interface GunnerPlan {
   stance: number;
   /** Short of breath at rest, 1 = a person */
   breath?: number;
+  /** Holds guns in one hand; the other arm goes where `free` says */
+  oneHanded?: boolean;
+  /** How far the back follows the aim up and down, 1 = a person */
+  supple?: number;
+  /** Where the elbows lean, right one first */
+  elbows?: [Vec, Vec];
 }
 
 export interface GunnerInput {
@@ -118,12 +127,14 @@ export class Gunner {
   readonly aim = new THREE.Group();
   readonly muzzleLight = new THREE.PointLight(0x4effc6, 0, 7.5, 2);
   readonly weapons = new Map<WeaponId, WeaponRig>();
-  weapon: WeaponId = 'pistol';
+  weapon: WeaponId = 'shotgun';
   recoil = 0;
   /** 0 to 1: how far a drawn weapon is pulled */
   charge = 0;
   /** How the free hand holds on, if not to the gun: a target in the space of the body, blended in by `reach` */
   readonly free = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), reach: 0 };
+  /** Swings the gun out of its aim and the arm with it: metres up and ahead, and radians it is tipped down */
+  readonly heave = { up: 0, ahead: 0, tip: 0 };
 
   private since = 10;
   private heat = 0;
@@ -131,6 +142,8 @@ export class Gunner {
   private bob = 0;
   private lastYaw = 0;
   private swing = 0;
+  private readonly poleRight: THREE.Vector3;
+  private readonly poleLeft: THREE.Vector3;
 
   constructor(
     private readonly walker: Walker,
@@ -138,6 +151,8 @@ export class Gunner {
     guns: Iterable<WeaponId>
   ) {
     const { body } = walker;
+    this.poleRight = new THREE.Vector3(...(plan.elbows?.[0] ?? [-0.5, -1, -0.35]));
+    this.poleLeft = new THREE.Vector3(...(plan.elbows?.[1] ?? [0.45, -1, 0.05]));
     this.spine.position.set(...plan.spine);
     this.chest.position.set(...plan.chest);
     this.head.position.set(...plan.neck);
@@ -201,8 +216,9 @@ export class Gunner {
     this.swing += (THREE.MathUtils.clamp(turned / dt, -6, 6) - this.swing) * ease(9, dt);
     this.bob += dt * (3 + pose.speed);
     const twist = -plan.stance * (0.55 + 0.45 * this.ready);
-    this.spine.rotation.set(aim * 0.16 - pose.pitch * 0.35 + breathe * 0.008 + pose.land * 0.18, twist * 0.4 + pose.stride * 0.1 * run, -pose.roll * 0.4);
-    this.chest.rotation.set(aim * 0.26 - pose.pitch * 0.3 - breathe * 0.01 - this.recoil * 0.05, twist * 0.6 - pose.stride * 0.05 * run, -pose.roll * 0.3);
+    const bend = aim * (plan.supple ?? 1);
+    this.spine.rotation.set(bend * 0.16 - pose.pitch * 0.35 + breathe * 0.008 + pose.land * 0.18, twist * 0.4 + pose.stride * 0.1 * run, -pose.roll * 0.4);
+    this.chest.rotation.set(bend * 0.26 - pose.pitch * 0.3 - breathe * 0.01 - this.recoil * 0.05, twist * 0.6 - pose.stride * 0.05 * run, -pose.roll * 0.3);
     const happy = inp.happy > 0 ? Math.sin(t * 11) * 0.12 * Math.min(1, inp.happy) : 0;
     this.head.rotation.set(
       aim * 0.42 - pose.pitch * 0.3 - pose.land * 0.2 + slack * 0.05 + breathe * 0.008,
@@ -216,14 +232,15 @@ export class Gunner {
     walker.body.worldToLocal(chestAt);
     level.setFromEuler(walker.body.rotation).invert();
     const droop = slack * 0.38 + (inp.building ? 0.25 : 0);
-    tip.set(aim * (1 - slack * 0.4) - this.recoil * 0.07 + droop + pose.land * 0.12, slack * 0.42 - this.swing * 0.02, -slack * 0.12, 'YXZ');
+    tip.set(aim * (1 - slack * 0.4) - this.recoil * 0.07 + droop + pose.land * 0.12 + this.heave.tip, slack * 0.42 - this.swing * 0.02, -slack * 0.12, 'YXZ');
     turn.setFromEuler(tip);
     this.aim.quaternion.copy(level).multiply(turn);
     // Turns about a point behind the grip, near the shoulder
     grip.set(plan.gun[0], plan.gun[1], plan.gun[2]);
     grip.x += slack * 0.05 + Math.cos(this.bob * 0.9) * 0.006 * run;
     grip.y += breathe * 0.004 - slack * 0.05 + Math.sin(this.bob * 1.8) * 0.008 * run - pose.land * 0.05;
-    grip.z -= this.recoil * 0.05;
+    grip.y += this.heave.up;
+    grip.z += this.heave.ahead - this.recoil * 0.05;
     this.aim.position.copy(grip.applyQuaternion(pitchOnly.setFromAxisAngle(X, aim * 0.75))).applyQuaternion(level).add(chestAt);
     const w = this.weapons.get(this.weapon);
     if (!w) return;
@@ -238,25 +255,27 @@ export class Gunner {
     // Right: closed round the grip
     handTurn.copy(chestTurn).multiply(RIGHT);
     handAt.set(0, -0.085, -0.012).applyMatrix4(toChest).sub(fist.set(-fx, fy, fz).applyQuaternion(handTurn));
-    this.right.reach(handAt, handTurn, POLE_RIGHT);
+    this.right.reach(handAt, handTurn, this.poleRight);
     // Left: under the fore-end, or round the other hand on a sidearm
-    const small = this.weapon === 'pistol';
-    handTurn.copy(chestTurn).multiply(small ? LEFT_WRAP : LEFT_UNDER);
-    handAt.set(...HOLD[this.weapon]);
-    if (!small) handAt.y -= 0.012 / s;
-    handAt.applyMatrix4(toChest).sub(fist.set(fx, fy, fz).applyQuaternion(handTurn));
-    if (this.free.reach > 0.001) {
+    if (!plan.oneHanded) {
+      const small = this.weapon === 'pistol';
+      handTurn.copy(chestTurn).multiply(small ? LEFT_WRAP : LEFT_UNDER);
+      handAt.set(...HOLD[this.weapon]);
+      if (!small) handAt.y -= 0.012 / s;
+      handAt.applyMatrix4(toChest).sub(fist.set(fx, fy, fz).applyQuaternion(handTurn));
+    }
+    if (this.free.reach > 0.001 || plan.oneHanded) {
       // From the space of the body into that of the chest
       freeAt.copy(this.free.at);
       walker.body.localToWorld(freeAt);
       this.chest.worldToLocal(freeAt);
-      const k = THREE.MathUtils.smoothstep(this.free.reach, 0, 1);
+      const k = plan.oneHanded ? 1 : THREE.MathUtils.smoothstep(this.free.reach, 0, 1);
       handAt.lerp(freeAt, k);
       freeTurn.setFromRotationMatrix(rotOnly.extractRotation(this.chest.matrixWorld)).invert();
       freeTurn.multiply(bodyTurn.setFromRotationMatrix(rotOnly.extractRotation(walker.body.matrixWorld))).multiply(this.free.turn);
       handTurn.slerp(freeTurn, k);
     }
-    this.left.reach(handAt, handTurn, POLE_LEFT);
+    this.left.reach(handAt, handTurn, this.poleLeft);
   }
 
   dispose(): void {
@@ -271,8 +290,6 @@ const RIGHT = euler(-Math.PI / 2 + 0.16, 0, 0);
 const LEFT_UNDER = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2 - 0.55).multiply(new THREE.Quaternion().setFromAxisAngle(X, -0.62));
 /** Fingers ahead over those of the right hand */
 const LEFT_WRAP = euler(-Math.PI / 2 + 0.42, -0.35, 0);
-const POLE_RIGHT = new THREE.Vector3(-0.5, -1, -0.35);
-const POLE_LEFT = new THREE.Vector3(0.45, -1, 0.05);
 const chestAt = new THREE.Vector3();
 const level = new THREE.Quaternion();
 const turn = new THREE.Quaternion();

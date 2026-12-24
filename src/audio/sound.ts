@@ -1,5 +1,5 @@
 import type { NoteKind } from '../game/notes';
-import type { WeaponId } from '../types';
+import type { RadioSpeaker, WeaponId } from '../types';
 import type { StageHum } from '../world/stage/stage';
 import { Ambience } from './ambience';
 import type { SoundName } from './gunfire';
@@ -1742,7 +1742,7 @@ export class SoundEngine {
     }
   }
 
-  public playRadioPing(speaker: 'patch' | 'solaris'): void {
+  public playRadioPing(speaker: RadioSpeaker): void {
     if (!this.canPlay(`radio_${speaker}`, 120, true)) return;
     const out = this.createVoiceOutput(this.getSpatial(undefined, 0.06), 0.3, { ui: true });
     if (!out) return;
@@ -1750,6 +1750,22 @@ export class SoundEngine {
       this.noiseAt(out.in, 'pink', 0.0, 0.022, 2400, 1400, 2.5, 'bandpass', 0.05, 0.002);
       this.oscAt(out.in, 0.008, 690, 910, 0.062, 'sine', 0.065, 0.005);
       this.oscAt(out.in, 0.012, 1035, 1365, 0.048, 'triangle', 0.02, 0.005, 2200);
+    } else if (speaker === 'mags') {
+      // The horn button of a forklift, held down with an elbow
+      this.oscAt(out.in, 0.0, 392, 392, 0.07, 'square', 0.022, 0.004, 1500);
+      this.oscAt(out.in, 0.0, 494, 494, 0.07, 'square', 0.02, 0.004, 1500);
+      this.oscAt(out.in, 0.1, 392, 392, 0.1, 'square', 0.024, 0.004, 1500);
+      this.oscAt(out.in, 0.1, 494, 494, 0.1, 'square', 0.021, 0.004, 1500);
+    } else if (speaker === 'oona') {
+      // An arc struck and dropped
+      this.noiseAt(out.in, 'white', 0.0, 0.03, 5200, 3600, 1.4, 'bandpass', 0.045, 0.001);
+      this.noiseAt(out.in, 'white', 0.05, 0.05, 6400, 4200, 1.4, 'bandpass', 0.035, 0.001);
+      this.metallicPing(out.in, 0.1, 1240, 0.035, 0.16);
+    } else if (speaker === 'hunter') {
+      // Two bones knocked together
+      this.noiseAt(out.in, 'pink', 0.0, 0.02, 1500, 1100, 7, 'bandpass', 0.16, 0.001);
+      this.noiseAt(out.in, 'pink', 0.085, 0.024, 1180, 900, 7, 'bandpass', 0.18, 0.001);
+      this.noiseAt(out.in, 'pink', 0.24, 0.03, 900, 700, 6, 'bandpass', 0.12, 0.001);
     } else {
       this.oscAt(out.in, 0.0, 880, 880, 0.1, 'sine', 0.052, 0.008);
       this.oscAt(out.in, 0.065, 1318.5, 1318.5, 0.15, 'sine', 0.044, 0.008);

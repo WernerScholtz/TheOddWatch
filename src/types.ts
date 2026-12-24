@@ -124,7 +124,11 @@ export type WeaponId =
   | 'plasma'
   | 'laser'
   | 'cryo'
-  | 'singularity';
+  | 'singularity'
+  // Slot 1 of the others who take a shift
+  | 'rivet'
+  | 'welder'
+  | 'thornbow';
 
 export type TowerType =
   | 'barricade'
@@ -146,7 +150,7 @@ export type MountKind = 'floor' | 'wall' | 'ceiling';
 
 export type TileZone = 'void' | 'hive' | 'bridge' | 'conduit' | 'cryo' | 'smelter' | 'plaza' | 'sanctum' | 'pillar';
 
-export type UpgradeBranch = 'arsenal' | 'fortress' | 'command';
+export type UpgradeBranch = 'arsenal' | 'fortress' | 'command' | 'personal';
 
 export type WingId = 'airlock' | 'atrium' | 'cryo';
 
@@ -160,7 +164,7 @@ export type InteractivePropKind =
   | 'blast_shutter'
   | 'repair_terminal';
 
-export type RadioSpeaker = 'patch' | 'solaris';
+export type RadioSpeaker = 'patch' | 'solaris' | 'mags' | 'oona' | 'hunter';
 
 export interface RadioMessage {
   id: string;
@@ -269,6 +273,10 @@ export interface WeaponSpec {
   pierce?: number;
   knockback?: number;
   pullStrength?: number;
+  /** Slot 1 of somebody other than Patch: never lies on the bench, never has to be unlocked */
+  personal?: boolean;
+  /** Held to draw and let go to shoot; damage is that of a full draw */
+  drawn?: boolean;
 }
 
 export interface TowerSpec {

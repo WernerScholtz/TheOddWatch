@@ -3,6 +3,7 @@ import type { WeaponId } from '../types';
 import { WEAPON_MAP } from '../game/data';
 import { batchStaticMeshes } from '../graphics/staticBatcher';
 import { GunKit, glassMaterial, glowMaterial } from './weaponKit';
+import { buildRivetDriver, buildThornbow, buildWelder } from './weaponRigsCrew';
 
 type Pt = [number, number];
 
@@ -27,7 +28,7 @@ export interface WeaponRig {
   dispose: () => void;
 }
 
-interface Build {
+export interface Build {
   k: GunKit;
   /** Steady energy light */
   glow: THREE.MeshStandardMaterial;
@@ -36,7 +37,7 @@ interface Build {
   glass: THREE.MeshPhysicalMaterial;
 }
 
-interface Built {
+export interface Built {
   /** How far ahead of the grip, and how high above it, shots leave the gun */
   muzzle: [number, number];
   movers: THREE.Object3D[];
@@ -596,6 +597,9 @@ const BUILDERS: Record<WeaponId, (b: Build) => Built> = {
   laser: buildLaser,
   cryo: buildCryo,
   singularity: buildSingularity,
+  rivet: buildRivetDriver,
+  welder: buildWelder,
+  thornbow: buildThornbow,
 };
 
 export function createWeaponRig(id: WeaponId): WeaponRig {

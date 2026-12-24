@@ -516,9 +516,85 @@ export const WEAPONS: WeaponSpec[] = [
   },
 ];
 
+/** What the others carry in slot 1 instead of the pistol */
+export const PERSONAL_WEAPONS: WeaponSpec[] = [
+  {
+    id: 'rivet',
+    index: 1,
+    name: 'Number 7 Rivet Driver',
+    shortName: 'Rivet Driver',
+    tier: 1,
+    role: 'Belt-Fed Dock Tool',
+    damage: 60,
+    fireRate: 4.4,
+    projectileSpeed: 205,
+    spread: 0.02,
+    pellets: 1,
+    range: 54,
+    color: '#ffb066',
+    emissive: '#ff7a2a',
+    unlockCost: 0,
+    unlockShortTag: 'MAGS',
+    unlockEventLabel: 'Comes with Duchess',
+    knockback: 1.6,
+    pierce: 1,
+    personal: true,
+    description: 'Red-hot hull rivets that shove. Enough of them in one alien fasten it to the spot.',
+  },
+  {
+    id: 'welder',
+    index: 1,
+    name: 'Marchetti Arc Welder',
+    shortName: 'Arc Welder',
+    tier: 1,
+    role: 'Short Arc, Mends and Tunes',
+    damage: 250,
+    fireRate: 15,
+    projectileSpeed: 400,
+    spread: 0,
+    pellets: 1,
+    range: 11,
+    color: '#9fdcff',
+    emissive: '#58b8ff',
+    unlockCost: 0,
+    unlockShortTag: 'OONA',
+    unlockEventLabel: 'Comes with Oona',
+    isContinuous: true,
+    pierce: 2,
+    personal: true,
+    description: 'An arc that jumps to the nearest alien in front of it. Held on a barricade it mends, held on a sentry it tunes.',
+  },
+  {
+    id: 'thornbow',
+    index: 1,
+    name: 'Thornbow',
+    shortName: 'Thornbow',
+    tier: 1,
+    role: 'Drawn, Piercing, Pins',
+    damage: 260,
+    fireRate: 2.6,
+    projectileSpeed: 190,
+    spread: 0,
+    pellets: 1,
+    range: 96,
+    color: '#c79bff',
+    emissive: '#9b5bff',
+    unlockCost: 0,
+    unlockShortTag: 'HUNTER',
+    unlockEventLabel: 'Comes with Walks-After',
+    pierce: 1,
+    drawn: true,
+    personal: true,
+    description: 'Hold to draw, let go to shoot. A full draw goes through everything in line and pins the small ones where they stand.',
+  },
+];
+
 export const WEAPON_MAP: Record<WeaponId, WeaponSpec> = Object.fromEntries(
-  WEAPONS.map((w) => [w.id, w])
+  [...WEAPONS, ...PERSONAL_WEAPONS].map((w) => [w.id, w])
 ) as Record<WeaponId, WeaponSpec>;
+
+/** The six guns in the hands of somebody whose own weapon is `first` */
+export const loadout = (first: WeaponId): WeaponSpec[] => [WEAPON_MAP[first], ...WEAPONS.slice(1)];
 
 export const TOWERS: TowerSpec[] = [
   {
