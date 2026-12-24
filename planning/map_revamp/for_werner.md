@@ -57,8 +57,15 @@ Try the hunter on `islands` or `switchback`, and Mags wherever there is a pit.
 
 A second page next to the deck plan, open once the atrium is held (or with the showcase switch). Three landings where you attack: Crumb rides along in the mop bucket, and the bucket is the core. From the console: `__XENOCRYPT.deployToMap('gullet')`, `'lowtide'`, `'cradle'`. The design is in [planning/shore_leave.md](../shore_leave.md).
 
+**Auntie** is the one to meet: from the third stage of the first landing on, she comes up through the floor with a lamp and an apron, picks up the bucket and carries it home. She turns up again in the very last scene. When the chapter is done, the title screen changes.
+
 Not sure about, and only a person can say:
 
 - Whether the camp is ever in danger. The bot never lost Crumb with nine defenses round him. If it feels too safe, raise `hp` in the stage.
 - Whether walking with the bucket (Low Tide, stage 3) is tense or slow.
 - Whether the end works. It is meant to.
+- Whether Auntie is a nuisance or the best thing in it. `auntie: { first, every }` in a stage is how often she comes.
+
+## For somebody who has never played
+
+A new player gets a list in Patch's handwriting, taped to the left of the screen: five things to do before the first wave, five more after it, ticked off as they are done. You will see it once as well. Settings, Gameplay, "List for newcomers" switches it off or starts it over.

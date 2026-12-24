@@ -61,7 +61,7 @@ export class Auntie extends Growth {
 
   /** Sentries do not quite like to shoot at an apron */
   get machines(): number {
-    return 0.25;
+    return 0.2;
   }
 
   get exposed(): boolean {

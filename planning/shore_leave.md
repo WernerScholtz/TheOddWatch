@@ -16,7 +16,7 @@ So it has to go home. Nobody votes. Patch has already packed a mop.
 - Its heart is choked by nests. The player burns them off, the heart beats properly for the first time in nine hundred years, and it lets go of the ark, gently. It asks where to. Patch gives it a sticker and the name **Biscuit**.
 - Biscuit takes them to a red star, low on the horizon of a world where it is always evening. This is where the queens come from, and where Walks-After's people came from as well. Their harps still stand on the shore, big as towers, out of tune. Tuned, they are the oldest trap there is: the lullaby was their song first.
 - Behind the shore is the nursery, and in it is the **First Mother**. She does not know that they came to give anything back. To her they are the ones with the stolen child and a lot of guns, and she has a point.
-- She cannot be killed, only made to hold still for a minute. Then Crumb climbs out of the bucket.
+- She cannot be killed, only made to hold still for a minute. Then Crumb climbs out of the bucket. Auntie, who has been trying to do just that since the stomach, tucks him in.
 
 What each of the four says about it is their own story: Patch does not want to give the bucket back empty. Mags has never been on a planet. Oona wants to know who taught a ship to have a heart. Walks-After has come to kill the First Mother, says so at every landing, and does not.
 
@@ -34,6 +34,7 @@ A mission is a map with four or so **stages**. A stage is to a mission what a wa
 |---|---|---|
 | **Brood nest** | Five petals of horn round a glowing sac. Opens every few seconds and lets out a litter | Closed it shrugs off most of a hit; open it takes all of it. When it dies, everything it has borne drops where it stands |
 | **Spore stalk** | A bulb on a long stem. Lobs acid at whoever and whatever is in reach | Thin, tall and weak: shoot the bulb, or get under it |
+| **Auntie** | Not a defense: she comes up beside a nest with a lamp and an apron, walks to the bucket, picks it up and carries it home. Never hurts anybody. If she gets home it costs Crumb half his courage, and he walks back by himself | Shoot her until she puts it down, or shut the nest she came from: then she has nowhere to take him. Sentries hardly dare (a fifth). She cannot be killed, she goes home |
 | **Lash** | A tentacle in the ground, coiled flat until somebody is near. Sweeps and throws | Stay out of reach, or cut it while it is down after a swing |
 
 The rule that makes it offensive: **a nest never runs dry.** Waiting at the camp only makes it worse. Leave the camp to the sentries, go out and shut the nest. Defenses can be built anywhere on level ground, so a barricade in front of a nest and a row of spikes behind it is a good answer too.
@@ -47,6 +48,8 @@ The rule that makes it offensive: **a nest never runs dry.** Waiting at the camp
 - `boss`.
 
 Doors of living skin keep the later parts of a map shut and open when their stage comes up.
+
+`auntie: { first, every }` in a stage says when she comes. She carries the bucket back exactly the way she walked, so that way is always open. With nine good defenses round the camp she is stopped a few metres short of the bucket about nine times in ten; a thin camp needs somebody to go and see her.
 
 There are no salvage drones out here. Bodies sink into the ground after a while.
 
@@ -81,7 +84,7 @@ A shaft wound with galleries, and on every ledge cradles, thousands, each made o
 ## How it is built
 
 - A mission is a `SectorDef` with `chapter: 2` and a `mission`; its waves are its stages. Everything about running it is in `src/game/missions/`: `mission.ts` runs a stage, `types.ts` describes one.
-- Nests, stalks, lashes and the First Mother are aliens with `rooted: true`: the same table (`ALIEN_SPECIES`), the same hits, marks, sentries and numbers. `updateAliens` hands them to the mission instead of walking them. Their bodies are in `src/entities/hive/`.
+- Nests, stalks, lashes, Auntie (`auntie.ts`) and the First Mother are aliens with `rooted: true`: the same table (`ALIEN_SPECIES`), the same hits, marks, sentries and numbers. `updateAliens` hands them to the mission instead of walking them. Their bodies are in `src/entities/hive/`.
 - The bucket is `src/entities/hive/bucket.ts`. It stands on the core tiles; `pathfinder` is told when they move.
 - Dressing, walls, props and prints work as in [map_revamp/dressing_guide.md](map_revamp/dressing_guide.md).
 

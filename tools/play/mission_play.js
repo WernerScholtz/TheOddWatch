@@ -162,16 +162,20 @@ async function play(map) {
       const walkers = alive.filter((a) => !ROOTED.has(a.species)).sort((a, b) => far(a) - far(b));
       const roots = alive.filter((a) => ROOTED.has(a.species) && M.exposed(a)).sort((a, b) => far(a) - far(b));
       const nest = roots.find((a) => a.species === 'brood');
+      const b = M.bucket.pos;
       // Auntie: whoever has the bucket is more important than any nest
       const her = M.aunt && !M.aunt.done ? M.aunt : null;
-      if (her && her !== aunt.was) aunt.came++;
+      if (her && her !== aunt.was) { aunt.came++; aunt.at = t; }
       if (her?.laden && !aunt.had) aunt.took++;
       if (aunt.had && M.aunt?.done && M.aunt.trail.length <= 1) aunt.home++;
-      if (M.aunt?.done && !aunt.wasDone && M.aunt.a.hp <= 0) aunt.shot++;
+      if (M.aunt?.done && !aunt.wasDone) {
+        if (M.aunt.a.hp <= 0) aunt.shot++;
+        const { x, z } = M.aunt.a.pos;
+        log.push(`Auntie ${M.aunt.a.hp <= 0 ? 'shot' : 'gave up'} after ${Math.round(t - aunt.at)} s, ${Math.round(Math.hypot(x - b.x, z - b.z))} m from the bucket, player ${Math.round(Math.hypot(x - p.x, z - p.z))} m away`);
+      }
       aunt.wasDone = M.aunt?.done ?? false;
       aunt.was = M.aunt; aunt.had = her?.laden ?? false;
       const mark = M.marks.find((m) => !m.done && !m.set);
-      const b = M.bucket.pos;
       let goalAt = [b.x, b.z, 4];
       // A nest on the way has to go first, or it never ends
       const near = nest && mark && Math.hypot(nest.pos.x - mark.x, nest.pos.z - mark.z) < 45;
