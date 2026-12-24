@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { M, type BatchName, type Matter } from '../stage/matter';
+import { type BatchName, type GlowMode, M, type Matter } from '../stage/matter';
 import { type Model, type Pose, type V3, arc, prop } from '../stage/model';
 import { FONT, type PrintRef, print, text } from '../stage/prints';
 
@@ -20,34 +20,34 @@ export const WARD = {
   dark: 0x24282b,
 } as const;
 
-/** Points of a pill outline: `half` is half its straight length, `ends` the steps round each end. Counter-clockwise. */
-function pillLine(half: number, ends: number): Array<{ cy: number; x: number; y: number }> {
-  const out: Array<{ cy: number; x: number; y: number }> = [];
-  for (const [cy, from] of [[half, 0], [-half, Math.PI]]) {
-    for (let i = 0; i <= ends; i++) {
-      const a = from + (i / ends) * Math.PI;
-      out.push({ cy, x: Math.cos(a), y: Math.sin(a) });
-    }
-  }
-  return out;
-}
+/** One contour of a pill shell: [radius, z], and where the opening differs from the outside also [.., half, lift] */
+export type PillRow = [r: number, z: number, half?: number, lift?: number];
 
 /**
- * Shell of a pill shape standing upright in X, Y: `profile` runs from the back over the front and into the opening
- * as [radius, z]. Repeat a point for a sharp crease. `puff` pushes single points out, for quilting.
+ * Shell of a pill shape standing upright in X, Y: `rows` run from the back over the front and into the opening, so
+ * the skin faces outwards all the way. Repeat a row for a sharp crease. `puff` pushes single points out, for quilting.
  */
-export function pillShell(m: Model, half: number, profile: V2[], mat: Matter, opts: Pose & { ends?: number; puff?: (i: number, j: number) => number } = {}): void {
-  const line = pillLine(half, opts.ends ?? 9);
-  const n = line.length;
+export function pillShell(m: Model, half: number, rows: PillRow[], mat: Matter, opts: Pose & { ends?: number; sides?: number; puff?: (i: number, j: number) => number } = {}): void {
+  const ends = opts.ends ?? 9;
+  const sides = opts.sides ?? 1;
+  const n = 2 * (ends + sides);
+  /** Direction from the middle line, and where on that line: 1 = its top, -1 = its bottom */
+  const line = Array.from({ length: n }, (_, i) => {
+    const k = i % (ends + sides);
+    const s = i < ends + sides ? 1 : -1;
+    const a = Math.min(1, k / ends) * Math.PI;
+    return { x: s * Math.cos(a), y: s * Math.sin(a), c: s * (k <= ends ? 1 : 1 - (2 * (k - ends)) / sides) };
+  });
   m.surface(
     n,
-    profile.length - 1,
+    rows.length - 1,
     (u, v) => {
       const i = Math.round(u * n) % n;
-      const j = Math.round(v * (profile.length - 1));
+      const j = Math.round(v * (rows.length - 1));
       const p = line[i];
-      const r = profile[j][0] + (opts.puff?.(i, j) ?? 0);
-      return [p.x * r, p.cy + p.y * r, profile[j][1]];
+      const [r0, z, h = half, lift = 0] = rows[j];
+      const r = r0 + (opts.puff?.(i, j) ?? 0);
+      return [p.x * r, p.c * h + lift + p.y * r, z];
     },
     mat,
     { ...opts, closeU: true }
@@ -55,23 +55,14 @@ export function pillShell(m: Model, half: number, profile: V2[], mat: Matter, op
 }
 
 /** Filled pill facing +Z, bulging by `rise` in the middle: domed glass, a mattress, a lamp lens */
-export function pillDome(m: Model, half: number, r: number, rise: number, mat: Matter, opts: Pose & { ends?: number; rings?: number } = {}): void {
-  const line = pillLine(half, opts.ends ?? 9);
-  const n = line.length;
+export function pillDome(m: Model, half: number, r: number, rise: number, mat: Matter, opts: Pose & { ends?: number; sides?: number; rings?: number } = {}): void {
   const rings = opts.rings ?? 4;
-  m.surface(
-    n,
-    rings,
-    (u, v) => {
-      const p = line[Math.round(u * n) % n];
-      // From the rim to the middle line; the last ring collapses onto it
-      const k = Math.cos((v * Math.PI) / 2);
-      const s = Math.sin((v * Math.PI) / 2);
-      return [p.x * r * k, p.cy + p.y * r * k, rise * s];
-    },
-    mat,
-    { ...opts, closeU: true, size: [n * 0.1, r] }
-  );
+  // From the rim to the middle line; the last ring collapses onto it
+  const rows = Array.from({ length: rings + 1 }, (_, i): PillRow => {
+    const a = (i / rings) * (Math.PI / 2);
+    return [r * Math.cos(a), rise * Math.sin(a)];
+  });
+  pillShell(m, half, rows, mat, { ends: 9, ...opts });
 }
 
 /** Runs a builder and then repaints the vertices it made: `paint` gets the position and returns a colour factor */
@@ -171,3 +162,20 @@ export const crescent = (r: number): V2[] => [...arc(0, 0, r, 52, 308, 16), ...a
 
 /** Brass that still reads as brass in a hall with little to reflect */
 export const brass = (over: Partial<Matter> = {}): Matter => M.polished(0x9f8048, { rough: 0.34, metal: 0.55, wear: 0.4, ...over });
+
+/** Print cut to a pill shape, `half` and `r` as for `pillShell`; it fills the print's middle, corners are lost */
+export function pillPrint(m: Model, ref: PrintRef, half: number, r: number, at: V3, opts: { glow?: number; glowMode?: GlowMode; tint?: THREE.ColorRepresentation } = {}): void {
+  const g = m.parts[(opts.glow ?? 0) > 0 ? 'solid' : 'decal'];
+  const from = g.verts;
+  m.print(ref, r * 2, (half + r) * 2, { at, bend: 1e4, ...opts });
+  for (let i = from; i < g.verts; i++) {
+    const x = (g.uv[i * 2] - 0.5) * 2 * r;
+    const y = half + Math.sqrt(Math.max(0, r * r - x * x));
+    const s = g.uv[i * 2 + 1] > 0.5 ? 1 : -1;
+    g.pos[i * 3 + 1] = at[1] + s * y;
+    g.uv[i * 2 + 1] = 0.5 + (s * y) / (2 * (half + r));
+  }
+}
+
+/** Fine fabric: linen, felt, pyjamas, upholstery. `M.cloth` has a coarse weave and is for knitted things. */
+export const linen = (color: THREE.ColorRepresentation, over: Partial<Matter> = {}): Matter => M.paper(color, { rough: 0.95, wear: 0.3, ...over });
