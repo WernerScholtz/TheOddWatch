@@ -49,6 +49,10 @@ function of(stuff: Stuff, ...names: SurfaceName[]): Partial<Record<SurfaceName, 
 /** Edge of a column of triangles, seen from above (metres) */
 const COL = 0.75;
 
+/** Lines of sight side by side (metres to the side and up), and how many must be shut before the view is */
+const EYES = [[0, 0], [0.2, 0.05], [-0.2, 0.05], [0.05, 0.22], [-0.05, -0.22]];
+const EYES_SHUT = 4;
+
 interface Part {
   pos: ArrayLike<number>;
   idx: ArrayLike<number>;
@@ -92,6 +96,38 @@ export class DrawnSurfaces {
 
   /** The first thing on the way from `o` along the unit vector `d`, no further than `far` */
   touch(o: THREE.Vector3, d: THREE.Vector3, far: number): SurfaceTouch | null {
+    const part = this.search(o, d, far);
+    return part && this.describe(part, this.foundTri, o, d, this.foundAt);
+  }
+
+  /**
+   * How far one can see from `o` along the unit vector `d` before something solid that is wider than a pole, a cable or
+   * a lamp stands in the way, `far` if nothing does. One looks through leaves and glass.
+   */
+  clear(o: THREE.Vector3, d: THREE.Vector3, far: number): number {
+    side.set(-d.z, 0, d.x).normalize();
+    up.crossVectors(side, d);
+    let hits = 0;
+    let nearest = far;
+    for (let i = 0; i < EYES.length; i++) {
+      probe.copy(o).addScaledVector(side, EYES[i][0]).addScaledVector(up, EYES[i][1]);
+      const part = this.search(probe, d, far);
+      if (part) {
+        const stuff = this.stuffOf(part, part.idx[this.foundTri]);
+        if (stuff !== 'leaf' && stuff !== 'glass') {
+          hits++;
+          nearest = Math.min(nearest, this.foundAt);
+        }
+      }
+      if (hits + EYES.length - 1 - i < EYES_SHUT) return far;
+    }
+    return nearest;
+  }
+
+  private foundTri = 0;
+  private foundAt = 0;
+
+  private search(o: THREE.Vector3, d: THREE.Vector3, far: number): Part | null {
     let best = far;
     let part: Part | null = null;
     let tri = 0;
@@ -131,7 +167,14 @@ export class DrawnSurfaces {
         }
       }
     }
-    return part && this.describe(part, tri, o, d, best);
+    this.foundTri = tri;
+    this.foundAt = best;
+    return part;
+  }
+
+  private stuffOf(p: Part, corner: number): Stuff {
+    const kind = DETAIL_KINDS[p.surf[corner * 4]] ?? 'smooth';
+    return p.glass || p.surf[corner * 4 + 3] > 0 ? 'glass' : kind === 'smooth' && p.surf[corner * 4 + 2] > 128 ? 'metal' : STUFF[kind];
   }
 
   /** Whether a mark of radius `r` lies flat there, or would stick out past the edge of a chair leg */
@@ -154,11 +197,9 @@ export class DrawnSurfaces {
     vc.fromArray(p.pos as number[], c * 3).sub(va);
     const normal = new THREE.Vector3().crossVectors(vb, vc).normalize();
     if (normal.dot(d) > 0) normal.negate();
-    const kind = DETAIL_KINDS[p.surf[a * 4]] ?? 'smooth';
     // Kept as square roots, see `MeshData.tint`
     const lin = (k: number): number => (p.tint[a * 4 + k] / 255) ** 2;
-    const stuff = p.glass || p.surf[a * 4 + 3] > 0 ? 'glass' : kind === 'smooth' && p.surf[a * 4 + 2] > 128 ? 'metal' : STUFF[kind];
-    return { point: o.clone().addScaledVector(d, distance), normal, distance, stuff, color: new THREE.Color(lin(0), lin(1), lin(2)), drawn: true };
+    return { point: o.clone().addScaledVector(d, distance), normal, distance, stuff: this.stuffOf(p, a), color: new THREE.Color(lin(0), lin(1), lin(2)), drawn: true };
   }
 }
 

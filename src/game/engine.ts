@@ -569,6 +569,8 @@ export class XenocryptEngine {
   /** Camera of the large map, worked out again when the map or the window changes */
   private overview: Overview | null = null;
   private camBoomDist = 7.6;
+  /** How far back the drawn scenery lets the camera go, see `seenBoom` */
+  private camSeen = 99;
   private snapCameraNextFrame = true;
   private camTmpA = new THREE.Vector3();
   private camTmpB = new THREE.Vector3();
@@ -6281,6 +6283,22 @@ export class XenocryptEngine {
     return safeDist;
   }
 
+  /**
+   * How far back the camera can go along `camDir` and still see Patch past the scenery as it is drawn: a tarpaulin, an
+   * awning or a hanging sign has no box, or a smaller one. It draws in with a delay, so that something he only runs
+   * past does not make the picture jump.
+   */
+  private seenBoom(from: THREE.Vector3, boom: number, dt: number): number {
+    const surfaces = this.sectorDungeon?.surfaces;
+    if (!surfaces || boom < 0.6) return boom;
+    const clear = surfaces.clear(from, this.camDir, boom + 0.15);
+    const goal = clear > boom ? boom : Math.max(0.35, clear - 0.3);
+    if (this.snapCameraNextFrame) this.camSeen = goal;
+    else if (goal < this.camSeen) this.camSeen = Math.max(goal, Math.min(this.camSeen, boom) - dt * 14);
+    else this.camSeen = goal;
+    return this.camSeen;
+  }
+
   private updateGameplayCamera(dt: number): void {
     this.recoilShake = Math.max(0, this.recoilShake - dt * 5.5);
     const shake = this.paused ? 0 : this.recoilShake * this.settings.gameplay.shake;
@@ -6343,7 +6361,8 @@ export class XenocryptEngine {
     const desiredBack = this.camTmpB.set(backX, clampCamY(backX, pivot.y + rawBackY, backZ), backZ);
     const clampedBack = this.tmpV1;
     const fullBoomVecLen = shoulderPivot.distanceTo(desiredBack);
-    const safeBoomLen = this.clampCameraSegment(shoulderPivot, desiredBack, clampedBack, 0.45);
+    const boxedLen = this.clampCameraSegment(shoulderPivot, desiredBack, clampedBack, 0.45);
+    const safeBoomLen = Math.min(boxedLen, this.seenBoom(shoulderPivot, boxedLen, dt));
 
     // Pull in instantly on wall hit; smoothly extend back out when clear
     if (this.snapCameraNextFrame || safeBoomLen <= this.camBoomDist) {
@@ -6374,7 +6393,12 @@ export class XenocryptEngine {
     }
 
     // Final safety clamp guarantees camera never exits the dungeon even during fast mouse flicks or shake
-    this.clampCameraSegment(pivot, this.camTmpB, this.tmpV3, 0.45);
+    const reach = this.clampCameraSegment(pivot, this.camTmpB, this.tmpV3, 0.45);
+    if (this.camBoomDist < 1.8 && reach > 0.4) {
+      // Lifted and moved to the middle, it can end up behind something that was not in the way before
+      const clear = this.sectorDungeon?.surfaces?.clear(pivot, this.camDir, reach + 0.15) ?? Infinity;
+      if (clear < reach + 0.15) this.tmpV3.copy(pivot).addScaledVector(this.camDir, Math.max(0.3, clear - 0.3));
+    }
     this.camera.position.copy(this.tmpV3);
 
     this.dungeon.raftersGroup.visible = this.camera.position.y < this.activeSector.ceilingHeight - 0.8;
