@@ -9741,6 +9741,7 @@ export class XenocryptEngine {
       scatter: (x, y, z, radius, push, byPlayer) => {
         this.loose?.blast(x, y, z, radius, push * 0.8, byPlayer ? 'player' : 'other');
         this.life?.startle(x, y, z, 16);
+        this.splatterScenery(x, y, z, radius);
       },
       towers: () => this.towers,
       terrain: () => this.terrain,
@@ -10125,6 +10126,28 @@ export class XenocryptEngine {
     if (this.playerHp > 0) this.sound.playPatchChirp('hurt');
     this.spawnBurst(this.playerPos.x, this.playerPos.y + 1.2, this.playerPos.z, 7, '#ffd9a0', 6);
     return true;
+  }
+
+  /** A blast sends splinters into whatever stands round it */
+  private splatterScenery(x: number, y: number, z: number, radius: number): void {
+    const surfaces = this.sectorDungeon?.surfaces;
+    if (!surfaces) return;
+    const from = new THREE.Vector3(x, y + 0.7, z);
+    // Against a wall it went off between the hull and the panelling
+    const tight = 1 - this.terrain.wallDistance(x, z);
+    if (tight > 0) {
+      const [ax, az] = this.terrain.awayFromWall(x, z);
+      from.x += ax * tight;
+      from.z += az * tight;
+    }
+    const dir = new THREE.Vector3();
+    const n = 20;
+    for (let i = 0; i < n; i++) {
+      const a = ((i + Math.random()) / n) * Math.PI * 2;
+      dir.set(Math.cos(a), -0.15 + Math.random() * 0.75, Math.sin(a)).normalize();
+      const touch = surfaces.touch(from, dir, radius * 1.15);
+      if (touch) this.hits.hit(touch, 0.5 + 0.9 * (1 - touch.distance / (radius * 1.15)), '#ffc27a', i % 3 === 0);
+    }
   }
 
   private getProjectileImpactKind(p: ProjectileEntity): ImpactKind {
