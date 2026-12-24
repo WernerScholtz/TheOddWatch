@@ -1,4 +1,5 @@
 import { MENDS } from '../mending';
+import { REEL_LINES } from '../recordings';
 import type { PatchMood, ShipSectorId } from '../../types';
 import type { CharacterId } from './roster';
 
@@ -344,6 +345,7 @@ export const CREW_LINES: Record<string, RadioLine[]> = {
   ...Object.fromEntries(Object.entries(SHIFTS).flatMap(([who, all]) => all.map((l, i) => [`shift_${who}_${i}`, l]))),
   ...PLAY,
   ...VISIT,
+  ...REEL_LINES,
   ...Object.fromEntries(MENDS.map((m) => [`mend_${m.map}`, m.nudge])),
   ...ORDERED,
   ...Object.fromEntries(Object.entries(DOWN).map(([who, l]) => [`${who}_down`, l])),

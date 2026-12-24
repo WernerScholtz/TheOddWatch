@@ -137,6 +137,26 @@ For each: what the place was, what it looks like, the one picture people should 
 
 **Starlight Atrium** (`atrium`). The ship's town square and cathedral: gardens, balconies, the monument to the launch, and forty thousand names on the walls in very small letters. Pim is somewhere among them, with a sticker next to it.
 
+## What the cameras saw
+
+The company put a camera wherever people were likely to be themselves. Nobody on the First Watch ever noticed them, Solaris only knows that they are not on any list, and Patch notices that they are clean. They kept eleven recordings (`src/game/recordings/scenes.ts`). People are points of light, because that is all these lenses recorded.
+
+| Map | Recording | When | What happens |
+| --- | --- | --- | --- |
+| dock | The league | Year 12 | Last frame. Mags needs all ten, and Tomas counts them, because somebody has to check |
+| nautilus | The last evening | Year 12, the evening before the sleep | Pim asks whether it lasts the whole time |
+| switchback | Purpose of item | Year 12, last shift | Tomas has a form for a mould three metres high. Oona says to write "ornamental" |
+| clover | Mags and Eddo | Year 4 | The wedding, with Admiral as the witness |
+| corner | One more | Year 9 | Ten o'clock comes four minutes late |
+| hourglass | Sixty-four | Year 12, the last day | Tomas counts sixty-three |
+| quarters | Heels against the wall | Year 11, spring | Two people are measured on a door frame. One of them has not grown |
+| horseshoe | Eleven | Year 11, night watch | Ilse hangs up a star that is not like the others |
+| nest | No sound | Year 13, day 212 | Mr Crane, awake and alone. He sees the lens |
+| islands | House number one | The year before the launch | A family buys a house with nothing behind the door |
+| atrium | Last one turns off the light | Year 12, the last night | Somebody has to be last |
+
+Crane was awake in year 13, when nobody was meant to be. Do not say more about it than the recording does.
+
 ## What gets mended
 
 In the game now, year 212, Patch can finish the list (`src/game/mending.ts`). Each is the picture of its map, put right:

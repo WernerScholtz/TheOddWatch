@@ -10,7 +10,7 @@ import { floorLamp, sideTable, wingChair } from '../props/home';
 import { brokenGlass, paperLitter } from '../props/markingsWear';
 import { dentistChair, eyeTestChart, filingCabinet, fumeCupboard, ingeChair, labBench, labWhiteboard, magazineRack, receptionDesk, skeletonModel, waitingSeats, waterCooler, xrayBox } from '../props/medicalLab';
 import { bedsideCabinet, crutches, doctorScales, dripStand, examinationCouch, foldingScreen, gurney, heightChart, instrumentTrolley, laundryHamper, medicineCabinet, overbedTable, oxygenBottles, wheelchair } from '../props/medicalWard';
-import { companyCamera, companyCrate } from '../props/office';
+import { companyCamera, companyCrate, forgottenCamera } from '../props/office';
 import { label, wetFloorSign } from '../props/patch';
 import { crewMug, paperRocket, pimCorner } from '../props/people';
 import { scrapAnimal } from '../props/scrapAnimals';
@@ -162,7 +162,7 @@ function pim(s: Spot): void {
   s.put(cryoPod(3, POD.mint), -1.45, 0.05).put(cryoPod(4, POD.mint), 1.45, 0.05);
   s.put(pimCorner('chair'), 0.75, 1.35, 160).put(plushRabbit(0x8a7a6a), 0.78, 1.32, 175, { y: 0.32, solid: false });
   s.put(pimCorner('rocket'), -0.8, 1.3, 30);
-  s.note('nautilus_pim', 0.52, 0.66, { y: 1.5, wall: true });
+  s.note('nautilus_pim', 0.52, 0.66, { y: 1.5, wall: true }).reel(forgottenCamera(), -3.3, 4.7, [0.3, 2.3]);
   s.light(0, 2.4, 1.6, 0xffc070, 1.5, 4.5);
   for (let i = 0; i < 9; i++) s.lay(wornTrack, Math.sin(i * 0.24) * 0.5, 1.5 + i * 1.12, 0.66, (Math.atan(Math.cos(i * 0.24) * 0.12) * 180) / Math.PI);
   s.put(label('VISITING HOURS: ALL OF THEM', 0.5, 0), -1.45, 0.62, 0, { y: 2.65, solid: false });

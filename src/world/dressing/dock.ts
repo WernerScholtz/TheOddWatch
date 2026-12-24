@@ -9,7 +9,7 @@ import { armchair, bookcase, crewBed, floorLamp, rug, sideTable, sofa, wallShelf
 import { bottle } from '../props/homeKitchen';
 import { bowlingLane } from '../props/markingsPlay';
 import { forkliftSkid, waterPuddle } from '../props/markingsWear';
-import { archiveShelves, companyCamera, companyLamp, metalDesk, officeFiling } from '../props/office';
+import { archiveShelves, companyCamera, companyLamp, metalDesk, officeFiling, forgottenCamera } from '../props/office';
 import { label } from '../props/patch';
 import { bowlingGear, crewMug, paperRocket } from '../props/people';
 import { scrapAnimal } from '../props/scrapAnimals';
@@ -204,7 +204,7 @@ function bays(stage: Stage): void {
   const lane = stage.spot(93.4, 23.6, -88);
   lane.put(bowlingLane(13, 1.75, 1), 0, 0, 0, { solid: false });
   for (let row = 0; row < 4; row++) for (let k = 0; k < 4 - row; k++) lane.put(bottle(row % 2 ? 'wine' : 'beer', 0), (k - (3 - row) / 2) * 0.2, -5.6 + row * 0.42, k * 40, { scale: 1.25, solid: false });
-  lane.put(bowlingGear('ball'), 0.95, 6, 0, { solid: false });
+  lane.put(bowlingGear('ball'), 0.95, 6, 0, { solid: false }).reel(forgottenCamera(), -3.6, 9.8, [0.6, 4.4]);
   stage.wall(96.4, 24, 2.4, (w) => w.put(noticeBoard(0, 1.5), 0, 0.36, 0, { y: 1.6, solid: false }).note('dock_league', 1.1, 0.38, { wall: true, y: 1.5 }).light(0, 3, 1.6, 0xffb060, 1.8, 6));
   street(stage, 81.6, 13, 3, (w) => w.put(cableDrum(0.75, 0.7, 0x2a2c2e), 0, 1.1, 15).put(cableDrum(0.6, 0.5, 0x7a3a24, true), 1.6, 1));
   street(stage, 106, 17.6, 3, (w) => w.put(loadedPallet('crates', 3), 0, 1.1, 12).put(cargoNet(1.2, 1.3, 0.9), 0, 1.1, 12, { solid: false }));

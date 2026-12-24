@@ -5,7 +5,7 @@ import { pottedPlant } from '../props/gardenGrowing';
 import { resinFloor, slimePool } from '../props/hive';
 import { blanketHeap, cushion, floorLamp, sideTable, wingChair } from '../props/home';
 import { brokenGlass, paperLitter, stain } from '../props/markingsWear';
-import { companyCamera, umbrellaStand } from '../props/office';
+import { companyCamera, umbrellaStand, forgottenCamera } from '../props/office';
 import { broom, label, longDuster, sweptHeap, wetFloorSign } from '../props/patch';
 import { dutyChart, sparePartsTray } from '../props/patchNook';
 import { crewMug, farewellBanner, paperRocket, paperStar, personalBit, pimCorner, pimDrawing } from '../props/people';
@@ -215,7 +215,7 @@ function market(stage: Stage): void {
   stage.wall(87.8, 23, 3, (w) => {
     w.put(platformBench(4, 0x7a4a2a), 0, 0.7).put(wingChair(0x5a3a34), 3.2, 1, -30).put(sideTable(0x3a2618), 2.3, 0.7).put(floorLamp(0x7a5a3a), 4.1, 0.6);
     w.put(crewMug('Mags'), 2.3, 0.7, 30, { y: 0.6, solid: false }).put(pimDrawing(2), 0, 0.32, 0, { y: 1.8, solid: false });
-    w.note('hourglass_goodbye', 1, 0.7, { y: 0.48 });
+    w.note('hourglass_goodbye', 1, 0.7, { y: 0.48 }).reel(forgottenCamera(), 3.6, 5.4, [-0.6, 3]);
   });
   for (const [c, r] of [[65.4, 17.6], [65.4, 28.4], [66.6, 12.2], [66.6, 33.8], [82, 14.4], [82, 31.8]] as const) stage.put(globeLamp(), c, r);
   for (const [c, r, k] of [[62.6, 18.4, 0], [62.6, 27.6, 1]] as const) stage.spot(c, r, 90, (s) => s.put(parkBench(1.7, 0x6b4a2c, k + 2), 0, 0.5).put(parkBench(1.7, 0x6b4a2c, k + 4), 0, -0.5, 180).put(planter(0, 0x7a7466, 2), 1.5, 0).put(planter(0, 0x7a7466, 1), -1.5, 0));

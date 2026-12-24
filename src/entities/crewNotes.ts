@@ -1,3 +1,4 @@
+import { REEL_NOTE } from '../game/recordings';
 import * as THREE from 'three';
 import { type CrewNote, type NoteKind, findNote, isFound, notesOf } from '../game/notes';
 import type { MapId } from '../types';
@@ -52,7 +53,7 @@ export class CrewNotes {
       if (note) this.placed.push(this.build(spot, note));
       else console.warn(`Note spot '${spot.id}' on ${map} has no text in game/notes/${map}.ts`);
     }
-    for (const n of notesOf(map)) if (!spots.some((s) => s.id === n.id)) console.warn(`Note '${n.id}' of ${map} lies nowhere, so nobody can find it`);
+    for (const n of notesOf(map)) if (n.id !== REEL_NOTE && !spots.some((s) => s.id === n.id)) console.warn(`Note '${n.id}' of ${map} lies nowhere, so nobody can find it`);
   }
 
   private build(spot: NoteSpot, note: CrewNote): Placed {

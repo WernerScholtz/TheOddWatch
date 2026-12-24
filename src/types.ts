@@ -209,6 +209,8 @@ export interface CineCaption {
   lines?: string[];
   color?: string;
   speaker?: RadioSpeaker;
+  /** A voice that is not on the radio */
+  who?: string;
 }
 
 export interface CineState {

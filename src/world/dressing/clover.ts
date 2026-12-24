@@ -4,7 +4,7 @@ import { admiralGnome, allotmentPlot, beeSwarm, beehive, birdBath, confettiScatt
 import { brokenPot, crateStack, fruitCrate, gardenTool, glasshouseArch, growRack, hoseReel, looseHose, nutrientTank, orchardLadder, pottedPlant, potStack, rainBarrel, raisedBed, sackPile, sprinkler, stepLadder, waterPump, waterTank, wateringCan, wheelbarrow } from '../props/gardenGrowing';
 import { resinFloor, slimePool } from '../props/hive';
 import { paperLitter } from '../props/markingsWear';
-import { companyCamera } from '../props/office';
+import { companyCamera, forgottenCamera } from '../props/office';
 import { label } from '../props/patch';
 import { crewMug, paperRocket, pimCorner } from '../props/people';
 import { appleTree, apple, birch, boxHedge, compostHeap, creeperBurst, driftwood, duckweed, fallenLeaves, fern, flowerBed, flowers, glowShrooms, grassTuft, greatFig, hangingVines, hayBale, hedge, ivy, log, meadow, moss, mushrooms, reeds, rock, roseBush, stump, sunflower, topiary, tree, treeFern, waterLily, willow } from '../props/plants';
@@ -203,7 +203,7 @@ function hillDome(stage: Stage): void {
   // On top: the wedding. The chairs still stand the way they were left when somebody shouted that there was cake
   stage.spot(35, 10.6, 0, (s) => {
     s.put(tree(8.4, 'blossom', 6), 0, -2).put(weddingArch(), 0, 1).put(fallenLeaves(3, 'blossom', 2), 0.6, -0.6, 0, { solid: false }).put(fallenLeaves(2.6, 'blossom', 3), -1.6, 0.8, 0, { solid: false });
-    s.light(0, 2.4, 2, 0xffc890, 1.7, 7);
+    s.light(0, 2.4, 2, 0xffc890, 1.7, 7).reel(forgottenCamera(), -1.3, 7.4, [0.2, 2.4]);
   });
   stage.spot(35, 14.8, 180, (s) => {
     for (let k = 0; k < 4; k++) for (const x of [-4.3, 4.3]) s.put(foldingChairRow(5), x, 0.2 - k * 1.35 + 1.4, (k * 7 + x * 3) % 5 - 2);

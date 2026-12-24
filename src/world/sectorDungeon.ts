@@ -27,7 +27,7 @@ import { DrawnSurfaces } from './drawnSurfaces';
 import type { LooseSet } from './stage/looseSet';
 import { buildSectorDressing } from './sectorDressing';
 import { buildSectorLamps } from './sectorLamps';
-import type { StageHum } from './stage/stage';
+import type { ReelPlace, StageHum } from './stage/stage';
 import type { FittedRoom } from './stage/wallRuns';
 import { type NoteSpot, noteSpots } from './noteSpots';
 
@@ -46,6 +46,8 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   notes: NoteSpot[];
   /** Where the work order of the big repair stands */
   job: { x: number; y: number; z: number } | null;
+  /** Where an old recording can be played */
+  reel: ReelPlace | null;
   /** Where whoever is not on shift stands when there is a party */
   guests: Array<{ x: number; y: number; z: number; yaw: number }>;
   /** Alert level (0 calm .. 1 red alert) and whether aliens are still on their way through the breaches (0..1) */
@@ -864,6 +866,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     steamVents: clutter?.vents ?? stage?.vents ?? [],
     notes: [...(stage?.notes ?? []), ...noteSpots(sector, terrain)],
     job: stage?.job ?? null,
+    reel: stage?.reel ?? null,
     guests: stage?.guests ?? [],
     hums: stage?.hums ?? [],
     loose: props?.loose ?? null,

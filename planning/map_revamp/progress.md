@@ -150,6 +150,18 @@ One per new map, 2,600 to 6,000 scrap, and the party in the atrium for 10,000 wh
 - What it costs in frames: clover 150 to 127, atrium 105 to 86 (1600 x 900, this Mac), the others nothing.
 - The order stands on the large map and the minimap as a small sheet, the deck plan says what is to be mended, and Patch mentions it once on the radio as soon as there is enough scrap.
 
+## Recordings (`src/game/recordings/`)
+
+Eleven short scenes, 30 to 62 s, one per new map and one in the atrium. The notes say what people wrote; these show them.
+
+- First tried as ghosts in the open that the player walks round. The figures were too small, the radio talked over them and nobody stood where one looked. As a film through the lens it works at once, so that version was taken out again.
+- The lens frames by itself: it looks at whoever talks a little more than at the others, and turns up so far that no head is cut off. The black bars are part of the sum (`BARS`).
+- To look at one: `node tools/shoot.mjs --map nest --hud --script <file>` with `X.playRecording()` in the file, then `snap(...)` at the seconds you want (`E.reel.time`).
+
+## Waves on the new maps
+
+The ways are up to twice as long as on the originals, so a defense had twice as long to shoot and nothing came near the core after the second sector. `LONG_WAY` in `src/game/maps/spec.ts` makes the aliens tougher and pays less, per sector, and leaves the originals alone.
+
 ## Commands
 
 ```sh

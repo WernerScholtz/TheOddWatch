@@ -4,6 +4,8 @@ import type { SectorTerrain } from '../world/terrain';
 import { ALIEN_SPECIES } from './data';
 import { placeName } from './maps';
 import type { MendDef } from './mending';
+import { nameOf } from './recordings';
+import type { Reel } from './recordings/reel';
 import { SECTORS, sectorGridToWorld, type SectorDef } from './sectors';
 import type { RadioLine } from './characters/lines';
 import { STRAINS } from './strains';
@@ -410,6 +412,44 @@ export function mendedScene(host: CineHost, sector: SectorDef, job: MendDef, sai
         caption: { kind: 'place', kicker: placeName(sector), title: job.name, lines: [job.gain], color: sector.accentColor },
       },
       ...said.map(([who, text], i): Shot => ({ dur: 3.2 + text.length * 0.045, cam: close && i === said.length - 1 ? close(0) : cam(i + 1), caption: line(who, text), fadeOut: i === said.length - 1 ? 0.7 : 0 })),
+    ],
+    onEnd,
+  };
+}
+
+/**
+ * What the camera saw: the view goes into the lens and stays there until the tape is over. The old thing still does
+ * what it was made for, it follows whoever is moving or talking and draws near when the room empties.
+ */
+export function recordingScene(host: CineHost, reel: Reel, eye: { pos: THREE.Vector3; look: THREE.Vector3; fov: number }, roll: () => void, onEnd: () => void): Cutscene {
+  const { rec } = reel;
+  const seen = (): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } => ({ pos: reel.lens.clone(), look: reel.focus.clone(), fov: reel.fov });
+  // One shot per line, and one for every silence in between
+  const beats: Array<{ from: number; caption?: Shot['caption'] }> = [{ from: 0, caption: { kind: 'place', kicker: rec.when, title: rec.title, lines: [], color: '#c9b6ff' } }];
+  if (rec.lines[0][0] > 5.4) beats.push({ from: 4.8 });
+  for (const [i, [at, who, text]] of rec.lines.entries()) {
+    beats.push({ from: at, caption: { kind: 'line', who: nameOf(who), lines: [text] } });
+    const over = at + 1.7 + text.length * 0.06;
+    if (over < (rec.lines[i + 1]?.[0] ?? rec.seconds) - 0.4) beats.push({ from: over });
+  }
+  const shots = beats.map(({ from, caption }, i): Shot => ({ dur: Math.max(0.05, (beats[i + 1]?.from ?? rec.seconds) - from), cam: seen, caption }));
+  shots[0].enter = roll;
+  shots[0].tick = (_, t) => host.setGlitch(t < 0.5 ? 0.55 * (1 - t / 0.5) : 0);
+  const tail: Shot = rec.cut
+    ? { dur: 1.5, cam: seen, enter: () => (host.setFade(1), host.sting('glitch')) }
+    : { dur: 2.6, cam: seen, fadeOut: 1 };
+  return {
+    id: 'recording',
+    simScale: 1,
+    skippable: true,
+    shots: [
+      {
+        dur: 1.3,
+        cam: (k) => ({ pos: mix(eye.pos, reel.lens, ease(k)), look: mix(eye.look, reel.focus, ease(Math.min(1, k * 1.4))), fov: eye.fov + (reel.fov - eye.fov) * ease(k) }),
+        tick: (k) => host.setGlitch(k > 0.8 ? (k - 0.8) * 2.6 : 0),
+      },
+      ...shots,
+      tail,
     ],
     onEnd,
   };

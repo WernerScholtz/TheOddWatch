@@ -9,7 +9,7 @@ import { plateStack } from '../props/homeKitchen';
 import { gutter, manhole, tramRail } from '../props/markingsDeck';
 import { childChalk, hopscotch } from '../props/markingsPlay';
 import { bootPrints, brokenGlass, paperLitter, stain } from '../props/markingsWear';
-import { companyCamera, umbrellaStand } from '../props/office';
+import { companyCamera, umbrellaStand, forgottenCamera } from '../props/office';
 import { broom, label, longDuster, sweptHeap, wetFloorSign } from '../props/patch';
 import { almostRightRepair } from '../props/patchNook';
 import { crewMug, doubleBass, drumKit, eddoTrumpet, guitar, louMenuBoard, paperRocket, personalBit, pimDrawing } from '../props/people';
@@ -221,7 +221,7 @@ function square(stage: Stage): void {
     const y = 0.62;
     s.put(drumKit(), 0, -1.1, 0, { y }).put(doubleBass(), -1.5, -0.4, 30, { y }).put(guitar(0x7a4a24), 1.5, -0.6, -30, { y, tip: -8 }).put(eddoTrumpet(), 0.6, 0.9, 20, { y: y + 0.46 }).put(cafeChair(0x6a2f28), 0.6, 0.9, 10, { y });
     s.put(label('EDDO: IT IS TUNED. I THINK. PATCH', 0.6, 1), 0, 2.72, 0, { y: 0.24, solid: false });
-    s.light(0, 3, 0, 0xffc27c, 2.4, 9);
+    s.light(0, 3, 0, 0xffc27c, 2.4, 9).reel(forgottenCamera(), 5.4, 7.6, [0, 2.6]);
   });
   stage.spot(61.2, 27.8, 60, (s) => {
     for (const [x, z, a] of [[0, 1.6, 180], [1.4, 1.7, 190], [2.7, 1.2, 205]] as const) s.put(cafeChair(0x6a2f28), x, z, a);

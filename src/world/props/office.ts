@@ -647,6 +647,21 @@ export const companyCamera = prop((m) => {
   m.cyl(0.006, 0.01, M.glow(0xc8b8ff, 1.4, 'pulse'), { at: [0.026, -0.042, 0.29], rot: [106, 0, 0], sides: 8 });
 });
 
+/** One of them on a stand of its own, in the open, where nobody ever asked whose it was. Looks along +Z */
+export const forgottenCamera = prop((m) => {
+  m.cyl(0.17, 0.018, COMPANY, { sides: 24, bevel: 0.006 });
+  m.cyl(0.018, 1.36, COMPANY_TRIM, { at: [0, 0.018, 0], sides: 14 });
+  m.cyl(0.03, 0.05, COMPANY, { at: [0, 1.36, 0], sides: 16, bevel: 0.006 });
+  // A box where there was a label once
+  m.box(0.1, 0.16, 0.045, COMPANY, { at: [0, 0.78, 0.024], bevel: 0.008 });
+  m.box(0.06, 0.03, 0.002, M.paper(0xc8ccd0, { wear: 0 }), { at: [0, 0.89, 0.048], bevel: 0 });
+  m.box(0.13, 0.115, 0.25, COMPANY, { at: [0, 1.41, 0.03], rot: [7, 0, 0], bevel: 0.022 });
+  m.cyl(0.044, 0.05, M.gloss(0x161a20), { at: [0, 1.452, 0.15], rot: [97, 0, 0], sides: 20, bevel: 0.006 });
+  m.cyl(0.03, 0.006, M.gloss(0x2a2440), { at: [0, 1.446, 0.2], rot: [97, 0, 0], sides: 20 });
+  m.cyl(0.009, 0.012, M.glow(0xc8b8ff, 2.2, 'pulse'), { at: [0.046, 1.49, 0.152], rot: [97, 0, 0], sides: 10 });
+  m.tube([[0, 1.47, -0.09], [0, 1.4, -0.17], [0.01, 1.1, -0.05], [0.014, 0.9, 0.004]], 0.006, M.rubber(0x14171a), { sides: 6 });
+});
+
 /** A sleek brushed door handle mounted on a blank wall with NO door at all (Company eerie detail) */
 export const ghostHandle = prop((m) => {
   m.box(0.055, 0.19, 0.012, COMPANY_TRIM, { at: [0, 0.96, 0.006], bevel: 0.004 });
@@ -700,6 +715,7 @@ export const samples = (): Samples => ({
   'company lamp': companyLamp(true),
   'company crate': companyCrate(1.0, 0.68, 0.72),
   'company camera': companyCamera(),
+  'forgotten camera': forgottenCamera(),
   'ghost handle': ghostHandle(),
   'company desk bits': companyDeskBits(),
 });

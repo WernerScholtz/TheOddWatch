@@ -10,7 +10,7 @@ import { handTruck } from '../props/freightVehicles';
 import { pottedPlant } from '../props/gardenGrowing';
 import { crawlerMoult, eggCluster, resinFloor, slimePool } from '../props/hive';
 import { armchair, floorLamp, rug, sideTable } from '../props/home';
-import { metalDesk, officeFiling } from '../props/office';
+import { metalDesk, officeFiling, forgottenCamera } from '../props/office';
 import { broom, label, sweptHeap } from '../props/patch';
 import { chargingNook, sparePartsTray } from '../props/patchNook';
 import { coatHooks, crewMug, orangeGauntlets, paperRocket, partyRemains, personalBit, pimDrawing } from '../props/people';
@@ -121,6 +121,7 @@ function pour(stage: Stage): void {
   // The pendant hangs where the crane driver let go of it
   stage.spot(45.6, 47.1, 180, (s) => {
     s.put(tripodLamp(false), 1.2, 0.4, 20).note('switchback_ladle', 0, 0, { y: 0.03 });
+    stage.spot(45.6, 48.3).reel(forgottenCamera(), -3, 4.2, [0, 0.6]);
     s.put(paperRocket(0xb8573a), 14, 9, 40, { abs: 12.6, solid: false, over: true });
   });
 }

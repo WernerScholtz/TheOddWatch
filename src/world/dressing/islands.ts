@@ -1,3 +1,4 @@
+import { forgottenCamera } from '../props/office';
 import { PLATES } from '../../game/maps/islands';
 import { sectorGridToWorld } from '../../game/sectors';
 import { chair, stool } from '../props/basics';
@@ -108,7 +109,7 @@ function house(stage: Stage): void {
     s.put(kitchenette(0x4a6a5a, 0x9aa79c, 'tidy'), -2.7, -3.5, 0, { y: 0.1 }).put(cooker(0x8a8a7a), -0.8, -3.5, 0, { y: 0.1 }).put(halfTable(1), -2.2, -1.1, -90, { y: 0.1 });
     s.put(sofa(0x7a4a3a, 2), 2.4, -3.3, 0, { y: 0.1 }).put(floorLamp(0xb08a4a), 3.8, -3.3, 0, { y: 0.1 }).put(rug(2.6, 1.7, 'persian'), 2.3, -1.6, 0, { y: 0.1, solid: false });
     s.put(bunk(0x3a5a6a), -2.6, -3, 0, floor2).put(wardrobe(0x5a3a22, 'ajar'), -0.7, -3.4, 0, floor2).put(bookcase(1.2, 1.9, 0x4a2f1c, 'books', 4), 3.6, -3.7, 0, floor2).put(armchair(0x8a4a2a), 2, -2.8, 20, floor2).put(tableLamp(0xb08a4a), 1, -3.4, 0, { y: 3.7, solid: false }).put(sideTable(0x5a3a22), 1, -3.4, 0, floor2);
-    s.put(crewMug('Dray'), -0.8, -3.4, 20, { y: 1.02, solid: false }).put(showCard('House 1', 'Yours in year 340'), 4.6, 1.2, 10).light(0, 3, 3.4, 0xffc890, 3, 9);
+    s.put(crewMug('Dray'), -0.8, -3.4, 20, { y: 1.02, solid: false }).put(showCard('House 1', 'Yours in year 340'), 4.6, 1.2, 10).light(0, 3, 3.4, 0xffc890, 3, 9).reel(forgottenCamera(), -4.3, 4.7, [0.6, 1.9]);
   });
   stage.spot(34.6, 10.4, 60).note('islands_chicken', 0, 0, { y: 0.03 });
   stage.spot(49.2, 9, -84, (s) => {

@@ -111,6 +111,12 @@ I had no controller here, only a program that pretends to be one. So whether it 
 
 A new player gets a list in Patch's handwriting, taped to the left of the screen: five things to do before the first wave, five more after it, ticked off as they are done. You will see it once as well. Settings, Gameplay, "List for newcomers" switches it off or starts it over.
 
+## What the camera saw
+
+On each new map stands a small grey camera on three legs that nobody ordered. Walk up to it and press `F`. I will not say more than that: start with the Long dock, then Corner of Main, and keep the atrium for last. If you only want to look, open the console on any map and type `__XENOCRYPT.playRecording()`.
+
+Not sure about: whether one per map is right, and whether you want to walk round in them instead of watching a film.
+
 ## Something to spend scrap on
 
 This is the one I would like you to see most. On each new map something is broken that Patch has wanted to mend for two hundred years, and near it stands a board with a work order (a small sheet on the map). `F` reads it, `E` pays for it. It gets dark, and then the map is there again with the thing in order: Mags's parlour is back on the floor, the night lights are on for all the sleepers, it rains in the domes, Main Street has its picture house, there are candles on the long table. The change stays, and each gives everybody a small advantage.

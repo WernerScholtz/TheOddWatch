@@ -3,7 +3,7 @@ import { brokenFurniture, rubbleHeap, scorchMark, shellCasings } from '../props/
 import { pottedPlant } from '../props/gardenGrowing';
 import { crawlerMoult, eggCluster, resinFloor, slimePool } from '../props/hive';
 import { bellFrame, childrensRocket, nameSlab, orreryArm, orreryHub, pew, shipBell, watchBook, watchLamps } from '../props/memorial';
-import { companyCamera } from '../props/office';
+import { companyCamera, forgottenCamera } from '../props/office';
 import { featherDuster, label, longDuster, polishTin } from '../props/patch';
 import { cushionLadder } from '../props/patchNook';
 import { crewMug, doubleBass, drumKit, eddoTrumpet, paperRocket, pimCorner, pimDrawing } from '../props/people';
@@ -125,6 +125,7 @@ function cloister(stage: Stage): void {
   stage.wall(...at(24.8, 78), 2, (w) => w.put(chargingNook(), 0, 0.5).light(0, 2.4, 1.2, 0xffb871, 1.4, 5));
   stage.spot(...at(7.2, 45), inward(45)).note('atrium_clock', 0, 0, { y: 0.03 });
   for (const d of [22, 68, 112, 158, 202, 248, 292, 338]) stage.spot(...at(7.5, d), inward(d)).put(globeLamp(3.6, 1, 0x4a3a22), 0, 0);
+  stage.spot(...at(12.6, 0), inward(0)).reel(forgottenCamera(), 5.4, 7, [0, 2.4]);
 }
 
 /** The evening of the party. Everything hangs or stands by a wall: the hall still has to be a hall */

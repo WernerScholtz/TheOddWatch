@@ -1,5 +1,6 @@
 import type { MapId } from '../../types';
 import type { CrewNote } from '../notes';
+import { reelNote } from '../recordings';
 import { airlock } from './airlock';
 import { atrium } from './atrium';
 import { bridge } from './bridge';
@@ -31,17 +32,17 @@ export const NOTES: Partial<Record<MapId, CrewNote[]>> = {
   commons,
   bridge,
   xenocrypt,
-  atrium,
-  dock,
-  nautilus,
-  switchback,
-  clover,
-  corner,
-  hourglass,
-  quarters,
-  horseshoe,
-  nest,
-  islands,
+  atrium: [...atrium, ...reelNote('atrium')],
+  dock: [...dock, ...reelNote('dock')],
+  nautilus: [...nautilus, ...reelNote('nautilus')],
+  switchback: [...switchback, ...reelNote('switchback')],
+  clover: [...clover, ...reelNote('clover')],
+  corner: [...corner, ...reelNote('corner')],
+  hourglass: [...hourglass, ...reelNote('hourglass')],
+  quarters: [...quarters, ...reelNote('quarters')],
+  horseshoe: [...horseshoe, ...reelNote('horseshoe')],
+  nest: [...nest, ...reelNote('nest')],
+  islands: [...islands, ...reelNote('islands')],
   gullet,
   lowtide,
   cradle,

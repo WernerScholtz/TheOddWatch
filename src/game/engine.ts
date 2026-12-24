@@ -64,6 +64,10 @@ import { SurfaceHits } from '../entities/surfaceHits';
 import type { SurfaceTouch } from '../world/drawnSurfaces';
 import { type CrewNote, type NoteKind, findNote, isFound, markFound, readAboard } from './notes';
 import { CrewNotes } from '../entities/crewNotes';
+import { type Recording, RECORDINGS, REEL_NOTE } from './recordings';
+import { Reel } from './recordings/reel';
+import { FILMS } from '../graphics/films';
+import type { StageHum } from '../world/stage/stage';
 import { type MendDef, MENDS, MEND_MAP, applyMends, isMended, markMended, mendGains, mendedMaps, mendsLeft, setMended } from './mending';
 import type { NoteSpot } from '../world/noteSpots';
 import { ALL_UPGRADES, UpgradeState } from './upgrades';
@@ -150,7 +154,7 @@ import { hitBy, markHit, scoreKill, streakAt, type ComboAward } from './combos';
 import { ORDER_MAP, type OrderId, PLAIN, isOrder, isStamped, rulesOf, stamp } from './orders';
 import { PATCHES, type PatchDef, type PatchId, Sewing, sewnCount } from './patchwork';
 import { ShaderKeep } from '../graphics/shaderKeep';
-import { Director, mendedScene, mendingNight, guestEnding, nurseryEnding, shoreEnding, missionArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
+import { Director, mendedScene, recordingScene, mendingNight, guestEnding, nurseryEnding, shoreEnding, missionArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
 import { ExteriorSet } from '../world/exteriorSet';
 import { DIFFICULTY_MAP } from './difficulty';
 import { STRAINS, strainForSpawn, styleStrain } from './strains';
@@ -218,9 +222,10 @@ const CORE_REACH = 5.2;
 /** Metres from which Patch can read a note */
 const NOTE_REACH = 2.4;
 
-type InteractTarget = { kind: 'mission'; offer: MissionOffer; at: THREE.Vector3 } | { kind: 'sentry'; tower: TowerEntity } | { kind: 'prop'; prop: PropPromptInfo } | { kind: 'note'; note: CrewNote; spot: NoteSpot } | { kind: 'job'; job: MendDef };
+type InteractTarget = { kind: 'mission'; offer: MissionOffer; at: THREE.Vector3 } | { kind: 'sentry'; tower: TowerEntity } | { kind: 'prop'; prop: PropPromptInfo } | { kind: 'note'; note: CrewNote; spot: NoteSpot } | { kind: 'job'; job: MendDef } | { kind: 'reel'; rec: Recording };
+const RECORDED = Object.keys(RECORDINGS) as MapId[];
 /** One name per thing, to tell whether the target changed */
-const interactId = (t: InteractTarget | null): string => (!t ? '' : t.kind === 'sentry' ? `s${t.tower.id}` : t.kind === 'prop' ? `p${t.prop.id}` : t.kind === 'note' ? `n${t.spot.id}` : t.kind === 'job' ? 'j' : 'm');
+const interactId = (t: InteractTarget | null): string => (!t ? '' : t.kind === 'sentry' ? `s${t.tower.id}` : t.kind === 'prop' ? `p${t.prop.id}` : t.kind === 'note' ? `n${t.spot.id}` : t.kind === 'job' ? 'j' : t.kind === 'reel' ? 'r' : 'm');
 
 const OVERLAY_FONT = "'DIN Condensed', 'Bahnschrift Condensed', 'Bahnschrift', 'Arial Narrow', sans-serif";
 
@@ -361,6 +366,10 @@ export class XenocryptEngine {
   private openNote: { note: CrewNote; spot: NoteSpot } | null = null;
   /** The work order of this map is in the hand of whoever is on shift */
   private openJob = false;
+  /** The old recording that is running */
+  private reel: Reel | null = null;
+  private reelTune: StageHum | null = null;
+  private reelRolls: () => boolean = () => false;
   /** What everybody has of the big repairs */
   private gains = mendGains();
   private escapeSpentAt = -Infinity;
@@ -1015,6 +1024,11 @@ export class XenocryptEngine {
       /** Straight to one map, retired or not; it also becomes the chosen map of its sector */
       deployToMap: (id: MapId) => this.deployToMap(id),
       /** Which big repairs are done; the map one stands on is built again when one goes back to it */
+      /** Shows what the camera of this map saw */
+      playRecording: () => {
+        const rec = RECORDINGS[this.activeSector.mapId];
+        if (rec) this.playReel(rec);
+      },
       setMended: (ids: MapId[] | 'all') => {
         setMended(ids === 'all' ? MENDS.map((m) => m.map) : ids);
         this.gains = mendGains();
@@ -1392,6 +1406,12 @@ export class XenocryptEngine {
         upgradeRanks: { ...this.upgrades.ranks },
       };
       this.commitSave(this.pendingRun);
+      return;
+    }
+    // A stage of a mission begins again from its start, so nothing earned in it may be kept
+    const start = this.waveCheckpoint;
+    if (this.mission && this.waveActive && start?.activeMapId === this.activeSector.mapId) {
+      this.commitSave({ ...start, savedAt: Date.now() });
       return;
     }
     if (this.mode === 'play') {
@@ -1787,6 +1807,7 @@ export class XenocryptEngine {
     this.gateKey = '';
     this.openNote = null;
     this.openJob = false;
+    this.dropReel();
     this.interactTarget = null;
     this.crewNotes.place(nextSector.mapId, this.sectorDungeon.notes);
     this.applySectorMood();
@@ -4074,6 +4095,9 @@ export class XenocryptEngine {
     const ahead = Math.hypot(look.x, look.z) || 1;
     const job = this.jobHere();
     if (job && Math.hypot(job.at.x - p.x, job.at.z - p.z) < NOTE_REACH + 0.6 && Math.abs(job.at.y - p.y) < 2.6) offer({ kind: 'job', job: job.def }, job.at.x, job.at.y + 1.1, job.at.z);
+    const film = RECORDINGS[this.activeSector.mapId];
+    const lens = this.sectorDungeon?.reel?.camera;
+    if (film && lens && !this.waveActive && Math.hypot(lens.x - p.x, lens.z - p.z) < NOTE_REACH + 0.5 && Math.abs(lens.y - 1.4 - p.y) < 2.6) offer({ kind: 'reel', rec: film }, lens.x, lens.y, lens.z);
     for (const spot of this.crewNotes.spots) {
       const dx = spot.x - p.x;
       const dz = spot.z - p.z;
@@ -4119,6 +4143,7 @@ export class XenocryptEngine {
     if (t.kind === 'mission') return { kind: 'mission', ...t.offer };
     if (t.kind === 'note') return { kind: 'note', label: `Read: ${t.note.title}`, ready: true };
     if (t.kind === 'job') return { kind: 'note', label: `Work order: ${t.job.name}`, ready: true };
+    if (t.kind === 'reel') return { kind: 'note', label: `See what the camera saw: ${t.rec.title}`, ready: true };
     const { label, ready, activeRemaining, cooldownRemaining } = t.prop;
     return {
       kind: 'prop',
@@ -4141,6 +4166,7 @@ export class XenocryptEngine {
     else if (t.kind === 'sentry') this.rearmSentry(t.tower);
     else if (t.kind === 'note') this.readNote(t.note, t.spot);
     else if (t.kind === 'job') this.readJob();
+    else if (t.kind === 'reel') this.playReel(t.rec);
     else if (t.prop.ready) this.triggerPropById(t.prop.id);
     else this.sound.playError();
   }
@@ -4179,6 +4205,74 @@ export class XenocryptEngine {
     const { spot } = this.openNote;
     const away = Math.hypot(spot.x - this.playerPos.x, spot.z - this.playerPos.z) > NOTE_REACH + 1.2;
     if (away || this.mode !== 'play' || this.tacticalCam || this.playerDownTimer > 0 || this.gameOver || this.victory || this.director.active) this.closeNote();
+  }
+
+  // ------------------------------------------------------------------ what the camera saw
+
+  private playReel(rec: Recording): void {
+    const place = this.sectorDungeon?.reel;
+    if (this.reel || !place) return;
+    const reel = (this.reel = new Reel(rec, place, this.scene));
+    this.radio.clear();
+    this.leftMouseDown = false;
+    if (rec.tune) {
+      this.reelTune = { kind: rec.tune, x: place.middle.x, y: place.middle.y, z: place.middle.z, level: 0 };
+      this.sectorDungeon?.hums.push(this.reelTune);
+    }
+    const eye = { pos: this.camera.position.clone(), look: this.camera.position.clone().addScaledVector(this.camera.getWorldDirection(new THREE.Vector3()), 8), fov: this.camera.fov };
+    let rolling = false;
+    this.reelRolls = () => rolling;
+    this.director.play(
+      recordingScene(
+        this.cineHost,
+        reel,
+        eye,
+        () => {
+          rolling = true;
+          this.sound.playNote('recording', true);
+          this.cinePass?.setFilm(FILMS.year12);
+        },
+        () => {
+          markFound(rec.map, REEL_NOTE);
+          this.countReading();
+          this.dropReel();
+          this.endCinematic();
+          this.radio.enqueueOnce(`reel_${rec.map}`);
+        }
+      )
+    );
+    this.emitHud();
+  }
+
+  private updateReel(dt: number): void {
+    const place = this.sectorDungeon?.reel;
+    if (!place) return;
+    const { reel } = this;
+    // Nobody has seen one yet: somebody has to say that there is such a thing
+    if (!reel) {
+      if (this.mode === 'play' && !this.waveActive && !this.director.active && place.camera.distanceToSquared(this.playerPos) < 11 * 11 && RECORDED.every((id) => !isFound(id, REEL_NOTE))) this.radio.enqueueOnce('reel_first');
+      return;
+    }
+    // Nobody comes through the wall while the film runs
+    if (this.wavePrepRemaining > 0) this.wavePrepRemaining = Math.max(15, this.wavePrepRemaining);
+    if (this.reelRolls()) reel.update(dt, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
+    place.hum.level = 0.12 + reel.glow * 0.5;
+    if (this.reelTune) this.reelTune.level = reel.glow * 0.8;
+  }
+
+  private dropReel(): void {
+    if (this.reel) {
+      this.reel.dispose();
+      this.reel = null;
+      this.cinePass?.setFilm(null);
+      this.sound.playNote('recording', false);
+    }
+    if (this.sectorDungeon?.reel) this.sectorDungeon.reel.hum.level = 0.12;
+    if (!this.reelTune) return;
+    const hums = this.sectorDungeon?.hums ?? [];
+    const i = hums.indexOf(this.reelTune);
+    if (i >= 0) hums.splice(i, 1);
+    this.reelTune = null;
   }
 
   // ------------------------------------------------------------------ the big repairs
@@ -6153,6 +6247,7 @@ export class XenocryptEngine {
     this.updateLoose(sdt);
     this.updateLife(sdt);
     this.updateGuests(sdt);
+    this.updateReel(sdt);
     this.hits.update(sdt);
     this.surfaceTimer -= dt;
     if (this.surfaceTimer <= 0) {
@@ -6265,7 +6360,7 @@ export class XenocryptEngine {
     const overhead = this.tacticalCam && this.mode === 'play';
     // Haze made for looking along a hall would swallow the decks from up there
     this.dungeonFog.density = moodOf(this.activeSector).fogDensity * (overhead ? Math.min(0.2, 24 / this.getOverview().distance) : 1);
-    this.renderer.toneMappingExposure = this.settings.graphics.exposure * (overhead ? 2.4 : this.mode === 'lab' ? 1 : 1.18) * (this.photo?.look.light ?? 1);
+    this.renderer.toneMappingExposure = this.settings.graphics.exposure * (overhead ? 2.4 : this.mode === 'lab' ? 1 : 1.18) * (this.photo?.look.light ?? 1) * (1 - 0.42 * (this.reel?.glow ?? 0));
     this.renderer.info.reset();
     if (this.bloomPass) this.bloomPass.enabled = this.settings.graphics.bloom;
     this.cinePass?.update(this.elapsed, 1 / 60);

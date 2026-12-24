@@ -7,7 +7,7 @@ import { chilliJar, chilliLedger, cooker, extractorHood, foodBox, fridge, jarRow
 import { bathTowel, bathroomQueue, housePlant, mirrorCabinet, pictureFrame, recordPlayer, showerStall, televisionSet, toiletCubicle, toothbrushMug, toyBox, vintageRadio, vinylStack, wallClock, washBasin, washingMachine } from '../props/homeRooms';
 import { childChalk, hopscotch, runner } from '../props/markingsPlay';
 import { bootPrints, brokenGlass, paperLitter, stain } from '../props/markingsWear';
-import { companyCamera, coatStand, officeBlackboard, officeFiling, pigeonholes, postStation, shipBlueprint, typewriter, umbrellaStand } from '../props/office';
+import { companyCamera, coatStand, officeBlackboard, officeFiling, pigeonholes, postStation, shipBlueprint, typewriter, umbrellaStand, forgottenCamera } from '../props/office';
 import { broom, floorCloth, label, longDuster, retiredMops, sweptHeap, wetFloorSign } from '../props/patch';
 import { almostRightRepair, chargingNook, dutyChart, halfBuiltFriend, lostSocksBox, plasticPlantCare, sparePartsTray, tallyWall } from '../props/patchNook';
 import { admiralGnome, bashirBoots, blueKnitting, bowlingGear, cardIndex, chessBoard, coatHooks, confiscatedLocker, craneItems, crewMug, doorNote, doubleBass, drumKit, eddoTrumpet, farewellBanner, guitar, heightMarks, jigsawPuzzle, labelPrinter, louMenuBoard, mustardCap, orangeGauntlets, paperRocket, paperStar, parlourGame, partyRemains, personalBit, pimCorner, pimDrawing, redThermos, uprightPiano, woolTrail } from '../props/people';
@@ -249,7 +249,7 @@ function northStreet(stage: Stage): void {
   });
 
   // The wall between the doors, and what stands in the street
-  stage.wall(18.6, 11, 1, (w) => w.put(heightMarks(), 0.05, 0.27, 0, { solid: false }).note('light_on', 0.55, 0.28, { wall: true, y: 1.5 }));
+  stage.wall(18.6, 11, 1, (w) => w.put(heightMarks(), 0.05, 0.27, 0, { solid: false }).note('light_on', 0.55, 0.28, { wall: true, y: 1.5 }).reel(forgottenCamera(), -2.2, 4.4, [0.2, 0.8]));
   stage.wall(21.2, 15, 3, (w) => {
     w.put(parkBench(1.8, 0x6b4a2c, 1), 0, 0.75);
     w.put(pram(0x2c3a52, 1), 1.8, 0.95, 70);

@@ -60,6 +60,18 @@ export interface StageHum {
   level: number;
 }
 
+/** Where one of the old recordings is played */
+export interface ReelPlace {
+  /** Which way +Z of the scene points, in radians */
+  yaw: number;
+  camera: THREE.Vector3;
+  middle: THREE.Vector3;
+  /** The camera, running all this time */
+  hum: StageHum;
+  /** World point of a place in the scene, `y` metres above its floor */
+  world(x: number, y: number, z: number): THREE.Vector3;
+}
+
 /** A part that moves. Its object starts where it was put; `update` turns or shifts it from there. */
 export interface Actor {
   object: THREE.Object3D;
@@ -186,6 +198,33 @@ export class Spot {
   hum(kind: HumKind, x: number, z: number, level = 1, y = 1.2): this {
     const p = this.world(x, y, z);
     this.stage.hums.push({ kind, x: p.x, y: p.y, z: p.z, level });
+    return this;
+  }
+
+  /**
+   * Where an old recording takes place (`src/game/recordings`), in the frame of this spot, and the camera that made
+   * it. `look` is the middle of the scene. Whatever a scene leans on or sits on should already stand here.
+   */
+  reel(camera: Model, x: number, z: number, look: [number, number]): this {
+    const { frame, floor, stage } = this;
+    this.put(camera, x, z, (Math.atan2(look[0] - x, look[1] - z) * 180) / Math.PI);
+    const p = this.world(x, 1.4, z);
+    const c = this.world(look[0], 1.2, look[1]);
+    const [nx, , nz] = turned([0, 0, 1], frame);
+    const hum: StageHum = { kind: 'projector', x: p.x, y: p.y, z: p.z, level: 0.12 };
+    stage.hums.push(hum);
+    stage.reel = {
+      yaw: Math.atan2(nx, nz),
+      camera: p,
+      middle: c,
+      hum,
+      world: (lx, y, lz) => {
+        const q = new THREE.Vector3(lx, 0, lz).applyMatrix4(frame);
+        // A bandstand or a table has no deck of its own: whoever is on it stands as high as the camera does
+        q.y = (floor ?? (stage.terrain.isWalkable(q.x, q.z) ? stage.terrain.heightAt(q.x, q.z) : p.y - 1.4)) + y;
+        return q;
+      },
+    };
     return this;
   }
 
@@ -356,6 +395,8 @@ export class Stage {
   private readonly pendingActors: Array<{ model: Model; m: THREE.Matrix4; update: Actor['update']; over: boolean }> = [];
   /** Where the others stand when there is a party, and which way they look */
   readonly guests: Array<{ x: number; y: number; z: number; yaw: number }> = [];
+  /** The camera nobody ordered, if the map has one */
+  reel: ReelPlace | null = null;
   /** Domes that have rain now and then */
   readonly showers: RainPlace[] = [];
   /** Birds, mice and moths */

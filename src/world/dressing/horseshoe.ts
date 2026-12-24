@@ -7,7 +7,7 @@ import { pottedPlant } from '../props/gardenGrowing';
 import { resinFloor, slimePool } from '../props/hive';
 import { armchair, crewBed, floorLamp, rug, sideTable } from '../props/home';
 import { paperLitter } from '../props/markingsWear';
-import { cardIndexCabinet, coatStand, coffeeCorner, companyCamera, ghostHandle, libraryCorner, mapCabinet, meetingTable, shipBlueprint, umbrellaStand, woodenDesk } from '../props/office';
+import { cardIndexCabinet, coatStand, coffeeCorner, companyCamera, ghostHandle, libraryCorner, mapCabinet, meetingTable, shipBlueprint, umbrellaStand, woodenDesk, forgottenCamera } from '../props/office';
 import { label } from '../props/patch';
 import { crewMug, paperRocket, pimCorner } from '../props/people';
 import { fern } from '../props/plants';
@@ -141,7 +141,7 @@ function lower(stage: Stage): void {
   // The chess game, by the glass
   stage.spot(...bend(15.9, 90), inward(90), (s) => {
     s.put(rug(3, 2.2, 'persian'), 0, -0.3).put(chessTable(), 0, -0.2).put(officersChair(0x1f3a2c, 20), -0.95, -0.2, 90).put(officersChair(0x4c1712, -30), 0.95, -0.2, -90).put(floorLamp(0xb08a4a), 1.7, -0.9);
-    s.note('horseshoe_chess', 0.55, 0.5, { y: 0.03 });
+    s.note('horseshoe_chess', 0.55, 0.5, { y: 0.03 }).reel(forgottenCamera(), -3.4, 0.8, [0, 1.4]);
   });
   for (const [r, i] of [[17.4, 0], [22.4, 1], [31, 2], [34.4, 3]] as const) stage.spot(21.3, r, 90, (s) => (i % 2 ? s.put(observationBench(2.2), 0, 0) : s.put(viewingGlasses(false), 0, 0, 180)));
   for (const [r, i] of [[23.4, 1], [31, 0], [34.4, 1]] as const) stage.spot(50.7, r, -90, (s) => (i % 2 ? s.put(observationBench(2.2), 0, 0) : s.put(viewingGlasses(true), 0, 0, 180)));

@@ -8,7 +8,7 @@ import { blanketHeap, floorLamp, sideTable } from '../props/home';
 import { paperMoon } from '../props/mending';
 import { tinStack } from '../props/homeKitchen';
 import { cot } from '../props/hospital';
-import { companyCamera, companyChair, companyCrate, companyDesk, companyDeskBits, companyFiling, companyLamp } from '../props/office';
+import { companyCamera, companyChair, companyCrate, companyDesk, companyDeskBits, companyFiling, companyLamp, forgottenCamera } from '../props/office';
 import { mopAndBucket } from '../props/patch';
 import { bootGroove, chargingNook } from '../props/patchNook';
 import { clipboard, craneItems, crewMug, paperRocket, pimDrawing } from '../props/people';
@@ -65,7 +65,7 @@ function rooms(stage: Stage): void {
     for (let i = 0; i < 22; i++) r.put(tinStack((['beans', 'soup', 'peaches', 'fish'] as const)[i % 4], 3 + ((i * 5) % 5)), 0.4 + (i % 8) * 0.34, -3.85 + Math.floor(i / 8) * 0.3, (i * 37) % 60, { solid: false });
     r.put(companyDesk(), 1.7, -1.9, 200).put(companyChair(), 1.5, -2.7, 10).put(companyLamp(), 2.3, -2, 0, { y: 0.76, solid: false }).put(scrapAnimal('horse'), 1.3, -1.7, -30, { y: 0.76, scale: 1.4, solid: false });
     r.put(pencilTallies(), -0.8, -4.18, 0, { y: 1.7, solid: false }).put(pimDrawing(4), -3.46, -2.4, 90, { y: 1.6, solid: false }).put(craneItems('suits'), 3, -3.6);
-    r.light(2, 1.7, -2, 0xffd8a0, 1.8, 4);
+    r.light(2, 1.7, -2, 0xffd8a0, 1.8, 4).reel(forgottenCamera(), 0, 1.1, [0, -1.6]);
   });
   stage.room('wait', (r) => {
     white(r);

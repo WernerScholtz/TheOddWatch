@@ -64,7 +64,7 @@ export class CinemaHud {
     if (cap.kind === 'title') {
       box.innerHTML = `<div class="cine-logo">${[...(cap.title ?? '')].map((c, i) => `<span style="--i:${i}">${esc(c)}</span>`).join('')}</div><div class="cine-kicker">${esc(cap.kicker ?? '')}</div>`;
     } else if (cap.kind === 'line') {
-      const who = cap.speaker ? speakerName(cap.speaker) : '';
+      const who = cap.who ?? (cap.speaker ? speakerName(cap.speaker) : '');
       box.innerHTML = `<span class="cine-who">${esc(who)}</span><span class="cine-text">${esc(cap.lines?.[0] ?? '')}</span>`;
     } else if (cap.kind === 'crawl') {
       this.type(box, cap.lines ?? []);
