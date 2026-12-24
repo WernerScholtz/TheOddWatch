@@ -93,6 +93,7 @@ import { createDungeonEnvironment } from '../graphics/env';
 import { DynamicPointLightPool } from '../graphics/lightPool';
 import {
   createGooFlowMaterial,
+  createGobGeometry,
   createGooSplatterGeometry,
   getGooPalette,
   type GooEffectKind,
@@ -410,7 +411,7 @@ export class XenocryptEngine {
   private geoDecal = new THREE.PlaneGeometry(1.0, 1.0);
   private geoSaw = new THREE.CylinderGeometry(0.55, 0.55, 0.09, 14);
   private geoFlame = new THREE.SphereGeometry(0.55, 8, 8);
-  private geoAcid = new THREE.SphereGeometry(0.24, 8, 8);
+  private geoAcid = createGobGeometry(0.24);
   private geoProjSingularity = new THREE.SphereGeometry(0.46, 12, 12);
   private geoProjCryo = new THREE.SphereGeometry(0.28, 10, 10);
   private geoProjPlasma = new THREE.SphereGeometry(0.16, 8, 8);
@@ -2504,9 +2505,10 @@ export class XenocryptEngine {
     if (!mat) {
       const pal = getGooPalette(kind);
       mat = new THREE.MeshPhysicalMaterial({
-        color: pal.body,
+        color: new THREE.Color(pal.body).multiplyScalar(0.34),
         emissive: pal.emissive,
-        emissiveIntensity: 0.55,
+        emissiveIntensity: 0.3,
+        envMapIntensity: 1.6,
         roughness: 0.08,
         metalness: 0.04,
         clearcoat: 1.0,
@@ -2544,6 +2546,7 @@ export class XenocryptEngine {
     mesh.position.set(x, y + 0.018 + seqOff, z);
     mesh.quaternion.setFromUnitVectors(this.yAxis, new THREE.Vector3(...this.terrain.normalAt(x, z)));
     mesh.rotateY(Math.random() * Math.PI * 2);
+    mesh.receiveShadow = true;
     this.gameplayGroup.add(mesh);
 
     this.bilePools.push({
@@ -3085,7 +3088,10 @@ export class XenocryptEngine {
     this.spawnDecal(at.x, at.z, '#40301c', 0.4);
     const goo = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), this.getAcidProjMat('damage'));
     goo.position.copy(at);
-    this.gameplayGroup.add(goo);
+    const pool = new THREE.Mesh(createGooSplatterGeometry(1, 0.4), createGooFlowMaterial('damage', 1));
+    pool.position.copy(at);
+    pool.receiveShadow = true;
+    this.gameplayGroup.add(goo, pool);
     const others = this.scene.children.filter((o) => o.visible && o !== this.gameplayGroup && !(o as THREE.Light).isLight && !(o as THREE.Points).isPoints && !(o as THREE.Sprite).isSprite);
     for (const o of others) o.visible = false;
     cam.position.copy(at).add(new THREE.Vector3(0, 5, 6));
@@ -3094,8 +3100,10 @@ export class XenocryptEngine {
     this.renderer.setRenderTarget(target);
     this.renderer.render(this.scene, cam);
     this.renderer.setRenderTarget(null);
-    this.gameplayGroup.remove(goo);
+    this.gameplayGroup.remove(goo, pool);
     goo.geometry.dispose();
+    pool.geometry.dispose();
+    pool.material.dispose();
     for (const o of others) o.visible = true;
   }
 
@@ -8351,7 +8359,7 @@ export class XenocryptEngine {
       let aiSpeedMult = decoyActive ? 1.0 : aiRes.speedMult;
       const clawing = !attackingBarrier && this.tryAlienMelee(a, playerDist);
       // Some of the pack peels off to deal with PATCH when he gets close
-      const hunts = (a.species === 'drone' || a.species === 'stalker') && a.id % 3 === 0;
+      const hunts = !a.bent && (a.species === 'drone' || a.species === 'stalker') && a.id % 3 === 0;
       if (
         hunts &&
         !decoyActive &&
@@ -9837,6 +9845,10 @@ export class XenocryptEngine {
       p.pos.addScaledVector(p.vel, dt);
       p.mesh.position.copy(p.pos);
       if (p.isSawBlade) p.mesh.rotation.y += dt * 22;
+      if (p.isEnemyAcid) {
+        p.mesh.lookAt(p.pos.x + p.vel.x, p.pos.y + p.vel.y, p.pos.z + p.vel.z);
+        p.mesh.rotateZ(p.life * 5);
+      }
       if (p.isFlame) {
         p.mesh.scale.setScalar(1 + p.life * 4.4);
         (p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.72 * (1 - p.life / p.maxLife));
@@ -10878,7 +10890,7 @@ export class XenocryptEngine {
       // Instant impact splat that settles flat at 1.0 (never keeps expanding!)
       const easeGrow = 0.6 + 0.4 * (1 - Math.pow(1 - grow, 3));
 
-      const u = pool.material.uniforms;
+      const u = pool.material.flow;
       u.uTime.value = pool.life;
       u.uGrow.value = easeGrow;
       u.uOpacity.value = fade;

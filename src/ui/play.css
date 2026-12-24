@@ -192,6 +192,14 @@
   transform: translateX(-50%);
   text-align: center;
 }
+/* Behind the lines at the top centre: a breath of dark without an edge, or a sign in the hall shines through them */
+.ph-wave::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -46px -40px -26px;
+  background: radial-gradient(closest-side, rgba(6, 8, 10, 0.62), rgba(6, 8, 10, 0.44) 45%, rgba(6, 8, 10, 0.14) 78%, transparent);
+}
 .ph-pips {
   display: flex;
   justify-content: center;

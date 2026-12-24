@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { AlienAnimState, AlienSpeciesId, AlienStrain, MountKind, TowerType, WeaponId } from '../types';
 import type { AlienVisualRig } from '../entities/aliens';
 import type { SinkingBody } from '../entities/liquidSplash';
+import type { GooMaterial } from '../graphics/gooVisuals';
 import type { TowerVisualRig } from '../entities/towers';
 import type { AmmoCounter } from '../entities/sentryKit';
 import type { RoutePreference } from '../world/pathfinding';
@@ -80,6 +81,8 @@ export interface AlienEntity {
   /** Rivets in it, and seconds until they no longer count */
   rivets: number;
   rivetTimer: number;
+  /** Came for the bucket and lets nobody distract it */
+  bent?: boolean;
   /** Seconds the hunter's mark lasts */
   markTimer: number;
   burnTimer: number;
@@ -250,7 +253,7 @@ export const ENEMY_ACID_SPECS: Record<'spitter' | 'squid' | 'matriarch', AcidSpe
 
 export interface BilePoolEntity {
   mesh: THREE.Mesh;
-  material: THREE.ShaderMaterial;
+  material: GooMaterial;
   x: number;
   y: number;
   z: number;

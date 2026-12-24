@@ -165,7 +165,10 @@ function clearSpot(terrain: SectorTerrain, subject: THREE.Vector3, want: THREE.V
   const len = d.length() || 1;
   d.divideScalar(len);
   const hit = terrain.raycast(subject.x, subject.y, subject.z, d.x, d.y, d.z, len + 0.5);
-  const safe = hit ? Math.max(0.8, hit.dist - 0.5) : len;
+  // Furniture counts as well: nobody wants to meet somebody from inside a tram
+  const prop = terrain.raycastProps(subject.x, subject.y, subject.z, d.x, d.y, d.z, len + 0.5, false);
+  const near = Math.min(hit?.dist ?? Infinity, prop?.dist ?? Infinity);
+  const safe = near < Infinity ? Math.max(0.8, near - 0.5) : len;
   const p = subject.clone().addScaledVector(d, Math.min(len, safe));
   const floor = terrain.kindAt(p.x, p.z) === 'solid' ? p.y : terrain.heightAt(p.x, p.z) + 0.35;
   p.y = Math.max(p.y, floor);
@@ -536,12 +539,17 @@ export function specimenScene(host: CineHost, species: AlienSpeciesId, strain: A
   const boss = species === 'matriarch' || species === 'mother';
   const size = spec.height * (def?.scale ?? 1);
   let last: SubjectView = subject() ?? { pos: V(0, 0, 0), yaw: 0 };
+  /** Turned by this much to the side where there is room for a camera */
+  let turn = 0;
+  const stand = (ang: number, dist: number, up: number, aim: number): { mid: THREE.Vector3; pos: THREE.Vector3 } => {
+    const mid = last.pos.clone().add(V(0, size * aim, 0));
+    const a = last.yaw + ang + turn;
+    const want = last.pos.clone().add(V(Math.sin(a) * dist, size * up, Math.cos(a) * dist));
+    return { mid, pos: clearSpot(host.terrain(), mid, want) };
+  };
   const view = (ang: number, dist: number, up: number, aim: number): { pos: THREE.Vector3; look: THREE.Vector3 } => {
     last = subject() ?? last;
-    const mid = last.pos.clone().add(V(0, size * aim, 0));
-    const a = last.yaw + ang;
-    const want = last.pos.clone().add(V(Math.sin(a) * dist, size * up, Math.cos(a) * dist));
-    const pos = clearSpot(host.terrain(), mid, want);
+    const { mid, pos } = stand(ang, dist, up, aim);
     // Frame it off centre: the caption takes the right side
     const away = mid.clone().sub(pos);
     const shift = away.length() * 0.24;
@@ -557,6 +565,19 @@ export function specimenScene(host: CineHost, species: AlienSpeciesId, strain: A
     color: def ? '#' + def.tint.toString(16).padStart(6, '0') : spec.bioColor,
   };
   const side = Math.random() < 0.5 ? 1 : -1;
+  // From the front if there is room, otherwise from wherever there is
+  let best = -Infinity;
+  let free = 0;
+  for (const t of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2, Math.PI]) {
+    turn = t;
+    const room = Math.min(...(boss ? [0.5, -0.35, -0.7] : [0.62, 0.12]).map((ang) => {
+      const { mid, pos } = stand(ang * side, reach, 0.5, 0.55);
+      return pos.distanceTo(mid) / reach;
+    }));
+    const score = Math.min(1, room) - Math.abs(t) * 0.1;
+    if (score > best) [best, free] = [score, t];
+  }
+  turn = free;
   const shots: Shot[] = boss
     ? [
         {

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { injectSectorLight } from './sectorLight';
 
 export type GooEffectKind = 'damage' | 'slow' | 'both';
 
@@ -178,158 +180,174 @@ export function createGooSplatterGeometry(seed: number, radius: number): THREE.B
   return geo;
 }
 
-const GOO_VERT = /* glsl */ `
+/** A gob of it in the air, flying towards +z: a lump that has not made up its mind, a tail and what falls off it */
+export function createGobGeometry(radius: number): THREE.BufferGeometry {
+  const drop = (r: number, z: number, x: number, y: number, long: number, lump: number): THREE.BufferGeometry => {
+    const g = new THREE.SphereGeometry(r, 18, 12);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const v = new THREE.Vector3().fromBufferAttribute(p, i).divideScalar(r);
+      const wave = 1 + lump * (Math.sin(v.x * 4.1 + v.y * 2.3 + 1) * Math.cos(v.z * 3.7 - v.y * 2.1) + 0.5 * Math.sin(v.y * 7 + v.z * 5));
+      // Drawn out behind, blunt in front
+      const tail = v.z < 0 ? 1 - 0.55 * v.z * v.z : 1;
+      p.setXYZ(i, x + v.x * wave * tail * r, y + v.y * wave * tail * r, z + v.z * wave * r * (v.z < 0 ? long : 0.95));
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+  const parts = [drop(radius, 0, 0, 0, 1.9, 0.13), drop(radius * 0.34, -radius * 2.7, radius * 0.3, -radius * 0.2, 1.6, 0.08), drop(radius * 0.22, -radius * 2.1, -radius * 0.55, radius * 0.35, 1.4, 0.05), drop(radius * 0.16, -radius * 3.6, -radius * 0.1, radius * 0.1, 1.5, 0)];
+  return mergeGeometries(parts);
+}
+
+/** What changes on a puddle while it lies there */
+interface GooFlow {
+  uTime: { value: number };
+  uGrow: { value: number };
+  uOpacity: { value: number };
+}
+
+/** Lit like everything else round it, so a puddle belongs to the floor it lies on; `flow` is set every frame */
+export type GooMaterial = THREE.MeshStandardMaterial & { flow: GooFlow };
+
+const GOO_VERT_PARS = /* glsl */ `
   attribute float aEdge;
   uniform float uTime;
   uniform float uSeed;
   uniform float uGrow;
-  varying vec2 vUv;
+  varying vec2 vGooUv;
   varying float vEdge;
-  varying vec3 vWorldPos;
-  varying vec3 vNormalW;
-
-  void main() {
-    vUv = uv;
-    vEdge = aEdge;
-
-    // Fast one-shot splash settle, stays completely grounded once landed (no pulsing portal rim!)
-    float settle = max(0.0, 1.0 - uTime * 1.4);
-    float impactJiggle =
-      settle * (
-        sin(position.x * 3.4 + uTime * 14.0 + uSeed) * 0.012 +
-        cos(position.z * 3.2 - uTime * 12.0 + uSeed) * 0.012
-      );
-
-    vec3 p = position;
-    p.x *= uGrow;
-    p.z *= uGrow;
-    p.y += impactJiggle * (1.0 - aEdge * 0.8);
-
-    vec4 worldPos = modelMatrix * vec4(p, 1.0);
-    vWorldPos = worldPos.xyz;
-    vNormalW = normalize(mat3(modelMatrix) * normal);
-    gl_Position = projectionMatrix * viewMatrix * worldPos;
-  }
 `;
 
-const GOO_FRAG = /* glsl */ `
+const GOO_VERT = /* glsl */ `
+  #include <begin_vertex>
+  vGooUv = uv;
+  vEdge = aEdge;
+  // One splash that settles, and stays on the ground after that
+  float settle = max( 0.0, 1.0 - uTime * 1.4 );
+  transformed.xz *= uGrow;
+  transformed.y += settle * ( sin( position.x * 3.4 + uTime * 14.0 + uSeed ) + cos( position.z * 3.2 - uTime * 12.0 + uSeed ) ) * 0.012 * ( 1.0 - aEdge * 0.8 );
+`;
+
+const GOO_FRAG_PARS = /* glsl */ `
   uniform float uTime;
   uniform float uSeed;
   uniform float uOpacity;
   uniform vec3 uBodyColor;
   uniform vec3 uBrightColor;
   uniform vec3 uDarkColor;
-  varying vec2 vUv;
+  varying vec2 vGooUv;
   varying float vEdge;
-  varying vec3 vWorldPos;
-  varying vec3 vNormalW;
 
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  float gooHash( vec2 p ) {
+    return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453123 );
   }
 
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float a = hash(i);
-    float b = hash(i + vec2(1.0, 0.0));
-    float c = hash(i + vec2(0.0, 1.0));
-    float d = hash(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  float gooNoise( vec2 p ) {
+    vec2 i = floor( p );
+    vec2 f = fract( p );
+    f = f * f * ( 3.0 - 2.0 * f );
+    return mix(
+      mix( gooHash( i ), gooHash( i + vec2( 1.0, 0.0 ) ), f.x ),
+      mix( gooHash( i + vec2( 0.0, 1.0 ) ), gooHash( i + vec2( 1.0, 1.0 ) ), f.x ),
+      f.y
+    );
   }
 
-  float fbm(vec2 p) {
+  float gooFbm( vec2 p ) {
     float v = 0.0;
     float a = 0.5;
-    for (int i = 0; i < 4; i++) {
-      v += a * noise(p);
-      p = p * 2.03 + vec2(13.1, 7.7);
+    for ( int i = 0; i < 4; i++ ) {
+      v += a * gooNoise( p );
+      p = p * 2.03 + vec2( 13.1, 7.7 );
       a *= 0.5;
     }
     return v;
   }
 
-  float gooHeight(vec2 uv, float t) {
-    // Gentle non-radial liquid marbling: looks like a settled spilled puddle, not a portal!
-    vec2 p = uv * 4.4 + vec2(uSeed * 0.37, uSeed * 0.19);
-    vec2 drift = vec2(sin(t * 0.25 + uSeed) * 0.06, cos(t * 0.2 + uSeed * 1.3) * 0.05);
-    float warp = fbm(p + drift);
-    float marbling = fbm(p * 1.35 + vec2(warp * 1.1, -warp * 0.9) - drift * 0.7);
-    // Occasional tiny quiet blister bubble on the surface
-    vec2 bubUv = uv * 10.5 + vec2(uSeed * 0.7, uSeed * 0.2);
-    vec2 cell = floor(bubUv);
-    vec2 local = fract(bubUv) - 0.5;
-    float bh = hash(cell + uSeed);
-    float pop = smoothstep(0.76, 0.98, sin(t * 1.9 + bh * 31.4));
-    float bub = (1.0 - smoothstep(0.05, 0.19 + 0.07 * pop, length(local))) * pop * step(0.68, bh);
-    return marbling * 0.72 + warp * 0.28 + bub * 0.4;
-  }
-
-  void main() {
-    float t = uTime;
-    float h = gooHeight(vUv, t);
-    float hx = gooHeight(vUv + vec2(0.012, 0.0), t);
-    float hz = gooHeight(vUv + vec2(0.0, 0.012), t);
-
-    // Perturbed wet normal for liquid specular sheen
-    vec3 rippleN = normalize(vec3((h - hx) * 4.8, 1.0, (h - hz) * 4.8));
-    vec3 N = normalize(mix(vNormalW, rippleN, 0.75));
-    vec3 V = normalize(cameraPosition - vWorldPos);
-    vec3 L1 = normalize(vec3(-0.45, 0.85, 0.35));
-    vec3 L2 = normalize(vec3(0.55, 0.72, -0.45));
-    vec3 H1 = normalize(L1 + V);
-    vec3 H2 = normalize(L2 + V);
-
-    float spec1 = pow(max(dot(N, H1), 0.0), 46.0);
-    float spec2 = pow(max(dot(N, H2), 0.0), 28.0);
-    float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.8);
-
-    // Thick translucent color layers: dark wet rim -> rich body -> bright caustic streaks
-    float veins = smoothstep(0.46, 0.82, h);
-    vec3 col = mix(uDarkColor, uBodyColor, smoothstep(0.2, 0.62, h));
-    col = mix(col, uBrightColor, veins * 0.58);
-
-    // Dark glossy meniscus edge where goo meets metal floor
-    float rimShade = smoothstep(0.68, 0.96, vEdge);
-    col = mix(col, uDarkColor * 0.85, rimShade * 0.68);
-
-    // Wet clearcoat specular glint (kept well under bloom blowout!)
-    col += uBrightColor * spec1 * 0.48 + vec3(0.95, 1.0, 0.98) * spec2 * 0.24;
-    col += mix(uBodyColor, uBrightColor, 0.5) * fresnel * 0.2;
-
-    // Slight organic edge erosion so edges feel fluid and sticky
-    float edgeNoise = noise(vUv * 12.0 + uSeed) * 0.14;
-    float alpha = (1.0 - smoothstep(0.84, 1.02, vEdge + edgeNoise * 0.45)) * uOpacity;
-    // Slight thicker opacity in center, glossy translucency near rim
-    alpha *= mix(0.92, 0.72, rimShade);
-
-    // Softly cap max radiance so HDR bloom stays crisp and gooey (never a flat white circle)
-    col = min(col, vec3(0.92));
-
-    if (alpha < 0.02) discard;
-    gl_FragColor = vec4(col, alpha);
+  /** x: marbling, 0 to 1. y: how far a blister has risen */
+  vec2 gooFlow( vec2 uv ) {
+    vec2 p = uv * 7.5 + vec2( uSeed * 0.37, uSeed * 0.19 );
+    vec2 drift = vec2( sin( uTime * 0.25 + uSeed ) * 0.06, cos( uTime * 0.2 + uSeed * 1.3 ) * 0.05 );
+    float warp = gooFbm( p + drift );
+    float marble = gooFbm( p * 1.35 + vec2( warp * 1.1, -warp * 0.9 ) - drift * 0.7 );
+    // Now and then a blister swells up, and is gone
+    vec2 at = uv * 9.0 + vec2( uSeed * 0.7, uSeed * 0.2 );
+    float who = gooHash( floor( at ) + floor( uSeed ) );
+    float life = fract( uTime * 0.42 + who * 7.0 );
+    float r = ( 0.1 + 0.2 * fract( who * 13.0 ) ) * smoothstep( 0.0, 0.75, life );
+    float d = length( fract( at ) - 0.5 ) / max( r, 0.001 );
+    float blister = step( 0.62, who ) * step( life, 0.93 ) * sqrt( max( 0.0, 1.0 - d * d ) ) * r;
+    return vec2( marble * 0.72 + warp * 0.28, blister );
   }
 `;
 
-export function createGooFlowMaterial(kind: GooEffectKind, seed: number): THREE.ShaderMaterial {
+/** Colour and thickness: what is thick is deep and murky, what is thin lets the floor through */
+const GOO_COLOR = /* glsl */ `
+  #include <color_fragment>
+  vec2 goo = gooFlow( vGooUv );
+  float ragged = vEdge + ( gooNoise( vGooUv * 12.0 + uSeed ) - 0.5 ) * 0.1;
+  float gooThick = sqrt( clamp( 1.0 - pow( clamp( ragged, 0.0, 1.0 ), 5.0 ), 0.0, 1.0 ) );
+  // Threads of froth on something dark
+  float froth = pow( 1.0 - abs( goo.x * 2.0 - 1.0 ), 7.0 );
+  vec3 gooColor = mix( uDarkColor, uBodyColor, smoothstep( 0.34, 0.68, goo.x ) * 0.62 + 0.12 );
+  gooColor = mix( gooColor, uBrightColor, froth * 0.42 );
+  gooColor = mix( gooColor, uBodyColor, smoothstep( 0.0, 0.1, goo.y ) * 0.6 );
+  gooColor = mix( gooColor, uDarkColor, smoothstep( 0.7, 0.95, vEdge ) * 0.6 );
+  diffuseColor.rgb = gooColor * 0.5;
+  diffuseColor.a = ( 1.0 - smoothstep( 0.93, 1.0, ragged ) ) * mix( 0.5, 0.86 + 0.1 * froth, gooThick ) * uOpacity;
+  if ( diffuseColor.a < 0.02 ) discard;
+`;
+
+/** It is thick enough to stand up at its rim, and that is where the light catches */
+const GOO_NORMAL = /* glsl */ `
+  #include <normal_fragment_maps>
+  {
+    float gooHigh = gooThick * 0.1 + goo.x * 0.09 + froth * 0.012 + goo.y * 0.42;
+    vec3 gooX = dFdx( vViewPosition );
+    vec3 gooY = dFdy( vViewPosition );
+    vec3 r1 = cross( gooY, normal );
+    vec3 r2 = cross( normal, gooX );
+    float det = dot( gooX, r1 );
+    vec3 tilt = sign( det ) * ( dFdx( gooHigh ) * r1 + dFdy( gooHigh ) * r2 );
+    normal = normalize( abs( det ) * normal + tilt );
+  }
+`;
+
+/** Acid shines a little by itself: one must see it in the dark before one stands in it */
+const GOO_GLOW = /* glsl */ `
+  #include <emissivemap_fragment>
+  totalEmissiveRadiance += gooColor * ( 0.1 + 0.3 * froth + 0.55 * smoothstep( 0.04, 0.2, goo.y ) );
+`;
+
+export function createGooFlowMaterial(kind: GooEffectKind, seed: number): GooMaterial {
   const pal = getGooPalette(kind);
-  return new THREE.ShaderMaterial({
-    vertexShader: GOO_VERT,
-    fragmentShader: GOO_FRAG,
+  const flow: GooFlow = { uTime: { value: 0 }, uGrow: { value: 0.35 }, uOpacity: { value: 1 } };
+  const look = {
+    uSeed: { value: seed % 97 },
+    uBodyColor: { value: new THREE.Color(pal.body) },
+    uBrightColor: { value: new THREE.Color(pal.bright) },
+    uDarkColor: { value: new THREE.Color(pal.dark) },
+  };
+  const mat = new THREE.MeshStandardMaterial({
+    roughness: 0.09,
+    metalness: 0,
+    envMapIntensity: 1.3,
     transparent: true,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
-    uniforms: {
-      uTime: { value: 0 },
-      uSeed: { value: seed },
-      uGrow: { value: 0.35 },
-      uOpacity: { value: 1.0 },
-      uBodyColor: { value: new THREE.Color(pal.body) },
-      uBrightColor: { value: new THREE.Color(pal.bright) },
-      uDarkColor: { value: new THREE.Color(pal.dark) },
-    },
   });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, flow, look);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + GOO_VERT_PARS).replace('#include <begin_vertex>', GOO_VERT);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + GOO_FRAG_PARS)
+      .replace('#include <color_fragment>', GOO_COLOR)
+      .replace('#include <normal_fragment_maps>', GOO_NORMAL)
+      .replace('#include <emissivemap_fragment>', GOO_GLOW);
+    injectSectorLight(shader);
+  };
+  mat.customProgramCacheKey = () => 'goo';
+  return Object.assign(mat, { flow });
 }
