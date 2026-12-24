@@ -70,7 +70,7 @@ export interface SaveGameData {
   mode: 'play' | 'staging' | 'upgrades';
   activeSectorId: SectorId;
   activeMapId: MapId;
-  /** Chosen map per sector, where that is not the first one */
+  /** Chosen map per sector, where that is not the main one */
   chosenMaps: Partial<Record<SectorId, MapId>>;
   activeSectorWave: number;
   unlockedSectors: SectorId[];

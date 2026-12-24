@@ -295,7 +295,7 @@ export function finalizeSector(
   };
 }
 
-/** The first map of every sector, in campaign order. All maps: `maps/index.ts`. */
+/** The sectors in campaign order, each with its original map. All maps, and which one is played first: `maps/index.ts`. */
 export const SECTORS: SectorDef[] = [
   // ================= SECTOR 1: CARGO AIRLOCK & DOCKING BAY (5 waves) =================
   finalizeSector(

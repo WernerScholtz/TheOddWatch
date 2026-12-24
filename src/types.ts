@@ -91,7 +91,7 @@ export interface SectorSummaryHud {
   hasHullAliens: boolean;
   /** The map Deploy goes to; everything above that depends on the layout is about this one */
   mapId: MapId;
-  /** Every map of the sector that is not retired, the first one first */
+  /** Every map of the sector that is not retired, the main one first */
   maps: MapSummaryHud[];
 }
 

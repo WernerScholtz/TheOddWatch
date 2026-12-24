@@ -2,7 +2,7 @@
 
 Branch `feature/map-revamp`, everything pushed. Read this first, then `dressing_guide.md` (rules of play for furniture) and `world_bible.md` (who lived here, one picture per map). `handover.md` is the original brief.
 
-Working rules from Werner: one subagent at a time at most, prefer working inline, few and small pictures. Commit and push per map. Do not merge to `main`: it deploys. Today's eight maps stay the default.
+Working rules from Werner: one subagent at a time at most, prefer working inline, few and small pictures. Commit and push per map. Do not merge to `main`: it deploys. The ten new maps are the main ones, the eight originals are extras (see the end of this file).
 
 ## Maps
 
@@ -118,6 +118,14 @@ Everything on the deck was nailed to it. Now 30 to 45 things per map are not: `s
 
 - `src/world/dressing/firstSteps.ts`: the first picture of every map was a wide bare floor. It has to stay free, so what lies there is flat: the ship's crest that Patch was halfway through mopping (airlock), a nautilus with a chamber for every ten years (nautilus), a cast plate with the hands of the first shift (smelter), a sunflower (hydroponics), a compass (horseshoe, atrium), a chess board for night shift against day shift (hourglass), a zebra crossing (corner), and so on. To look at all of them: deploy, skip the arrival, `snap`.
 
+## Odd orders
+
+- Nine slips from the company's scheduler: gravity out for cleaning, washed too hot (small ones, many), large print, fire drill (every drone volatile), saving electricity (springs and weights only), short breaks, reply to all (hits are shared), fresh wax, quiet hours (no gun, ability five times as fast).
+- Open on every held map of the ship. Clean deck, the defenses of the plain shift are untouched, everything built is paid back at the end. Pays 1.5 to 2.5 times what holding the sector pays (counted as 1,700 at most), half of that the second time on the same map.
+- Stamps are kept apart from the run (`oddwatch.orders.v1`), so they stay when a new game is started.
+- `tools/play/autoplay.js` takes `order: 'print'`.
+- On the way: the size of a strain was overwritten by the animation in every frame, so an Alpha was no larger than anybody else. It is now (1.3), and so is the volatile drone (1.14).
+
 ## The quilt
 
 - Thirty patches (`src/game/patchwork.ts`), drawn as flat shapes and sewn by `src/graphics/embroidery.ts` in about 4 ms each. Story: Inge Halloran drew a pattern for everything worth a patch and the First Watch never got round to most of them.
@@ -157,3 +165,9 @@ A shot is `name=col,row,height>col,row,height` in tiles, height in metres above 
 - The colour grade pushes dark colours to teal. Water and soil want warmer, lighter values than they look on paper.
 - A dark dressing usually needs `hemi` about 0.6 and lamps with real `light(...)` over the open floor, not only along the walls.
 - `pits` in a dressing: `rails: false`, `water: {...}` for other water, `window: {...}` for a floor window that looks out into space (`src/world/floorWindow.ts`).
+
+## The new maps are the main ones
+
+Werner, 25 December: "Use the new maps in the game. Don't worry about the original maps." Until then every sector opened on its
+original map and a new game began on the old freight yard. Now `mapsOf` lists the newer maps first and `mainMap(sector)` is the
+one a sector opens on. A run saved in the middle of an original map stays there. Spend no more time on the originals.

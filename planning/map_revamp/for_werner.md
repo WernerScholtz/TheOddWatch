@@ -1,7 +1,13 @@
 # The new maps: what to try
 
+**The new maps are the game now.** A new game starts on the Long dock, and every sector opens on its new map: The coil,
+Casting line, Three domes, Corner of Main, Window well, The burrows. Hourglass and Crew quarters (commons) and Broken deck
+(xenocrypt) are there to choose on the deck plan. The original maps come last in each list, as extras. The atrium is the only
+sector without a new map, because the brief said to keep it. Which map leads is the order of `SPECS` in
+`src/game/maps/index.ts`.
+
 Every sector you hold (or all of them, with the showcase switch) shows its maps on the deck plan. Straight to one map,
-from the console: `__XENOCRYPT.deployToMap('dock')`. The old eight maps are still the default ones.
+from the console: `__XENOCRYPT.deployToMap('dock')`.
 
 `F` reads the notes that lie about: four or five per map. `M` is the large map.
 
@@ -86,6 +92,10 @@ Shoot at things. Wood splinters, brick chips, shop windows crack, hedges lose le
 Maps with a street or a garden have birds: Eddo's racing pigeons, two hundred years later. They go up when a wave starts and come down when it is over, which turns out to be a nice way to notice that it is over. Stand still for six seconds. Mice live under the furniture, other things live under it at the hive's.
 
 Press `P` for the souvenir camera. Everything stops, and you can walk round the scene, choose a film and a paper frame, make Patch smile and save the picture. The maps have a lot in them that nobody sees during a wave, and this is the way to look at it. Hold `T` to let time run on slowly until the alien is where you want it. The file goes to your downloads, and Patch hangs a small print of the last five over his charging nook, on whatever map you play next.
+
+## Odd orders
+
+Next to Endless, on every map you have held, there is a new button: Odd orders. The company's scheduler still prints orders nobody asked for, and each one is the same map under strange rules: the gravity is out for cleaning, the aliens were washed too hot, the floor has been waxed, everything with a plug is switched off. You start on an empty deck and get back what you built. I would start with "Washed too hot" and "Fresh wax". Which one is dull, and what should the tenth be?
 
 ## A quilt
 

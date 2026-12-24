@@ -28,7 +28,7 @@ Werner was asked these and has answered. Use the default, and mention it when yo
 | Question | Default |
 |---|---|
 | Are gates that open partway through a sector fine? | Yes, this was in fact done by another agent already. |
-| Keep the current Commons (its amphitheatre is worth saving)? | Yes. Keep every current map until Werner retires it. |
+| Keep the current Commons (its amphitheatre is worth saving)? | Yes. Keep every current map until Werner retires it. (25 December: the new maps lead, the current ones are extras.) |
 | Should sizes vary more, with one really small map? | Build to the sketches first, then also add one small map. A map in a spaceship's corridors could work well. A fairly simple "hash - #" shaped map or similar, with rooms filling the walls with details, and it could produce great bottlenecking for tower defense gameplay. |
 
 ## The nine maps

@@ -56,7 +56,7 @@ import {
   sectorWorldToGrid,
   type SectorDef,
 } from './sectors';
-import { MAPS, MAP_MAP, mapsOf, placeName } from './maps';
+import { MAPS, MAP_MAP, mainMap, mapsOf, placeName } from './maps';
 import { actionCap, padInHand } from './pad/caps';
 import { PadControl, type PadHost, type PadTarget } from './pad/control';
 import { PhotoMode } from './photoMode';
@@ -1491,6 +1491,8 @@ export class XenocryptEngine {
     this.bestGrade = new Map(Object.entries(data.bestGrade) as Array<[MapId, 'S' | 'A' | 'B' | 'C']>);
     this.bestWaves = new Map(Object.entries(data.bestWaves) as Array<[MapId, number]>);
     this.chosenMaps = new Map(Object.entries(data.chosenMaps) as Array<[SectorId, MapId]>);
+    // A run in the middle of a map stays on it, whichever map is the main one by now
+    this.chosenMaps.set(data.activeSectorId, data.activeMapId);
     this.showcaseAllSectorsUnlocked = Boolean(data.showcaseAllSectorsUnlocked);
     this.lastClearReport = data.lastClearReport ?? null;
     this.savedTowers = new Map<MapId, SavedTower[]>();
@@ -1928,12 +1930,13 @@ export class XenocryptEngine {
 
   /** The map Deploy goes to in a sector */
   private mapFor(sectorId: SectorId): SectorDef {
-    const chosen = MAP_MAP[this.chosenMaps.get(sectorId) ?? sectorId];
-    return chosen && !chosen.retired ? chosen : (mapsOf(sectorId)[0] ?? SECTOR_MAP[sectorId]);
+    const id = this.chosenMaps.get(sectorId);
+    const chosen = id && MAP_MAP[id];
+    return chosen && !chosen.retired ? chosen : mainMap(sectorId);
   }
 
   private chosenMapsRecord(): Partial<Record<SectorId, MapId>> {
-    return Object.fromEntries([...this.chosenMaps].filter(([sectorId, mapId]) => mapId !== sectorId));
+    return Object.fromEntries([...this.chosenMaps].filter(([sectorId, mapId]) => mapId !== mainMap(sectorId).mapId));
   }
 
   /** Picks the map a sector will be played on. Nothing loads until the player deploys. */
@@ -3472,7 +3475,7 @@ export class XenocryptEngine {
     this.victory = false;
     this.radio.reset();
     this.lastRadioId = null;
-    this.loadSectorWorld('airlock', { savePrevious: false, restoreTowers: false, unlockGear: true });
+    this.loadSectorWorld(mainMap('airlock').mapId, { savePrevious: false, restoreTowers: false, unlockGear: true });
     this.wave = 1;
     this.activeSectorWave = 1;
     this.sectorStartElapsed = this.elapsed;

@@ -16,8 +16,11 @@ import { switchback } from './switchback';
 
 /**
  * Every map in the game. A sector is a place on the ship, with its look, story, gear and unlock rules; it can
- * have several maps, and the player chooses one on the deck plan. The first map of a sector shares its id and
- * lives in `sectors.ts` and `sectorPlans.ts`; the others have a file each in this folder.
+ * have several maps, and the player chooses one on the deck plan. The original map of a sector shares its id
+ * and lives in `sectors.ts` and `sectorPlans.ts`; the newer ones have a file each in this folder.
+ *
+ * The first one listed here for a sector is its main map (`mainMap`): the one a sector opens on, and what a new
+ * game is played on. The original comes last, as an extra.
  *
  * To retire a map, set `retired: true` in its file: it disappears from the deck plan, but `deployToMap` and
  * old saves still find it.
@@ -46,14 +49,19 @@ function build(spec: MapSpec): SectorDef {
 
 registerSectors(MISSIONS);
 
-/** First maps in campaign order, then the others of the ship, then the missions off it */
-export const MAPS: SectorDef[] = [...SECTORS, ...SPECS.map(build), ...MISSIONS];
+/** The maps of the ship, main ones before the originals, then the missions off it */
+export const MAPS: SectorDef[] = [...SPECS.map(build), ...SECTORS, ...MISSIONS];
 
 export const MAP_MAP = Object.fromEntries(MAPS.map((m) => [m.mapId, m])) as Record<MapId, SectorDef>;
 
-/** The maps a player can choose from in a sector */
+/** The maps a player can choose from in a sector, its main map first */
 export function mapsOf(sector: SectorId): SectorDef[] {
   return MAPS.filter((m) => m.id === sector && !m.retired);
+}
+
+/** The map a sector is played on unless the player picks another */
+export function mainMap(sector: SectorId): SectorDef {
+  return mapsOf(sector)[0] ?? SECTOR_MAP[sector];
 }
 
 /** What to call a map in one breath: just the sector (`alone`) when it has no other maps */
