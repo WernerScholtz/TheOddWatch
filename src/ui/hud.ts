@@ -804,6 +804,10 @@ export class HudRenderer {
           this.engine.unlockAllWeapons();
         } else if (act === 'gameplay-unlock-towers') {
           this.engine.unlockAllTowers();
+        } else if (act === 'toggle-guide') {
+          this.engine.playUiClick();
+          this.engine.toggleGuide();
+          this.forceRerender();
         } else if (act === 'gameplay-reset-camera') {
           this.engine.playUiClick();
           this.engine.resetCameraSettings();

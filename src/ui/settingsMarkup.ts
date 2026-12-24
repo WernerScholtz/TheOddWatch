@@ -121,6 +121,7 @@ function gameplay(snap: HudSnapshot): string {
     row('Camera distance', 'How far it trails behind PATCH.', slider('cameraDistance', 300, 1200, 10, g.cameraDistance * 100, `${g.cameraDistance.toFixed(1)} m`)) +
     row('Shoulder', 'Left, centred or right.', slider('cameraShoulder', -200, 250, 5, g.cameraShoulder * 100, signed(g.cameraShoulder))) +
     row('Starting tilt', 'The angle when you enter a room.', slider('cameraDefaultPitch', -10, 25, 1, g.cameraDefaultPitch, `${Math.round(g.cameraDefaultPitch)}°`)) +
+    row('List for newcomers', 'What to press, on a slip of paper. Switched on, it starts from the first line.', toggle('data-act="toggle-guide"', snap.guideOn, 'List for newcomers')) +
     `<p class="st-fixed"><button type="button" class="mbtn" data-act="gameplay-reset-camera">Reset camera</button></p>
     <h3>Showcase cheats</h3>` +
     row('Every sector open', 'Walk straight into any room of the ship.', toggle('data-act="toggle-showcase-sectors"', Boolean(snap.showcaseAllSectorsUnlocked), 'Every sector open')) +

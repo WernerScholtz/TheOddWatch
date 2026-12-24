@@ -484,6 +484,91 @@
 .ph-call strong { display: block; color: var(--amber); }
 .ph-call.patch strong { color: #7fe3ee; }
 
+/* Patch's list for newcomers: his own handwriting on the back of a delivery note */
+.ph-list {
+  position: absolute;
+  left: 26px;
+  top: 188px;
+}
+.ph-list-paper {
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.5 .75' numOctaves='3' seed='5'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .14 0 0 0 .34 -.1'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23f)'/%3E%3C/svg%3E");
+  position: relative;
+  width: 322px;
+  padding: 24px 20px 14px 22px;
+  background: linear-gradient(100deg, rgba(120, 88, 40, 0.14), transparent 14%, transparent 84%, rgba(120, 88, 40, 0.18)), var(--fibre), #eadfc2;
+  color: #2a3a52;
+  font: 400 19px/1.3 'Marker Felt', 'Segoe Print', 'Ink Free', cursive;
+  text-shadow: none;
+  transform: rotate(-1.1deg);
+  transform-origin: 40% 0;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45)) drop-shadow(0 10px 16px rgba(0, 0, 0, 0.4));
+}
+.ph-list-paper.in { animation: ph-list-in 0.6s cubic-bezier(0.2, 1.3, 0.4, 1); }
+@keyframes ph-list-in {
+  from { transform: translateX(-380px) rotate(-9deg); }
+}
+/* Two strips of yellow hazard tape hold it */
+.ph-list-paper::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -9px;
+  width: 92px;
+  height: 21px;
+  margin-left: -46px;
+  background: repeating-linear-gradient(120deg, #e8b23a 0 11px, #2b2a26 11px 20px);
+  opacity: 0.9;
+  transform: rotate(1.8deg);
+}
+.ph-list h3 { margin-bottom: 7px; font: inherit; font-size: 22px; text-decoration: underline; text-underline-offset: 3px; }
+.ph-list ul { margin: 0; padding: 0; list-style: none; }
+.ph-list li { position: relative; padding: 3px 0 3px 27px; }
+.ph-list li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 8px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #2a3a52;
+  border-radius: 3px 2px 4px 2px;
+  transform: rotate(-3deg);
+}
+.ph-list li.done { color: rgba(42, 58, 82, 0.55); }
+.ph-list li.done::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: -1px;
+  width: 9px;
+  height: 18px;
+  border: solid #b3341f;
+  border-width: 0 3.5px 3.5px 0;
+  border-radius: 2px;
+  transform: rotate(38deg);
+}
+.ph-list li span { background: linear-gradient(#b3341f, #b3341f) 0 56% / 0 2px no-repeat; }
+.ph-list li.done span { background-size: 100% 2px; }
+.ph-list li.done.new span { animation: ph-list-strike 0.45s ease-out; }
+.ph-list li.done.new::after { animation: ph-list-tick 0.3s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes ph-list-strike {
+  from { background-size: 0 2px; }
+}
+@keyframes ph-list-tick {
+  from { transform: rotate(38deg) scale(2.4); opacity: 0; }
+}
+.ph-list kbd {
+  margin-right: 3px;
+  padding: 0 6px;
+  border: 1.5px solid #2a3a52;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.45);
+  color: #1d2a3e;
+  font: 600 16px/1.35 var(--font-ui);
+}
+.ph-list footer { margin-top: 6px; font-size: 21px; text-align: right; color: #b3341f; }
+.ph:is(.tactical, .over, .downed) .ph-list { display: none; }
+
 /* The defence under the crosshair. Key hints only: moving the pointer here would change the aim */
 .ph-tower {
   position: absolute;

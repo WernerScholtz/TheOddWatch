@@ -1,3 +1,4 @@
+import type { GuideView } from '../game/guide';
 import type { HudSnapshot, PatchMood, TowerType, WeaponId, WeaponSpec } from '../types';
 import { ALIEN_SPECIES, TOWERS, TOWER_MAP, WEAPON_MAP, loadout } from '../game/data';
 import { CHARACTER_MAP } from '../game/characters/roster';
@@ -77,6 +78,7 @@ export class PlayHud {
         <div class="ph-guns" data-r="guns"><div class="ph-guns-head"><span>Sentry link</span><span data-r="gunsNote"></span></div></div>
       </section>
 
+      <div class="ph-list" data-r="list"></div>
       <div class="ph-legend" data-r="legend" aria-label="Map key"></div>
       <div class="ph-banner" data-r="banner"></div>
       <div class="ph-feed" data-r="feed"></div>
@@ -187,6 +189,7 @@ export class PlayHud {
     this.updateWeapon(s);
     this.updatePrompts(s);
     this.updateTower(s);
+    this.updateList(s.guide);
     this.text('mapBtn', `Map ${formatKeyCode(kb.tacticalCam)}`);
     this.text('muteBtn', s.muted ? 'Sound off' : 'Sound on');
     this.show('down', s.playerDown > 0 && !over);
@@ -486,6 +489,24 @@ export class PlayHud {
       }
       el.innerHTML = `<button class="ph-call ${r.speaker} interactive" data-act="dismiss-radio" title="Dismiss">${renderSpeaker(r.speaker, mood)}<span><strong>${speakerName(r.speaker)}</strong>${esc(r.text)}</span></button>`;
       this.bind(el);
+    });
+  }
+
+  /** What to press, on paper. A line that has just been done is crossed out in front of whoever did it */
+  private updateList(g: GuideView | null): void {
+    this.set('list', g ? JSON.stringify(g) : '', () => {
+      const el = this.el('list');
+      if (!g) {
+        el.innerHTML = '';
+        return;
+      }
+      const known = new Set([...el.querySelectorAll<HTMLElement>('li.done')].map((li) => li.dataset.text));
+      const lines = g.lines.map(({ text, done }) => {
+        const words = esc(text).replace(/\[([^\]]+)\]/g, '<kbd>$1</kbd>');
+        return `<li class="${done ? (known.has(text) ? 'done' : 'done new') : ''}" data-text="${esc(text)}"><span>${words}</span></li>`;
+      });
+      const here = el.firstElementChild ? '' : ' in';
+      el.innerHTML = `<div class="ph-list-paper${here}"><h3>${esc(g.title)}</h3><ul>${lines.join('')}</ul>${g.bye ? `<footer>${esc(g.bye)} Patch</footer>` : ''}</div>`;
     });
   }
 

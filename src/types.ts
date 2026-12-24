@@ -1,3 +1,4 @@
+import type { GuideView } from './game/guide';
 import type { MissionHud, MissionMark } from './game/missions/types';
 import type { CharacterId } from './game/characters/roster';
 import type { GameSettings } from './game/settings';
@@ -527,6 +528,9 @@ export interface HudSnapshot {
   unlockedWings?: WingId[];
   cryoWingUnlocked?: boolean;
   activeRadio?: RadioMessage | null;
+  /** Patch's list for newcomers, while there is something left on it */
+  guide: GuideView | null;
+  guideOn: boolean;
   patchMood?: PatchMood;
   shutterClosed?: boolean;
   // Campaign / 8-sector ship staging telemetry

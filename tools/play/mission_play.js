@@ -144,7 +144,7 @@ async function play(map) {
     let t = 0, tick = 9, path = [], downs = 0, low = 1, wasDown = false, loss = 0, core = E.coreHp;
     const log = count.n < 5 ? [`could not build: ${JSON.stringify(count.no)}`] : [];
     let told = 0, stuck = 0, last = [0, 0];
-    const aunt = { came: 0, took: 0, home: 0, was: null, had: false };
+    const aunt = { came: 0, took: 0, home: 0, shot: 0, was: null, had: false };
     perStep = (dt) => {
       t += dt; tick += dt;
       const p = E.playerPos;
@@ -167,6 +167,8 @@ async function play(map) {
       if (her && her !== aunt.was) aunt.came++;
       if (her?.laden && !aunt.had) aunt.took++;
       if (aunt.had && M.aunt?.done && M.aunt.trail.length <= 1) aunt.home++;
+      if (M.aunt?.done && !aunt.wasDone && M.aunt.a.hp <= 0) aunt.shot++;
+      aunt.wasDone = M.aunt?.done ?? false;
       aunt.was = M.aunt; aunt.had = her?.laden ?? false;
       const mark = M.marks.find((m) => !m.done && !m.set);
       const b = M.bucket.pos;
@@ -202,7 +204,7 @@ async function play(map) {
     perStep = null;
     const by = {};
     for (const w of E.towers) by[w.type] = Math.round((by[w.type] ?? 0) + w.damageDealt - (had.get(w.id) ?? 0));
-    res.push(`${s} ${goal}: ${Math.round(t)} s${t > 900 ? ' TIMED OUT' : ''}, walk ${Math.round(walked)} s, Crumb lost ${Math.round((100 * loss) / E.coreMaxHp)}% (lowest ${Math.round(low * 100)}%), falls ${downs}, Auntie came ${aunt.came} took ${aunt.took} home ${aunt.home}, bought ${count.n}, defenses ${before + count.n} -> ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, scrap ${E.scrap}, shot ${Math.round((hurt.dealt - dealt) / Math.max(1, t))}/s, defenses did ${JSON.stringify(by)}${log.length ? ' | ' + log.join(', ') : ''}`);
+    res.push(`${s} ${goal}: ${Math.round(t)} s${t > 900 ? ' TIMED OUT' : ''}, walk ${Math.round(walked)} s, Crumb lost ${Math.round((100 * loss) / E.coreMaxHp)}% (lowest ${Math.round(low * 100)}%), falls ${downs}, Auntie came ${aunt.came} took ${aunt.took} home ${aunt.home} shot ${aunt.shot}, bought ${count.n}, defenses ${before + count.n} -> ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, scrap ${E.scrap}, shot ${Math.round((hurt.dealt - dealt) / Math.max(1, t))}/s, defenses did ${JSON.stringify(by)}${log.length ? ' | ' + log.join(', ') : ''}`);
     console.log(`${map} ${res[res.length - 1]}`);
     if (t > 900) break;
   }

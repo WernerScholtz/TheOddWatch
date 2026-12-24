@@ -183,6 +183,7 @@ import type { MissionHost } from './missions/host';
 import { MISSIONS } from './missions';
 import { CHARACTERS, CHARACTER_MAP, isCharacter, type CharacterId } from './characters/roster';
 import { Shift } from './characters/shift';
+import { Guide } from './guide';
 
 const SPECIES_TAGLINES: Record<AlienSpeciesId, string> = {
   drone: 'Eight legs, no brakes. One is a nuisance. Forty are a flood.',
@@ -342,6 +343,8 @@ export class XenocryptEngine {
   private openNote: { note: CrewNote; spot: NoteSpot } | null = null;
   private noteClosedAt = -Infinity;
   public settings: GameSettings = loadSettings();
+  /** What to press, until everybody has pressed it once */
+  public readonly guide = new Guide();
   private onHudUpdate: (snap: HudSnapshot) => void;
   private rafId = 0;
   private lastTime = 0;
@@ -4241,6 +4244,7 @@ export class XenocryptEngine {
       return false;
     }
     this.scrap -= res.cost;
+    this.guide.did('tree');
     this.recomputeModifiers();
     this.sound.playUpgrade();
     this.showBanner('Upgrade installed', '#4effc6');
@@ -4365,6 +4369,7 @@ export class XenocryptEngine {
       return false;
     }
     this.scrap -= cost;
+    this.guide.did('better');
     tw.investedScrap += cost;
     tw.tier = nextTier;
     tw.maxHp = this.getTowerMaxHp(tw.type, tw.tier);
@@ -4990,6 +4995,7 @@ export class XenocryptEngine {
 
   private triggerDash(): void {
     this.dashTimer = this.shift.stats.dashTime;
+    this.guide.did('dash');
     const fwd = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
     const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
     this.dashDir.set(0, 0, 0);
@@ -5332,6 +5338,7 @@ export class XenocryptEngine {
     }
 
     this.scrap -= cost;
+    if (spec.type === 'sentry' || spec.type === 'spikes') this.guide.did(spec.type);
     const tw = this.placeTowerInternal(
       preview.col,
       preview.row,
@@ -5503,6 +5510,10 @@ export class XenocryptEngine {
     if (this.mode === 'play') this.shift.update(this.director.active ? 0 : sdt);
     this.caretaker.update(sdt, this.playerPos, this.waveActive);
     if (this.mission && this.mode === 'play' && !this.gameOver && this.mission.update(sdt)) this.stageWon = true;
+    if (this.mode === 'play' && !this.gameOver && !this.director.active) {
+      if (this.waveActive) this.guide.did('start');
+      this.guide.update(sdt, this.playerPos.x, this.playerPos.z, this.leftMouseDown && !this.selectedBuild && !this.removeMode);
+    }
     this.updateAliens(sdt);
     this.corpseTargetsScratch.length = 0;
     for (let i = 0; i < this.aliens.length; i++) {
@@ -7528,6 +7539,7 @@ export class XenocryptEngine {
 
   /** Hand-loading a magazine next to the gun is much faster than the automatic feed */
   private rearmSentry(tw: TowerEntity): void {
+    this.guide.did('fill');
     this.finishSentryReload(tw);
     this.spawnShockwave(tw.pos.x, tw.pos.y + 0.2, tw.pos.z, 2.2, '#ffd166', 0.3);
     this.floatingTexts.push({ worldPos: tw.pos.clone().setY(tw.pos.y + 2.8), text: 'RELOADED', color: '#8dffb0', life: 0, maxLife: 0.9, crit: true });
@@ -9688,6 +9700,12 @@ export class XenocryptEngine {
   private useAbility(): void {
     if (this.playerDownTimer > 0 || this.tacticalCam || this.gameOver) return;
     if (this.shift.useAbility() === 'empty') this.sound.playError();
+    else this.guide.did('ability');
+    this.emitHud();
+  }
+
+  public toggleGuide(): void {
+    this.guide.set(!this.guide.on);
     this.emitHud();
   }
 
@@ -11350,6 +11368,8 @@ export class XenocryptEngine {
       unlockedWings: Array.from(this.unlockedWings),
       cryoWingUnlocked: this.cryoWingUnlocked,
       activeRadio: this.radio.getCurrent(),
+      guide: this.mode === 'play' && !this.mission ? this.guide.view(this.settings.keyboard, this.shift.def.ability.name, this.activeSectorWave) : null,
+      guideOn: this.guide.on,
       patchMood: this.patchMood,
       shutterClosed: this.shutterActiveTimer > 0,
       sectorId: this.pendingRun?.activeSectorId ?? this.activeSector.id,
