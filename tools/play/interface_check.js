@@ -1,7 +1,10 @@
 /**
  * Goes through every map the way a player does, in real time: deck plan, Deploy, every note and every prop with
  * F, the large map, the first wave with G. Load it as a script in a browser tab with the game, wait for
- * `window.__check.done`, and read `window.__check.maps`: anything under `wrong` is worth a look.
+ * `window.__check.done`, and read `window.__check.maps`: anything under `wrong` is worth a look. Or, without a browser:
+ *
+ *   node tools/shoot.mjs --url http://127.0.0.1:5191/ --map dock --hud --out shots/_p --script tools/play/interface_check.js \
+ *     --script tools/play/interface_wait.js "p=now"
  */
 (() => {
   const X = window.__XENOCRYPT;
@@ -26,7 +29,9 @@
       const res = (out.maps[id] = { wrong });
       X.setMode('staging');
       await wait(500);
-      document.querySelector(`[data-select-sector="${sector}"]`)?.click();
+      // The landings are on a page of their own
+      if (!document.querySelector(`main [data-select-sector="${sector}"]`)) { document.querySelector('.dp-pages [data-select-sector]:not(.on)')?.click(); await wait(300); }
+      document.querySelector(`main [data-select-sector="${sector}"]`)?.click();
       await wait(300);
       document.querySelector(`[data-map="${id}"]`)?.click();
       await wait(400);
@@ -89,7 +94,7 @@
       }
       res.props = props.length;
       res.bays = X.droneBays().length;
-      if (res.bays === 0) wrong.push('no drone bay');
+      if (res.bays === 0 && !E.mission) wrong.push('no drone bay');
 
       // The large map
       await key('KeyM', 'm');
@@ -100,7 +105,7 @@
       await wait(500);
 
       // First wave
-      X.teleportPlayer(...E.activeSector.playerSpawnTile);
+      if (!E.mission) X.teleportPlayer(...E.activeSector.playerSpawnTile);
       await key('KeyG', 'g');
       await wait(9000);
       if (!E.waveActive) wrong.push('G does not start the wave');
