@@ -557,6 +557,7 @@ export function createMags(ground: () => PatchGround | null): PlayerVisualRig {
   return assembleRig(walker, top, {
     lights: [{ mat: amber, idle: 1.8, combat: 3.6 }, { mat: lamps, idle: 1.4, combat: 1.9 }],
     before: drive,
+    crown: [0, 0.24, 0],
     after,
   });
 }

@@ -123,7 +123,7 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
   commons: {
     start: [o.cafe(0x8a3a30, 0xb8a987, 0x7a3428, 'Lou'), o.busker],
     islands: [
-      ...o.core(o.roundTheTree(5, 'copper', 0x3f5f7a), o.fountainHeart, o.cafe(0x8a3a30, 0xb8a987, 0x27384e, 'Eddo'), o.stall('books', 0x3a5a5c), o.roundTheTree(4.6, 'gold', 0x7a3428), o.greenRoom(), o.kioskIsland('Sweets', 'one each', 0x3f5f7a)),
+      ...o.core(o.loft('commons_loft'), o.roundTheTree(5, 'copper', 0x3f5f7a), o.fountainHeart, o.cafe(0x8a3a30, 0xb8a987, 0x27384e, 'Eddo'), o.stall('books', 0x3a5a5c), o.roundTheTree(4.6, 'gold', 0x7a3428), o.greenRoom(), o.kioskIsland('Sweets', 'one each', 0x3f5f7a)),
       o.block(o.pavilion('Evening market', 0x5a2a24), [o.cafe(0x8a3a30, 0xb8a987, 0x7a3428, 'Lou'), o.popcorn, o.papers, o.cafe(0x3f5f57, 0xb8a987, 0x3f5f7a, 'Ruth'), o.flowersForSale, o.bakersTrike]),
       o.block(o.bigTree(6, 'gold', 0x3f5f7a), [o.pingPong, o.chess, o.busker, o.benches((s) => s.put(personalBit('letter'), 0.4, 0.45, 30, seat))], { lights: 'bulbs' }),
       o.block(o.hallOfPrints(['band night', 'skating', 'atrium'], 0x5a2a24), [o.callHome, o.bikes, o.cafe(0x7a5a34, 0xb0a07c, 0x4a6a62, 'Mags'), o.smile], { lights: 'bulbs' }),

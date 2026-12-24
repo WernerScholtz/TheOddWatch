@@ -1,3 +1,5 @@
+import { samples as life } from './creatures';
+import { samples as loft } from './loft';
 import { samples as loose } from './looseKinds';
 import type { Model } from '../stage/model';
 import type { Spot, Stage } from '../stage/stage';
@@ -105,6 +107,8 @@ export const LIBRARIES: Record<string, Library> = {
   foundry: { samples: foundry },
   loads: { samples: loads },
   loose: { samples: loose, row: 1.7 },
+  life: { samples: life, row: 1.7 },
+  loft: { samples: loft },
   showdeck: { samples: showdeck },
   well: { samples: well },
   band: { samples: band },

@@ -73,6 +73,10 @@ On every map there are now tins, balls, cups, cones, pots, a helmet, a wheel and
 
 Not sure about: whether they are in the way when you build. They never block a trap and nobody trips over them.
 
+## Birds and mice
+
+Maps with a street or a garden have birds: Eddo's racing pigeons, two hundred years later. They go up when a wave starts and come down when it is over, which turns out to be a nice way to notice that it is over. Stand still for six seconds. Mice live under the furniture, other things live under it at the hive's.
+
 ## For somebody who has never played
 
 A new player gets a list in Patch's handwriting, taped to the left of the screen: five things to do before the first wave, five more after it, ticked off as they are done. You will see it once as well. Settings, Gameplay, "List for newcomers" switches it off or starts it over.

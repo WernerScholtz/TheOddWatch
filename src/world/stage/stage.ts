@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { type SectorDef, sectorGridToWorld } from '../../game/sectors';
 import { seededRandom } from '../kit';
 import type { NoteSpot } from '../noteSpots';
+import { LIFE, type LifeName, type LifePart } from '../props/creatures';
 import type { LooseKind } from '../props/looseKinds';
 import type { Obstacle, SectorTerrain } from '../terrain';
+import type { LifePlan, LifeSet } from './lifeSet';
 import type { LooseItem, LooseSet, PlannedGame } from './looseSet';
 import { bakeShade } from './shade';
 import { type BatchName, BATCHES, LEAF, M, type Matter, type StageMaterials, createStageMaterials, kindIndex } from './matter';
@@ -346,6 +348,8 @@ export class Stage {
   private readonly chunks = new Map<string, { batch: BatchName; over: boolean; data: MeshData }>();
   private readonly prints: PrintRef[] = [];
   private readonly pendingActors: Array<{ model: Model; m: THREE.Matrix4; update: Actor['update']; over: boolean }> = [];
+  /** Birds, mice and moths */
+  life: LifePlan | null = null;
   private readonly looseItems = new Map<LooseKind, LooseItem[]>();
   /** Games that are played with loose things */
   readonly games: PlannedGame[] = [];
@@ -530,35 +534,58 @@ export class Stage {
   }
 
   /** One mesh per kind of loose thing, with as many copies as lie about */
-  private finishLoose(mats: StageMaterials, mesh: (batch: BatchName, d: MeshData) => THREE.Mesh, track: (m: THREE.Material) => void, time: { value: number }): LooseSet | null {
+  private finishLoose(mats: StageMaterials, mesh: (batch: BatchName, d: MeshData) => THREE.Mesh): LooseSet | null {
     if (this.looseItems.size === 0) return null;
-    for (const b of BATCHES) track(mats[b]);
     const group = new THREE.Group();
     const sorts: LooseSet['sorts'] = [];
     for (const [kind, items] of this.looseItems) {
-      const slots = kind.model.prints.map((p) => this.prints.indexOf(p));
       const down = new THREE.Matrix4().makeTranslation(0, -kind.com, 0).scale(new THREE.Vector3().setScalar(kind.size ?? 1));
-      const meshes = BATCHES.filter((b) => kind.model.parts[b].verts > 0).map((b) => {
-        const d = new MeshData();
-        d.append(kind.model.parts[b], down, { remap: (i) => slots[i] });
-        d.fx.forEach((_, i) => i % 4 === 3 && (d.fx[i] = 255));
-        const copies = new THREE.InstancedMesh(mesh(b, d).geometry, mats[b], items.length);
-        copies.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        copies.frustumCulled = false;
-        copies.receiveShadow = true;
-        if (b === 'decal') copies.renderOrder = 1;
-        if (b === 'glass') copies.renderOrder = 2;
-        group.add(copies);
-        return copies;
-      });
+      const meshes = this.copies(kind.model, down, items.length, mats, mesh);
+      for (const c of meshes) group.add(c);
       sorts.push({ kind, items, meshes });
     }
-    // Glowing parts of loose things keep time with the rest
-    this.actors.push({ object: group, update: () => void (mats.time.value = time.value) });
     let index = 0;
     for (const s of sorts) for (const i of s.items) i.index = index++;
     const games = this.games.map(({ items, ballItem, ...g }) => ({ ...g, things: items.map((i) => i.index), ball: ballItem?.index }));
     return { group, sorts, games };
+  }
+
+  /** One instanced mesh per batch of a model, for `n` of them */
+  private copies(model: Model, at: THREE.Matrix4, n: number, mats: StageMaterials, mesh: (batch: BatchName, d: MeshData) => THREE.Mesh): THREE.InstancedMesh[] {
+    const slots = model.prints.map((p) => this.prints.indexOf(p));
+    return BATCHES.filter((b) => model.parts[b].verts > 0).map((b) => {
+      const d = new MeshData();
+      d.append(model.parts[b], at, { remap: (i) => slots[i] });
+      d.fx.forEach((_, i) => i % 4 === 3 && (d.fx[i] = 255));
+      const copies = new THREE.InstancedMesh(mesh(b, d).geometry, mats[b], n);
+      copies.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      copies.frustumCulled = false;
+      copies.receiveShadow = true;
+      if (b === 'decal') copies.renderOrder = 1;
+      if (b === 'glass') copies.renderOrder = 2;
+      return copies;
+    });
+  }
+
+  private finishLife(mats: StageMaterials, mesh: (batch: BatchName, d: MeshData) => THREE.Mesh): LifeSet | null {
+    if (!this.life) return null;
+    const { flocks, runners, flutters } = this.life;
+    const count = new Map<LifeName, number>();
+    for (const name of [...flocks.flat(), ...runners.map((r) => r.look), ...flutters.map((f) => f.look)]) count.set(name, (count.get(name) ?? 0) + 1);
+    const group = new THREE.Group();
+    const looks: LifeSet['looks'] = new Map();
+    for (const [name, n] of count) {
+      const look = LIFE[name]();
+      const parts = new Map<LifePart, THREE.InstancedMesh[]>();
+      for (const [part, model] of Object.entries(look.parts) as Array<[LifePart, Model]>) {
+        // Four feet, or two
+        const meshes = this.copies(model, new THREE.Matrix4(), part === 'leg' ? n * look.joints.feet.length : n, mats, mesh);
+        for (const m of meshes) group.add(m);
+        parts.set(part, meshes);
+      }
+      looks.set(name, { look, parts });
+    }
+    return { group, looks, flocks, runners, flutters };
   }
 
   /** Merges everything into chunks, shades corners, and draws the prints */
@@ -635,13 +662,19 @@ export class Stage {
       this.actors.push({ object: root, update: a.update });
     }
     const view: ActorView = { alert: 0, power: 1, patch: null };
-    const loose = this.finishLoose(createStageMaterials(noise, atlas.texture, dust), mesh, track.mat, mats.time);
+    // What moves is drawn as copies, and wants materials of its own: one that serves both is set up anew at every turn
+    const moving = this.looseItems.size > 0 || this.life ? createStageMaterials(noise, atlas.texture, dust) : null;
+    if (moving) for (const b of BATCHES) track.mat(moving[b]);
+    const loose = moving && this.finishLoose(moving, mesh);
+    const life = moving && this.finishLife(moving, mesh);
     return {
       deckShade,
       loose,
+      life,
       report: `${Math.round(triangles / 1000)}k triangles, ${chunks.length} chunks, ${this.actors.length} moving, ${this.obstacles.length} solids, ${this.lights.length} lights, prints ${atlas.size}`,
       update: (t, dt, alert, power, patch) => {
         mats.time.value = t;
+        if (moving) moving.time.value = t;
         view.alert = alert;
         view.power = power;
         view.patch = patch;
@@ -654,6 +687,8 @@ export class Stage {
 export interface FinishedStage {
   /** What lies about loose, ready to be drawn and moved. Null when there is nothing */
   loose: LooseSet | null;
+  /** Birds, mice and moths, ready to be moved */
+  life: LifeSet | null;
   /** Contact shadows of the props on the deck, mapped over the whole floor plan */
   deckShade: THREE.Texture;
   report: string;

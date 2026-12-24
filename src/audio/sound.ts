@@ -1,3 +1,4 @@
+import type { SmallSound } from '../world/smallLife';
 import type { Knock } from '../world/props/looseKinds';
 import type { NoteKind } from '../game/notes';
 import type { CharacterId } from '../game/characters/roster';
@@ -23,6 +24,9 @@ interface SpatialParams {
 }
 
 type BeamKind = 'laser' | 'welder';
+
+/** How loud a small animal is, right next to one's ear */
+const SMALL_LEVEL: Record<SmallSound, number> = { wings: 0.42, coo: 0.2, chirp: 0.13, squeak: 0.07, click: 0.1 };
 
 interface LaserRig {
   bus: GainNode;
@@ -1091,6 +1095,13 @@ export class SoundEngine {
     const sp = this.getSpatial(pos, 0.12, 9, 44);
     if (sp.skip || !this.canPlay(`knock_${kind}`, 60)) return;
     this.playTake(`knock_${kind}`, sp, 0.42 * Math.min(1, 0.12 + speed / 9), { rate: 0.94 + Math.min(0.12, speed * 0.012) });
+  }
+
+  /** Pigeons, sparrows, mice and what lives in the resin */
+  public playSmall(kind: SmallSound, pos: AudioPos, level: number): void {
+    const sp = this.getSpatial(pos, 0.14, 8, 40);
+    if (sp.skip || !this.canPlay(`life_${kind}`, 140)) return;
+    this.playTake(`life_${kind}`, sp, SMALL_LEVEL[kind] * level, { rate: 0.94 + Math.random() * 0.12 });
   }
 
   public playWindUp(pos?: AudioPos): void {

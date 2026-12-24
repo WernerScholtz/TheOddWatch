@@ -1,5 +1,6 @@
 import { HIVE_RECIPES } from './hiveSounds';
 import { KNOCK_RECIPES } from './knockSounds';
+import { SMALL_RECIPES } from './smallSounds';
 import {
   between,
   biquad,
@@ -775,6 +776,7 @@ const RECIPES = {
     }),
   ...HIVE_RECIPES,
   ...KNOCK_RECIPES,
+  ...SMALL_RECIPES,
 } satisfies Record<string, (sr: number, rng: Rng) => Take>;
 
 export type SoundName = keyof typeof RECIPES;

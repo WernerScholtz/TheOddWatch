@@ -5,7 +5,7 @@ export const commons: CrewNote[] = [
     id: 'commons_programme',
     kind: 'paper',
     title: 'Programme, left on a seat',
-    from: 'Eddo Brandt and the Second Watch Brass',
+    from: 'Eddo Winters and the Second Watch Brass',
     when: 'Year 12, the last evening',
     body: `1. Slow waltz for a fast ship
 2. Mags, stop smiling
@@ -54,5 +54,21 @@ Row 4, seat 1. No neighbours, please.
 He came to every concert. He never clapped. On the last evening he stayed until the lamps were out, and I think he was asking himself something.
 I should have sat down next to him.
 Inge`,
+  },
+  {
+    id: 'commons_loft',
+    kind: 'paper',
+    title: 'Winters Express, house rules',
+    from: 'Eddo',
+    when: 'Year 12',
+    body: `For the robot, who has offered.
+
+Fourteen birds. Grain in the morning, water when it is empty. They are racing pigeons, and I have never lost one. In fairness there is nowhere to go.
+
+They know the timetable. If they all go up at once, something is coming that is not on it.
+
+Do not count them after I am asleep. It only encourages them.
+
+(Below, in very even letters: I COUNTED THEM. I AM SORRY. PATCH)`,
   },
 ];

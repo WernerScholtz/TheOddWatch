@@ -27,6 +27,7 @@ import { nautilus } from './nautilus';
 import { gullet } from './gullet';
 import { lowtide } from './lowtide';
 import { nest } from './nest';
+import { settleLife } from './life';
 import { scatterLoose } from './loose';
 import { furnishFloor } from './openFloor';
 import { OPEN_FLOORS } from './openFloors';
@@ -70,6 +71,7 @@ export function dressMap(map: SectorDef, terrain: SectorTerrain, runs: WallRun[]
   const open = OPEN_FLOORS[map.mapId];
   if (open) furnishFloor(stage, open, sectorGates(map));
   scatterLoose(stage, sectorGates(map));
+  settleLife(stage, sectorGates(map));
   terrain.setObstacles(stage.obstacles);
   return stage;
 }

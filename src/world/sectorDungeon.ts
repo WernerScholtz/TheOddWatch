@@ -22,6 +22,7 @@ import { dressMap, dressingOf, moodOf } from './dressing';
 import { applyWallWear, setDeckShade } from '../graphics/surfaceWear';
 import { sectorGates } from '../game/spawnGates';
 import { type HiveBreaches, buildHiveBreaches } from './hiveBreach';
+import type { LifeSet } from './stage/lifeSet';
 import type { LooseSet } from './stage/looseSet';
 import { buildSectorDressing } from './sectorDressing';
 import { buildSectorLamps } from './sectorLamps';
@@ -36,6 +37,8 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   steamVents: Array<{ x: number; y: number; z: number; nx: number; nz: number }>;
   /** Cups, balls and tins that can be knocked about */
   loose: LooseSet | null;
+  /** Birds, mice and moths */
+  life: LifeSet | null;
   /** Where the crew's notes lie; the texts are in game/notes */
   notes: NoteSpot[];
   /** Alert level (0 calm .. 1 red alert) and whether aliens are still on their way through the breaches (0..1) */
@@ -690,6 +693,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   if (stage && props) {
     group.add(stage.group);
     if (props.loose) group.add(props.loose.group);
+    if (props.life) group.add(props.life.group);
     raftersGroup.add(stage.overhead);
   }
   setDeckShade(Object.values(zoneMats), props?.deckShade ?? null);
@@ -854,6 +858,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     notes: [...(stage?.notes ?? []), ...noteSpots(sector, terrain)],
     hums: stage?.hums ?? [],
     loose: props?.loose ?? null,
+    life: props?.life ?? null,
     wallStandoff: (x, y, z) => {
       const onRoom = architecture.rooms.some((r) => {
         const side = Math.abs((x - r.x) * r.nz - (z - r.z) * r.nx);

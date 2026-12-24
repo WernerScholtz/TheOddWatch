@@ -415,6 +415,7 @@ export function createHunter(ground: () => PatchGround | null): PlayerVisualRig 
   const arm = freeHand(top, PLAN.upper + PLAN.fore);
   return assembleRig(walker, top, {
     lights: [{ mat: eyes, idle: 1.7, combat: 3 }],
+    crown: [0, 0.34, -0.02],
     before: (f) => {
       cloak(f);
       arm(f);

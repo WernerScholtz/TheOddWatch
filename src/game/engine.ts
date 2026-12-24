@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { type By, type LooseMover, LooseThings } from '../world/looseThings';
+import { SmallLife } from '../world/smallLife';
 import type { LooseGame } from '../world/stage/looseSet';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -1710,6 +1711,7 @@ export class XenocryptEngine {
     this.shipProps = this.sectorProps;
     this.dungeon.group.add(this.shipProps.group);
     this.layOutLoose();
+    this.settleLife();
 
     this.lightPool.captureLights(this.dungeon.group, {
       excludeRoot: this.lab.group,
@@ -2458,7 +2460,7 @@ export class XenocryptEngine {
       balls.push({ x: bx, y: 19.4, z: bz, r: 10.2 });
     }
     this.flightSpace = new FlightSpace(this.terrain, dungeon.group, dungeon.droneHatches, {
-      skip: new Set<THREE.Object3D>([dungeon.spaceExterior.group, ...(dungeon.loose ? [dungeon.loose.group] : []), dungeon.buildGhost, dungeon.spores, ...dungeon.wallSurfaces, ...dungeon.breaches.seals]),
+      skip: new Set<THREE.Object3D>([dungeon.spaceExterior.group, ...(dungeon.loose ? [dungeon.loose.group] : []), ...(dungeon.life ? [dungeon.life.group] : []), dungeon.buildGhost, dungeon.spores, ...dungeon.wallSurfaces, ...dungeon.breaches.seals]),
       balls,
       posts,
     });
@@ -2492,8 +2494,55 @@ export class XenocryptEngine {
     });
   }
 
+  /** Birds, mice and moths, and how long whoever is on shift has been standing still */
+  private life: SmallLife | null = null;
+  private readonly stood = { at: new THREE.Vector3(), seconds: 0 };
+
+  private settleLife(): void {
+    this.life?.dispose();
+    this.life = null;
+    this.stood.seconds = 0;
+    const set = (this.dungeon as SectorDungeonVisuals).life;
+    if (!set) return;
+    this.life = new SmallLife(set, {
+      terrain: this.terrain,
+      space: () => this.flightSpace,
+      clear: (x, z, r) => {
+        const [ox, oz] = this.pathfinder.clearOfDefenses(x, z, r, this.terrain.heightAt(x, z));
+        return ox === x && oz === z;
+      },
+      sound: (kind, at, level) => this.sound.playSmall(kind, at, level),
+      visited: (look, at) => {
+        if (this.mode !== 'play') return;
+        this.sound.playPatchChirp('happy');
+        if (look.voice === 'click') return;
+        this.radio.enqueueOnce(`${this.shift.who}_visit`);
+        const once = `visited:${this.activeSector.mapId}`;
+        if (this.seenIntros.has(once)) return;
+        this.seenIntros.add(once);
+        this.floatingTexts.push({ worldPos: new THREE.Vector3(at.x, at.y + 0.7, at.z), text: 'Hold still', color: '#ffd98a', life: 0, maxLife: 2, crit: false });
+        this.grantAward({ title: 'Good company', detail: 'It could have sat anywhere', color: '#ffd98a', scrap: 30 });
+      },
+      returned: (look) => {
+        if (this.mode === 'play' && look.voice === 'pigeon') this.radio.enqueueOnce('birds_back');
+      },
+    });
+  }
+
+  private updateLife(dt: number): void {
+    if (!this.life) return;
+    const playing = this.mode === 'play' && !this.director.active;
+    const { stood } = this;
+    const still = playing && !this.gameOver && this.playerGrounded && !this.leftMouseDown && !this.selectedBuild && this.dashTimer <= 0 && stood.at.distanceToSquared(this.playerPos) < 0.004;
+    if (!still) stood.at.copy(this.playerPos);
+    stood.seconds = still ? stood.seconds + dt : 0;
+    this.life.update(dt, this.looseMovers, this.mode === 'play' ? this.playerPos : this.camera.position, this.camera.getWorldDirection(this.looseLook), {
+      quiet: !this.waveActive && !this.aliens.some((a) => !a.dead && !ALIEN_SPECIES[a.species].rooted),
+      head: playing ? { at: this.playerRig.crownWorldPos(), yaw: this.playerYaw, still: stood.seconds } : null,
+    });
+  }
+
   private updateLoose(dt: number): void {
-    if (!this.loose) return;
     const list = this.looseMovers;
     let n = 0;
     const put = (id: number, by: LooseMover['by'], p: THREE.Vector3, r: number, h: number): void => {
@@ -2509,7 +2558,7 @@ export class XenocryptEngine {
       put(a.id, 'alien', a.pos, getAlienPhysicalRadius(a.radius) * 0.85, 1.6);
     }
     list.length = n;
-    this.loose.update(dt, list, this.camera.position, this.camera.getWorldDirection(this.looseLook));
+    this.loose?.update(dt, list, this.camera.position, this.camera.getWorldDirection(this.looseLook));
   }
 
   /** Ten skittles, six tins or a goal. Pays once per map, is worth it every time */
@@ -5623,6 +5672,7 @@ export class XenocryptEngine {
     }
     this.updateAliens(sdt);
     this.updateLoose(sdt);
+    this.updateLife(sdt);
     this.corpseTargetsScratch.length = 0;
     for (let i = 0; i < this.aliens.length; i++) {
       const a = this.aliens[i];
@@ -5713,7 +5763,10 @@ export class XenocryptEngine {
       this.camera.lookAt(this.debugCam.look);
       this.dungeon.raftersGroup.visible = this.debugCam.pos.y < this.activeSector.ceilingHeight;
     }
-    if (this.mode !== 'lab') this.loose?.draw(this.camera.position);
+    if (this.mode !== 'lab') {
+      this.loose?.draw(this.camera.position);
+      this.life?.draw(this.camera.position);
+    }
     // From overhead the whole map sits in the shade of its own walls, so open the lens up
     const overhead = this.tacticalCam && this.mode === 'play';
     // Haze made for looking along a hall would swallow the decks from up there
@@ -6599,6 +6652,7 @@ export class XenocryptEngine {
     const own = spec.id === this.shift.def.weapon ? this.shift.stats.weaponPower : 1;
     const speed = spec.projectileSpeed * (spec.drawn ? 0.55 + 0.45 * pulled : 1);
     this.sound.playWeapon(spec.id);
+    this.life?.startle(this.playerPos.x, this.playerPos.y, this.playerPos.z, 13);
 
     for (let p = 0; p < spec.pellets; p++) {
       const dir = baseDir.clone();
@@ -9532,7 +9586,10 @@ export class XenocryptEngine {
     return new LaunchTraps({
       aliens: () => this.aliens,
       exposed: (a) => this.exposed(a),
-      scatter: (x, y, z, radius, push, byPlayer) => this.loose?.blast(x, y, z, radius, push * 0.8, byPlayer ? 'player' : 'other'),
+      scatter: (x, y, z, radius, push, byPlayer) => {
+        this.loose?.blast(x, y, z, radius, push * 0.8, byPlayer ? 'player' : 'other');
+        this.life?.startle(x, y, z, 16);
+      },
       towers: () => this.towers,
       terrain: () => this.terrain,
       now: () => this.elapsed,

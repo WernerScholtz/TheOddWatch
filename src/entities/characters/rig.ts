@@ -28,10 +28,12 @@ export interface RigExtras {
   after?: (f: RigFrame) => void;
   airJump?: () => void;
   hook?: () => THREE.Vector3;
+  /** Top of what they wear on their head, seen from the head */
+  crown: [number, number, number];
 }
 
 /** Joins legs and upper body into what the engine calls a player */
-export function assembleRig(walker: Walker, top: Gunner, extra: RigExtras = {}): PlayerVisualRig {
+export function assembleRig(walker: Walker, top: Gunner, extra: RigExtras): PlayerVisualRig {
   const { root } = walker;
   let mood: PatchMood = 'idle';
   let happy = 0;
@@ -85,6 +87,7 @@ export function assembleRig(walker: Walker, top: Gunner, extra: RigExtras = {}):
       top.charge = k;
     },
     hookWorldPos: extra.hook,
+    crownWorldPos: () => (top.head.updateWorldMatrix(true, false), top.head.localToWorld(new THREE.Vector3(...extra.crown))),
     updateAnim: (t, dtRaw, moving, dashing, aim = 0, grounded = true, velY = 0) => {
       const dt = Math.min(0.05, Math.max(0.001, dtRaw));
       happy = Math.max(0, happy - dt);

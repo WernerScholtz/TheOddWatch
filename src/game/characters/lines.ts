@@ -303,12 +303,27 @@ const PLAY: Record<string, RadioLine[]> = {
   play_own: [['patch', 'Solaris. One of them scored.', 'hit'], ['solaris', 'I saw. We never speak of this.']],
 };
 
+/** Whoever stands still for long enough gets a bird on the head */
+const VISIT: Record<string, RadioLine[]> = {
+  patch_visit: [
+    ['patch', 'Solaris. There is a bird on my head.', 'hit'],
+    ['solaris', 'I can see it.'],
+    ['patch', 'What do I do?', 'idle'],
+    ['solaris', 'Nothing. That is how you got it.'],
+  ],
+  mags_visit: [['mags', 'Something just sat down on me.'], ['patch', 'That is one of Eddo\'s! Its great, great, great... I would need a minute.', 'happy'], ['mags', 'Tell it the meter is running.']],
+  oona_visit: [['oona', 'Nobody breathe.'], ['solaris', 'I do not.'], ['oona', 'Its feet are warm. I never thought they would have warm feet.']],
+  hunter_visit: [['hunter', 'There is a small animal on my head.'], ['patch', 'It means you stood still very well.', 'happy'], ['hunter', 'It does not know what I am.'], ['solaris', 'Shall I tell it?'], ['hunter', 'No.']],
+  birds_back: [['patch', 'The pigeons are down again. That means it is over.', 'happy'], ['solaris', 'Two hundred years of sensors, and he goes by the pigeons.'], ['patch', 'Have they ever been wrong?', 'idle'], ['solaris', 'No. It is very annoying.']],
+};
+
 export const SHIFT_LINES = 3;
 
 /** By name of the beat: `shift_mags_1`, `mags_down`, `mags_play_goal`, `mags_in_airlock` and `mags_talk_airlock` */
 export const CREW_LINES: Record<string, RadioLine[]> = {
   ...Object.fromEntries(Object.entries(SHIFTS).flatMap(([who, all]) => all.map((l, i) => [`shift_${who}_${i}`, l]))),
   ...PLAY,
+  ...VISIT,
   ...Object.fromEntries(Object.entries(DOWN).map(([who, l]) => [`${who}_down`, l])),
   ...Object.fromEntries(
     Object.entries(TALKS).flatMap(([who, sectors]) => Object.entries(sectors).flatMap(([id, [arrival, talk]]) => [[`${who}_in_${id}`, arrival], [`${who}_talk_${id}`, talk]]))

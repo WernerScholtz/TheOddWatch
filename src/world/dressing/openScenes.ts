@@ -22,6 +22,7 @@ import { bottle, breadBoard, fruitBowl, glass, kettle, plate, pot } from '../pro
 import { housePlant, recordPlayer, televisionSet, toyBox, vintageRadio, vinylStack } from '../props/homeRooms';
 import { treeTub } from '../props/hospital';
 import { confettiScatter } from '../props/garden';
+import { grainDish, pigeonLoft } from '../props/loft';
 import { floorHatch, floorDrain, manhole } from '../props/markingsDeck';
 import { childChalk, hopscotch, rug, shuffleboard } from '../props/markingsPlay';
 import { gravel, leaves, paperLitter, sawdust, stain, waterPuddle } from '../props/markingsWear';
@@ -30,7 +31,7 @@ import { bedsideCabinet, crutches, dripStand, foldingScreen, gurney, instrumentT
 import { companyChair, companyCrate, companyDesk, companyDeskBits, companyFiling, companyLamp, coatStand, deskTrays, metalDesk, officeFiling, parcelStack, teleprinter, typewriter, umbrellaStand } from '../props/office';
 import { broom, dustpan, jobTag, mopAndBucket, paperRocket, polishTin, sweptHeap, vacuumCart, wetFloorSign } from '../props/patch';
 import { birthdayForOne, halfBuiltFriend, lostSocksBox, almostRightRepair, sparePartsTray } from '../props/patchNook';
-import { accordion, blueKnitting, bowlingGear, crewMug, doubleBass, drumKit, guitar, jigsawPuzzle, louMenuBoard, mustardCap, parlourGame, personalBit, pimDrawing, redThermos, uprightPiano } from '../props/people';
+import { accordion, blueKnitting, eddoTrumpet, bowlingGear, crewMug, doubleBass, drumKit, guitar, jigsawPuzzle, louMenuBoard, mustardCap, parlourGame, personalBit, pimDrawing, redThermos, uprightPiano } from '../props/people';
 import { flowerBed, hayBale, pumpkin, strawLitter } from '../props/plantCrops';
 import { bamboo, birch, boxHedge, parlourPalm, topiary, tree, palm, appleTree } from '../props/plantTrees';
 import { fern, glowShrooms, grassTuft, log, meadow, monstera, moss, mushrooms, pebbles, rock, treeFern, lawn } from '../props/plantWild';
@@ -309,6 +310,12 @@ export const clipped = (shape: 'mop' | 'robot' | 'swan' | 'ball' | 'spiral'): Is
     s.put(topiary(shape), 0, 0).put(boxHedge(2, 0.4, 1), 0, 1.25).put(boxHedge(2, 0.4, 2), 0, -1.25).put(stepLadder(1.8), 1.3, -0.1, 80).put(leaves(1, 3, 'garden'), 0.9, 0.7);
   });
 export const swing = isle(1.8, (s) => void s.put(gardenSwing(), 0, 0).put(meadow(1.8, 0.35, 2), 0, -0.9).put(softCushion(0x8a4a3a), 0.4, 0, 0, on(0.5)));
+/** The tram driver's other line */
+export const loft = (note?: string): Island =>
+  isle(2, (s) => {
+    s.put(pigeonLoft(), 0, -0.2).put(grainDish(), 0.5, 1.15).put(grainDish(false), -0.5, 1.3).put(sackPile(2, 0xa08a5c), -1.35, -0.1, 80).put(stepLadder(1.3, 0x7a8a78), 1.45, 0.35, -110).put(eddoTrumpet(), -1.35, 0.55, 30, { solid: false }).put(sweptHeap(), 1.1, 1.3, 20);
+    if (note) s.note(note, -0.15, 0.95, { y: 0.03 });
+  });
 export const birdTable = isle(1.6, (s, n) => void s.put(birdBath(), 0, 0).put(flowerBed(2, 0.7, 'mixed', undefined, n), 0, -1.0).put(flowerBed(2, 0.7, 'lavender', undefined, n), 0, 1.0).put(pebbles(1.2, 16, n), 0.9, 0));
 export const teaInTheGreen = isle(1.7, (s) => {
   s.put(gardenTeaTable(), 0, 0).put(cafeChair(0xb0aa98), 0.85, 0.2, -100).put(cafeChair(0xb0aa98), -0.8, -0.25, 75).put(gramophone(), 1.1, -0.8, -40).put(sideTable(0x5a3c22, 0.5), 1.1, -0.8).put(rug(2.6, 2, 'braided', 0x5a6a4a, 0xa89a6a), 0, 0);

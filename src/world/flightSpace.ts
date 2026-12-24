@@ -548,6 +548,21 @@ export class FlightSpace {
     return this.terrain.kindAt(x, z) === 'solid' ? y - 3 : this.terrain.heightAt(x, z);
   }
 
+  /** Top of the first thing between a point and `down`, moved to where it really is within its cell; null when there is none */
+  public topBelow(x: number, y: number, z: number, down: number): THREE.Vector3 | null {
+    const i = this.ci(x);
+    const k = this.ck(z);
+    if (i < 0 || k < 0 || i >= this.nx || k >= this.nz) return null;
+    for (let j = Math.min(this.ny - 1, this.cj(y)); j >= Math.max(0, this.cj(down)); j--) {
+      const data = this.fixed.bricks.get(this.brickAt(i >> 3, j >> 3, k >> 3));
+      const c = (((k & 7) * B + (j & 7)) * B + (i & 7)) * 6;
+      if (!data || data[c + 3] < data[c]) continue;
+      const at = (n: number, lo: number, o: number, v: number): number => Math.min(o + (n + data[c + 3 + lo] / 255) * CELL, Math.max(o + (n + data[c + lo] / 255) * CELL, v));
+      return new THREE.Vector3(at(i, 0, this.ox, x), this.oy + (j + data[c + 4] / 255) * CELL, at(k, 2, this.oz, z));
+    }
+    return null;
+  }
+
   // ---------------------------------------------------------------- routes
 
   /** Whether a drone, or the load under it, would touch something with the drone in this cell */

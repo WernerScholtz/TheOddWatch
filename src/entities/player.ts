@@ -36,6 +36,8 @@ export interface PlayerVisualRig {
   setCharge?: (k: number) => void;
   /** Where the line of a harpoon leaves the arm */
   hookWorldPos?: () => THREE.Vector3;
+  /** Top of the head, where a bird would sit */
+  crownWorldPos: () => THREE.Vector3;
   /** Puts something else in the hand instead of a gun, for when somebody else has the shift */
   carry?: (tool: THREE.Object3D) => void;
   /** Keeps the shadow under him while the engine lays him on the deck */
@@ -1665,6 +1667,7 @@ export function createPlayerRig(ground: () => PatchGround | null = () => null): 
     triggerDoubleJump,
     setGooState,
     updateDown: updateShadow,
+    crownWorldPos: () => (head.updateWorldMatrix(true, false), head.localToWorld(new THREE.Vector3(0, 0.425, -0.01))),
     carry: (tool) => {
       for (const g of weaponGroups) g.removeFromParent();
       cableRubberInst.visible = cableAccentInst.visible = false;

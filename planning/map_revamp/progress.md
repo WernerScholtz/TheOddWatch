@@ -33,6 +33,7 @@ Performance, four playable characters ([../characters.md](../characters.md)) and
 
 What came on top of that, newest first:
 
+- **Small life**: pigeons, sparrows, mice, moths, butterflies, crabs on the beach. Eddo's pigeon loft stands on the commons, with a note.
 - **Loose things** (see below): tins, balls, cups and cones that can be kicked, on every map.
 - **A review of chapter two** by a second model: eighteen findings, all real, all fixed (9fc2c11).
 - **The call** on the landings: every so often all nests stand open and a pack comes for the bucket alone (`call` in a `StagePlan`).
@@ -89,6 +90,16 @@ Everything on the deck was nailed to it. Now 30 to 45 things per map are not: `s
 - They are pushed by Patch, aliens, shots, blasts and the breaching charge, fall off ledges, float on water, and are gone in lava. Nothing in the game depends on them: they stop nobody, hide nobody, and pathfinding does not know them.
 - Three games stand by a wall near the start of 18 maps: skittles, a pyramid of tins, a goal. Win one and somebody on the radio has an opinion, and there is 40 scrap in it, once per map. When nobody is looking, somebody has set them up again.
 - They sleep until touched, so a wave costs 0.06 to 0.23 ms per frame on average. What moves is redrawn as instances, one per kind.
+
+## Small life
+
+`src/world/smallLife.ts` moves them, `src/world/props/creatures.ts` is what they look like (parts, joints, size), `src/world/dressing/life.ts` who lives where.
+
+- **Flocks** feed on open, level deck 7 to 24 m from the player, take off when somebody runs at them, when a shot falls or when a wave starts, and sit on a ledge until it is quiet again. Ledges are looked up in the drones' collision grid (`FlightSpace.topBelow`): stall roofs, banners, string lights, the tractor. A flight is a curve that is tested against the same grid before it is taken.
+- **What runs** (mice, lampbugs, crabs) has a piece of furniture to hide under and never goes further than 4 m from it.
+- **What flutters** circles a low lamp or a plant.
+- Standing still for 5.5 s without shooting or building brings a bird to the head of whoever is on shift (`crownWorldPos` of the rig).
+- All of it is instanced per part and costs 0.03 to 0.11 ms a frame. They are drawn within 75, 34 and 26 m.
 
 ## Commands
 

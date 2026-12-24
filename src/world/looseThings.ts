@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Knock, LooseKind } from './props/looseKinds';
 import type { LooseGame, LooseSet } from './stage/looseSet';
 import type { LiquidFill } from '../entities/liquidSplash';
+import { SoftBlobs } from './softBlobs';
 import type { SectorTerrain } from './terrain';
 
 /**
@@ -89,8 +90,7 @@ export class LooseThings {
   private readonly things: Thing[] = [];
   private readonly last = new Map<number, [number, number]>();
   private readonly eye = new THREE.Vector3(Infinity, 0, 0);
-  private readonly blobs: THREE.InstancedMesh;
-  private readonly blobFade: THREE.InstancedBufferAttribute;
+  private readonly blobs: SoftBlobs;
   private readonly scores = new Map<LooseGame, { won: boolean; side: number }>();
   private dirty = true;
   private t = 0;
@@ -116,18 +116,11 @@ export class LooseThings {
       }
     });
     for (const g of set.games) this.scores.set(g, { won: false, side: 0 });
-    const quad = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    this.blobFade = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, this.things.length)), 1);
-    quad.setAttribute('aFade', this.blobFade);
-    this.blobs = new THREE.InstancedMesh(quad, blobMaterial(), Math.max(1, this.things.length));
-    this.blobs.frustumCulled = false;
-    this.blobs.renderOrder = 1;
-    set.group.add(this.blobs);
+    this.blobs = new SoftBlobs(this.things.length);
+    set.group.add(this.blobs.mesh);
   }
 
   dispose(): void {
-    this.blobs.geometry.dispose();
-    (this.blobs.material as THREE.Material).dispose();
     this.blobs.dispose();
   }
 
@@ -578,7 +571,7 @@ export class LooseThings {
     this.dirty = false;
     this.eye.copy(eye);
     const counts = this.set.sorts.map(() => 0);
-    let blobs = 0;
+    this.blobs.begin();
     for (const t of this.things) {
       if (t.gone) continue;
       const size = Math.max(t.tall, t.wide) * 2;
@@ -592,10 +585,7 @@ export class LooseThings {
       if (over > 1.2 || d > 40) continue;
       n.set(...this.host.terrain.treadNormalAt(t.pos.x, t.pos.z));
       const s = t.round * (1.45 + over * 1.6) + 0.02;
-      dq.setFromUnitVectors(UP, n);
-      m4.compose(a.set(t.pos.x, (over < 0.02 ? t.pos.y - t.up : t.floor) + 0.012, t.pos.z), dq, b.set(s, 1, s));
-      this.blobs.setMatrixAt(blobs, m4);
-      this.blobFade.setX(blobs++, 0.62 * (1 - over / 1.2) * THREE.MathUtils.clamp((40 - d) / 12, 0, 1));
+      this.blobs.add(t.pos.x, over < 0.02 ? t.pos.y - t.up : t.floor, t.pos.z, n, s, 0.62 * (1 - over / 1.2) * THREE.MathUtils.clamp((40 - d) / 12, 0, 1));
     }
     this.set.sorts.forEach((sort, s) => {
       for (const mesh of sort.meshes) {
@@ -604,10 +594,7 @@ export class LooseThings {
         mesh.instanceMatrix.needsUpdate = true;
       }
     });
-    this.blobs.count = blobs;
-    this.blobs.visible = blobs > 0;
-    this.blobs.instanceMatrix.needsUpdate = true;
-    this.blobFade.needsUpdate = true;
+    this.blobs.end();
   }
 }
 
@@ -616,31 +603,4 @@ const rand = (): number => Math.random() * 2 - 1;
 function extent(kind: LooseKind, way: 'up' | 'out'): number {
   const list: Array<[number, number]> = [...(kind.rings ?? []).map(([h, r]): [number, number] => [Math.abs(h), r]), ...(kind.points ?? []).map((p): [number, number] => [Math.abs(p[1]), Math.hypot(p[0], p[2]) * 0.85])];
   return Math.max(...list.map((l) => l[way === 'up' ? 0 : 1]));
-}
-
-/** A soft smudge, so that a thing stands on the deck and does not hover over it */
-function blobMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-    vertexShader: /* glsl */ `
-      attribute float aFade;
-      varying vec2 vAt;
-      varying float vFade;
-      void main() {
-        vAt = position.xz;
-        vFade = aFade;
-        gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4( position, 1.0 );
-      }`,
-    fragmentShader: /* glsl */ `
-      varying vec2 vAt;
-      varying float vFade;
-      void main() {
-        float k = 1.0 - smoothstep( 0.25, 1.0, length( vAt ) );
-        gl_FragColor = vec4( 0.0, 0.0, 0.0, k * k * vFade );
-      }`,
-  });
 }

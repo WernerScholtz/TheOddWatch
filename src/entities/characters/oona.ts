@@ -410,6 +410,7 @@ export function createOona(ground: () => PatchGround | null): PlayerVisualRig {
   t.finish();
   return assembleRig(walker, top, {
     lights: [{ mat: lamp, idle: 1.2, combat: 1.9 }],
+    crown: [0, 0.24, 0],
     before: freeHand(top, PLAN.upper + PLAN.fore),
   });
 }
