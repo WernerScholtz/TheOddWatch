@@ -24,6 +24,8 @@ import { freightWalls } from '../walls/freight';
 import { STYLED } from '../walls/kit';
 import { type MetroPaint, metroWalls } from '../walls/metro';
 import { HOUSES, streetWalls } from '../walls/street';
+import { burrowGrowth } from '../walls/burrow';
+import { ductCeiling, resinCeiling, skyCeiling } from '../walls/ceilings';
 import type { Dressing } from './dressing';
 import { type WallThing, alongWalls, arc, cradle, patchWasHere, upstairs, upstairsWindows } from './scenes';
 import { openShop, shopRoom } from './shops';
@@ -250,7 +252,7 @@ const MARKET_THINGS: WallThing[] = [
 ];
 
 export const hourglass: Dressing = {
-  without: [...STYLED],
+  without: [...STYLED, 'machines', 'worklights', 'ceiling ribs'],
   decks: {
     hive: { name: 'terrazzo', colors: [0x6f7a7c, 0x3f5a64] },
     cryo: { name: 'ice' },
@@ -293,6 +295,11 @@ export const hourglass: Dressing = {
     stage.wall(16, 5.8, 1, (w) => w.put(lullabySpeaker('small'), 0, 0.3, 0, { y: 4, solid: false }));
     stage.wall(22, 40.4, 1.6, (w) => w.put(dutyChart(), 0, 0.3, 0, { y: 1.5, solid: false }).note('hourglass_luggage', 1, 0.32, { wall: true, y: 1.5 }));
     stage.spot(60, 23).put(paperLitter(1.6, 5, 'tickets'), 0, 0);
+    const under = (x: number, z: number): boolean => duct({ x, z });
+    ductCeiling(stage, { where: under, level: 'roofs' });
+    const over = skyCeiling(stage, { mood: 'night' });
+    burrowGrowth(stage);
+    resinCeiling(stage, { over });
     alongWalls(stage, WINTER_THINGS, { every: [1, 2], z: 0.26, where: west });
     alongWalls(stage, MARKET_THINGS, { every: [1, 3], z: 0.3, where: (b) => col(b) > 42.4 && !duct(b) });
   },

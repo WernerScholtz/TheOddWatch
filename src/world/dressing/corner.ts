@@ -29,6 +29,8 @@ import type { RoomWish } from '../stage/wallRuns';
 import { STYLED } from '../walls/kit';
 import { metroWalls } from '../walls/metro';
 import { streetWalls } from '../walls/street';
+import { burrowGrowth } from '../walls/burrow';
+import { resinCeiling, skyCeiling } from '../walls/ceilings';
 import type { Dressing } from './dressing';
 import { type WallThing, along, alongWalls, arc, cradle, homely, patchWasHere, upstairs, upstairsWindows } from './scenes';
 import { openShop, shopRoom } from './shops';
@@ -354,7 +356,7 @@ const PAVEMENT: WallThing[] = [
 const housePalm = (i: number): ReturnType<typeof pottedPlant> => pottedPlant('palm', 0.24, 0x7a7466, i % 5);
 
 export const corner: Dressing = {
-  without: [...STYLED],
+  without: [...STYLED, 'machines', 'worklights', 'ceiling ribs'],
   decks: {
     cryo: { name: 'paving', colors: [0x6a675e, 0x5a5850, 0x77736a] },
     plaza: { name: 'asphalt' },
@@ -394,6 +396,9 @@ export const corner: Dressing = {
     stage.wall(57.6, 32.6, 1.2, (w) => w.put(louMenuBoard(2), 0, 0.3, 0, { y: 1.5, solid: false }));
     stage.spot(55.6, 19.8).put(bootPrints(5), 0, 0, 40, { solid: false });
     stage.spot(61.6, 9.6).put(dinerBooth(), -1.6, -3.2, 0);
+    const over = skyCeiling(stage, { mood: 'night' });
+    burrowGrowth(stage);
+    resinCeiling(stage, { over });
     alongWalls(stage, PAVEMENT, { every: [1, 3], z: 0.3 });
   },
 };

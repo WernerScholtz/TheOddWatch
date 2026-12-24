@@ -25,6 +25,8 @@ import type { RoomSpot, Stage } from '../stage/stage';
 import type { RoomWish } from '../stage/wallRuns';
 import { STYLED } from '../walls/kit';
 import { type CabinPaint, cabinWalls } from '../walls/streetCabins';
+import { burrowGrowth } from '../walls/burrow';
+import { resinCeiling, skyCeiling } from '../walls/ceilings';
 import type { Dressing } from './dressing';
 import { type RoomLook, type WallThing, type Walls, alongWalls, arc, cradle, homely, patchWasHere, upstairs, upstairsWindows } from './scenes';
 
@@ -734,7 +736,7 @@ function deadEnds(stage: Stage): void {
 }
 
 export const quarters: Dressing = {
-  without: [...STYLED],
+  without: [...STYLED, 'machines', 'worklights', 'ceiling ribs'],
   decks: { plaza: { name: 'hotel', colors: [0x24383c, 0x8a6a34, 0x5a241f, 0x7c7660] }, sanctum: { name: 'parquet', colors: [0x6e4a2a] }, hive: { name: 'lino' } },
   rooms: ROOMS,
   dust: 0.25,
@@ -762,6 +764,9 @@ export const quarters: Dressing = {
     deadEnds(stage);
     upstairsWindows(stage, UPSTAIRS);
     stage.wall(29.8, 11.2, 1.2, (w) => w.put(lullabySpeaker('small'), 0, 0.3, 0, { y: 3, solid: false }));
+    const over = skyCeiling(stage, { mood: 'dusk', fall: 0.35 });
+    burrowGrowth(stage);
+    resinCeiling(stage, { over });
     alongWalls(stage, HALLWAY, { every: [1, 2] });
   },
 };

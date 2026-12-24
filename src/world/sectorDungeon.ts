@@ -338,10 +338,18 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   const ceilTileSpan = IS_ATRIUM ? 8 : 6;
   const ceilMats: THREE.Matrix4[] = [];
   const ribMats: THREE.Matrix4[] = [];
+  /** One ceiling panel, or its four quarters where the rim of a skylight cuts through it */
+  const layPanel = (x: number, z: number, k: number): void => {
+    const half = (ceilTileSpan * T * k) / 2;
+    const cut = skylights.find((sk) => Math.hypot(Math.max(0, Math.abs(x - sk.x) - half), Math.max(0, Math.abs(z - sk.z) - half)) < sk.radius);
+    if (!cut) return void ceilMats.push(composeMat(x, CEIL_Y + 0.35, z, k, 1, k));
+    if (Math.hypot(Math.abs(x - cut.x) + half, Math.abs(z - cut.z) + half) < cut.radius) return;
+    if (k < 0.05) return;
+    for (const a of [-0.5, 0.5]) for (const b of [-0.5, 0.5]) layPanel(x + a * half, z + b * half, k / 2);
+  };
   for (let r = 0; r < ROWS; r += ceilTileSpan) {
     for (let c = 0; c < COLS; c += ceilTileSpan) {
       const [wx, wz] = sectorGridToWorld(sector, c + ceilTileSpan * 0.5 - 0.5, r + ceilTileSpan * 0.5 - 0.5);
-      if (isInsideSkylight(wx, wz, -2.0)) continue;
       let overDeck = false;
       for (let dr = 0; dr < ceilTileSpan && !overDeck; dr++) {
         for (let dc = 0; dc < ceilTileSpan && !overDeck; dc++) {
@@ -350,7 +358,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
         }
       }
       if (!overDeck) continue;
-      ceilMats.push(composeMat(wx, CEIL_Y + 0.35, wz));
+      layPanel(wx, wz, 1);
     }
   }
   if (ceilMats.length > 0) {

@@ -13,10 +13,12 @@ import type { V2 } from './kit2';
  * dead, some have lost their place, and one or two have been replaced with paint and a brush.
  */
 
-export type SkyMood = 'evening' | 'dusk' | 'morning';
+export type SkyMood = 'evening' | 'dusk' | 'night' | 'morning';
 
 export interface SkyOptions extends CeilingOptions {
   mood?: SkyMood;
+  /** Light that falls from the sky into the hall, 1 = as the mood says. The screens themselves stay as bright. */
+  fall?: number;
   /** Way to where the sun went down (world x, z). Screens on that side are warmer and brighter. */
   sun?: V2;
   /** Share of screens that have a fault. Default 0.14; more near a breach by itself */
@@ -56,6 +58,10 @@ const INKS: Record<SkyMood, SkyInk> = {
   dusk: {
     zenith: [22, 32, 72], low: [70, 62, 112], lit: [198, 126, 138], shade: [44, 42, 78],
     horizon: ['#e88a5c', '#b8606c', '#7a5088', '#46467c', '#28325e'], near: 0xd89aa0, far: 0x7888d0, power: 0.85, stars: 120,
+  },
+  night: {
+    zenith: [13, 20, 48], low: [30, 32, 70], lit: [84, 74, 112], shade: [20, 24, 52],
+    horizon: ['#b0683c', '#7a4450', '#483860', '#262c56', '#141c3c'], near: 0xa88a9a, far: 0x5a70b8, power: 0.72, stars: 300,
   },
   morning: {
     zenith: [104, 146, 176], low: [186, 190, 184], lit: [250, 240, 216], shade: [142, 152, 164],
@@ -352,6 +358,7 @@ const wrap = (i: number): number => ((i % PICTURE) + PICTURE) % PICTURE;
 export function skyCeiling(stage: Stage, opts: SkyOptions = {}): Underside {
   const [level] = levels(stage, opts.where, 'hall');
   const mood = opts.mood ?? 'evening';
+  const fall = opts.fall ?? (mood === 'night' ? 0.4 : 1);
   const ink = INKS[mood];
   const high = level.y;
   const size = opts.cell ?? (high > 14 ? 3.2 : 2.4);
@@ -374,7 +381,7 @@ export function skyCeiling(stage: Stage, opts: SkyOptions = {}): Underside {
   const faults = faultsOf(cells, opts.faults ?? 0.14, opts.density ?? 1);
   screens(over, cells, faults, size, sky, ink, tint);
   frame(over, cells, size, opts.frame ?? 0x8f8a7c);
-  if (!level.roof) horizon(over, level, mood, drop, out, warm, tint, opts.rooftops ?? true);
+  if (!level.roof) horizon(over, level, mood, drop, out, warm, tint, opts.rooftops ?? true, fall);
 
   // Light from the screens themselves: one lamp for every block of sixteen that still has some alive
   const blocks = new Map<string, { x: number; z: number; n: number; lit: number }>();
@@ -394,7 +401,7 @@ export function skyCeiling(stage: Stage, opts: SkyOptions = {}): Underside {
     const [x, z] = [b.x / b.n, b.z / b.n];
     const t = warm(x, z);
     const share = Math.min(1, b.lit / 13) * ink.power * (size / 2.4);
-    over.light(x, -0.5, z, blend(ink.far, ink.near, t), (1.7 + high * 0.15) * share * mix(0.85, 1.15, t), 11 + high * 0.85);
+    over.light(x, -0.5, z, blend(ink.far, ink.near, t), fall * (1.7 + high * 0.15) * share * mix(0.85, 1.15, t), 11 + high * 0.85);
   }
 
   if (opts.lamps !== false) hangLamps(over, level, opts, high);
@@ -503,7 +510,7 @@ const knot = prop((m, color: number) => {
 });
 
 /** Sky that bends down to the walls, the trough its light comes from, and the rooftops in front */
-function horizon(over: Overlay, level: Level, mood: SkyMood, drop: number, out: number, warm: (x: number, z: number) => number, tint: (x: number, z: number, k?: number) => number, rooftops: boolean): void {
+function horizon(over: Overlay, level: Level, mood: SkyMood, drop: number, out: number, warm: (x: number, z: number) => number, tint: (x: number, z: number, k?: number) => number, rooftops: boolean, fall: number): void {
   const pic = horizonPicture(mood);
   const ink = INKS[mood];
   const STEPS = 5;
@@ -551,7 +558,7 @@ function horizon(over: Overlay, level: Level, mood: SkyMood, drop: number, out: 
       }
       if (!dead && i % 8 === 1) {
         const [x, z] = [a.x + a.nx * 0.9, a.z + a.nz * 0.9];
-        over.light(x, -drop + 0.25, z, blend(0xc08aa0, 0xffa868, warm(x, z)), 2 + drop * 0.3, 10 + drop, [a.nx * 0.55, -0.8, a.nz * 0.55]);
+        over.light(x, -drop + 0.25, z, blend(0xc08aa0, 0xffa868, warm(x, z)), fall * (2 + drop * 0.3), 10 + drop, [a.nx * 0.55, -0.8, a.nz * 0.55]);
       }
       if (rooftops && !dead) {
         const o = 0.42 + drop * 0.05;
