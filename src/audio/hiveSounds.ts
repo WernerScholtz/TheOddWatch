@@ -171,6 +171,40 @@ export const HIVE_RECIPES = {
       biquad(t.d, sr, 'lp', 5200);
     }, 1.1),
 
+  // Auntie hums with her mouth shut, in two throats, and it is the song from the speaker on the bucket. One line of it
+  auntie_hum: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 5.4, (t) => {
+      const beat = 0.56;
+      const lines: Array<Array<[number, number, number]>> = [
+        [[0, 62, 3], [3, 65, 1], [4, 64, 4]],
+        [[0, 57, 3], [3, 60, 1], [4, 58, 4]],
+        [[0, 57, 2], [2, 55, 2], [4, 53, 3], [7, 55, 1.4]],
+      ];
+      const line = lines[Math.floor(rng() * lines.length)];
+      const breath = noiseBand(t.d.length, sr, rng, 300, 1600);
+      for (const [octave, level, off] of [[0, 1, 1], [-12, 0.55, 1.004]] as const) {
+        let phase = 0;
+        let f = 0;
+        for (let i = 0; i < t.d.length; i++) {
+          const s = i / sr;
+          let loud = 0;
+          let want = f;
+          for (const [b, m, len] of line) {
+            const [from, to] = [0.1 + b * beat, 0.1 + (b + len) * beat];
+            if (s < from || s > to) continue;
+            want = 440 * Math.pow(2, (m + octave - 69) / 12) * off;
+            loud = Math.min(1, (s - from) / 0.14, (to - s) / 0.2);
+          }
+          // She slides from note to note, and leans on the long ones
+          f = f === 0 ? want : f + (want - f) * (1 - Math.exp(-1 / (sr * 0.045)));
+          phase += (f * (1 + 0.007 * Math.sin(s * 33 + octave))) / sr;
+          const x = phase * Math.PI * 2;
+          t.d[i] += (Math.sin(x) + 0.42 * Math.sin(2 * x + 0.4) + 0.2 * Math.sin(3 * x) + 0.07 * Math.sin(4 * x) + breath[i] * 0.05) * level * loud * loud * (3 - 2 * loud);
+        }
+      }
+      biquad(t.d, sr, 'lp', 1500);
+    }, 1.5),
+
   // She calls: a chest like a ship's hold, three throats that do not quite agree
   mother_call: (sr: number, rng: Rng): Take =>
     wet(sr, rng, 3.4, (t) => {

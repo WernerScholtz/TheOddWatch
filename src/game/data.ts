@@ -440,6 +440,28 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     description: 'A tentacle that waits in its hole until somebody is near, rears up and comes down on them. Step aside: it lies there for a moment after a blow, and that is when to cut it.',
     traits: ['Rooted', 'Crushes and throws', 'Soft after a blow'],
   },
+  auntie: {
+    id: 'auntie',
+    name: 'Auntie',
+    subtitle: 'She carries everybody home',
+    threatClass: 'HIGH',
+    hp: 950,
+    speed: 2.7,
+    armor: 0,
+    bounty: 160,
+    coreDamage: 0,
+    flying: false,
+    ranged: false,
+    rooted: true,
+    radius: 0.85,
+    height: 4,
+    weakSpotOffset: [0, 3.75, 0.3],
+    weakSpotRadius: 0.42,
+    acidColor: '#ffc890',
+    bioColor: '#ffc08a',
+    description: 'The hive has one who does not bite. She comes up through the floor with a lamp, picks up the bucket and carries it home to her nest. She is not in a hurry and she does not mind the shooting, up to a point. Past that point she puts the bucket down, straightens the cloth in it, and goes.',
+    traits: ['Never attacks', 'Steals the bucket', 'Gives up when her nest is shut'],
+  },
   mother: {
     id: 'mother',
     name: 'The First Mother',
@@ -475,7 +497,7 @@ export const ALIEN_SPECIES_ORDER: AlienSpeciesId[] = [
 ];
 
 /** What has grown where it stands, on the landings of chapter two */
-export const ROOTED_ORDER: RootedId[] = ['brood', 'stalk', 'lash', 'mother'];
+export const ROOTED_ORDER: RootedId[] = ['brood', 'stalk', 'lash', 'auntie', 'mother'];
 
 export const WEAPONS: WeaponSpec[] = [
   {

@@ -231,7 +231,8 @@ export class PlayHud {
     this.set('urgent', '', () => this.el('waveLine').classList.remove('urgent'));
     this.set('next', '', () => (this.el('next').innerHTML = ''));
     const steps = m.total > 1 || m.goal === 'nests' ? `${m.step} ${m.done} of ${m.total}` : m.step;
-    this.html('from', prep && m.moving ? 'Crumb is on his way to the next camp' : `<span class="ph-task">${esc(m.task)}</span>${s.waveActive && !s.bossInfo ? `<b class="ph-steps">${esc(steps)}</b>` : ''}`);
+    const aunt = m.auntie ? `<b class="ph-aunt${m.auntie.has ? ' has' : ''}">${m.auntie.has ? `Auntie has the bucket. ${Math.ceil(m.auntie.far)} m to her nest` : 'Auntie is coming for the bucket'}</b>` : '';
+    this.html('from', prep && m.moving ? 'Crumb is on his way to the next camp' : `<span class="ph-task">${esc(m.task)}</span>${s.waveActive && !s.bossInfo ? `<b class="ph-steps">${esc(steps)}</b>` : ''}${aunt}`);
     this.show('go', prep && !m.moving);
     this.html('go', `<kbd>${formatKeyCode(s.settings.keyboard.sendWave)}</kbd> Go in`);
     const bar = s.waveActive && !s.bossInfo && m.goal !== 'nests' && m.progress > 0;

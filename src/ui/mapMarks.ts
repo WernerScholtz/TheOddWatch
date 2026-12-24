@@ -102,7 +102,7 @@ export const missionInOrder = (marks: MissionMark[]): MissionMark[] => [...marks
 
 /**
  * What a mission has on the map, told apart by shape: a nest is a flower of five petals (hollow while it sleeps), a
- * spore stalk a ball on a stem, a lash a hook, something to do a diamond with a ring that fills, the bucket two rings
+ * spore stalk a ball on a stem, a lash a hook, Auntie a skirt with a bonnet, something to do a diamond with a ring that fills, the bucket two rings
  * like the core it stands in for, a door a bar.
  */
 export function drawMissionMark(ctx: CanvasRenderingContext2D, m: Pick<MissionMark, 'kind' | 'wanted' | 'asleep' | 'progress'>, x: number, y: number, u: number, t: number): void {
@@ -146,6 +146,27 @@ export function drawMissionMark(ctx: CanvasRenderingContext2D, m: Pick<MissionMa
       ctx.lineTo(-4.2, 6);
       ctx.stroke();
     }
+  } else if (m.kind === 'auntie') {
+    // A skirt and a bonnet
+    const swing = 0.08 * Math.sin(t * 6);
+    ctx.rotate(swing);
+    ctx.fillStyle = '#ff8a6a';
+    ctx.strokeStyle = '#2a0c06';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-1.8, -2);
+    ctx.lineTo(1.8, -2);
+    ctx.quadraticCurveTo(3, 4, 7, 8);
+    ctx.lineTo(-7, 8);
+    ctx.quadraticCurveTo(-3, 4, -1.8, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -5, 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffe6cc';
+    ctx.fill();
+    ctx.stroke();
   } else if (m.kind === 'goal') {
     const r = 7;
     ctx.beginPath();

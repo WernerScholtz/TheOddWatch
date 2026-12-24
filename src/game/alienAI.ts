@@ -172,6 +172,7 @@ const SPECIES_TEMP: Record<AlienSpeciesId, number> = {
   brood: 0.3,
   stalk: 0.3,
   lash: 0.3,
+  auntie: 0.3,
   mother: 0.3,
 };
 

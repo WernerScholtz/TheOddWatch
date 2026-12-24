@@ -40,6 +40,7 @@ const POSE: Record<string, [number, number, number]> = {
   brood: [0.5, 0.4, 0.9],
   stalk: [0.5, 0.1, 0.9],
   lash: [0.9, 0.15, 0.9],
+  auntie: [0.45, 0.08, 0.9],
   mother: [0.3, 0.12, 0.72],
 };
 

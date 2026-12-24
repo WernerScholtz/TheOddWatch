@@ -525,6 +525,7 @@ const WEAKNESS: Record<AlienSpeciesId, string> = {
   brood: 'Shoot it while it is open. When it dies, everything it has borne dies with it.',
   stalk: 'The bulb at the top. Or stand right under it, where it cannot throw.',
   lash: 'Step aside when it rears up. Cut it while it lies there.',
+  auntie: 'Shoot until she puts the bucket down. Or shut the nest she came from, and she has nowhere to take it.',
   mother: 'She cannot be killed. She can be made to hold still.',
 };
 

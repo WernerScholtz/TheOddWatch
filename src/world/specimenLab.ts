@@ -10,6 +10,7 @@ const ROOTED_VIEW: Partial<Record<AlienSpeciesId, [number, number, number, numbe
   brood: [1, 1.5, 9, 0.24],
   stalk: [0.8, 2.3, 10, 0.08],
   lash: [0.62, 1.7, 9.4, 0.12],
+  auntie: [0.82, 1.7, 8.4, 0.08],
   // Half her size, or only her knees would fit in the room
   mother: [0.42, 2.9, 13, 0.1],
 };
@@ -19,6 +20,7 @@ const ROUTINE: Partial<Record<AlienSpeciesId, Array<[RootedPose['move'], number,
   brood: [['rest', 1.4, 0]],
   stalk: [['throw', 1.7, 0], ['rest', 0.8, 0]],
   lash: [['rest', 0.8, 0], ['raise', 0.9, 0], ['slam', 0.25, 0], ['down', 1.3, 0]],
+  auntie: [['walk', 2.4, 0], ['reach', 2.6, 0], ['carry', 3.2, 0], ['put', 1.5, 0], ['rest', 1.2, 0]],
   mother: [['rest', 0.8, 0], ['raise', 1.15, 1], ['sweep', 0.42, 1], ['down', 1.4, 1], ['raise', 1.15, -1], ['slam', 0.2, -1], ['down', 1.6, -1], ['call', 3.4, 0], ['throw', 2, 0]],
 };
 
@@ -245,15 +247,17 @@ export class SpecimenLab {
   private act(rig: AlienVisualRig, dt: number): void {
     const { pose: p, animState: state } = this;
     this.poseTime += dt;
-    p.open = state === 'idle' || state === 'die' ? 0 : 1;
+    const auntie = this.activeSpecies === 'auntie';
+    p.open = auntie ? THREE.MathUtils.clamp(p.open + (state === 'die' ? -dt / 2.2 : dt / 1.4), 0, 1) : state === 'idle' || state === 'die' ? 0 : 1;
     p.pace = state === 'stun' ? 0.08 : 1;
     p.tint = state === 'stun' ? 0x7fd8ff : 0xffe2c0;
     p.flash = state === 'stun' ? 0.25 + 0.25 * Math.random() : state === 'hit' ? 0.5 * Math.max(0, 1 - (this.poseTime % 0.7) * 6) : 0;
-    // She does not die. She listens.
-    const kneels = this.activeSpecies === 'mother' && state === 'die';
-    p.move = kneels ? 'kneel' : 'rest';
-    p.dead = state === 'die' && !kneels ? Math.min(1, p.dead + dt / 1.1) : 0;
-    p.health = state === 'die' && !kneels ? 0 : 1;
+    // Neither of these two dies. One listens, the other goes home.
+    const spared = auntie || this.activeSpecies === 'mother';
+    p.move = spared && !auntie && state === 'die' ? 'kneel' : auntie && state === 'walk' ? 'walk' : 'rest';
+    p.act = p.move === 'walk' ? 1 : 0;
+    p.dead = state === 'die' && !spared ? Math.min(1, p.dead + dt / 1.1) : 0;
+    p.health = state === 'die' && !spared ? 0 : 1;
     const steps = state === 'attack' ? ROUTINE[this.activeSpecies] : undefined;
     if (steps) {
       const [move, seconds, side] = steps[this.poseStep % steps.length];

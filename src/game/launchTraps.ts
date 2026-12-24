@@ -19,6 +19,7 @@ const THROW: Record<AlienEntity['species'], number> = {
   brood: 0,
   stalk: 0,
   lash: 0,
+  auntie: 0,
   mother: 0,
 };
 

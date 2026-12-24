@@ -18,10 +18,10 @@ export interface RootedPose {
   pace: number;
   /** Where its target is in its own frame (it has been turned to face it already), metres */
   aim: THREE.Vector3;
-  /** 0..1 through whatever it is doing: a throw, a blow */
+  /** 0..1 through whatever it is doing: a throw, a blow. While it walks, how fast. */
   act: number;
   /** Which of its moves that is */
-  move: 'rest' | 'throw' | 'raise' | 'slam' | 'down' | 'sweep' | 'call' | 'kneel';
+  move: 'rest' | 'throw' | 'raise' | 'slam' | 'down' | 'sweep' | 'call' | 'kneel' | 'walk' | 'reach' | 'carry' | 'put';
   /** Share of its health, 0..1 */
   health: number;
 }

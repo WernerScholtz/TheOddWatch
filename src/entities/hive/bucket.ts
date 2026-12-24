@@ -21,6 +21,8 @@ export interface BucketPose {
   fear: number;
   /** World point Crumb looks at, if any */
   look: THREE.Vector3 | null;
+  /** Metres somebody has lifted it off the ground, so that the legs hang */
+  lift: number;
   /** 0..1: the loudspeaker is on and he hums along */
   sing: number;
   /** Height of the ground */
@@ -238,10 +240,11 @@ export function createBucket(tex: TextureLibrary): BucketRig {
       const { dt } = p;
       const walking = p.speed > 0.05;
       const y = p.ground(p.x, p.z);
+      const up = THREE.MathUtils.clamp(p.lift, 0, 1);
       root.position.set(p.x, y, p.z);
       root.rotation.y = p.yaw;
       // Up on its legs to walk, down on its haunches at the camp
-      stand += ((walking ? 0.78 : 0.5) - stand) * Math.min(1, dt * 3);
+      stand += ((up > 0 ? 0.5 - 0.38 * up : walking ? 0.78 : 0.5) - stand) * Math.min(1, dt * (up > 0 ? 12 : 3));
       const [s, c] = [Math.sin(p.yaw), Math.cos(p.yaw)];
       let low = 0;
       legs.forEach((l, i) => {
@@ -255,6 +258,13 @@ export function createBucket(tex: TextureLibrary): BucketRig {
           l.step = 1;
         }
         const pair = i % 2;
+        if (up > 0) {
+          // They hang, and paddle a little
+          const r = FOOT_R * (1 - 0.5 * up);
+          l.foot.set(p.x + (hx * c + hz * s) * r, y + Math.max(stand - 0.92 + 0.1 * Math.sin(p.t * 4.6 + i * 1.7) * up, -p.lift), p.z + (-hx * s + hz * c) * r);
+          l.step = 1;
+          return;
+        }
         if (l.step >= 1 && Math.hypot(l.foot.x - v.x, l.foot.z - v.z) > (walking ? 0.26 : 0.1) && legs.every((o, k) => k % 2 === pair || o.step >= 1) && (pair === next || !walking)) {
           l.from.copy(l.foot);
           l.to.copy(v);
@@ -270,11 +280,12 @@ export function createBucket(tex: TextureLibrary): BucketRig {
         } else l.foot.y = p.ground(l.foot.x, l.foot.z);
         low += l.step < 1 ? 1 : 0;
       });
-      const bob = walking ? Math.sin(p.t * 16) * 0.012 : Math.sin(p.t * 1.4) * 0.006;
+      const bob = up > 0 ? 0 : walking ? Math.sin(p.t * 16) * 0.012 : Math.sin(p.t * 1.4) * 0.006;
       tilt += ((walking ? Math.sin(p.t * 5.2) * 0.05 : 0) - tilt) * Math.min(1, dt * 8);
       tub.position.y = stand + bob - low * 0.01;
       tub.rotation.set(walking ? 0.05 : 0.02, 0, tilt);
-      shade.rotation.set(-0.1 + Math.sin(p.t * 1.1) * 0.02 + tilt * 0.6, 0, 0.12 + Math.sin(p.t * 0.9) * 0.03 - tilt);
+      // Out of the face of whoever is carrying it
+      shade.rotation.set(-0.1 - 0.42 * up + Math.sin(p.t * 1.1) * 0.02 + tilt * 0.6, 0, 0.12 + Math.sin(p.t * 0.9) * 0.03 - tilt);
       horn.rotation.set(0, Math.sin(p.t * 0.5) * 0.1, Math.sin(p.t * 5.2) * 0.03 * p.sing);
 
       for (const l of legs) {

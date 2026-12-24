@@ -74,7 +74,7 @@ export const shore = defineMission({
     spacePalette: 'violet_void',
   },
   scrap: { start: 2800, clear: 4600 },
-  preview: ['brood', 'lash', 'stalk', 'drone', 'stalker', 'spitter', 'squid', 'juggernaut', 'matriarch'],
+  preview: ['brood', 'lash', 'stalk', 'auntie', 'drone', 'stalker', 'spitter', 'squid', 'juggernaut', 'matriarch'],
   start: { at: [8.6, 27], yaw: FACING.east },
   layout: layout(),
   // Under an open sky there is nothing to hang a gantry from
@@ -118,6 +118,7 @@ export const shore = defineMission({
           { at: [55.2, 43], litters: [['squid', 'squid', 'squid'], ['stalker', 'stalker', 'drone', 'drone']], every: 10, tough: 0.8 },
         ],
         stalks: [[59.4, 32.6]],
+        auntie: { first: 60, every: 85 },
         marks: [
           { at: [51.4, 17.6], yaw: 0, wakes: ['stalker', 'stalker', 'stalker', 'drone', 'drone'] },
           { at: [50.6, 42.2], yaw: 200, wakes: ['juggernaut', 'spitter', 'spitter'] },
@@ -137,6 +138,7 @@ export const shore = defineMission({
           { at: [82.8, 44.6], litters: [['stalker', 'stalker', 'stalker'], ['spitter', 'drone', 'drone', 'drone'], ['juggernaut']], every: 9, tough: 0.7 },
         ],
         lashes: LASHES,
+        auntie: { first: 40, every: 90 },
         hp: 8.8,
         bounty: 0.45,
       },
@@ -150,6 +152,7 @@ export const shore = defineMission({
           { at: [84.4, 23], litters: [['stalker', 'stalker', 'stalker', 'stalker'], ['squid', 'squid', 'squid']], every: 8, tough: 0.8 },
         ],
         stalks: [[71.4, 28.4], [83.4, 12.4]],
+        auntie: { first: 45, every: 75 },
         marks: [{ at: [78, 12], yaw: 0, wakes: ['matriarch', 'drone', 'drone', 'drone', 'drone'] }],
         hp: 10,
         bounty: 0.45,

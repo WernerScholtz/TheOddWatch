@@ -1515,6 +1515,11 @@ export class SoundEngine {
     this.playHive('crumb_cry', pos, 0.55, 700, { near: 26, far: 120 });
   }
 
+  /** Heard long before she is seen */
+  public playAuntieHum(pos: AudioPos): void {
+    this.playHive('auntie_hum', pos, 0.8, 1500, { near: 26, far: 130, exact: true });
+  }
+
   /** The fuse of a charge: one hard little beep */
   public playFuse(pos: AudioPos): void {
     if (!this.canPlay('fuse', 50)) return;

@@ -224,6 +224,7 @@ export const PATCH_FIELD_NOTES: Record<AlienSpeciesId, string> = {
   brood: 'So that is where the buckets of them come from. It opens to let them out. It should not do that while I am looking.',
   stalk: 'It grows, it leans over, it throws up on my shoes. I have known plants like this. We called them Gerald.',
   lash: 'Not a hose. I repeat, not a hose. It lies still for a moment after it has missed, and I do not.',
+  auntie: 'She does not bite and she does not run. She only wants the bucket, and she is quite sure that she is right. I know that feeling. It is mine.',
   mother: 'She is very large and very sad. I have been one of those for two hundred years. We might get on.',
 };
 

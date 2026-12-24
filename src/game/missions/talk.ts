@@ -357,9 +357,74 @@ const DOWN_AWAY: Record<string, RadioLine[]> = {
   ],
 };
 
+/** The one who comes for the bucket: when she is first seen, has him, has put him down, has got home with him */
+const AUNTIE: Record<string, RadioLine[]> = {
+  patch_auntie_comes: [
+    ['patch', 'A lady has come out of the floor. She has an apron and a lamp. She looks as if she knows what she is doing.', 'idle'],
+    ['solaris', 'She is not looking at you, Patch. She is looking at the bucket.'],
+    ['patch', 'I shall call her Auntie.', 'happy'],
+  ],
+  patch_auntie_takes: [
+    ['patch', 'Excuse me. Excuse me! That is my bucket!', 'hit'],
+    ['solaris', 'She is taking him to her nest. Shoot her until she puts him down. Or shut the nest, and she has nowhere to go.'],
+  ],
+  patch_auntie_back: [
+    ['patch', 'She put him down. She straightened the cloth first. I saw it.', 'idle'],
+    ['solaris', 'She will be back. I would be.'],
+  ],
+  patch_auntie_home: [
+    ['patch', 'He is in a nest. He is in a nest, and he is waving.', 'hit'],
+    ['solaris', 'He is on his way back, and he has had a fright. He cannot take that twice, little one.'],
+  ],
+  mags_auntie_comes: [
+    ['mags', 'Who is this, then? Apron, lamp, face like a wet Monday. I know the sort. The sort ran my school.'],
+    ['solaris', 'I think she wants the bucket, Mags.'],
+    ['mags', 'Auntie can want.'],
+  ],
+  mags_auntie_takes: [
+    ['mags', 'Oi! Auntie! Put the lad down!'],
+    ['solaris', 'Shoot her, or shut the nest she is walking to. Then she has nowhere to put him.'],
+  ],
+  mags_auntie_back: [['mags', 'Set him down like an egg, she did. I have had dockers with twenty years in who could not do that.']],
+  mags_auntie_home: [
+    ['mags', 'She got him home. Right. That one is on me.'],
+    ['solaris', 'He is walking back. Be nice to him.'],
+    ['mags', 'I am always nice.'],
+  ],
+  oona_auntie_comes: [
+    ['oona', 'No teeth, no claws, no interest in us at all. Keep an eye on her. That is the only one here with a plan.'],
+    ['patch', 'She looks like an auntie.', 'happy'],
+  ],
+  oona_auntie_takes: [
+    ['oona', 'She has picked up fifty kilos of bucket as if it were a cup of tea. Stop her before the nest.'],
+    ['oona', 'Or take the nest away from her. That would do as well.'],
+  ],
+  oona_auntie_back: [['oona', 'She had a look at my welds before she put him down. I am not offended. I am a little offended.']],
+  oona_auntie_home: [
+    ['oona', 'He is back on his feet. Shaken. So am I.'],
+    ['solaris', 'She must not get that far again, Oona.'],
+  ],
+  hunter_auntie_comes: [
+    ['hunter', 'That one I do not hunt.'],
+    ['solaris', 'Why not?'],
+    ['hunter', 'I was lost once. I was this tall. She carried me home. To the wrong home, but she carried me.'],
+  ],
+  hunter_auntie_takes: [
+    ['solaris', 'She has Crumb!'],
+    ['hunter', 'Make her arms tired. She will put him down before she drops him. She always does.'],
+  ],
+  hunter_auntie_back: [
+    ['hunter', 'She looked at me. She knew me.'],
+    ['solaris', 'What did she say?'],
+    ['hunter', 'That I have grown.'],
+  ],
+  hunter_auntie_home: [['hunter', 'He is not hurt. She has never hurt anybody. But he was afraid, and I was not there.']],
+};
+
 /** By name of the beat: `sector_guest_intro`, `mags_in_guest`, `mags_guest_s2`, `guest_won_2` */
 export const MISSION_LINES: Record<string, RadioLine[]> = {
   ...DOWN_AWAY,
+  ...AUNTIE,
   ...Object.fromEntries(
     Object.entries(TALK).flatMap(([id, talk]) => [
       [`sector_${id}_intro`, talk.intro],

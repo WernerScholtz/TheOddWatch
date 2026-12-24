@@ -29,6 +29,10 @@ export class Carrier {
   private length = 1;
   private readonly look = new THREE.Vector3();
   private readonly grabs = new Map<number, number>();
+  /** In somebody's arms, and this is where their face is */
+  private arms: THREE.Vector3 | null = null;
+  /** The way back to where it was picked up, last step first */
+  private back: Array<[number, number]> = [];
   /** Why it stands still on the road, for the HUD */
   held: 'alone' | 'blocked' | null = null;
 
@@ -44,6 +48,8 @@ export class Carrier {
     this.yaw = yaw;
     this.speed = 0;
     this.road = null;
+    this.arms = null;
+    this.back = [];
     this.show(0, 0);
   }
 
@@ -51,6 +57,43 @@ export class Carrier {
   settle(x: number, z: number): void {
     this.camp = [x, z];
     this.road = null;
+    this.back = [];
+  }
+
+  get taken(): boolean {
+    return this.arms !== null;
+  }
+
+  /** On its own way back to where somebody picked it up */
+  get returning(): boolean {
+    return !this.arms && this.back.length > 0;
+  }
+
+  /** Somebody has lifted it off the ground */
+  take(): void {
+    this.arms = this.pos.clone().setY(this.pos.y + 3);
+    this.speed = 0;
+    this.grabs.clear();
+    // Taken a second time on the way back: it still wants to go where it was
+    if (this.back.length === 0) this.back.push([this.pos.x, this.pos.z]);
+  }
+
+  /** Where it is in their arms. `up`: 0 on the ground, 1 as high as they hold it */
+  carry(x: number, y: number, z: number, yaw: number, up: number, face: THREE.Vector3): void {
+    if (!this.arms) return;
+    this.pos.set(x, y, z);
+    let off = yaw + Math.PI - this.yaw;
+    off -= Math.round(off / (Math.PI * 2)) * Math.PI * 2;
+    // He is turned round to look at whoever has him
+    this.yaw += off * Math.min(1, up);
+    this.arms.copy(face);
+    const [bx, bz] = this.back[this.back.length - 1];
+    if (Math.hypot(bx - x, bz - z) > 1.4) this.back.push([x, z]);
+  }
+
+  /** Back on its own legs */
+  release(): void {
+    this.arms = null;
   }
 
   /** Down a road, corner by corner */
@@ -68,7 +111,7 @@ export class Carrier {
   }
 
   get arrived(): boolean {
-    return Math.hypot(this.pos.x - this.camp[0], this.pos.z - this.camp[1]) < 0.5;
+    return !this.arms && Math.hypot(this.pos.x - this.camp[0], this.pos.z - this.camp[1]) < 0.5;
   }
 
   /** How much of the road is behind it, 0 to 1 */
@@ -77,6 +120,14 @@ export class Carrier {
   }
 
   update(dt: number, t: number, singing: boolean): void {
+    if (this.arms) {
+      // He is not afraid of her. That is the worst of it: he hums along
+      this.fear += (0 - this.fear) * Math.min(1, dt * 3);
+      this.sing += (1 - this.sing) * Math.min(1, dt * 1.5);
+      this.held = null;
+      this.look.copy(this.arms);
+      return this.show(dt, t);
+    }
     const near = this.nearest();
     const close = near ? Math.hypot(near.pos.x - this.pos.x, near.pos.z - this.pos.z) - near.radius : Infinity;
     this.fear += ((close < 11 ? THREE.MathUtils.clamp((11 - close) / 7, 0, 1) : 0) - this.fear) * Math.min(1, dt * 3);
@@ -95,7 +146,15 @@ export class Carrier {
     let dx = 0;
     let dz = 0;
     this.held = null;
-    if (this.road) {
+    if (this.back.length > 0) {
+      const [x, z] = this.back[this.back.length - 1];
+      const d = Math.hypot(x - pos.x, z - pos.z);
+      if (d < 0.5) this.back.pop();
+      else {
+        [dx, dz] = [(x - pos.x) / d, (z - pos.z) / d];
+        want = RUN * 0.8;
+      }
+    } else if (this.road) {
       const [x, z] = this.road[Math.min(this.leg, this.road.length - 1)];
       const d = Math.hypot(x - pos.x, z - pos.z);
       if (d < 0.4) {
@@ -122,7 +181,7 @@ export class Carrier {
       const step = this.speed * dt;
       pos.x += dx * step;
       pos.z += dz * step;
-      this.walked += this.road ? step : 0;
+      this.walked += this.road && this.back.length === 0 ? step : 0;
       let off = Math.atan2(dx, dz) - this.yaw;
       off -= Math.round(off / (Math.PI * 2)) * Math.PI * 2;
       this.yaw += off * Math.min(1, dt * 4);
@@ -132,7 +191,7 @@ export class Carrier {
   }
 
   private show(dt: number, t: number): void {
-    this.rig.update({ t, dt, x: this.pos.x, z: this.pos.z, yaw: this.yaw, speed: this.speed, fear: this.fear, look: this.look, sing: this.sing, ground: (x, z) => this.host.terrain.heightAt(x, z) });
+    this.rig.update({ t, dt, x: this.pos.x, z: this.pos.z, yaw: this.yaw, speed: this.speed, fear: this.fear, look: this.look, sing: this.sing, lift: this.arms ? Math.max(0, this.pos.y - this.host.terrain.heightAt(this.pos.x, this.pos.z)) : 0, ground: (x, z) => this.host.terrain.heightAt(x, z) });
     this.rig.root.position.y += this.pos.y - this.host.terrain.heightAt(this.pos.x, this.pos.z);
   }
 
@@ -152,6 +211,7 @@ export class Carrier {
 
   /** True once somebody is close enough to stop walking: from then on they pull at him, and every pull costs him courage */
   grab(a: AlienEntity, dt: number): boolean {
+    if (this.arms) return false;
     const d = Math.hypot(a.pos.x - this.pos.x, a.pos.z - this.pos.z);
     if (d > GRAB + a.radius || Math.abs(a.pos.y - this.pos.y) > 3) return false;
     const wait = (this.grabs.get(a.id) ?? 0.5) - (a.stunTimer > 0 ? 0 : dt);

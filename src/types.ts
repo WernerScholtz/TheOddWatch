@@ -124,8 +124,8 @@ export type AlienSpeciesId =
   | 'matriarch'
   | RootedId;
 
-/** What has grown where it stands: the defenses of the hive on its own ground */
-export type RootedId = 'brood' | 'stalk' | 'lash' | 'mother';
+/** What a mission moves by itself: the defenses the hive has growing on its own ground, and the one who comes for the bucket */
+export type RootedId = 'brood' | 'stalk' | 'lash' | 'auntie' | 'mother';
 
 /** Everything that comes through a breach */
 export type WalkingId = Exclude<AlienSpeciesId, RootedId>;

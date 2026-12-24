@@ -6,6 +6,7 @@ import type { Obstacle } from '../../world/terrain';
 import { ALIEN_SPECIES } from '../data';
 import type { AlienEntity } from '../combatTypes';
 import { sectorGridToWorld } from '../sectors';
+import { Auntie } from './auntie';
 import { Carrier } from './carrier';
 import { FirstMother } from './firstMother';
 import { type Growth, Lash, Nest, Stalk } from './growths';
@@ -26,6 +27,8 @@ const FUSE = 5;
 const RING = 6.5;
 const TUNE_SECONDS = 17;
 const SLIP_SECONDS = 55;
+/** What it costs him to be carried home by her */
+const HOMESICK = 0.5;
 /** The bucket has walked this far since the hive last heard where it is */
 const NEWS = 4;
 
@@ -77,6 +80,9 @@ export class Mission {
   private clock = 0;
   private lastNews = new THREE.Vector3();
   private songs = 0;
+  /** Seconds until Auntie comes, and she herself while she is here */
+  private visit = Infinity;
+  private aunt: Auntie | null = null;
   private readonly v = new THREE.Vector3();
 
   constructor(private readonly host: MissionHost) {
@@ -161,6 +167,7 @@ export class Mission {
       this.growths.push(g);
       this.byAlien.set(a.id, g);
     };
+    this.aunt = null;
     for (const n of s.nests) add('brood', n.at, n.tough ?? 1, (a) => new Nest(host, a, n, (nest, species, x, z) => this.bear(nest, species, x, z)));
     for (const at of s.stalks ?? []) add('stalk', at, 1, (a) => new Stalk(host, a));
     for (const at of s.lashes ?? []) add('lash', at, 0.6, (a) => new Lash(host, a));
@@ -200,15 +207,45 @@ export class Mission {
     return this.wander(species, x, z);
   }
 
+  /** She comes up beside the nest that is looked after least */
+  private call(): void {
+    const { host } = this;
+    const p = host.player;
+    const far = (n: Nest): number => Math.hypot(n.a.pos.x - p.x, n.a.pos.z - p.z);
+    const [nest] = this.count(Nest).filter((n) => !n.a.dead).sort((a, b) => far(b) - far(a));
+    if (!nest) return;
+    const { x, z } = nest.a.pos;
+    const { dx, dz } = host.way(x, z);
+    const r = nest.a.radius + 1.7;
+    const a = host.spawn('auntie', x + dx * r, z + dz * r);
+    a.maxHp = Math.round(ALIEN_SPECIES.auntie.hp * host.stage(this.stage));
+    a.hp = a.maxHp;
+    a.yaw = Math.atan2(dx, dz);
+    a.rig.root.rotation.y = a.yaw;
+    this.aunt = new Auntie(host, a, this.bucket, { x, z, open: () => !nest.a.dead }, (what) => {
+      if (what === 'takes') host.banner('Auntie has the bucket', '#ff8a6a');
+      if (what === 'back') host.banner('She has put it down. Crumb is on his way back', '#9ff0c0');
+      if (what === 'home') {
+        host.scareBucket(HOMESICK);
+        host.banner('She got home with him', '#ff8a6a');
+      }
+      host.say(`auntie_${what}`);
+    });
+    this.aunt.awake = true;
+    this.growths.push(this.aunt);
+    this.byAlien.set(a.id, this.aunt);
+    host.banner('Auntie is coming for the bucket', '#ffc08a');
+    host.say('auntie_comes');
+  }
+
   begin(): void {
     this.running = true;
     this.clock = 0;
     const s = this.plan;
+    this.visit = s.auntie?.first ?? Infinity;
     for (const g of this.growths) g.awake = !g.a.dead && (s.goal === 'boss' || !(g instanceof FirstMother));
-    if (s.goal === 'walk') {
-      this.bucket.march((s.road ?? []).map((p) => this.at(p)));
-      this.lastNews.copy(this.bucket.pos);
-    }
+    if (s.goal === 'walk') this.bucket.march((s.road ?? []).map((p) => this.at(p)));
+    this.lastNews.copy(this.bucket.pos);
   }
 
   /** Where whoever is on shift stands on arrival, and wakes up after a fall: a few steps behind the bucket */
@@ -254,7 +291,11 @@ export class Mission {
     for (const m of [...this.legacy, ...this.marks]) this.tend(m, dt);
     this.play(dt);
     if (!this.running) return false;
-    if (this.plan.goal === 'walk' && this.bucket.pos.distanceTo(this.lastNews) > NEWS) {
+    if (!this.aunt && (this.visit -= dt) <= 0) {
+      this.visit = this.plan.auntie!.every;
+      this.call();
+    }
+    if (this.bucket.pos.distanceTo(this.lastNews) > NEWS) {
       this.lastNews.copy(this.bucket.pos);
       host.rethink([this.bucket.pos.x, this.bucket.pos.z], false);
     }
@@ -280,7 +321,8 @@ export class Mission {
   private finish(): void {
     const { host } = this;
     if (this.stage >= this.def.stages.length) missionMood.done = true;
-    for (const g of this.growths) if (!g.a.dead && !(g instanceof FirstMother)) host.fell(g.a);
+    this.aunt?.excuse();
+    for (const g of this.growths) if (!g.a.dead && !(g instanceof FirstMother) && g !== this.aunt) host.fell(g.a);
     for (const a of host.aliens()) if (!a.dead && !ALIEN_SPECIES[a.species].rooted) host.fell(a);
   }
 
@@ -289,6 +331,7 @@ export class Mission {
     const g = this.byAlien.get(a.id);
     if (!g) return false;
     if (g.update(dt)) return true;
+    if (g === this.aunt) this.aunt = null;
     this.growths = this.growths.filter((o) => o !== g);
     this.byAlien.delete(a.id);
     return false;
@@ -310,10 +353,17 @@ export class Mission {
     return this.byAlien.get(a.id)?.exposed ?? true;
   }
 
-  /** The last hit. False when it does not die of it. */
-  strikeDown(a: AlienEntity): boolean {
+  /** The last hit. `spared`: it does not die of it. `sent`: neither does she, but it is as good as won. */
+  strikeDown(a: AlienEntity): 'dead' | 'spared' | 'sent' {
     const g = this.byAlien.get(a.id);
-    if (g instanceof FirstMother) return g.kneel();
+    if (g instanceof FirstMother) {
+      g.kneel();
+      return 'spared';
+    }
+    if (g instanceof Auntie) {
+      g.excuse();
+      return 'sent';
+    }
     // Dead before it bursts, or the blast would hit it again
     a.dead = true;
     g?.fell();
@@ -323,7 +373,7 @@ export class Mission {
       // The others have felt that
       for (const n of this.count(Nest)) if (n !== g) n.startle();
     }
-    return true;
+    return 'dead';
   }
 
   /** Something that walks is gone: its nest may bear another */
@@ -480,8 +530,9 @@ export class Mission {
     for (const g of this.growths) {
       if (g.a.dead || (g instanceof FirstMother && s.goal !== 'boss')) continue;
       const { x, y, z } = g.a.pos;
-      const kind = g instanceof Nest ? 'nest' : g instanceof Stalk ? 'stalk' : g instanceof Lash ? 'lash' : 'nest';
-      marks.push({ kind, x, y, z, asleep, wanted: s.goal === 'nests' ? kind === 'nest' : s.goal === 'boss' && g instanceof FirstMother });
+      const kind = g instanceof Nest ? 'nest' : g instanceof Stalk ? 'stalk' : g instanceof Lash ? 'lash' : g instanceof Auntie ? 'auntie' : 'nest';
+      if (g instanceof Auntie && g.done) continue;
+      marks.push({ kind, x, y, z, asleep, wanted: g instanceof Auntie || s.goal === 'nests' ? kind === 'nest' : s.goal === 'boss' && g instanceof FirstMother });
     }
     for (const m of this.marks) marks.push({ kind: 'goal', x: m.x, y: m.y, z: m.z, asleep, wanted: !m.done && !m.set && s.goal !== 'boss', progress: m.progress });
     if (s.goal === 'walk') {
@@ -500,7 +551,7 @@ export class Mission {
           : s.goal === 'boss'
             ? [1, 0, boss ? 1 - boss.a.hp / boss.a.maxHp : 0, 'She is listening']
             : [this.marks.length, this.marks.filter((m) => m.done).length, Math.max(0, ...this.marks.filter((m) => !m.done).map((m) => m.progress)), `${this.def.markName.charAt(0).toUpperCase()}${this.def.markName.slice(1)}s`];
-    return { title: s.title, task: s.task, goal: s.goal, stage: this.stage, stages: this.def.stages.length, total, done, progress, step, moving: !this.bucket.arrived && !this.running, marks };
+    return { title: s.title, task: s.task, goal: s.goal, stage: this.stage, stages: this.def.stages.length, total, done, progress, step, auntie: this.aunt && !this.aunt.done ? { has: this.aunt.laden, far: this.aunt.left } : null, moving: !this.bucket.arrived && !this.running, marks };
   }
 
   /** Nests of this stage whose bodies are gone already */

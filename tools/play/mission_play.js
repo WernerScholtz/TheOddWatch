@@ -36,7 +36,7 @@ const drive = () => {
 raf(drive);
 const until = (test) => new Promise((done) => { const look = () => (test() ? done() : raf(look)); look(); });
 
-const ROOTED = new Set(['brood', 'stalk', 'lash', 'mother']);
+const ROOTED = new Set(['brood', 'stalk', 'lash', 'auntie', 'mother']);
 const G = 1.6;
 /** The next steps of the shortest way there on foot */
 function way(tx, tz, stop, tight = 1) {
@@ -144,6 +144,7 @@ async function play(map) {
     let t = 0, tick = 9, path = [], downs = 0, low = 1, wasDown = false, loss = 0, core = E.coreHp;
     const log = count.n < 5 ? [`could not build: ${JSON.stringify(count.no)}`] : [];
     let told = 0, stuck = 0, last = [0, 0];
+    const aunt = { came: 0, took: 0, home: 0, was: null, had: false };
     perStep = (dt) => {
       t += dt; tick += dt;
       const p = E.playerPos;
@@ -161,6 +162,12 @@ async function play(map) {
       const walkers = alive.filter((a) => !ROOTED.has(a.species)).sort((a, b) => far(a) - far(b));
       const roots = alive.filter((a) => ROOTED.has(a.species) && M.exposed(a)).sort((a, b) => far(a) - far(b));
       const nest = roots.find((a) => a.species === 'brood');
+      // Auntie: whoever has the bucket is more important than any nest
+      const her = M.aunt && !M.aunt.done ? M.aunt : null;
+      if (her && her !== aunt.was) aunt.came++;
+      if (her?.laden && !aunt.had) aunt.took++;
+      if (aunt.had && M.aunt?.done && M.aunt.trail.length <= 1) aunt.home++;
+      aunt.was = M.aunt; aunt.had = her?.laden ?? false;
       const mark = M.marks.find((m) => !m.done && !m.set);
       const b = M.bucket.pos;
       let goalAt = [b.x, b.z, 4];
@@ -171,6 +178,7 @@ async function play(map) {
       else if ((goal === 'tune' || goal === 'plant') && mark) goalAt = [mark.x, mark.z, goal === 'tune' ? 3 : 2];
       // Crumb is in trouble
       if (E.coreHp < E.coreMaxHp * 0.45 && goal !== 'boss') goalAt = [b.x, b.z, 7];
+      if (her?.laden) goalAt = [her.a.pos.x, her.a.pos.z, 10];
       if (tick > 0.8) { tick = 0; path = Math.hypot(p.x - goalAt[0], p.z - goalAt[1]) > goalAt[2] ? way(...goalAt, stuck > 3 ? Math.random() : 1) : [];
       if (tick === 0) { stuck = path.length > 0 && Math.hypot(p.x - last[0], p.z - last[1]) < 0.4 ? stuck + 1 : 0; last = [p.x, p.z]; } }
       if (t > 200 && t - told > 200) { told = t; log.push(`at ${Math.round(t)} s ${goal}: ${Math.hypot(p.x - goalAt[0], p.z - goalAt[1]).toFixed(0)} m from what it wants, path ${path.length}, marks ${M.marks.map((m) => (m.done ? 'done' : m.set ? 'set' : m.progress.toFixed(1)))}, nests ${roots.filter((a) => a.species === 'brood').length}, walkers ${walkers.length}, on tile ${(p.x / 3.2 + E.activeSector.cols / 2 - 0.5).toFixed(1)},${(p.z / 3.2 + E.activeSector.rows / 2 - 0.5).toFixed(1)}`); }
@@ -186,14 +194,15 @@ async function play(map) {
       const root = roots.find((a) => far(a) < (a.species === 'mother' ? 30 : a.species === 'lash' ? 12 : 24));
       // Whatever has just opened is worth more than whoever bites
       const soft = root && M.worth(root) > 0.5 && !(close && far(close) < 4 && E.playerHp < E.playerMaxHp * 0.4) ? root : null;
-      const aim = soft ?? close ?? root ?? (walkers[0] && far(walkers[0]) < 30 ? walkers[0] : null);
+      const lady = her?.exposed && far(her.a) < (her.laden ? 26 : 16) ? her.a : null;
+      const aim = (her?.laden ? lady : null) ?? soft ?? (close && far(close) < 5 ? close : null) ?? lady ?? close ?? root ?? (walkers[0] && far(walkers[0]) < 30 ? walkers[0] : null);
       if (aim) { const was = aim.hp; E.damageAlien(aim, opt.dps * dt, false, false, 'player'); hurt.dealt += was - aim.hp; }
     };
     await until(() => !E.waveActive || t > 900);
     perStep = null;
     const by = {};
     for (const w of E.towers) by[w.type] = Math.round((by[w.type] ?? 0) + w.damageDealt - (had.get(w.id) ?? 0));
-    res.push(`${s} ${goal}: ${Math.round(t)} s${t > 900 ? ' TIMED OUT' : ''}, walk ${Math.round(walked)} s, Crumb lost ${Math.round((100 * loss) / E.coreMaxHp)}% (lowest ${Math.round(low * 100)}%), falls ${downs}, bought ${count.n}, defenses ${before + count.n} -> ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, scrap ${E.scrap}, shot ${Math.round((hurt.dealt - dealt) / Math.max(1, t))}/s, defenses did ${JSON.stringify(by)}${log.length ? ' | ' + log.join(', ') : ''}`);
+    res.push(`${s} ${goal}: ${Math.round(t)} s${t > 900 ? ' TIMED OUT' : ''}, walk ${Math.round(walked)} s, Crumb lost ${Math.round((100 * loss) / E.coreMaxHp)}% (lowest ${Math.round(low * 100)}%), falls ${downs}, Auntie came ${aunt.came} took ${aunt.took} home ${aunt.home}, bought ${count.n}, defenses ${before + count.n} -> ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, scrap ${E.scrap}, shot ${Math.round((hurt.dealt - dealt) / Math.max(1, t))}/s, defenses did ${JSON.stringify(by)}${log.length ? ' | ' + log.join(', ') : ''}`);
     console.log(`${map} ${res[res.length - 1]}`);
     if (t > 900) break;
   }

@@ -194,6 +194,7 @@ const SPECIES_TAGLINES: Record<AlienSpeciesId, string> = {
   brood: 'This is where they come from. It never runs dry. Shut it.',
   stalk: 'A flower, if flowers threw things.',
   lash: 'It has been lying there all day, waiting for somebody to walk by.',
+  auntie: 'She is not here for you. She is here for the bucket.',
   mother: 'You have her child. She has noticed.',
 };
 
@@ -3991,6 +3992,10 @@ export class XenocryptEngine {
         this.applyCoreDamage(amount);
         this.sound.playCrumbCry(this.mission?.bucket.pos ?? this.playerPos);
       },
+      scareBucket: (share) => {
+        this.applyCoreDamage(this.coreMaxHp * share);
+        this.sound.playCrumbCry(this.mission?.bucket.pos ?? this.playerPos);
+      },
       rethink: (core, floorChanged, from) => this.pathfinder.moveCore([this.tileOf(...core)], floorChanged, from?.map((p) => this.tileOf(...p))),
       way: (x, z) => this.pathfinder.getSteering(x, z, 'shortest', 0, 0.8),
       burst: (x, y, z, n, hex, speed) => this.spawnBurst(x, y, z, n, hex, speed),
@@ -4002,7 +4007,7 @@ export class XenocryptEngine {
       },
       banner: (text, hex) => this.showBanner(text, hex),
       say: (beat) => {
-        this.radio.enqueueOnce(beat);
+        this.radio.enqueueOnce(`${this.shift.who}_${beat}`);
       },
     };
   }
@@ -9161,7 +9166,7 @@ export class XenocryptEngine {
     /** What gets through the horn of something rooted, at this moment */
     const worth = rooted ? (this.mission?.worth(a, source === 'tower') ?? 0) : 1;
     if (worth === 0) {
-      if (source === 'player') this.hintAsleep();
+      if (source === 'player' && this.mission?.asleep(a)) this.hintAsleep();
       return;
     }
     let dmg = (ignoreArmor ? rawAmount : rawAmount * (1 - a.armor)) * worth;
@@ -9230,10 +9235,13 @@ export class XenocryptEngine {
 
     if (a.hp <= 0 && rooted) {
       a.hp = 0;
-      if (this.mission && !this.mission.strikeDown(a)) return;
-      a.dead = true;
+      const end = this.mission?.strikeDown(a) ?? 'dead';
+      if (end === 'spared') return;
       this.payFor(a, hitKey, sourceTower);
-      this.sound.playAlienDie(true, a.pos);
+      if (end === 'dead') {
+        a.dead = true;
+        this.sound.playAlienDie(true, a.pos);
+      }
       return;
     }
     if (a.hp <= 0) this.fall(a, hitKey, sourceTower, source, impulse);
@@ -9632,7 +9640,8 @@ export class XenocryptEngine {
 
   /** First sight of a species or strain gets its own slow-motion moment */
   private maybeIntroduce(a: AlienEntity): void {
-    if (this.mission?.asleep(a)) return;
+    // Not before there is something to be seen
+    if (this.mission && !this.mission.exposed(a)) return;
     if (a.age < 1.5 || this.mode !== 'play' || this.director.active || this.introCooldown > 0) return;
     if (this.gameOver || this.victory || this.paused || this.playerDownTimer > 0 || this.tacticalCam || a.launch || !this.waveActive) return;
     const key = a.strain ? `strain:${a.strain}` : a.species;
@@ -11113,15 +11122,16 @@ export class XenocryptEngine {
   private drawWaypoints(ctx: CanvasRenderingContext2D, w: number, h: number): void {
     const u = hudZoom(w, h);
     const t = performance.now() / 1000;
-    const { marks } = this.mission!.hud();
+    const { marks, auntie } = this.mission!.hud();
+    const stolen = auntie?.has ?? false;
     const eye = this.camera.position;
     const ahead = this.camera.getWorldDirection(this.tmpV1);
     for (const m of marks) {
-      if (!m.wanted && m.kind !== 'bucket') continue;
+      if ((!m.wanted && m.kind !== 'bucket') || (m.kind === 'bucket' && stolen)) continue;
       const far = Math.hypot(m.x - this.playerPos.x, m.z - this.playerPos.z);
       if (far < (m.kind === 'bucket' ? 16 : m.kind === 'goal' ? 4 : 9)) continue;
       const behind = (m.x - eye.x) * ahead.x + (m.y + 3 - eye.y) * ahead.y + (m.z - eye.z) * ahead.z < 0;
-      const p = this.tmpOverlayProj.set(m.x, m.y + (m.kind === 'nest' ? 5 : 3.4), m.z).project(this.camera);
+      const p = this.tmpOverlayProj.set(m.x, m.y + (m.kind === 'nest' || m.kind === 'auntie' ? 5 : 3.4), m.z).project(this.camera);
       let [nx, ny] = behind ? [-p.x, -p.y] : [p.x, p.y];
       // Clear of the panels along the edges
       const [rx, ry] = [0.86, 0.62];
@@ -11145,7 +11155,7 @@ export class XenocryptEngine {
         ctx.lineTo(-2 * u, 5 * u);
         ctx.lineTo(-2 * u, -5 * u);
         ctx.closePath();
-        ctx.fillStyle = m.kind === 'bucket' ? '#4effce' : '#ffc24a';
+        ctx.fillStyle = m.kind === 'bucket' ? '#4effce' : m.kind === 'auntie' ? '#ff8a6a' : '#ffc24a';
         ctx.fill();
         ctx.restore();
       }
@@ -11153,7 +11163,7 @@ export class XenocryptEngine {
       ctx.textAlign = 'center';
       ctx.strokeStyle = 'rgba(0,0,0,0.7)';
       ctx.lineWidth = 3 * u;
-      const label = m.kind === 'bucket' ? `Crumb ${Math.round(far)} m` : `${Math.round(far)} m`;
+      const label = m.kind === 'bucket' ? `Crumb ${Math.round(far)} m` : m.kind === 'auntie' ? `${stolen ? 'Auntie has Crumb' : 'Auntie'} ${Math.round(far)} m` : `${Math.round(far)} m`;
       ctx.strokeText(label, x, y + 27 * u);
       ctx.fillStyle = '#f2eee2';
       ctx.fillText(label, x, y + 27 * u);

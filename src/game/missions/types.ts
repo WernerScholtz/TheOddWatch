@@ -47,6 +47,8 @@ export interface StagePlan {
   stalks?: Spot[];
   lashes?: Spot[];
   marks?: MarkPlan[];
+  /** Auntie comes for the bucket: seconds until the first time, and from one time to the next */
+  auntie?: { first: number; every: number };
   /** Doors that give way when this stage comes up; they stay open */
   opens?: string[];
   hp: number;
@@ -98,13 +100,15 @@ export interface MissionHud {
   progress: number;
   /** What a step is called, for 'Nests 1 of 3' */
   step: string;
+  /** Somebody is after the bucket, or has it. `far`: metres until she is home with it */
+  auntie: { has: boolean; far: number } | null;
   /** The bucket is still on its way to the camp */
   moving: boolean;
   marks: MissionMark[];
 }
 
 export interface MissionMark {
-  kind: 'nest' | 'stalk' | 'lash' | 'goal' | 'bucket' | 'door';
+  kind: 'nest' | 'stalk' | 'lash' | 'auntie' | 'goal' | 'bucket' | 'door';
   x: number;
   y: number;
   z: number;

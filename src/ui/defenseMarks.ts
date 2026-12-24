@@ -168,6 +168,7 @@ export function mapLegendMarkup(mission = false): string {
         [task('nest', true), 'Nest, asleep'],
         [task('stalk'), 'Spore stalk'],
         [task('lash'), 'Lash'],
+        [task('auntie'), 'Auntie'],
         [task('goal', false, 0.6), 'Something to do'],
       ]
     : [

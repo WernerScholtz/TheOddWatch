@@ -1,6 +1,7 @@
 import type { AlienSpeciesId, RootedId } from '../../types';
 import type { TextureLibrary } from '../../graphics/textures';
 import type { AlienVisualRig } from '../aliens';
+import { createAuntie } from './auntie';
 import { createBroodNest } from './broodNest';
 import { createFirstMother } from './firstMother';
 import { createLash } from './lash';
@@ -12,6 +13,7 @@ const MAKERS: Record<RootedId, RootedMaker> = {
   brood: createBroodNest,
   stalk: createSporeStalk,
   lash: createLash,
+  auntie: createAuntie,
   mother: createFirstMother,
 };
 

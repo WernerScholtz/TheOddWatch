@@ -82,7 +82,7 @@ export const nursery = defineMission({
     spacePalette: 'violet_void',
   },
   scrap: { start: 3200, clear: 6000 },
-  preview: ['mother', 'brood', 'stalk', 'drone', 'stalker', 'spitter', 'squid', 'juggernaut', 'matriarch'],
+  preview: ['mother', 'brood', 'stalk', 'auntie', 'drone', 'stalker', 'spitter', 'squid', 'juggernaut', 'matriarch'],
   start: { at: turnAt(190), yaw: FACING.north },
   layout: layout(),
   // Nothing hangs over her
@@ -112,6 +112,7 @@ export const nursery = defineMission({
           { at: nestIn(2), litters: [['squid', 'squid', 'squid'], ['drone', 'drone', 'drone', 'drone', 'drone', 'drone']], tough: 0.6 },
         ],
         stalks: [turnAt(306, 1.8)],
+        auntie: { first: 60, every: 80 },
         hp: 10,
         bounty: 0.45,
       },
@@ -126,6 +127,7 @@ export const nursery = defineMission({
           { at: nestIn(4), litters: [['juggernaut', 'squid', 'squid'], ['drone', 'drone', 'drone', 'drone', 'drone', 'drone']], every: 9, most: 7, tough: 0.7 },
         ],
         stalks: [turnAt(414, 1.7)],
+        auntie: { first: 50, every: 75 },
         marks: [
           { at: turnAt(384, -1.5), yaw: facing(384) + 180, wakes: ['drone', 'drone', 'drone', 'drone', 'stalker', 'stalker'] },
           { at: turnAt(424, -1.4), yaw: facing(424) + 180, wakes: ['juggernaut', 'spitter', 'spitter'] },

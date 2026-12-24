@@ -37,6 +37,8 @@ export interface MissionHost {
   stun(a: AlienEntity, seconds: number): void;
   explode(x: number, y: number, z: number, radius: number, damage: number, push: number): void;
   hurtBucket(amount: number): void;
+  /** Costs him this share of all the courage he can have */
+  scareBucket(share: number): void;
   /** The place to defend has moved, and with `floorChanged` the floor as well. `from`: where the aliens start now. World metres. */
   rethink(core: [number, number], floorChanged: boolean, from?: Array<[number, number]>): void;
   /** Which way a body on foot goes from here to the core */
@@ -47,6 +49,7 @@ export interface MissionHost {
   stain(x: number, z: number, hex: string, size: number): void;
   shake(amount: number, x: number, z: number): void;
   banner(text: string, hex: string): void;
+  /** One of the lines each of the four has a version of; once in a mission */
   say(beat: string): void;
 }
 
