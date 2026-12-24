@@ -45,13 +45,10 @@ Every map gets: one cradle nest under a lullaby loudspeaker (`cradle`), one "Pat
 - Calendar: it is **year 212 of 340**. The First Watch was awake in years 1 to 12, so Patch has been alone for 200 years. Earth stopped answering in year 201, eleven years ago. "328 years" is only right when somebody in year 12 looks ahead to year 340.
 - Nobody comments on the cradles before Hydroponics. Patch does so there for the first time (`hydro_nest`).
 
-## Ideas already chosen for the maps to do
-
-
 ## After the maps
 
-- [ ] Matriarch escorts on the eight old maps, spread so that the field is never quiet (new maps use `ownWaves`; check with `check_routes <id> --waves`).
-- [ ] Bump `SAVE_VERSION` in `src/game/save.ts`: furniture and new layouts strand saved towers.
+- [x] Matriarch escorts on the old maps: spread, she is never without company for more than 12 s.
+- [x] Old saves: `SAVE_VERSION` is 4 (not released before this branch) and `upgradeV3` reads the old names. A trap that no longer has its deck, wall or roof is refunded on load (`savedTowerFits` in the engine), Patch falls back to the entrance, and an alien over nothing comes in again through a gate. `__XENOCRYPT.misfitTowers()` lists standing traps that a save would refund: it must be empty.
 - [ ] Play every map first to last wave in the in-app browser: `__XENOCRYPT.deployToMap('id')`. Check the core on the minimap, the thumbnail, every gate, prop, mount and drone bay.
 - [ ] Performance pass: `--perf` prints fps, calls and triangles per shot. Aim for 100 fps, watch `corner` and `clover` (over 4 M triangles in total).
 - [ ] `npm run build`, then a review of the whole branch.

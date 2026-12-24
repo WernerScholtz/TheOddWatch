@@ -922,6 +922,8 @@ export class XenocryptEngine {
       deployToSector: (id: SectorId) => this.deployToSector(id),
       /** Straight to one map, retired or not; it also becomes the chosen map of its sector */
       deployToMap: (id: MapId) => this.deployToMap(id),
+      /** Standing defenses a save of this map would refund: must be empty on a fresh map */
+      misfitTowers: () => this.serializeActiveTowers().filter((t) => !this.savedTowerFits(t)).map((t) => [t.type, t.col, t.row]),
       /** What the prop workbench shows (`?bench=freight`, then `deployToMap('bench')`) */
       benchRows: () => benchRows,
       /** Size and cost of this map's furniture */
@@ -1451,7 +1453,8 @@ export class XenocryptEngine {
         })
       : [];
 
-    this.playerPos.set(data.playerPos[0], data.playerPos[1], data.playerPos[2]);
+    // A map rebuilt since then may have a pit where he stood: he starts at the entrance instead
+    if (this.terrain.isWalkable(data.playerPos[0], data.playerPos[2])) this.playerPos.fromArray(data.playerPos);
     this.playerPos.y = Math.max(this.playerPos.y, this.groundY(this.playerPos.x, this.playerPos.z));
     this.playerRig.root.position.copy(this.playerPos);
     this.playerYaw = data.playerYaw;
@@ -1461,7 +1464,13 @@ export class XenocryptEngine {
     this.snapCameraNextFrame = true;
 
     if (this.waveActive) {
-      for (const al of data.aliens) {
+      const gates = gatesForWave(this.activeSector, this.activeSectorWave);
+      data.aliens.forEach((al, i) => {
+        // The deck under it is gone since the map was rebuilt: it comes in again through a gate
+        if (!ALIEN_SPECIES[al.species].flying && !this.terrain.isWalkable(al.x, al.z)) {
+          this.spawnQueue.unshift({ species: al.species, strain: al.strain ?? null, spawnAt: this.waveClock, gate: gates[i % gates.length] });
+          return;
+        }
         const entity = this.spawnAlien(al.species, al.x, al.z, al.strain ?? null);
         entity.pos.y = al.y;
         entity.maxHp = Math.max(1, al.maxHp || entity.maxHp);
@@ -1475,7 +1484,7 @@ export class XenocryptEngine {
         entity.burnTimer = al.burnTimer;
         entity.rig.root.position.set(al.x, al.y, al.z);
         entity.rig.root.rotation.y = al.yaw;
-      }
+      });
     }
 
     this.radio.reset();
@@ -1680,12 +1689,8 @@ export class XenocryptEngine {
       const saved = this.savedTowers.get(nextSector.mapId);
       if (saved && saved.length > 0) {
         for (const s of saved) {
-          // Saves from before the drone doors moved or the breaches were solid may have a trap where one now stands: refund it
-          const { breaches } = this.sectorDungeon;
-          if (
-            (s.mountKind === 'wall' && (this.dungeon.droneHatches.some((h) => trapHitsBay(h, ...s.worldPos)) || breaches.blocksPoint(...s.worldPos, 0.3))) ||
-            (s.mountKind === 'floor' && breaches.refuses(s.worldPos[0], s.worldPos[2], getTowerFootprintSpec(s.type).radius * 0.8))
-          ) {
+          // Saves from before a map was rebuilt may have a trap where a wall, a pit or a drone door now is: refund it
+          if (!this.savedTowerFits(s)) {
             this.scrap += s.investedScrap;
             continue;
           }
@@ -1707,6 +1712,34 @@ export class XenocryptEngine {
     }
     this.syncPathfinder();
     this.updateBuildSurfaceVisuals();
+  }
+
+  /** Whether a trap from a save still has its deck, wall or roof on the map as it is today */
+  private savedTowerFits(s: SavedTower): boolean {
+    const [x, y, z] = s.worldPos;
+    const { breaches } = this.sectorDungeon!;
+    if (s.mountKind === 'floor') {
+      const fp = getTowerFootprintSpec(s.type);
+      return (
+        this.terrain.isWalkable(x, z) &&
+        Math.abs(this.terrain.heightAt(x, z) - y) < 0.3 &&
+        this.terrain.isLevel(sampleFootprintPoints(x, z, s.yaw, fp), 0.3) &&
+        this.terrain.propDistance(x, z, y + 0.05, y + 2.2, 0.5) > 0 &&
+        !breaches.refuses(x, z, fp.radius * 0.8)
+      );
+    }
+    if (s.mountKind === 'ceiling') {
+      if (!this.terrain.isWalkable(x, z)) return false;
+      this.raycaster.set(new THREE.Vector3(x, y - 1, z), new THREE.Vector3(0, 1, 0));
+      const above = this.raycaster.intersectObjects(this.dungeon.ceilingSurfaces, false)[0];
+      return Boolean(above) && Math.abs(above.point.y - y) < 0.4;
+    }
+    return (
+      Math.abs(this.terrain.wallDistance(x, z)) < 1.6 &&
+      y > this.groundY(x, z, y - 2) + 0.8 &&
+      !breaches.blocksPoint(x, y, z, 0.3) &&
+      !this.dungeon.droneHatches.some((h) => trapHitsBay(h, x, y, z))
+    );
   }
 
   public isSectorUnlocked(id: SectorId): boolean {
@@ -3096,7 +3129,7 @@ export class XenocryptEngine {
     this.gateKey = key;
     const used = gates.filter((g) => g.role !== 'idle').map((g) => g.number);
     this.pathfinder.setGatesInUse(used.length > 0 ? sectorGates(this.activeSector).filter((g) => used.includes(g.number)).flatMap((g) => g.tiles) : null);
-    const { breaches } = this.sectorDungeon;
+    const { breaches } = this.sectorDungeon!;
     breaches.onBurst = (site) => this.onGateBurst(site);
     const bursting = breaches.setStatus(gates, animate);
     for (const n of bursting) this.sound.playBreachOpen(sectorGates(this.activeSector)[n - 1]);
