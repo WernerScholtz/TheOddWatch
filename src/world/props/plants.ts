@@ -1,5 +1,5 @@
 import type { Samples } from './library';
-import { apple, appleTree, bamboo, birch, boxHedge, hedge, hedgeArch, palm, parlourPalm, stump, topiary, tree, willow } from './plantTrees';
+import { apple, appleTree, bamboo, birch, boxHedge, greatFig, hedge, hedgeArch, palm, parlourPalm, stump, topiary, tree, willow } from './plantTrees';
 import {
   banana, bracketFungus, cactus, creeperBurst, driftwood, duckweed, fallenLeaves, fern, glowShrooms, grassTuft, hangingVines, houseplant, ivy, ivyRail, lawn, leafDrift, log, meadow, monstera, moss,
   mushrooms, pebbles, reeds, rock, soilHeap, treeFern, waterLily,
@@ -12,6 +12,7 @@ export * from './plantWild';
 export * from './plantCrops';
 
 export const samples = (): Samples => ({
+  'great fig': greatFig(17, 1),
   'palm 5 m': palm(5, 1),
   'palm 2.4 m': palm(2.4, 2),
   'parlour palm': parlourPalm(1.8),

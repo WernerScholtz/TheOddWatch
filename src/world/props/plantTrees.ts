@@ -111,7 +111,7 @@ const SEASON: Record<Season, { colors: number[]; odd: number; oddShare: number; 
 };
 
 /** Trunk with roots that spreads into limbs, one to every clump of leaves */
-function treeFrame(m: Model, clumps: Clump[], fork: number, r0: number, color: number, r: Rnd, bend = 0.1): void {
+function treeFrame(m: Model, clumps: Clump[], fork: number, r0: number, color: number, r: Rnd, bend = 0.1, roots = 1): void {
   const lobes = 5 + Math.floor(r() * 2);
   const turn = r() * TAU;
   const head: V3 = [(r() - 0.5) * bend * fork, fork, (r() - 0.5) * bend * fork];
@@ -122,8 +122,8 @@ function treeFrame(m: Model, clumps: Clump[], fork: number, r0: number, color: n
   // Roots that run out over the ground
   for (let i = 0; i < lobes; i++) {
     const a = (i / lobes) * TAU + 0.4 + r() * 0.5;
-    const reach = r0 * (3.1 + r() * 2.2);
-    limb(m, [polar(a, r0 * 0.9, r0 * 0.85), polar(a, r0 * 1.9, r0 * 0.26), polar(a + 0.25, reach, -r0 * 0.16)], r0 * 0.34, r0 * 0.1, { color, sides: 6, kind: oakBark, grain: 1.2, smooth: 2 });
+    const reach = r0 * (1 + (2.1 + r() * 2.2) * roots);
+    limb(m, [polar(a, r0 * 0.9, r0 * 0.85), polar(a, r0 * 1.9, r0 * 0.26), polar(a + 0.25, reach, -r0 * 0.16)], r0 * 0.34 * roots, r0 * 0.1 * roots, { color, sides: 6, kind: oakBark, grain: 1.2, smooth: 2 });
   }
   const limbs = Math.min(6, Math.max(4, Math.round(clumps.length / 3)));
   const starts: Array<{ p: V3; a: number; r: number }> = [];
@@ -166,6 +166,42 @@ export const tree = prop((m, height: number = 9, season: Season = 'green', seed:
   };
   crown(m, clumps, look, r);
   m.solid(0.3 + h * 0.06, h * 0.5, 0.3 + h * 0.06);
+});
+
+/**
+ * The oldest thing on board that is alive: one fig with a trunk like a house and a crown like a roof, `height` 14 to
+ * 20 m. Its roots stand 4 m out all round. Give it a solid pillar in the floor plan; it brings none of its own.
+ */
+export const greatFig = prop((m, height: number = 17, seed: number = 1) => {
+  const r = seeded(seed + 19);
+  const h = height;
+  const clumps: Clump[] = [];
+  const ring = (n: number, y: number, rad: number, size: number, turn: number): void => {
+    for (let i = 0; i < n; i++) {
+      const s = h * size * (0.8 + r() * 0.4);
+      clumps.push({ at: polar((i / n) * TAU + turn + (r() - 0.5) * 0.4, h * rad * (0.86 + r() * 0.28), h * (y + (r() - 0.5) * 0.06)), r: [s, s * 0.62, s] });
+    }
+  };
+  ring(10, 0.6, 0.5, 0.15, r());
+  ring(7, 0.74, 0.34, 0.17, r() + 0.5);
+  ring(4, 0.87, 0.15, 0.16, r());
+  clumps.push({ at: [0, h * 0.72, 0], r: [h * 0.18, h * 0.14, h * 0.18] });
+  treeFrame(m, clumps, h * 0.33, 2.75, 0x857560, r, 0.05, 0.5);
+  // Roots that came down through the air to have a look, and stopped well above everybody's heads
+  for (let i = 0; i < 26; i++) {
+    const a = r() * TAU;
+    const d = h * (0.2 + r() * 0.34);
+    const y0 = h * (0.5 + r() * 0.06);
+    const y1 = 4.6 + r() * 2.6;
+    if (y1 > y0 - 0.6) continue;
+    limb(m, [polar(a, d, y0), polar(a + 0.02, d + 0.1, (y0 + y1) / 2), polar(a - 0.01, d + 0.04, y1)], 0.035 + r() * 0.03, 0.012, { color: 0x7a6a54, sides: 5, kind: 'wood', smooth: 2 });
+  }
+  const s = SEASON.green;
+  crown(m, clumps, {
+    colors: s.colors, odd: s.odd, oddShare: s.oddShare, coreColor: s.core, core: 0.8, coreCells: [9, 5],
+    leaf: { ...OAK_LEAF, rim: 0x8c9a46, fold: 0.22 },
+    size: 0.42, wide: 0.62, density: 5.2, light: [0.5, 1.12], sway: 0.35, wild: 0.3, hang: 0.4, stick: 0.5, spray: 5, matScale: 4,
+  }, r);
 });
 
 /** Weeping willow for the edge of a pond: a low dome of long strands that move. 5 to 9 m high. */
@@ -493,9 +529,8 @@ export function blossom(m: Model, at: V3, n: V3, size: number, petals: RGB, hear
  * Overgrown maze hedge along X, `length` metres (2 to 12). Butt them together at corners. `flower` is a petal
  * colour or null, `holes` how many worn holes one can see through, `seed` the variant.
  */
-export const hedge = prop((m, length: number = 4, height: number = 2.6, flower: number | null = null, holes: number = 0, seed: number = 1) => {
+export const hedge = prop((m, length: number = 4, height: number = 2.6, flower: number | null = null, holes: number = 0, seed: number = 1, thick: number = 0.9) => {
   const r = seeded(seed + 3 + length);
-  const thick = 0.9;
   const list = Array.from({ length: holes }, (_, i) => ({ x: ((i + 0.5) / holes - 0.5) * length + (r() - 0.5) * Math.min(1, length * 0.2), y: height * (0.36 + r() * 0.26), r: 0.24 + r() * 0.16 }));
   hedgeBody(m, { length, height, thick, holes: list, seed }, r, flower, [true, true]);
   for (let x = -length / 2 + 0.3; x < length / 2; x += 0.7) limb(m, [[x, -0.02, 0], [x + (r() - 0.5) * 0.2, 0.5, (r() - 0.5) * 0.2]], 0.035, 0.025, { color: 0x5a4a38, sides: 5, kind: 'wood', smooth: 1 });

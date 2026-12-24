@@ -290,7 +290,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       glass: windowGlassMat,
     },
     bayKeepOut,
-    { rooms: own?.rooms ?? [], without, dust: own?.dust ?? 0.6, edges: own?.edges },
+    { rooms: own?.rooms ?? [], without, dust: own?.dust ?? 0.6, edges: own?.edges, pits: own?.pits },
     track
   );
   group.add(architecture.group);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { TextureLibrary } from '../graphics/textures';
-import type { EdgeLook } from './dressing/dressing';
+import type { EdgeLook, PitLook } from './dressing/dressing';
 import { applySurface } from '../graphics/surfaces';
 import { applyDeckWear, applyWallWear, setDeckTime } from '../graphics/surfaceWear';
 import { type SectorDef, type WindowWallSpan, sectorGridToWorld } from '../game/sectors';
@@ -243,8 +243,8 @@ function pipeRun(b: MeshBuilder, seg: ChainSegment, y: [number, number], r: numb
 }
 
 /** Slowly churning liquid: two drifting noise layers with bright seams */
-function pitMaterial(fill: PitFill): THREE.ShaderMaterial {
-  const look = PIT_LOOK[fill];
+type LiquidLook = (typeof PIT_LOOK)[PitFill];
+function pitMaterial(fill: PitFill, look: LiquidLook): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
@@ -297,7 +297,7 @@ export function buildSectorArchitecture(
   /** Places the drone doorways must stay clear of */
   bayKeepOut: BayKeepOut[],
   /** What this map's dressing wants from its walls */
-  wish: { rooms: RoomWish[]; without: ReadonlySet<ShipPart>; dust: number; edges?: EdgeLook },
+  wish: { rooms: RoomWish[]; without: ReadonlySet<ShipPart>; dust: number; edges?: EdgeLook; pits?: PitLook },
   track: { geo: (g: THREE.BufferGeometry) => void; mat: (m: THREE.Material) => void; tex: (t: THREE.Texture) => void }
 ): SectorArchitecture {
   const group = new THREE.Group();
@@ -352,6 +352,8 @@ export function buildSectorArchitecture(
   applyWallWear(pipeMat, tex.noise, 1);
   applyWallWear(cliffMat, tex.noise, 1);
   const edges = wish.edges;
+  const pitLook = (fill: PitFill): LiquidLook => (fill === 'water' && wish.pits?.water) || PIT_LOOK[fill];
+  const rails = wish.pits?.rails !== false;
   if (edges) applySurface(cliffMat, edges.face, WALL_UV, track.tex);
   const seepMat = keep(
     new THREE.MeshBasicMaterial({
@@ -436,7 +438,7 @@ export function buildSectorArchitecture(
   const roofSurfaces: THREE.Object3D[] = undersides.build(mats.roofPanel, group);
   const pitMats: THREE.ShaderMaterial[] = [];
   for (const [fill, b] of pits) {
-    const m = keep(pitMaterial(fill));
+    const m = keep(pitMaterial(fill, pitLook(fill)));
     pitMats.push(m);
     b.build(m, group, false);
   }
@@ -678,10 +680,12 @@ export function buildSectorArchitecture(
       else strip(noses, seg, [top[0] - 0.02, top[1] - 0.02], 0.028, 0.135, 0.06);
       if (deep) {
         // Rail, so nobody wonders whether they can walk off here
-        strip(steels, seg, [top[0] + 0.98, top[1] + 0.98], 0.09, -0.12, 0.2);
-        strip(accents, seg, [top[0] + 0.56, top[1] + 0.56], 0.05, -0.13, 0.18);
+        if (rails) {
+          strip(steels, seg, [top[0] + 0.98, top[1] + 0.98], 0.09, -0.12, 0.2);
+          strip(accents, seg, [top[0] + 0.56, top[1] + 0.56], 0.05, -0.13, 0.18);
+        }
         const fillAt = terrain.layers[terrain.layerIndexAt((f.x0 + f.x1) / 2 + f.nx * 0.1, (f.z0 + f.z1) / 2 + f.nz * 0.1)];
-        const look = PIT_LOOK[fillAt?.fill ?? 'abyss'];
+        const look = pitLook(fillAt?.fill ?? 'abyss');
         const glow = new THREE.Color(look.glow);
         const h = Math.min(3, top[0] - base[0]);
         const { a, b: e } = seg;
@@ -695,7 +699,7 @@ export function buildSectorArchitecture(
         );
       }
     }
-    if (chain.segments[0].face.kind === 'pit') {
+    if (rails && chain.segments[0].face.kind === 'pit') {
       march(chain, 2.4, (p, seg, u) => {
         const y = seg.face.t0 + (seg.face.t1 - seg.face.t0) * u;
         posts.push(boxAt(p, -0.16, y + 0.52, 0.1, 1.04, 0.1));

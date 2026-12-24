@@ -6,29 +6,37 @@ const HUB: Pt = [40, 36];
 
 function layout() {
   const L = new LayoutBuilder();
-  L.floor('hive', 0, circle(...HUB, 7.6));
-  // West dome: pond
-  L.floor('hive', 0, circle(16, 39, 12.6), circle(4.8, 43, 3.8), path([[27, 38], [35, 36.6]], 5.6));
+  L.floor('plaza', 0, circle(...HUB, 7.6));
+  // West dome: pond, with a path round it through the grass
+  L.floor('hive', 0, circle(16, 39, 12.6), circle(4.8, 43, 3.8));
+  L.floor('plaza', 0, path([[25.4, 38.4], [35, 36.6]], 5.6), ellipse(16, 39, 9.4, 8.2));
+  L.floor('hive', 0, ellipse(16, 39, 7.8, 6.6));
   L.pit('water', -1.5, ellipse(16, 39, 6.6, 5.4));
   L.floor('bridge', 0, path(curve([[8, 33.6], [16, 39.4], [24, 43.6]]), 3.6));
   // North dome: planted hill
-  L.floor('hive', 0, circle(35, 14, 12.4), circle(31, 3.8, 3.8), path([[37.4, 25], [39, 31]], 5.6));
+  L.floor('hive', 0, circle(35, 14, 12.4), circle(31, 3.8, 3.8));
+  L.floor('plaza', 0, path([[37.4, 23.4], [39, 31]], 5.6), circle(35, 14.4, 9.6));
+  L.floor('smelter', 0, circle(35, 14.4, 7.3));
   L.floor('cryo', 2.4, circle(35, 14.4, 6.2));
   L.stairs('bridge', 0, 2.4, spoke(35, 14.4, 200, 10, 5.4), 3.8);
   L.stairs('bridge', 0, 2.4, spoke(35, 14.4, 60, 10, 5.4), 3.8);
-  // East dome: hedge maze
-  L.floor('hive', 0, circle(65, 30, 12.6), circle(76.6, 25.8, 3.8), path([[53.4, 33], [45, 35]], 5.6));
-  L.solid(arcBand(65, 30, 8, 1.2, 100, 235), 1.8);
-  L.solid(arcBand(65, 30, 8, 1.2, 280, 415), 1.8);
-  L.solid(circle(65, 30, 2.2), 1.8);
+  // East dome: hedge maze, two rings with their gaps turned away from each other
+  L.floor('hive', 0, circle(65, 30, 12.6), circle(76.6, 25.8, 3.8));
+  L.floor('plaza', 0, path([[53.4, 33], [45, 35]], 5.6), circle(65, 30, 10.6));
+  L.solid(arcBand(65, 30, 8, 0.44, 104, 232), 2.2);
+  L.solid(arcBand(65, 30, 8, 0.44, 284, 412), 2.2);
+  L.solid(arcBand(65, 30, 4.7, 0.44, 200, 340), 2.2);
+  L.solid(arcBand(65, 30, 4.7, 0.44, 20, 160), 2.2);
+  L.solid(circle(65, 30, 1.1), 1);
   // Garden walks from dome to dome
-  L.floor('hive', 0, path(curve([[13, 28.6], [15, 21], [24, 17]]), 4));
-  L.floor('hive', 0, path(curve([[45.6, 10.4], [55, 11.6], [61, 19]]), 4));
+  L.floor('plaza', 0, path(curve([[13, 28.6], [15, 21], [25.4, 16.6]]), 4));
+  L.floor('plaza', 0, path(curve([[44.4, 10.8], [55, 11.6], [61, 20.2]]), 4));
   // Stem and root sanctum
-  L.floor('hive', 0, path(curve([[40, 41], [42.6, 49], [40.4, 56]]), 6.6));
+  L.floor('plaza', 0, path(curve([[40, 41], [42.6, 49], [40.4, 56]]), 6.6));
   L.floor('sanctum', 2.4, ellipse(40, 67.6, 9.4, 7));
   L.stairs('sanctum', 0, 2.4, [[40.4, 55.6], [40, 62]], 6);
-  L.solid(circle(...HUB, 1.9), 7);
+  // The old fig: its trunk is a pillar of the ship by now
+  L.solid(circle(...HUB, 0.74), 1);
   return L.build();
 }
 

@@ -15,6 +15,14 @@ export interface EdgeLook {
   glow?: number;
 }
 
+/** Water, lava or nothing at all below the edge, where it should not look like the sector's own */
+export interface PitLook {
+  /** Colours of the water: far down, where it catches the light, and what it throws on the walls */
+  water?: { deep: number; bright: number; glow: number; flow: number };
+  /** False for banks one can see are banks. Pits still stop everybody who should be stopped. */
+  rails?: boolean;
+}
+
 /** What a map looks like: its walls, its rooms, its furniture and whatever happened there */
 export interface Dressing {
   /** Rooms behind the walls, to look into. Fill them in `dress` with `stage.room(id, ...)`. */
@@ -28,6 +36,7 @@ export interface Dressing {
   ceiling?: SurfaceLook;
   /** Terrace walls and steps; without it they are the ship's dark steel with light strips */
   edges?: EdgeLook;
+  pits?: PitLook;
   /** Light, haze and colour grade where they differ from the sector's */
   mood?: Partial<SectorMood>;
   /** 0 = somebody still dusts, 1 = nobody has for two hundred years. Default 0.6. */
