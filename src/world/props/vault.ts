@@ -1,5 +1,6 @@
 import { M } from '../stage/matter';
 import { type V3, prop } from '../stage/model';
+import { print as inkPrint } from '../stage/prints';
 import { FONT, text } from '../stage/prints';
 import type { Samples } from './library';
 import { blob, dice, mark, noise, sharedPrint, strand, tone } from './organic';
@@ -352,6 +353,33 @@ export const reelTapeRecorder = prop((m) => {
   m.tube([[-0.12, 0.92, 0.09], [-0.05, 0.85, 0.11], [0.05, 0.85, 0.11], [0.12, 0.92, 0.09]], 0.004, M.rubber(0x281c18), { sides: 5 });
   m.cyl(0.01, 0.012, M.glow(0x74e8a4, 1.8, 'pulse'), { at: [0.17, 0.86, 0.105], rot: [76, 0, 0], sides: 8 });
   m.solid(0.6, 1.16, 0.48);
+});
+
+const TALLY = inkPrint('vault-tally', 768, 420, (g, w, h, rnd) => {
+  g.clearRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(40,44,50,0.82)';
+  g.lineCap = 'round';
+  // Two hundred and eleven, straight at first
+  for (let i = 0; i < 211; i++) {
+    const group = Math.floor(i / 5);
+    const x = 24 + (group % 11) * 66;
+    const y = 26 + Math.floor(group / 11) * 92;
+    const loose = 1 + i / 70;
+    g.lineWidth = 2.4 + rnd() * 1.4;
+    g.beginPath();
+    if (i % 5 < 4) {
+      g.moveTo(x + (i % 5) * 11 + (rnd() - 0.5) * loose, y + (rnd() - 0.5) * 3 * loose);
+      g.lineTo(x + (i % 5) * 11 + (rnd() - 0.5) * 3 * loose, y + 54 + (rnd() - 0.5) * 4 * loose);
+    } else {
+      g.moveTo(x - 8, y + 42 + (rnd() - 0.5) * 4 * loose);
+      g.lineTo(x + 42, y + 10 + (rnd() - 0.5) * 4 * loose);
+    }
+    g.stroke();
+  }
+});
+/** Days, in pencil on a white wall, 2.6 m wide, centred on y = 0. They stop. */
+export const pencilTallies = prop((m) => {
+  m.print(TALLY, 2.6, 1.42, { at: [0, 0, 0.004] });
 });
 
 export const samples = (): Samples => ({

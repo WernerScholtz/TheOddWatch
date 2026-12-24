@@ -4,17 +4,18 @@ import { FACING, group, ownWaves, type MapSpec } from './spec';
 /** Xenocrypt: a burrow nest. No front line: chambers and burrows on every side of the core, and short walks. */
 function layout() {
   const L = new LayoutBuilder();
-  const room = (h: number, c: number, r: number, rx: number, ry: number) => L.floor(h ? 'hive' : 'cryo', h, ellipse(c, r, rx, ry));
+  /** Dug by the hive, or a hall of the company that it broke into (`white`) */
+  const room = (h: number, c: number, r: number, rx: number, ry: number, white = false) => L.floor(white ? 'cryo' : 'hive', h, ellipse(c, r, rx, ry));
   room(4.8, 9, 14, 6, 5);
-  room(4.8, 30, 7, 6.4, 4.6);
+  room(4.8, 30, 7, 6.4, 4.6, true);
   room(2.4, 23, 22, 7, 5.4);
   room(2.4, 10, 36, 5.8, 6.8);
   room(0, 27, 41, 7, 6);
   room(2.4, 72, 16, 6, 5.4);
   room(2.4, 41, 58, 7, 4.8);
   room(2.4, 68, 50, 6.4, 5.4);
-  room(0, 61, 35, 5, 6.4);
-  room(2.4, 52, 9, 5.4, 4.2);
+  room(0, 61, 35, 5, 6.4, true);
+  room(2.4, 52, 9, 5.4, 4.2, true);
   L.floor('sanctum', 0, ellipse(45, 27, 10.4, 9.4));
   L.pit('goo', -4, path(curve([[39, 21], [44.6, 19.6], [50.6, 22]]), 2.4), ellipse(41, 32.6, 2.6, 1.8));
   // Burrows
