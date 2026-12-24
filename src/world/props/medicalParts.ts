@@ -179,3 +179,60 @@ export function pillPrint(m: Model, ref: PrintRef, half: number, r: number, at: 
 
 /** Fine fabric: linen, felt, pyjamas, upholstery. `M.cloth` has a coarse weave and is for knitted things. */
 export const linen = (color: THREE.ColorRepresentation, over: Partial<Matter> = {}): Matter => M.paper(color, { rough: 0.95, wear: 0.3, ...over });
+
+/**
+ * Cloth laid over a bed of width `w` and top height `y`, from `z0` at the foot to `z1` at the head. It hangs `drop`
+ * down both sides, and `front` down the foot. `crumple` 0 is hospital corners, 1 is somebody who overslept.
+ */
+export function drape(m: Model, w: number, y: number, z0: number, z1: number, drop: number, mat: Matter, opts: { front?: number; crumple?: number; seed?: number; nu?: number; nv?: number } = {}): void {
+  const front = opts.front ?? 0;
+  const mess = opts.crumple ?? 0;
+  const k = opts.seed ?? 1;
+  const [nu, nv] = [opts.nu ?? 22, opts.nv ?? 18];
+  const full = w / 2 + drop;
+  const long = z0 - z1 + front;
+  m.surface(
+    nu,
+    nv,
+    (u, v) => {
+      const s = (u - 0.5) * 2 * full;
+      const t = v * long;
+      const over = Math.max(0, Math.abs(s) - w / 2);
+      const foot = Math.max(0, front - t);
+      const wave = Math.sin(t * 21 + k) * 0.5 + Math.sin(t * 13 + k * 2.3) * 0.5;
+      const ruck = mess * (0.02 * Math.sin(s * 19 + t * 11 + k) + 0.028 * Math.abs(Math.sin(t * 9 - s * 7 + k * 1.7)) + 0.012 * Math.sin(s * 41 - t * 23));
+      const x = Math.sign(s) * (Math.min(Math.abs(s), w / 2) + 0.006 + Math.min(over, 0.02) + (over > 0 ? 0.014 * wave * Math.min(1, over * 8) : 0));
+      const z = z0 - Math.max(0, t - front) + (foot > 0 ? 0.012 + 0.01 * Math.sin(s * 17 + k) * Math.min(1, foot * 8) : 0);
+      return [x, y + 0.006 + Math.max(0, ruck) * (over > 0 || foot > 0 ? 0.3 : 1) - Math.max(over, foot) - Math.min(over, foot) * 0.25, z];
+    },
+    mat,
+    { leaf: true, size: [full * 2, long] }
+  );
+}
+
+/** Pillow lying on y = 0, `w` x `d`; `dent` 0..1 where a head has been */
+export const pillow = prop((m, w: number, d: number, dent: number, color: number) => {
+  const c = linen(color);
+  for (const s of [1, -1]) {
+    m.surface(14, 10, (u, v) => {
+      const x = (u - 0.5) * 2;
+      const z = (v - 0.5) * 2 * s;
+      const puff = Math.pow(Math.max(0, (1 - x * x) * (1 - z * z)), 0.4);
+      const hole = s > 0 ? dent * 0.06 * Math.exp(-(x * x * 6 + z * z * 5)) : 0;
+      return [(x * w * (1 - 0.05 * (1 - Math.abs(z)))) / 2, 0.055 + s * 0.055 * puff - hole, (-z * d * (1 - 0.06 * (1 - Math.abs(x)))) / 2];
+    }, c, { size: [w, d] });
+  }
+});
+
+/** Wire-spoked wheel in the Y, Z plane, centre at the origin, `r` its radius */
+export const spokeWheel = prop((m, r: number) => {
+  const ring = (rad: number, thick: number, x: number, mat: Matter, sides: number) => m.tube(Array.from({ length: 20 }, (_, i): V3 => [x, Math.cos(i * 0.31416) * rad, Math.sin(i * 0.31416) * rad]), thick, mat, { closed: true, segments: 36, sides });
+  ring(r - 0.014, 0.015, 0, M.rubber(0x25282a, { wear: 0.7 }), 7);
+  ring(r - 0.032, 0.008, 0, M.steel(WARD.chrome), 5);
+  m.cyl(0.026, 0.07, M.steel(WARD.chrome), { at: [0.035, 0, 0], rot: [0, 0, 90], sides: 12 });
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    const b = a + (i % 2 ? 0.35 : -0.35);
+    m.tube([[i % 2 ? 0.024 : -0.024, Math.cos(b) * 0.022, Math.sin(b) * 0.022], [0, Math.cos(a) * (r - 0.034), Math.sin(a) * (r - 0.034)]], 0.0016, M.steel(WARD.chrome), { sides: 3 });
+  }
+});
