@@ -183,15 +183,16 @@ export function folded(m: Model, line: V2[], h: number, mat: Matter, opts: Pose 
  * and long boards needs about 3, or its rings look like a topographic map.
  */
 export function grain(m: Model, fine: number, build: () => void, turn = false): void {
-  const g = m.parts.solid;
-  const from = g.verts;
+  const from = [m.parts.solid.verts, m.parts.leaf.verts];
   build();
-  for (let i = from; i < g.verts; i++) {
-    const u = g.uv[i * 2] * (turn ? fine : fine * 0.45);
-    const v = g.uv[i * 2 + 1] * (turn ? fine * 0.45 : fine);
-    g.uv[i * 2] = turn ? v : u;
-    g.uv[i * 2 + 1] = turn ? u : v;
-  }
+  [m.parts.solid, m.parts.leaf].forEach((g, k) => {
+    for (let i = from[k]; i < g.verts; i++) {
+      const u = g.uv[i * 2] * (turn ? fine : fine * 0.45);
+      const v = g.uv[i * 2 + 1] * (turn ? fine * 0.45 : fine);
+      g.uv[i * 2] = turn ? v : u;
+      g.uv[i * 2 + 1] = turn ? u : v;
+    }
+  });
 }
 
 /** Zigzag line for `folded`: container walls, roof sheets, roller doors. Flat at both ends. */
@@ -290,7 +291,7 @@ export function stencil(rows: Array<[string, number]>, w: number, h: number, col
 }
 
 /** Black and amber stripes, worn, for a strip `w` by `h` metres */
-export function hazard(m: Model, w: number, h: number, pose: Pose = {}, color = '#b98a22'): void {
+export function hazard(m: Model, w: number, h: number, pose: Pose & { bend?: number } = {}, color = '#b98a22'): void {
   const long = Math.max(w, h);
   const short = Math.min(w, h);
   const n = Math.min(16, Math.max(1, Math.round(long / short)));

@@ -4,7 +4,7 @@
  * reports console errors and render cost. See `--help`.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -64,52 +64,23 @@ const BROWSERS = [
 ].filter(Boolean);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-/**
- * A few cameras per machine, shared by every checkout: more of them only make each other slow. Each slot keeps its
- * browser profile, so shaders compiled once load from its cache next time.
- */
-const SLOTS = Number(process.env.SHOOT_SLOTS ?? 3);
-const slotDir = (i) => join(tmpdir(), `oddwatch-shoot-slot-${i}`);
-function tryClaim(i) {
-  const lock = join(slotDir(i), 'lock');
-  mkdirSync(slotDir(i), { recursive: true });
-  try {
-    writeFileSync(lock, String(process.pid), { flag: 'wx' });
-    return true;
-  } catch {
-    try {
-      process.kill(Number(readFileSync(lock, 'utf8')), 0);
-    } catch {
-      // Whoever had it is gone
-      rmSync(lock, { force: true });
-    }
-    return false;
-  }
-}
-async function claimSlot() {
-  for (let n = 0; ; n++) {
-    for (let i = 0; i < SLOTS; i++) if (tryClaim(i)) return i;
-    if (n === 4) console.log('waiting for another camera to finish');
-    await sleep(250 + Math.random() * 250);
-  }
-}
-const slot = await claimSlot();
+const profile = mkdtempSync(join(tmpdir(), 'oddwatch-shoot-'));
 const port = 20000 + Math.floor(Math.random() * 30000);
 const browser = spawn(
   BROWSERS[0],
   [
-    '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${join(slotDir(slot), 'profile')}`, `--window-size=${W},${H}`,
-    '--use-gl=angle', '--use-angle=metal', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars',
-    // Frames as fast as they come only where they are counted
-    ...(opt.perf ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []),
-    'about:blank',
+    '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${W},${H}`,
+    '--use-gl=angle', '--use-angle=metal', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--mute-audio',
+    '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars', 'about:blank',
   ],
   { stdio: 'ignore' }
 );
 const done = (code) => {
   browser.kill('SIGKILL');
   setTimeout(() => {
-    rmSync(join(slotDir(slot), 'lock'), { force: true });
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {}
     process.exit(code);
   }, 300);
 };
@@ -166,8 +137,6 @@ try {
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-  // The profile is kept, the saved game is not
-  await send('Storage.clearDataForOrigin', { origin: new URL(opt.url).origin, storageTypes: 'local_storage,indexeddb' });
   await send('Page.navigate', { url: opt.url });
   for (let i = 0; ; i++) {
     if (await run('return !!window.__XENOCRYPT').catch(() => false)) break;
