@@ -305,6 +305,9 @@ export interface WallBay extends WallFrame {
   core: number;
   /** Under a tunnel roof */
   roofed: boolean;
+  /** The wall it belongs to, and the middle of the bay along it (metres) */
+  run: WallRun;
+  s: number;
 }
 
 export class Stage {
@@ -387,7 +390,7 @@ export class Stage {
       for (const b of run.bays(bayWidth)) {
         const hive = Math.min(...this.breaches.map((g) => Math.hypot(g.x - b.x, g.z - b.z)));
         const roofed = this.terrain.ceilingAt(b.x + b.nx * 0.6, b.z + b.nz * 0.6) < this.terrain.ceilingY;
-        const bay: WallBay = { ...b, hive, core: Math.hypot(b.x - cx, b.z - cz), roofed };
+        const bay: WallBay = { ...b, run, hive, core: Math.hypot(b.x - cx, b.z - cz), roofed };
         style(bay, new WallSpot(this, bay));
       }
     }
