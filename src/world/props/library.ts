@@ -22,6 +22,8 @@ import { samples as patch } from './patch';
 import { samples as people } from './people';
 import { samples as plants } from './plants';
 import { samples as posters } from './posters';
+import { samples as quarters } from './quarters';
+import { samples as scraps } from './scrapAnimals';
 import { samples as speakers } from './speaker';
 import { samples as street } from './street';
 import { samples as vault } from './vault';
@@ -46,6 +48,8 @@ export const LIBRARIES: Record<string, Library> = {
   office: { samples: office },
   patch: { samples: patch },
   people: { samples: people },
+  quarters: { samples: quarters },
+  scraps: { samples: scraps },
   sleepers: { samples: sleepers },
   speaker: { samples: speakers },
   vault: { samples: vault },
