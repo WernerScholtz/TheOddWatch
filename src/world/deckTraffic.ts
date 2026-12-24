@@ -31,7 +31,7 @@ export function bakeDeckTraffic(terrain: SectorTerrain, sector: SectorDef, w: nu
   }
 
   // Cheapest way to the core from everywhere, and the neighbour it goes through
-  const far = new Float32Array(n).fill(Infinity);
+  const far = new Float64Array(n).fill(Infinity);
   const next = new Int32Array(n).fill(-1);
   const heap: Array<[number, number]> = [];
   const push = (d: number, i: number): void => {
@@ -78,7 +78,7 @@ export function bakeDeckTraffic(terrain: SectorTerrain, sector: SectorDef, w: nu
         if (!cost[j] || Math.abs(high[j] - high[i]) > MAX_STEP_UP + step * 0.5) continue;
         if (dc && dr && (!cost[r * w + c1] || !cost[r1 * w + c])) continue;
         const e = d + ((cost[i] + cost[j]) / 2) * (dc && dr ? 1.4142 : 1);
-        if (e < far[j]) {
+        if (e + 1e-6 < far[j]) {
           far[j] = e;
           next[j] = i;
           push(e, j);
