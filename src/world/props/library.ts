@@ -15,6 +15,7 @@ import { samples as speakers } from './speaker';
 import { samples as vault } from './vault';
 import { samples as garden } from './garden';
 import { samples as plants } from './plants';
+import { samples as freight } from './freight';
 
 /** What a prop file shows on the workbench: single props by name, or a small scene. `width` in metres for scenes. */
 export type Samples = Record<string, Model | { width: number; build: (s: Spot) => void }>;
@@ -41,4 +42,5 @@ export const LIBRARIES: Record<string, Library> = {
   vault: { samples: vault },
   garden: { samples: garden },
   plants: { samples: plants },
+  freight: { samples: freight },
 };
