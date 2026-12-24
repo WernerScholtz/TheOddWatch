@@ -12,6 +12,7 @@ export * from './ceilingsLamps';
 export { type SkyMood, type SkyOptions, skyCeiling } from './ceilingsSky';
 export { type GlassRoofOptions, glassRoof } from './ceilingsGlass';
 export { type DuctOptions, type TrussOptions, ductCeiling, trussCeiling } from './ceilingsIron';
+export { type SlabOptions, slabCeiling } from './ceilingsSlab';
 export { type VaultOptions, vaultCeiling } from './ceilingsVault';
 export type { CeilingOptions, Underside } from './ceilingsPlan';
 
