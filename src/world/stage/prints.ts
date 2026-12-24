@@ -13,6 +13,16 @@ export interface PrintRef {
 /** Defines a print. Transparent wherever nothing is drawn. */
 export const print = (key: string, w: number, h: number, draw: PrintRef['draw']): PrintRef => ({ key, w, h, draw });
 
+/** Family of prints that depend on a number or a word: each one is made once, or the atlas fills up with copies of it */
+export const printsBy = <K>(make: (k: K) => PrintRef): ((k: K) => PrintRef) => {
+  const made = new Map<K, PrintRef>();
+  return (k) => {
+    let p = made.get(k);
+    if (!p) made.set(k, (p = make(k)));
+    return p;
+  };
+};
+
 /** Font stacks that exist on every desktop */
 export const FONT = {
   /** Ship signage */
@@ -26,7 +36,8 @@ export const FONT = {
 } as const;
 
 const PAD = 6;
-const WIDTH = 2048;
+/** Two sheets' worth of prints is where the narrow atlas would grow taller than a texture may be */
+const widthFor = (area: number): number => (area > 9e6 ? 4096 : 2048);
 
 export interface PrintAtlas {
   texture: THREE.CanvasTexture;
@@ -40,6 +51,7 @@ export interface PrintAtlas {
 export function buildAtlas(refs: PrintRef[]): PrintAtlas {
   const sorted = [...refs].sort((a, b) => b.h - a.h || b.w - a.w);
   const at = new Map<PrintRef, [number, number]>();
+  const WIDTH = widthFor(refs.reduce((n, p) => n + (p.w + PAD) * (p.h + PAD), 0));
   let x = PAD;
   let y = PAD;
   let row = 0;
@@ -53,7 +65,8 @@ export function buildAtlas(refs: PrintRef[]): PrintAtlas {
     x += p.w + PAD;
     row = Math.max(row, p.h);
   }
-  const height = Math.max(64, Math.min(8192, THREE.MathUtils.ceilPowerOfTwo(y + row + PAD)));
+  const height = Math.min(8192, Math.ceil((y + row + PAD) / 128) * 128);
+  if (y + row + PAD > height) console.warn(`Prints of this map do not fit in the atlas: ${y + row + PAD} of ${height} px. The smallest ones are lost.`);
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
   canvas.height = height;

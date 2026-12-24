@@ -1,5 +1,6 @@
 import type { Model } from '../stage/model';
 import type { Spot, Stage } from '../stage/stage';
+import * as berths from '../walls/berths';
 import * as burrow from '../walls/burrow';
 import * as ceilings from '../walls/ceilings';
 import * as clinic from '../walls/clinic';
@@ -14,6 +15,7 @@ import { samples as command } from './command';
 import { samples as plaza } from './plaza';
 import { samples as rink } from './rink';
 import { samples as shops } from './shops';
+import * as coil from './coil';
 import { samples as sleepers } from './cryo';
 import { samples as damage } from './damage';
 import { samples as freight } from './freight';
@@ -75,6 +77,8 @@ export const LIBRARIES: Record<string, Library> = {
   'walls-freight': { samples: freightWalls.samples, walls: freightWalls.walls },
   'walls-greenhouse': { samples: greenhouse.samples, walls: greenhouse.greenhouseWalls },
   ceilings: { samples: ceilings.samples, walls: ceilings.walls },
+  coil: { samples: coil.samples },
+  'walls-berths': { samples: berths.samples },
   'walls-burrow': { samples: burrow.samples, walls: burrow.walls },
   markings: { samples: markings },
 };

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { M, type Matter, TINT } from '../stage/matter';
 import { Model, type V3, arc, prop, roundRect } from '../stage/model';
-import { FONT, print, scuff, text } from '../stage/prints';
+import { FONT, print, printsBy, scuff, text } from '../stage/prints';
 import type { Samples } from './library';
 import { type V2, WARD, brass, castor, cellPrint, crescent, frosted, hang, linen } from './medicalParts';
 import { plushRabbit } from './sleeper';
@@ -14,7 +14,7 @@ const ice = (over: Partial<Matter> = {}): Matter => M.stone(ICE, { rough: 0.55, 
 // ------------------------------------------------------------------ frost and ice
 
 /** Frost on the deck, round, 384 px: lay it 1 to 3 m wide. Two patterns. */
-export const floorFrost = (n: 0 | 1) =>
+export const floorFrost = printsBy((n: 0 | 1) =>
   print(`frost-floor-${n}`, 384, 384, (g, w, h, rnd) => {
     for (let i = 0; i < 60; i++) {
       const a = rnd() * 6.283;
@@ -32,7 +32,8 @@ export const floorFrost = (n: 0 | 1) =>
       const d = w * (0.1 + rnd() * 0.24);
       return [w / 2 + Math.cos(a) * d, h / 2 + Math.sin(a) * d, a + (rnd() - 0.5) * 1.6, 14 + rnd() * 40];
     });
-  });
+  })
+);
 
 /** Frost that grows from one corner of a pane, 256 px, bottom left */
 export const glassFrost = print('frost-corner', 256, 256, (g, w, h, rnd) => {
@@ -323,7 +324,7 @@ export const aisleSign = prop((m, aisle: number, line: string) => {
 });
 
 /** Aisle number painted on the deck, 320 px, lay it 1.6 to 3 m wide */
-export const aislePaint = (n: number) =>
+export const aislePaint = printsBy((n: number) =>
   print(`aisle-paint-${n}`, 320, 320, (g, w, h, rnd) => {
     g.strokeStyle = '#b9c4c6';
     g.lineWidth = 14;
@@ -332,7 +333,8 @@ export const aislePaint = (n: number) =>
     g.stroke();
     text(g, String(n), w / 2, h * 0.7, 190, '#b9c4c6', { align: 'center', maxW: w - 80 });
     scuff(g, w, h, rnd, 0.9);
-  });
+  })
+);
 
 const quiet = print('quiet-please', 384, 288, (g, w, h) => {
   g.fillStyle = '#1b2c3a';
@@ -837,6 +839,12 @@ export const sleepConsole = prop((m) => {
   m.lathe([[0, 0], [0.045, 0], [0.045, 0.02], [0.012, 0.03]], M.cast(0x3a3a38), { at: [0.36, 0.925, 0.2], sides: 14 }).tube([[0.36, 0.95, 0.2], [0.36, 1.08, 0.19], [0.355, 1.13, 0.23]], 0.007, M.steel(WARD.chrome)).cyl(0.02, 0.05, M.steel(0x5a6062), { at: [0.355, 1.12, 0.22], rot: [55, 0, 0], sides: 10 });
   m.plate(crescent(0.055), 0.014, brass(), { at: [0, 0.5, 0.198] });
   for (const s of [-1, 1]) for (let i = 0; i < 6; i++) m.box(0.26, 0.012, 0.02, dark, { at: [s * 0.36, 0.3 + i * 0.05, 0.19], rot: [-30, 0, 0], bevel: 0.003 });
+  // Its back is what most people see of it: service panel, warm air, and the cables into the deck
+  m.box(0.98, 0.62, 0.02, M.paint(0x7f9093, { wear: 0.5 }), { at: [0, 0.18, -0.268], bevel: 0.01 });
+  for (let i = 0; i < 7; i++) m.box(0.62, 0.018, 0.016, dark, { at: [-0.1, 0.94 + i * 0.05, -0.27], rot: [28, 0, 0], bevel: 0.003 });
+  for (const x of [-0.45, 0.45]) for (const y of [0.24, 0.72]) m.cyl(0.012, 0.012, M.steel(WARD.chrome), { at: [x, y, -0.275], rot: [-90, 0, 0], sides: 6 });
+  m.box(0.09, 0.05, 0.02, M.glow(0x2f9a58, 0.9, 'pulse'), { at: [0.42, 1.2, -0.268], bevel: 0.006 });
+  m.tube([[0.3, 0.3, -0.27], [0.32, 0.14, -0.4], [0.36, 0.02, -0.5], [0.6, 0.02, -0.72]], 0.024, M.rubber(0x24292c), { sides: 6, segments: 8 }).tube([[0.2, 0.3, -0.27], [0.18, 0.1, -0.38], [0.1, 0.018, -0.46], [-0.1, 0.018, -0.8]], 0.018, M.rubber(0x4a2a24), { sides: 6, segments: 8 });
   m.solid(1.24, 1.42, 0.56);
   m.light([0, 1.25, 0.6], 0x7ff0a0, 0.6, 2.6);
 });

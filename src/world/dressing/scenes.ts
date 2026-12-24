@@ -185,3 +185,32 @@ export function along(stage: Stage, tiles: Array<[number, number]>, step: number
     cb(stage.spot(col, row, yaw), k, k === n - 1);
   }
 }
+
+/**
+ * Lays something without a gap along a line of tiles, up and down stairs: a rail, a hose, a scarf. `cb` gets a spot at
+ * the start of every piece with X along the way, the length of the piece, and how much it climbs (for `roll`).
+ * `lift(s)` raises the line above the deck, `s` from 0 at the start to 1 at the end.
+ */
+export function follow(stage: Stage, tiles: Array<[number, number]>, step: number, cb: (p: { s: Spot; y: number; len: number; climb: number; i: number; n: number }) => void, lift: (s: number) => number = () => 0): void {
+  const pts = tiles.map(([c, r]) => sectorGridToWorld(stage.map, c, r));
+  const at: number[] = [0];
+  for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const total = at[at.length - 1];
+  const n = Math.max(1, Math.round(total / step));
+  let j = 1;
+  const line = Array.from({ length: n + 1 }, (_, k) => {
+    const d = (k * total) / n;
+    while (j < pts.length - 1 && at[j] < d) j++;
+    const t = (d - at[j - 1]) / (at[j] - at[j - 1]);
+    const x = pts[j - 1][0] + (pts[j][0] - pts[j - 1][0]) * t;
+    const z = pts[j - 1][1] + (pts[j][1] - pts[j - 1][1]) * t;
+    return { x, z, deck: stage.deckAt(x, z), lift: lift(k / n), col: tiles[j - 1][0] + (tiles[j][0] - tiles[j - 1][0]) * t, row: tiles[j - 1][1] + (tiles[j][1] - tiles[j - 1][1]) * t };
+  });
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [line[i], line[i + 1]];
+    const flat = Math.hypot(b.x - a.x, b.z - a.z);
+    const rise = b.deck + b.lift - a.deck - a.lift;
+    const yaw = (Math.atan2(-(b.z - a.z), b.x - a.x) * 180) / Math.PI;
+    cb({ s: stage.spot(a.col, a.row, yaw), y: a.lift, len: Math.hypot(flat, rise), climb: (Math.atan2(rise, flat) * 180) / Math.PI, i, n });
+  }
+}

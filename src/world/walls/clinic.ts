@@ -689,6 +689,9 @@ export interface ClinicOptions {
   lamps?: [number, number];
 }
 
+/** Deals ground floor modules of this style, for other styles that want a few of them */
+export const clinicMain = (rnd: () => number): ((b: Bay) => ClinicMod | null) => dealer<ClinicMod>(rnd, MAIN_MODULES, 6);
+
 /** Chilled tiled hospital and cryo-vault wall style for Cryo Med-Bay and The Coil */
 export function clinicWalls(stage: Stage, opts: ClinicOptions = {}): void {
   const rnd = stage.rnd;

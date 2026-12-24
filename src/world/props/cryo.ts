@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { M, type Matter, TINT } from '../stage/matter';
 import { type Model, type V3, arc, prop, roundRect } from '../stage/model';
-import { FONT, print, text } from '../stage/prints';
+import { FONT, print, printsBy, text } from '../stage/prints';
 import { samples as deck } from './cryoDeck';
 import type { Samples } from './library';
 import { type PillRow, WARD, brass, castor, cellPrint, frosted, patchNote, pillDome, pillPrint, pillShell } from './medicalParts';
@@ -170,7 +170,7 @@ const crack = print('pod-crack', 256, 640, (g, w, _h, rnd) => {
 });
 
 /** Rows of berth numbers, 8 x 8 on one sheet */
-const berths = print('pod-berths', 768, 384, (g, w, h) => {
+export const berths = print('pod-berths', 768, 384, (g, w, h) => {
   for (let i = 0; i < 64; i++) {
     const x = (i % 8) * (w / 8);
     const y = Math.floor(i / 8) * (h / 8);
@@ -180,8 +180,16 @@ const berths = print('pod-berths', 768, 384, (g, w, h) => {
   }
 });
 
+/** How a pod seen from afar is lit: its own warm lamp, the cold light of the deep decks, or turned down for the night */
+export type Sleep = 'warm' | 'cool' | 'deep';
+const SLEEP = {
+  warm: { glow: 0.42, glowMode: 'steady', tint: 0xd8d0c4 },
+  cool: { glow: 0.34, glowMode: 'steady', tint: 0x7fb4d4 },
+  deep: { glow: 0.1, glowMode: 'steady', tint: 0x6a8494 },
+} as const;
+
 /** The same window seen from across the hall: a sleeper drawn behind frost, for pods too far away to model */
-const farWindow = (n: number) =>
+const farWindow = printsBy((n: number) =>
   print(`pod-far-${n}`, 128, 304, (g, w, h) => {
     const look = [
       ['#8a6044', '#1c1511', '#74453c', '#9a8a70'], ['#a8866c', '#8f8d88', '#465a6a', '#8d9088'], ['#573a2b', '#15110d', '#8a6a38', '#5a4028'],
@@ -235,7 +243,8 @@ const farWindow = (n: number) =>
       g.roundRect(grow, grow, w - grow * 2, h - grow * 2, w / 2 - grow);
       g.stroke();
     }
-  });
+  })
+);
 
 // ------------------------------------------------------------------ the pod, in parts
 
@@ -454,6 +463,18 @@ export const crackedPod = prop((m, color: number) => {
 
 const brokenFittings = prop((m) => podFittings(m, 6, 'hero', false));
 
+/** Shut, dark and spotless: the light was never on. The name plate has been unscrewed, and somebody kept the four holes. */
+export const unnamedPod = prop((m) => {
+  const color = 0x878c90;
+  m.add(plinth(color));
+  const at: V3 = [0, 0.2, 0.06];
+  m.add(podTub(color, 'hero', 0), { at }).add(mattress(0), { at }).add(podLid(color, 'hero', 0, 0.3, false), { at });
+  m.box(0.34, 0.13, 0.004, M.paint(0x9aa0a4, { wear: 0.05 }), { at: [0.09, 0.2 + 0.13, 0.4], bevel: 0 });
+  for (const [x, y] of [[-0.05, 0.15], [0.23, 0.15], [-0.05, 0.245], [0.23, 0.245]] as const) m.cyl(0.007, 0.003, M.paint(0x101214), { at: [x, 0.2 + y, 0.402], rot: [90, 0, 0], sides: 8, bevel: 0 });
+  podManifold(m);
+  m.solid(1, 2.4, 0.6, [0, 0, 0.3]);
+});
+
 /** Small pod for a child, on a low plinth with a step. `who` 9 to 11 (9 is Pim). `drawings` tapes crayon pictures round it. */
 export const childPod = prop((m, who: number, color: number, drawings: boolean) => {
   const k = 0.8;
@@ -647,11 +668,14 @@ const vintage = print('pod-vintage', 320, 80, (g, w, h) => {
 export const BERTH = { w: 1.08, h: 2.36 } as const;
 
 /** Flat pod for far away: a shell of a few triangles with a drawn window, 0.2 m deep */
-const farPod = prop((m, n: number, color: number) => {
-  pillShell(m, HALF, [[R, 0], [R, 0.14], [0.42, 0.19], [0.362, 0.19, WH, WL], [0.34, 0.165, WH, WL]], M.paint(color, { wear: 0.35, rough: 0.36, metal: 0.1 }), { at: [0, MID, 0], ends: 8 });
-  pillPrint(m, farWindow(n % 6), WH, 0.345, [0, MID + WL, 0.17], { glow: 0.4, glowMode: 'steady', tint: 0xd8d0c4 });
+export const farPod = prop((m, n: number, color: number, sleep: Sleep = 'warm', distant = false) => {
+  const shell = M.paint(color, { wear: 0.35, rough: 0.36, metal: 0.1 });
+  if (distant) pillShell(m, HALF, [[R, 0], [0.42, 0.19], [0.34, 0.165, WH, WL]], shell, { at: [0, MID, 0], ends: 5 });
+  else pillShell(m, HALF, [[R, 0], [R, 0.14], [0.42, 0.19], [0.362, 0.19, WH, WL], [0.34, 0.165, WH, WL]], shell, { at: [0, MID, 0], ends: 8 });
+  pillPrint(m, farWindow(n % 6), WH, 0.345, [0, MID + WL, 0.17], SLEEP[sleep]);
+  m.box(0.13, 0.08, 0.006, sleep === 'deep' ? M.paint(0x2a3a34) : M.glow(0x2f9a58, 0.7, 'screen'), { at: [-0.13, 0.15, 0.204], bevel: 0 });
+  if (distant) return;
   m.box(0.46, 0.15, 0.03, M.paint(0x3c4448), { at: [0, 0.11, 0.175], bevel: 0 });
-  m.box(0.13, 0.08, 0.006, M.glow(0x2f9a58, 0.7, 'screen'), { at: [-0.13, 0.15, 0.204], bevel: 0 });
   m.box(0.2, 0.07, 0.006, M.paint(0xa38b54), { at: [0.09, 0.155, 0.204], bevel: 0 });
 });
 
@@ -824,6 +848,7 @@ export const podLift = prop((m, h: number, up: number, who: number, color: numbe
 });
 
 export const samples = (): Samples => ({
+  'unnamed pod': unnamedPod(),
   'cryo pod': cryoPod(0, POD.bone),
   'cryo pod blue': cryoPod(1, POD.blue),
   'cryo pod open': openPod(POD.bone),
