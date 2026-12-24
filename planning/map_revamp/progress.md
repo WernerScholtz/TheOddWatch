@@ -31,6 +31,15 @@ Working rules from Werner: one subagent at a time at most, prefer working inline
 
 Performance, four playable characters ([../characters.md](../characters.md)) and chapter two ([../shore_leave.md](../shore_leave.md)) are done as well. What to look at first is in [for_werner.md](for_werner.md).
 
+What came on top of that, newest first:
+
+- **Loose things** (see below): tins, balls, cups and cones that can be kicked, on every map.
+- **A review of chapter two** by a second model: eighteen findings, all real, all fixed (9fc2c11).
+- **The call** on the landings: every so often all nests stand open and a pack comes for the bucket alone (`call` in a `StagePlan`).
+- **The caretaker**: Patch mops round the core, or round the bucket, while somebody else is on shift (`src/entities/caretaker.ts`).
+- **Auntie**, who carries the bucket home, and a last scene with her in it.
+- **The list for newcomers** (`src/game/guide.ts`) and a title screen that changes once the chapter is done.
+
 ## Recipe for one map
 
 1. Read its layout: new maps in `src/game/maps/<id>.ts`, the eight old ones in `src/game/sectorPlans.ts`. Take the plan with `tools/dressing/shots/plan.txt` (see Commands).
@@ -71,6 +80,15 @@ The walls were rich and the floor between them was bare: on most maps a third of
 - Flats are things that lie on the deck (paper, stains, chalk, a lost slipper), about 6 m apart.
 - Round the core lie the 340 years of the voyage in brass (`src/world/props/yearRing.ts`): polished up to 212, dull after that, with Patch's chalk beside a few of them.
 - Look at them with `--bench floor-1`, `floor-2`, `floor-3`. A new scene is a line in `openScenes.ts`; `r` must cover everything solid in it.
+
+## Loose things
+
+Everything on the deck was nailed to it. Now 30 to 45 things per map are not: `src/world/looseThings.ts` moves them, `src/world/props/looseKinds.ts` says what they are, `src/world/dressing/loose.ts` puts them down.
+
+- A kind is a model from the shelf with a centre of mass, rings or points it stands on, a mass, a bounce and the sound it makes. `--bench loose` shows them. `Stage.loose(kind, x, z, { yaw, y, tip })` puts one down by hand; `LOOSE_THINGS` in `dressing/loose.ts` lists the piles of a map, and two in five of those lie in the open, where feet are.
+- They are pushed by Patch, aliens, shots, blasts and the breaching charge, fall off ledges, float on water, and are gone in lava. Nothing in the game depends on them: they stop nobody, hide nobody, and pathfinding does not know them.
+- Three games stand by a wall near the start of 18 maps: skittles, a pyramid of tins, a goal. Win one and somebody on the radio has an opinion, and there is 40 scrap in it, once per map. When nobody is looking, somebody has set them up again.
+- They sleep until touched, so a wave costs 0.06 to 0.23 ms per frame on average. What moves is redrawn as instances, one per kind.
 
 ## Commands
 

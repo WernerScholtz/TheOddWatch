@@ -51,6 +51,8 @@ Doors of living skin keep the later parts of a map shut and open when their stag
 
 `auntie: { first, every }` in a stage says when she comes. She carries the bucket back exactly the way she walked, so that way is always open. With nine good defenses round the camp she is stopped a few metres short of the bucket about nine times in ten; a thin camp needs somebody to go and see her.
 
+`call: { first, every, pack }` is the hive calling: a long note, all nests stand open for a while (the best moment to shoot them), and out of each comes a pack that is `bent` on the bucket. It pays no attention to the player or to defenses and is twice as tough as its kind (`PACK_TOUGH` in `mission.ts`). A good camp stops it 7 to 24 m short of the bucket; five plain defenses do not.
+
 There are no salvage drones out here. Bodies sink into the ground after a while.
 
 ## The missions
@@ -98,6 +100,8 @@ A shaft wound with galleries, and on every ledge cradles, thousands, each made o
 | Low Tide | 113 (1) | 177 (0) | 238 (2) | 214 (4) |
 | The Nursery | 246 (6) | 190 (5) | 292 (11) | |
 
+The bot takes options in `window.__missionOptions` (set them with `--eval`, see the top of the script): `camp` is how many defenses it buys per stage, `better: false` leaves them without upgrades, `tough` multiplies the health of the packs.
+
 - `hp` of a stage is for what walks. What is rooted has the same factor times `tough` (nests 0.6 to 0.9). The First Mother has 35 % of what the table says, and defenses do a fifth to her: somebody has to come and see her in person.
 - A nest further than 36 m from the player, that nobody has shot at for eight seconds, takes more than twice as long between litters. So one nest at a time is a plan, and it is meant to be.
 - When a stage is won, defenses with nothing left to guard within 46 m are folded up and paid back in full.
@@ -106,6 +110,8 @@ A shaft wound with galleries, and on every ledge cradles, thousands, each made o
 
 - A floor painted over the end of a ramp leaves a step of a metre. It looks like nothing and seals the way for everything on foot. Ramps go on last, and `tools/play/mission_routes.js` says whether every nest reaches the bucket.
 - What is rooted is laid out before the stage starts, so its health must not come from the wave that runs (`host.stage`).
+- A stage can end at any moment, also while Auntie has the bucket under her arm or a line hangs from something. Everything that holds a reference to the bucket or an alien must survive that.
+- What is asleep, rooted behind a shut door or already dead must not be aimed at: anything that picks a target asks `exposed(alien)`, anything that lands somewhere asks `barred(x, z)`.
 - Walkers push the player out of the ring of a harp. That is on purpose, but a script that stands still loses.
 
 ## Status
@@ -116,4 +122,6 @@ A shaft wound with galleries, and on every ledge cradles, thousands, each made o
 - [x] The Nursery and the First Mother
 - [x] Star chart page, story, scenes, all four voices, notes to find, specimens in the lab
 - [x] Played through by script, balanced by a bot
+- [x] Auntie, the call, and Patch mopping round the bucket
+- [x] Reviewed by a second model, eighteen findings fixed
 - [ ] Played by hand, by somebody with thumbs
