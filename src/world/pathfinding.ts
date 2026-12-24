@@ -1345,6 +1345,8 @@ export class DungeonPathfinder {
       if (!this.terrain.isWalkable(wx, wz)) return 0;
       const y = this.deckY(wx, wz);
       let d = Math.min(3.2, this.terrain.edgeDistance(wx, wz), this.propDistance(wx, wz));
+      // Furniture, in the same band of heights as `rebuildTerrainNav`
+      if (d > 0) d = Math.min(d, this.terrain.propDistance(wx, wz, y + 0.35, y + 2.4, d));
       for (let i = 0; i < this.obstacles.length; i++) {
         const obs = this.obstacles[i];
         if (Math.abs(obs.x - wx) > 6 || Math.abs(obs.z - wz) > 6) continue;
