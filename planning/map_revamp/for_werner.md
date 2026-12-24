@@ -24,7 +24,7 @@ from the console: `__XENOCRYPT.deployToMap('dock')`.
 | Crew quarters (commons) | `quarters` | The small one, for a short game. Walk past the cabins before you start the wave | Routes are 80 to 95 m, so there is little time |
 | Window well (bridge) | `horseshoe` | They see the core across the void and must walk round on two tiers. Look down through the floor, and up at the paper stars | |
 | The burrows (xenocrypt) | `nest` | No front line, five holes. Stay close to the core | White halls next to dark burrows is a hard contrast, on purpose |
-| Broken deck (xenocrypt) | `islands` | Mag plates, rams and grenades: anything you knock sideways is gone | Whether throwing them off is too easy |
+| Broken deck (xenocrypt) | `islands` | Mag plates, rams and grenades: anything you knock sideways is gone. Find the train, and the part of the scenery nobody was paid to paint | Whether throwing them off is too easy |
 
 ## Old maps, furnished anew
 

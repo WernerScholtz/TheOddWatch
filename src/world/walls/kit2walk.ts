@@ -261,8 +261,8 @@ export function walkWalls(stage: Stage, where?: (bay: WallBay) => boolean, width
   for (const run of stage.runs) {
     const walk = new Walk(stage, run);
     const cells = run.bays(width);
-    /** Deck next to a pit, so that bands go on at the same height across it */
-    const decks = cells.map((c) => (c.footed ? c.baseY : null));
+    /** Deck next to a pit, so that bands go on at the same height across it. A bay half over a drop has its foot down there. */
+    const decks = cells.map((c) => (c.footed && c.baseY > -6 ? c.baseY : null));
     cells.forEach((c, i) => {
       const [bay, spot] = bays[k++];
       if (where && !where(bay)) return;

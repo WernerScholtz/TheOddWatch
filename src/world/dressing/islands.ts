@@ -31,6 +31,7 @@ import { burrowGrowth } from '../walls/burrow';
 import { resinCeiling, skyCeiling } from '../walls/ceilings';
 import { companyWalls } from '../walls/company';
 import { STYLED } from '../walls/kit';
+import { panorama } from '../walls/panorama';
 import type { Dressing } from './dressing';
 import { patchWasHere } from './scenes';
 
@@ -231,7 +232,8 @@ export const islands: Dressing = {
     grade: { shadows: 0x141026, highlights: 0xffecd0, saturation: 1.08, contrast: 1.12, exposure: 1.03 },
   },
   dress(stage) {
-    companyWalls(stage, { tone: 0x4a5a3c, upper: 0x7a8c94, bands: [0x5a6a50, 0x6a7a70, 0x7a868a, 0x8a8a90, 0x9a8a8a], loose: 0.03 });
+    companyWalls(stage, { tone: 0x4a5a3c, upper: 0x7a8c94, bands: [0x5a6a50, 0x6a7a70, 0x8a8078, 0x9a7a78, 0xa87a70, 0xb4806c, 0xbe8a6c], loose: 0.07, looseFrom: 16 });
+    panorama(stage, { sun: [7, 35], sign: [68, 12], mill: [43, 2], bare: [[14, 47], [24, 51]] });
     edges(stage);
     house(stage);
     garden(stage);

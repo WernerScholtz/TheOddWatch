@@ -21,6 +21,8 @@ export interface CompanyOptions {
   bands?: number[];
   /** Share of the upper plates that have come off. Default 0.06; more beside a breach */
   loose?: number;
+  /** Nothing comes off below this height over the deck, because something else hangs there */
+  looseFrom?: number;
 }
 
 const LINE = 2.94;
@@ -115,7 +117,7 @@ export function companyWalls(stage: Stage, opts: CompanyOptions = {}): void {
           for (let r = 0; r < rows; r++) {
             const h = Math.round(((f.y1 - y0) / rows) * 50) / 50;
             const y = y0 + r * ((f.y1 - y0) / rows);
-            const gone = rnd() < (opts.loose ?? 0.06) + p.harm * 0.5;
+            const gone = rnd() < (opts.loose ?? 0.06) + p.harm * 0.5 && y >= (opts.looseFrom ?? 0);
             put(gone && w > 1 ? hullBones(w, h, n % 5) : plates(w, h, opts.bands ? opts.bands[Math.min(r, opts.bands.length - 1)] : upper, n + r), f.x, y);
           }
         }

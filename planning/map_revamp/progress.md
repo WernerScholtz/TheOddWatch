@@ -174,3 +174,4 @@ one a sector opens on. A run saved in the middle of an original map stays there.
 
 - Radio: each new map has lines of its own (`src/game/mapLines.ts`) about its frost door, bridges, metro and so on. The plot lines of a wave with a Matriarch were dropped (on the new maps she comes earlier, so `nest`, `islands` and `horseshoe` lost some); they are said after hers now.
 - `tools/play/autoplay.js` with `campaign: true` plays the maps as one new game, with only the scrap and gear a player has by then.
+- Broken deck was the emptiest of the new maps: 17 m of striped panel all round. It has its landscape now (`walls/panorama.ts`).

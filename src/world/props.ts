@@ -160,7 +160,7 @@ function makeConsoleScreenTexture(title: string, subtitle: string, accent: strin
   ctx.fillStyle = '#081018';
   ctx.font = 'bold 15px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('[F] INTERACT', c.width * 0.5, 33);
+  ctx.fillText('Ready', c.width * 0.5, 33);
 
   ctx.fillStyle = '#eaf7ff';
   ctx.font = 'bold 22px monospace';

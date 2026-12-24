@@ -41,7 +41,7 @@ function makeScreenTexture(title: string, subtitle: string, accent: string): THR
   ctx.fillStyle = '#071018';
   ctx.font = 'bold 15px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('[F] ACTIVATE', c.width * 0.5, 33);
+  ctx.fillText('Ready', c.width * 0.5, 33);
 
   ctx.fillStyle = '#eef8ff';
   ctx.font = 'bold 18px monospace';
