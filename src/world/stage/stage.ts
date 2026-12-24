@@ -429,7 +429,7 @@ export class Stage {
 
   /** Moving things are drawn on their own and never block the way. `over`: hidden on the large map, like the ceiling */
   addActor(model: Model, m: THREE.Matrix4, update: Actor['update'], opts: { solid: boolean; over: boolean }): void {
-    if (opts.solid) this.takeSolids(model, m);
+    if (opts.solid) this.takeSolids(model, m, false);
     this.takeLights(model, m);
     this.pendingActors.push({ model, m, update, over: opts.over });
     for (const p of model.prints) this.usePrint(p);
@@ -466,12 +466,12 @@ export class Stage {
       if (!c) this.chunks.set(key, (c = { batch: b, over, data: new MeshData() }));
       c.data.append(model.parts[b], m, { tint, phase, low: opts.low, remap: (i) => slots[i] });
     }
-    if (opts.solid) this.takeSolids(model, m);
+    if (opts.solid) this.takeSolids(model, m, true);
     if (opts.room < 0 && Math.abs(e[13] - opts.low) < 0.3) this.laid.push({ x: e[12], z: e[14] });
     this.takeLights(model, m);
   }
 
-  private takeSolids(model: Model, m: THREE.Matrix4): void {
+  private takeSolids(model: Model, m: THREE.Matrix4, still: boolean): void {
     const e = m.elements;
     const s = Math.hypot(e[0], e[1], e[2]);
     const sy = Math.hypot(e[4], e[5], e[6]);
@@ -480,7 +480,7 @@ export class Stage {
     const p = new THREE.Vector3();
     for (const o of model.solids) {
       p.set(o.x, o.y0, o.z).applyMatrix4(m);
-      this.obstacles.push({ x: p.x, z: p.z, halfW: o.halfW * s, halfD: o.halfD * sz, yaw: o.yaw + yaw, y0: p.y, y1: p.y + (o.y1 - o.y0) * sy });
+      this.obstacles.push({ x: p.x, z: p.z, halfW: o.halfW * s, halfD: o.halfD * sz, yaw: o.yaw + yaw, y0: p.y, y1: p.y + (o.y1 - o.y0) * sy, still });
     }
   }
 
@@ -618,6 +618,7 @@ export class Stage {
       if (batch === 'glass') o.renderOrder = 2;
       return o;
     };
+    const still: FinishedStage['still'] = [];
     for (const c of chunks) {
       const levels = c.batch === 'solid' ? largeFirst(c.data) : null;
       const leaves = c.batch === 'leaf' ? lastingFirst(c.data) : null;
@@ -627,6 +628,7 @@ export class Stage {
         o.geometry.setAttribute('aLeaf', new THREE.BufferAttribute(leaves.about, 4));
         thinLeaves(o, leaves.steps);
       }
+      if (c.batch !== 'decal') still.push({ mesh: o, glass: c.batch === 'glass' });
       (c.over ? this.overhead : this.group).add(o);
     }
     this.chunks.clear();
@@ -668,6 +670,7 @@ export class Stage {
     const loose = moving && this.finishLoose(moving, mesh);
     const life = moving && this.finishLife(moving, mesh);
     return {
+      still,
       deckShade,
       loose,
       life,
@@ -685,6 +688,8 @@ export class Stage {
 }
 
 export interface FinishedStage {
+  /** Everything that never moves, for `DrawnSurfaces` */
+  still: Array<{ mesh: THREE.Mesh; glass: boolean }>;
   /** What lies about loose, ready to be drawn and moved. Null when there is nothing */
   loose: LooseSet | null;
   /** Birds, mice and moths, ready to be moved */

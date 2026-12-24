@@ -58,6 +58,8 @@ import {
 } from './sectors';
 import { MAPS, MAP_MAP, mapsOf, placeName } from './maps';
 import { PhotoMode } from './photoMode';
+import { SurfaceHits } from '../entities/surfaceHits';
+import type { SurfaceTouch } from '../world/drawnSurfaces';
 import { type CrewNote, type NoteKind, findNote, isFound, markFound } from './notes';
 import { CrewNotes } from '../entities/crewNotes';
 import type { NoteSpot } from '../world/noteSpots';
@@ -381,6 +383,15 @@ export class XenocryptEngine {
   private shockwaves: ShockwaveFX[] = [];
   private puffs: PuffFX[] = [];
   private decals: DecalFX[] = [];
+  private surfaceTimer = 0;
+  /** Bullet holes, and what flies out of them */
+  private readonly hits = new SurfaceHits({
+    floor: (x, z) => (this.terrain.kindAt(x, z) === 'pit' ? -Infinity : this.terrain.treadHeightAt(x, z)),
+    sparks: (at, normal, n, hex, speed) => this.spawnDirectionalBurst(at, normal, n, hex, speed, 0.9, 16, 0.16),
+    puff: (at, normal, hex, size) => this.spawnPuff(at, normal, 1, hex, 0.14 + size * 0.08, 0.4 + size * 0.45, 1.3, 0.42, 0.4, 0.5),
+    sound: (stuff, at) => this.sound.playHit(stuff, at),
+    fits: (t, r) => this.sectorDungeon?.surfaces?.fits(t, r) ?? true,
+  });
   private bilePools: BilePoolEntity[] = [];
   private bilePoolSeq = 0;
   private floatingTexts: FloatingText[] = [];
@@ -626,6 +637,7 @@ export class XenocryptEngine {
   private tmpV3 = new THREE.Vector3();
   private tmpV4 = new THREE.Vector3();
   private tmpV5 = new THREE.Vector3();
+  private readonly tmpRay = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement, overlayCanvas: HTMLCanvasElement, onHudUpdate: (snap: HudSnapshot) => void) {
     this.canvas = canvas;
@@ -774,6 +786,7 @@ export class XenocryptEngine {
     }
     this.particleMesh.count = 0;
     this.gameplayGroup.add(this.particleMesh);
+    this.gameplayGroup.add(this.hits.group);
 
     // Its fire lights have to be in the scene before the pool captures them
     this.liquidSplash = new LiquidSplash({ terrain: () => this.terrain, sound: this.sound });
@@ -1603,6 +1616,7 @@ export class XenocryptEngine {
 
   /** Every stain is gone at once */
   private mopUp(): void {
+    this.hits.clear();
     for (const d of this.decals) {
       this.gameplayGroup.remove(d.mesh);
       if (d.glowMesh) this.gameplayGroup.remove(d.glowMesh);
@@ -3292,6 +3306,7 @@ export class XenocryptEngine {
     this.spawnShockwave(at.x, at.y, at.z, 1, '#ffffff', 0.2);
     this.spawnBeamLine(at, at.clone().add(down), '#ffffff', 0.05, 0.1);
     this.spawnLightningBolt(at, at.clone().add(down), '#ffffff');
+    this.hits.hit({ point: at, normal: down.clone().negate(), distance: 0, stuff: 'soil', color: new THREE.Color(0x40301c) }, 1, '#ffffff');
     this.spawnDecal(at.x, at.z, '#40301c', 0.4);
     const goo = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), this.getAcidProjMat('damage'));
     goo.position.copy(at);
@@ -3543,6 +3558,7 @@ export class XenocryptEngine {
     const into = new THREE.Vector3(site.nx, 0.12, site.nz).normalize();
     const at = new THREE.Vector3(site.x + site.nx * 1.4, site.y + 3.2, site.z + site.nz * 1.4);
     // Marks on the plates have nothing left to stick to
+    this.hits.wipe(at, 6);
     this.decals = this.decals.filter((d) => {
       if (d.mesh.position.distanceTo(at) > 6) return true;
       this.disposeDecal(d);
@@ -5763,6 +5779,12 @@ export class XenocryptEngine {
     this.updateAliens(sdt);
     this.updateLoose(sdt);
     this.updateLife(sdt);
+    this.hits.update(sdt);
+    this.surfaceTimer -= dt;
+    if (this.surfaceTimer <= 0) {
+      this.surfaceTimer = 0.25;
+      this.sectorDungeon?.surfaces?.prepare(this.playerPos, 26);
+    }
     this.corpseTargetsScratch.length = 0;
     for (let i = 0; i < this.aliens.length; i++) {
       const a = this.aliens[i];
@@ -6571,9 +6593,22 @@ export class XenocryptEngine {
         kind: solid.kind === 'floor' ? 'floor' : solid.kind === 'roof' ? 'ceiling' : 'wall',
       };
     }
-    const prop = this.terrain.raycastProps(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, solid?.dist ?? maxDist, true);
-    if (prop) {
-      best = { point: new THREE.Vector3(prop.x, prop.y, prop.z), normal: new THREE.Vector3(prop.nx, prop.ny, prop.nz), distance: prop.dist, kind: 'wall' };
+    const ground = best;
+    const surfaces = this.sectorDungeon?.surfaces;
+    // A box is only where to look: the shot stops at what stands in it, and goes on where there is nothing but air
+    const reach = solid?.dist ?? maxDist;
+    const from = this.tmpRay.copy(origin);
+    for (let past = 0; past < reach; ) {
+      const prop = this.terrain.raycastProps(from.x, from.y, from.z, dir.x, dir.y, dir.z, reach - past, true);
+      if (!prop) break;
+      const at = past + prop.dist;
+      const touch = prop.still ? surfaces?.touch(from.copy(origin).addScaledVector(dir, at - 0.05), dir, prop.exit! - prop.dist + 0.1) : null;
+      if (touch) touch.distance += at - 0.05;
+      if (touch && touch.distance < reach) best = { point: touch.point, normal: touch.normal, distance: touch.distance, kind: 'wall', touch };
+      else if (!prop.still || !surfaces) best = { point: new THREE.Vector3(prop.x, prop.y, prop.z), normal: new THREE.Vector3(prop.nx, prop.ny, prop.nz), distance: at, kind: 'wall' };
+      if (best && best !== ground) break;
+      past = at + 0.02;
+      from.copy(origin).addScaledVector(dir, past);
     }
     // A sealed breach is as good as hull
     const seal = this.sectorDungeon?.breaches.raycastSeals(origin, dir, best ? (best as SurfaceHit).distance : maxDist);
@@ -6595,6 +6630,18 @@ export class XenocryptEngine {
     this.raycaster.far = prevFar;
 
     return best;
+  }
+
+  /** Where a shot is seen to land: on the panelling, the pane or the wall behind the shop window, not on the plane that stopped it */
+  private seen(hit: SurfaceHit, dir: THREE.Vector3): SurfaceTouch {
+    if (hit.touch) return hit.touch;
+    const steep = Math.max(0.2, Math.abs(dir.dot(hit.normal)));
+    const back = Math.min(2.5, (hit.kind === 'floor' ? 0.12 : 0.75) / steep);
+    const from = this.tmpRay.copy(hit.point).addScaledVector(dir, -back);
+    const touch = this.sectorDungeon?.surfaces?.touch(from, dir, back + (hit.kind === 'wall' ? 6 : 0.4));
+    if (touch) return touch;
+    const deck = hit.kind === 'floor' ? this.sectorDungeon?.surfaces?.deck(this.terrain.zoneAt(hit.point.x, hit.point.z)) : null;
+    return { point: hit.point, normal: hit.normal, distance: hit.distance, stuff: deck?.stuff ?? 'metal', color: deck?.color ?? new THREE.Color(0x7d858a) };
   }
 
   private computeAimPoint(muzzle?: THREE.Vector3): THREE.Vector3 {
@@ -6669,19 +6716,22 @@ export class XenocryptEngine {
     this.loose?.shot(muzzle, dir, maxLen, 24 * dt, true);
 
     if (surfaceHit) {
-      const distSinceLast = surfaceHit.point.distanceTo(this.lastLaserMarkPos);
+      const touch = this.seen(surfaceHit, dir);
+      const distSinceLast = touch.point.distanceTo(this.lastLaserMarkPos);
       const timeSinceLast = this.elapsed - this.lastLaserMarkTime;
       if (distSinceLast >= 0.34 || timeSinceLast >= 0.14) {
-        this.spawnSurfaceImpact('laser', surfaceHit.point, surfaceHit.normal, spec.color, {
+        this.spawnSurfaceImpact('laser', touch.point, touch.normal, spec.color, {
+          touch,
+          force: 0.2,
           scale: 0.72 + Math.random() * 0.24,
           skipRing: timeSinceLast < 0.18,
           lightSparks: true,
         });
-        this.lastLaserMarkPos.copy(surfaceHit.point);
+        this.lastLaserMarkPos.copy(touch.point);
         this.lastLaserMarkTime = this.elapsed;
       } else if (this.elapsed - this.lastLaserFlareTime >= 0.045) {
-        this.spawnDirectionalBurst(surfaceHit.point, surfaceHit.normal, 2, '#ff8f3a', 6.5, 0.9, 12, 0.2);
-        this.spawnDirectionalBurst(surfaceHit.point, surfaceHit.normal, 1, '#fff0c2', 5.0, 0.5, 8, 0.14);
+        this.spawnDirectionalBurst(touch.point, touch.normal, 2, '#ff8f3a', 6.5, 0.9, 12, 0.2);
+        this.spawnDirectionalBurst(touch.point, touch.normal, 1, '#fff0c2', 5.0, 0.5, 8, 0.14);
         this.lastLaserFlareTime = this.elapsed;
       }
     }
@@ -7686,7 +7736,8 @@ export class XenocryptEngine {
           this.spawnDirectHitFX('rail', aimVec, railDir, railHex);
           const bgMark = this.raycastWorldSurface(muzzlePos, railDir, range + 16);
           if (bgMark) {
-            this.spawnSurfaceImpact('rail', bgMark.point, bgMark.normal, railHex, { scale: 1.25 + tw.tier * 0.2 });
+            const touch = this.seen(bgMark, railDir);
+            this.spawnSurfaceImpact('rail', touch.point, touch.normal, railHex, { scale: 1.25 + tw.tier * 0.2, touch, force: 1.4 });
           }
           this.damageAlien(gimbalTarget, damage, true, false, 'tower', tw, {
             kind: 'rail',
@@ -7716,7 +7767,10 @@ export class XenocryptEngine {
           this.spawnDirectHitFX('laser', aimVec, beamDir, beamHex);
           const floorMark = this.raycastWorldSurface(muzzlePos, beamDir, range + 14);
           if (floorMark) {
-            this.spawnSurfaceImpact('laser', floorMark.point, floorMark.normal, beamHex, {
+            const touch = this.seen(floorMark, beamDir);
+            this.spawnSurfaceImpact('laser', touch.point, touch.normal, beamHex, {
+              touch,
+              force: 0.4,
               scale: 0.9 + tw.tier * 0.14,
               lightSparks: true,
             });
@@ -10365,8 +10419,10 @@ export class XenocryptEngine {
           this.spawnSurfaceImpact('singularity', surfaceHit.point, surfaceHit.normal, hex, { scale: 1.9 });
         } else if (p.aoeRadius) {
           if (p.weaponId === 'cryo') this.sound.playCryoDetonate(surfaceHit.point);
-          this.spawnSurfaceImpact(impactKind, surfaceHit.point, surfaceHit.normal, hex, {
+          const touch = this.seen(surfaceHit, stepDir);
+          this.spawnSurfaceImpact(impactKind, touch.point, touch.normal, hex, {
             scale: p.weaponId === 'cryo' ? 2.4 : 1.5,
+            touch,
           });
           this.spawnOrientedRing(surfaceHit.point, surfaceHit.normal, p.aoeRadius, hex, 0.45, 0.78);
           for (const other of this.aliens) {
@@ -10410,9 +10466,12 @@ export class XenocryptEngine {
             }
           }
           if (p.isSawBlade) this.sound.playSawHit(surfaceHit.point);
-          this.spawnSurfaceImpact(impactKind, surfaceHit.point, surfaceHit.normal, hex, {
+          const touch = this.seen(surfaceHit, stepDir);
+          this.spawnSurfaceImpact(impactKind, touch.point, touch.normal, hex, {
             tangentDir: stepDir,
             scale: p.isFlame ? 1.15 : p.isSawBlade ? 1.35 : p.isEnemyAcid ? 1.25 : 1.0,
+            touch,
+            force: p.fromPlayer ? (impactKind === 'shotgun' ? 0.7 : 1) : 0.5,
           });
         }
       }
@@ -10873,41 +10932,24 @@ export class XenocryptEngine {
     point: THREE.Vector3,
     normal: THREE.Vector3,
     colorHex: string,
-    opts?: { scale?: number; tangentDir?: THREE.Vector3; skipRing?: boolean; lightSparks?: boolean }
+    opts?: { scale?: number; tangentDir?: THREE.Vector3; skipRing?: boolean; lightSparks?: boolean; touch?: SurfaceTouch; /** 1 = a pistol bullet */ force?: number }
   ): void {
     const s = opts?.scale ?? 1.0;
     const sparkMult = opts?.lightSparks ? 0.55 : 1.0;
+    const bullet = kind === 'bullet' || kind === 'shotgun';
+    // Frost, acid and lightning lie on a thing, the rest knocks bits out of it
+    if (bullet || (opts?.touch && kind !== 'cryo' && kind !== 'acid' && kind !== 'arc')) {
+      const touch = opts?.touch ?? { point, normal, distance: 0, stuff: 'metal' as const, color: new THREE.Color(0x7d858a) };
+      this.hits.hit(touch, (opts?.force ?? 1) * Math.min(1, 30 / this.camera.position.distanceTo(point)), kind === 'shotgun' ? '#ffb85c' : colorHex, !bullet);
+      // Nothing to hold a scorch in a hedge
+      if (touch.stuff === 'leaf') return;
+    }
 
     switch (kind) {
-      case 'bullet': {
-        this.spawnDirectionalBurst(point, normal, Math.ceil(6 * sparkMult), colorHex, 8.5, 0.85, 16, 0.18);
-        this.spawnDirectionalBurst(point, normal, 2, '#fff4cc', 6.0, 0.5, 10, 0.12);
-        this.spawnPuff(point, normal, 1, '#98a6b5', 0.25, 0.85, 1.4, 0.36, 0.35, 0.8);
-        this.spawnSurfaceMark(point, normal, this.tex.bulletMark, '#ffffff', 0.52 * s, 18, {
-          opacity: 0.9,
-          glowMap: this.tex.emberGlow,
-          glowHex: colorHex,
-          glowCoolHex: '#ff6a22',
-          glowOpacity: 0.72,
-          glowCoolTime: 0.85,
-          glowScale: 0.65,
-        });
+      // What a bullet does is up to what it hits, see above
+      case 'bullet':
+      case 'shotgun':
         break;
-      }
-      case 'shotgun': {
-        this.spawnDirectionalBurst(point, normal, Math.ceil(5 * sparkMult), '#ffb85c', 9.5, 1.0, 17, 0.2);
-        this.spawnPuff(point, normal, 1, '#b8a088', 0.22, 0.72, 1.6, 0.34, 0.36, 0.6);
-        this.spawnSurfaceMark(point, normal, this.tex.bulletMark, '#dcd2c8', 0.44 * s, 18, {
-          opacity: 0.88,
-          glowMap: this.tex.emberGlow,
-          glowHex: '#ffae42',
-          glowCoolHex: '#b83214',
-          glowOpacity: 0.78,
-          glowCoolTime: 1.4,
-          glowScale: 0.7,
-        });
-        break;
-      }
       case 'plasma': {
         if (!opts?.skipRing) {
           this.spawnOrientedRing(point, normal, 0.85 * s, colorHex, 0.28, 0.92);

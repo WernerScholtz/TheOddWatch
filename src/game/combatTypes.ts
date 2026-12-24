@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { SurfaceTouch } from '../world/drawnSurfaces';
 import type { AlienAnimState, AlienSpeciesId, AlienStrain, MountKind, TowerType, WeaponId } from '../types';
 import type { AlienVisualRig } from '../entities/aliens';
 import type { SinkingBody } from '../entities/liquidSplash';
@@ -321,6 +322,8 @@ export interface SurfaceHit {
   normal: THREE.Vector3;
   distance: number;
   kind: 'wall' | 'ceiling' | 'floor';
+  /** What was hit, when it had to be looked up to know that anything was */
+  touch?: SurfaceTouch;
 }
 
 export type ImpactKind =

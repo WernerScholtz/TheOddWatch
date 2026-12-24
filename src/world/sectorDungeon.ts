@@ -23,6 +23,7 @@ import { applyWallWear, setDeckShade } from '../graphics/surfaceWear';
 import { sectorGates } from '../game/spawnGates';
 import { type HiveBreaches, buildHiveBreaches } from './hiveBreach';
 import type { LifeSet } from './stage/lifeSet';
+import { DrawnSurfaces } from './drawnSurfaces';
 import type { LooseSet } from './stage/looseSet';
 import { buildSectorDressing } from './sectorDressing';
 import { buildSectorLamps } from './sectorLamps';
@@ -37,6 +38,8 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   steamVents: Array<{ x: number; y: number; z: number; nx: number; nz: number }>;
   /** Cups, balls and tins that can be knocked about */
   loose: LooseSet | null;
+  /** The scenery as it is drawn, for whatever hits it. Null on a map without a stage */
+  surfaces: DrawnSurfaces | null;
   /** Birds, mice and moths */
   life: LifeSet | null;
   /** Where the crew's notes lie; the texts are in game/notes */
@@ -858,6 +861,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     notes: [...(stage?.notes ?? []), ...noteSpots(sector, terrain)],
     hums: stage?.hums ?? [],
     loose: props?.loose ?? null,
+    surfaces: props ? new DrawnSurfaces(props.still, own?.decks ?? {}) : null,
     life: props?.life ?? null,
     wallStandoff: (x, y, z) => {
       const onRoom = architecture.rooms.some((r) => {

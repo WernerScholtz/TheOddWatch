@@ -101,6 +101,12 @@ Everything on the deck was nailed to it. Now 30 to 45 things per map are not: `s
 - Standing still for 5.5 s without shooting or building brings a bird to the head of whoever is on shift (`crownWorldPos` of the rig).
 - All of it is instanced per part and costs 0.03 to 0.11 ms a frame. They are drawn within 75, 34 and 26 m.
 
+## Shots and the scenery
+
+- Until 25 December nearly every bullet hole on a dressed wall was lost behind the panelling, and in front of furniture they hung in the air. `DrawnSurfaces` finds the triangle a shot really meets (about 0.03 to 0.1 ms, sorted into columns the first time somebody is near) and reads material and colour from the stage's vertices.
+- Eight kinds of hole and eleven kinds of flying bits, all in two draw calls. Bullets used to cost two meshes and two materials each.
+- Shots pass through the empty part of a `m.solid` box. Sentries still take the whole box as cover when they choose a target.
+
 ## The souvenir camera (photo mode)
 
 - `P`, or "Take a photo" in the pause menu. Move with the walking keys, `Q` and `E` for down and up, drag to look, click what should be sharp, hold `T` to let time run at a quarter, `H` hides the controls, `Enter` takes it. It stays within 17 m of the player and out of the furniture (`FlightSpace`).

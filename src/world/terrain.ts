@@ -46,6 +46,9 @@ export interface TerrainHit {
   dist: number;
   /** `prop`: a crate, desk or machine standing on the deck */
   kind: 'floor' | 'wall' | 'roof' | 'prop';
+  /** Props: where the ray leaves the box again, and whether what stands in it can be looked up in `DrawnSurfaces` */
+  exit?: number;
+  still?: boolean;
 }
 
 /** Upright box standing in the way: a crate, a desk, a machine. Turned by `yaw` about Y. */
@@ -57,6 +60,8 @@ export interface Obstacle {
   yaw: number;
   y0: number;
   y1: number;
+  /** What stands in it is part of the scenery, see `DrawnSurfaces` */
+  still?: boolean;
 }
 
 /** Things at least this tall hide what is behind them from sentries, lamps and aliens */
@@ -150,6 +155,12 @@ export class SectorTerrain {
       if (this.layers[i].shape.sdf(tc, tr) <= 0) return i;
     }
     return HULL_INDEX;
+  }
+
+  /** Which deck covering lies there; steps are always decked like a bridge, see `sectorArchitecture` */
+  public zoneAt(x: number, z: number): string {
+    const l = this.layers[this.layerIndexAt(x, z)];
+    return !l ? 'void' : l.kind === 'slope' ? 'bridge' : l.zone;
   }
 
   public kindAt(x: number, z: number): GroundKind {
@@ -385,7 +396,7 @@ export class SectorTerrain {
   }
 
   public listObstacles(): Obstacle[] {
-    return this.obstacles.map(({ x, z, halfW, halfD, yaw, y0, y1 }) => ({ x, z, halfW, halfD, yaw, y0, y1 }));
+    return this.obstacles.map(({ x, z, halfW, halfD, yaw, y0, y1, still }) => ({ x, z, halfW, halfD, yaw, y0, y1, still }));
   }
 
   /** Signed distance from a point to one obstacle, seen from above */
@@ -522,7 +533,7 @@ export class SectorTerrain {
       best = t0;
       const s = -Math.sign(ld[axis]);
       const n = axis === 0 ? [s * o.cos, 0, -s * o.sin] : axis === 1 ? [0, s, 0] : [s * o.sin, 0, s * o.cos];
-      hit = { x: ox + dx * t0, y: oy + dy * t0, z: oz + dz * t0, nx: n[0], ny: n[1], nz: n[2], dist: t0, kind: 'prop' };
+      hit = { x: ox + dx * t0, y: oy + dy * t0, z: oz + dz * t0, nx: n[0], ny: n[1], nz: n[2], dist: t0, kind: 'prop', exit: t1, still: o.still };
     };
     // Walk the buckets the ray crosses
     let c = Math.floor(ox / BUCKET);

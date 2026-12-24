@@ -1,3 +1,4 @@
+import type { Stuff } from '../world/drawnSurfaces';
 import type { SmallSound } from '../world/smallLife';
 import type { Knock } from '../world/props/looseKinds';
 import type { NoteKind } from '../game/notes';
@@ -26,6 +27,20 @@ interface SpatialParams {
 type BeamKind = 'laser' | 'welder';
 
 /** How loud a small animal is, right next to one's ear */
+/** A bullet arriving, by what it arrives at. Cloth and soil share one: what they have in common is that nothing rings */
+const HIT: Record<Stuff, [SoundName, number]> = {
+  metal: ['hit_metal', 0.3],
+  wood: ['hit_wood', 0.36],
+  stone: ['hit_stone', 0.32],
+  china: ['hit_china', 0.3],
+  plastic: ['hit_plastic', 0.3],
+  cloth: ['hit_soft', 0.34],
+  soil: ['hit_soft', 0.34],
+  paper: ['hit_paper', 0.26],
+  leaf: ['hit_leaf', 0.22],
+  flesh: ['hit_flesh', 0.36],
+  glass: ['hit_glass', 0.34],
+};
 const SMALL_LEVEL: Record<SmallSound, number> = { wings: 0.42, coo: 0.2, chirp: 0.13, squeak: 0.07, click: 0.1 };
 
 interface LaserRig {
@@ -1095,6 +1110,13 @@ export class SoundEngine {
     const sp = this.getSpatial(pos, 0.12, 9, 44);
     if (sp.skip || !this.canPlay(`knock_${kind}`, 60)) return;
     this.playTake(`knock_${kind}`, sp, 0.42 * Math.min(1, 0.12 + speed / 9), { rate: 0.94 + Math.min(0.12, speed * 0.012) });
+  }
+
+  public playHit(stuff: Stuff, pos: AudioPos): void {
+    const [name, level] = HIT[stuff];
+    const sp = this.getSpatial(pos, 0.16, 10, 42);
+    if (sp.skip || !this.canPlay(name, 55)) return;
+    this.playTake(name, sp, level, { rate: 0.92 + Math.random() * 0.16 });
   }
 
   /** Pigeons, sparrows, mice and what lives in the resin */
