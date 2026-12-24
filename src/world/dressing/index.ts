@@ -24,6 +24,8 @@ import { hydroponics } from './hydroponics';
 import { islands } from './islands';
 import { nautilus } from './nautilus';
 import { nest } from './nest';
+import { furnishFloor } from './openFloor';
+import { OPEN_FLOORS } from './openFloors';
 import { quarters } from './quarters';
 import { smelter } from './smelter';
 import { switchback } from './switchback';
@@ -61,6 +63,8 @@ export function dressMap(map: SectorDef, terrain: SectorTerrain, runs: WallRun[]
     s.put(loadHook(Math.max(1, map.ceilingHeight - y - 4.4)), 0, 0, 0, { abs: y + 3.5, solid: false, over: true });
     s.actor(loadOf(map.id), 0, 0, 0, (o) => void (o.position.y = hangingLoad.y - hangingLoad.rest), { abs: y, over: true });
   }
+  const open = OPEN_FLOORS[map.mapId];
+  if (open) furnishFloor(stage, open, sectorGates(map));
   terrain.setObstacles(stage.obstacles);
   return stage;
 }

@@ -335,6 +335,8 @@ export class Stage {
   readonly actors: Actor[] = [];
   readonly fixtures: Fixture[] = [];
   readonly obstacles: Obstacle[] = [];
+  /** Where something lies on the deck that is not in the way */
+  readonly laid: Array<{ x: number; z: number }> = [];
   readonly group = new THREE.Group();
   /** Hidden from the overhead map view */
   readonly overhead = new THREE.Group();
@@ -369,6 +371,11 @@ export class Stage {
     const s = new Spot(this, new THREE.Matrix4().makeRotationY(yaw * RAD).setPosition(x, 0, z), null);
     cb?.(s);
     return s;
+  }
+
+  /** The same at a world point */
+  spotAt(x: number, z: number, yaw = 0): Spot {
+    return new Spot(this, new THREE.Matrix4().makeRotationY(yaw * RAD).setPosition(x, 0, z), null);
   }
 
   /** One model on the deck, at a tile */
@@ -436,6 +443,7 @@ export class Stage {
       c.data.append(model.parts[b], m, { tint, phase, low: opts.low, remap: (i) => slots[i] });
     }
     if (opts.solid) this.takeSolids(model, m);
+    if (opts.room < 0 && Math.abs(e[13] - opts.low) < 0.3) this.laid.push({ x: e[12], z: e[14] });
     this.takeLights(model, m);
   }
 
