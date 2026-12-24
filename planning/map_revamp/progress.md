@@ -52,7 +52,7 @@ Every map gets: one cradle nest under a lullaby loudspeaker (`cradle`), one "Pat
 - [ ] Play every map first to last wave in the in-app browser: `__XENOCRYPT.deployToMap('id')`. Check the core on the minimap, the thumbnail, every gate, prop, mount and drone bay.
 - [ ] Performance pass: `--perf` prints fps, calls and triangles per shot. Aim for 100 fps, watch `corner` and `clover` (over 4 M triangles in total).
 - [ ] `npm run build`, then a review of the whole branch.
-- [ ] AGENTS.md and `planning/production_overhaul.md`: several maps per sector, stage, props, dressings, edges, pits, ceilings, `printsBy`, `ownWaves`, notes (panels over the large map are listed in `src/game/overview.ts`; anything new on `F` goes through `updateInteractTarget`; name a map with `placeName`).
+- [x] AGENTS.md and `planning/production_overhaul.md` describe the maps, dressings, notes and saves.
 - [ ] Short list per map for Werner: what to try, what is uncertain, the console command, which defaults were used. Tell him whether `nautilus` and `switchback` feel too much alike.
 
 ## Commands
