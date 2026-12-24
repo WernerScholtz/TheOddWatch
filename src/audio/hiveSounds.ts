@@ -44,6 +44,37 @@ function throat(t: Track, at: number, seconds: number, rate: [number, number], l
   }
 }
 
+/**
+ * Something large that sings: folds that open and shut `from` to `to` times a second (it swells up to the note and
+ * hangs on to it), heard through a long neck. `via` are the places where the neck rings.
+ */
+function sung(t: Track, at: number, seconds: number, from: number, to: number, level: number, via: number[]): void {
+  const { sr, rng } = t;
+  const n = Math.floor(seconds * sr);
+  const voice = samples(n);
+  const breath = noiseBand(n, sr, rng, via[0], via[via.length - 1] * 2.2);
+  const [slow, sway] = [between(rng, 4.1, 5.6), between(rng, 0.008, 0.016)];
+  let phase = rng();
+  for (let i = 0; i < n; i++) {
+    const s = i / n;
+    const up = Math.min(1, s / 0.38);
+    const down = Math.max(0, (s - 0.8) / 0.2);
+    const f = (from + (to - from) * up * up * (3 - 2 * up)) * (1 - 0.13 * down * down) * (1 + sway * Math.min(1, s * 3) * Math.sin((i / sr) * slow * Math.PI * 2));
+    phase += f / sr;
+    const p = phase % 1;
+    // They open slowly and slap shut: the slap is what rings in the neck
+    const fold = (p < 0.6 ? (p / 0.6) ** 1.6 : Math.max(0, 1 - (p - 0.6) / 0.05)) - 0.25;
+    const loud = Math.sin(Math.PI * Math.pow(s, 0.72)) ** 0.8;
+    voice[i] = (fold + breath[i] * 0.12 * (0.4 + fold)) * loud;
+  }
+  const i0 = Math.floor(at * sr);
+  via.forEach((hz, k) => {
+    const part = voice.slice();
+    biquad(part, sr, 'bp', hz, 3.2);
+    for (let i = 0; i < n && i0 + i < t.d.length; i++) t.d[i0 + i] += part[i] * level * [1, 0.8, 0.5, 0.3][k];
+  });
+}
+
 /** A string plucked: a burst of noise going round and round, losing its top at the bridge */
 function string(t: Track, at: number, hz: number, seconds: number, level: number, dull: number): void {
   const { sr, rng } = t;
@@ -204,6 +235,15 @@ export const HIVE_RECIPES = {
       }
       biquad(t.d, sr, 'lp', 1500);
     }, 1.5),
+
+  // Every nest there is, near and far: one begins, the others come in over it, and none of them quite agree
+  hive_call: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 5.6, (t) => {
+      burst(t, { lo: 30, hi: 110, attack: 0.5, decay: 0.7, level: 0.5 });
+      sung(t, 0, 3.4, 58, 116, 1, [230, 520, 1150, 2300]);
+      for (let i = 0; i < 5; i++) sung(t, 0.5 + i * between(rng, 0.34, 0.5), between(rng, 2.2, 3), between(rng, 70, 96), between(rng, 1.96, 2.04) * [87, 116, 130, 155, 174][i] * 0.5 * [1, 1, 1, 2, 2][i], 0.62 - i * 0.07, [310 + i * 40, 700 + i * 60, 1400 + i * 90]);
+      throat(t, 0.1, 2.6, [40, 26], 120, 900, 0.3);
+    }, 1.2),
 
   // She calls: a chest like a ship's hold, three throats that do not quite agree
   mother_call: (sr: number, rng: Rng): Take =>

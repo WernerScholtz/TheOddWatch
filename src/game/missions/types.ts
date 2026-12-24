@@ -49,6 +49,11 @@ export interface StagePlan {
   marks?: MarkPlan[];
   /** Auntie comes for the bucket: seconds until the first time, and from one time to the next */
   auntie?: { first: number; every: number };
+  /**
+   * The hive calls: all nests open at once and send a pack that wants the bucket and nothing else. `pack` is what
+   * comes while every nest lives; with fewer of them, fewer come.
+   */
+  call?: { first: number; every: number; pack: WalkingId[] };
   /** Doors that give way when this stage comes up; they stay open */
   opens?: string[];
   hp: number;
@@ -104,6 +109,8 @@ export interface MissionHud {
   step: string;
   /** Somebody is after the bucket, or has it. `far`: metres until she is home with it */
   auntie: { has: boolean; far: number } | null;
+  /** The hive has called. `open`: its nests are open still. `left`: how many of the pack are about, `far`: metres from the nearest of them to the bucket */
+  call: { open: boolean; left: number; far: number } | null;
   /** The bucket is still on its way to the camp */
   moving: boolean;
   marks: MissionMark[];

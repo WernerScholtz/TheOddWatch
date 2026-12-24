@@ -1503,6 +1503,11 @@ export class SoundEngine {
     this.playHive(calm ? 'mother_calm' : 'mother_call', pos, 1.5, 500, { near: 50, far: 240 });
   }
 
+  /** All over the place, wherever one stands: only the direction of the nearest nest is in it */
+  public playHiveCall(pos: AudioPos): void {
+    this.playHive('hive_call', pos, 1.25, 4000, { near: 70, far: 400 });
+  }
+
   public playDoorTear(pos: AudioPos): void {
     this.playHive('door_tear', pos, 1.1, 0, { near: 40, far: 200 });
   }

@@ -7,9 +7,11 @@
  *     --eval "window.__missionOptions = { maps: ["gullet"], dps: 400 }" \
  *     --script tools/play/mission_play.js "p=now"
  *
- * Options in window.__missionOptions: { maps, dps, warp, who, from, earned }.
+ * Options in window.__missionOptions: { maps, dps, warp, who, from, earned, tough, camp, better }. `tough` multiplies
+ * the health of the packs the hive calls for, `camp` is how many defenses are bought per stage, and with
+ * `better: false` none of them is ever upgraded.
  */
-const opt = { maps: [E.activeSector.mapId], dps: 400, warp: 6, who: 'patch', from: 1, earned: 38000, ...(window.__missionOptions ?? {}) };
+const opt = { maps: [E.activeSector.mapId], dps: 400, warp: 6, who: 'patch', from: 1, earned: 38000, tough: 1, camp: 9, better: true, ...(window.__missionOptions ?? {}) };
 const STEP = 1 / 30;
 const out = { errors: [] };
 addEventListener('error', (e) => out.errors.push(String(e.message)));
@@ -138,12 +140,13 @@ async function play(map) {
     const dealt = hurt.dealt;
     const had = new Map(E.towers.map((w) => [w.id, w.damageDealt]));
     const before = E.towers.length;
-    shop(count, 9);
-    improve(E.scrap - 200);
+    shop(count, opt.camp);
+    if (opt.better) improve(E.scrap - 200);
     E.startWave();
     let t = 0, tick = 9, path = [], downs = 0, low = 1, wasDown = false, loss = 0, core = E.coreHp;
     const log = count.n < 5 ? [`could not build: ${JSON.stringify(count.no)}`] : [];
     let told = 0, stuck = 0, last = [0, 0];
+    const calls = { open: false, n: 0, near: Infinity, met: new Set() };
     const aunt = { came: 0, took: 0, home: 0, shot: 0, was: null, had: false };
     perStep = (dt) => {
       t += dt; tick += dt;
@@ -173,6 +176,12 @@ async function play(map) {
         const { x, z } = M.aunt.a.pos;
         log.push(`Auntie ${M.aunt.a.hp <= 0 ? 'shot' : 'gave up'} after ${Math.round(t - aunt.at)} s, ${Math.round(Math.hypot(x - b.x, z - b.z))} m from the bucket, player ${Math.round(Math.hypot(x - p.x, z - p.z))} m away`);
       }
+      const call = M.hud().call;
+      if (call?.open && !calls.open) calls.n++;
+      calls.open = call?.open ?? false;
+      // How near the pack gets to him, and what it would be like if it could take more
+      if (call) calls.near = Math.min(calls.near, call.far);
+      for (const a of M.pack) if (opt.tough !== 1 && !calls.met.has(a.id)) { calls.met.add(a.id); a.hp *= opt.tough; a.maxHp *= opt.tough; }
       aunt.wasDone = M.aunt?.done ?? false;
       aunt.was = M.aunt; aunt.had = her?.laden ?? false;
       const mark = M.marks.find((m) => !m.done && !m.set);
@@ -208,7 +217,7 @@ async function play(map) {
     perStep = null;
     const by = {};
     for (const w of E.towers) by[w.type] = Math.round((by[w.type] ?? 0) + w.damageDealt - (had.get(w.id) ?? 0));
-    res.push(`${s} ${goal}: ${Math.round(t)} s${t > 900 ? ' TIMED OUT' : ''}, walk ${Math.round(walked)} s, Crumb lost ${Math.round((100 * loss) / E.coreMaxHp)}% (lowest ${Math.round(low * 100)}%), falls ${downs}, Auntie came ${aunt.came} took ${aunt.took} home ${aunt.home} shot ${aunt.shot}, bought ${count.n}, defenses ${before + count.n} -> ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, scrap ${E.scrap}, shot ${Math.round((hurt.dealt - dealt) / Math.max(1, t))}/s, defenses did ${JSON.stringify(by)}${log.length ? ' | ' + log.join(', ') : ''}`);
+    res.push(`${s} ${goal}: ${Math.round(t)} s${t > 900 ? ' TIMED OUT' : ''}, walk ${Math.round(walked)} s, Crumb lost ${Math.round((100 * loss) / E.coreMaxHp)}% (lowest ${Math.round(low * 100)}%), falls ${downs}, called ${calls.n}${calls.n ? ` (pack got to ${calls.near.toFixed(0)} m)` : ''}, Auntie came ${aunt.came} took ${aunt.took} home ${aunt.home} shot ${aunt.shot}, bought ${count.n}, defenses ${before + count.n} -> ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, scrap ${E.scrap}, shot ${Math.round((hurt.dealt - dealt) / Math.max(1, t))}/s, defenses did ${JSON.stringify(by)}${log.length ? ' | ' + log.join(', ') : ''}`);
     console.log(`${map} ${res[res.length - 1]}`);
     if (t > 900) break;
   }

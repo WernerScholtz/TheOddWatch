@@ -35,6 +35,10 @@ const SLIP_SECONDS = 55;
 const HOMESICK = 0.5;
 /** The bucket has walked this far since the hive last heard where it is */
 const NEWS = 4;
+/** A pack that was called for is in a hurry, takes more to stop, and may come on top of the crowd */
+const HURRY = 1.25;
+const PACK_TOUGH = 2;
+const PACK_ROOM = 12;
 
 interface Mark {
   plan: MarkPlan;
@@ -87,6 +91,9 @@ export class Mission {
   /** Seconds until Auntie comes, and she herself while she is here */
   private visit = Infinity;
   private aunt: Auntie | null = null;
+  /** Seconds until the hive calls, and who of the pack is still about */
+  private tide = Infinity;
+  private pack = new Set<AlienEntity>();
   private readonly v = new THREE.Vector3();
   /** Afterwards: Auntie at the crib, tucking him in */
   private nurse: { rig: RootedRig; t: number } | null = null;
@@ -120,6 +127,7 @@ export class Mission {
     const before = this.stage;
     this.stage = stage;
     this.running = false;
+    this.pack.clear();
     missionMood.stage = stage;
     missionMood.done = false;
     if (fresh) {
@@ -174,7 +182,7 @@ export class Mission {
       this.byAlien.set(a.id, g);
     };
     this.aunt = null;
-    for (const n of s.nests) add('brood', n.at, n.tough ?? 1, (a) => new Nest(host, a, n, (nest, species, x, z) => this.bear(nest, species, x, z)));
+    for (const n of s.nests) add('brood', n.at, n.tough ?? 1, (a) => new Nest(host, a, n, (_nest, species, x, z, asked) => this.wander(species, x, z, asked ? PACK_ROOM : 0)));
     for (const at of s.stalks ?? []) add('stalk', at, 1, (a) => new Stalk(host, a));
     for (const at of s.lashes ?? []) add('lash', at, 0.6, (a) => new Lash(host, a));
     // She sits there from the beginning, where one can see her from the way down
@@ -203,14 +211,32 @@ export class Mission {
   }
 
   /** Something new on its feet, unless it is too crowded already */
-  private wander(species: WalkingId, x: number, z: number): AlienEntity | null {
+  private wander(species: WalkingId, x: number, z: number, more = 0): AlienEntity | null {
     const { host } = this;
-    if (host.aliens().filter((a) => !a.dead && !ALIEN_SPECIES[a.species].rooted).length >= CROWD) return null;
+    if (host.aliens().filter((a) => !a.dead && !ALIEN_SPECIES[a.species].rooted).length >= CROWD + more) return null;
     return host.spawn(species, x, z);
   }
 
-  private bear(_nest: Nest, species: WalkingId, x: number, z: number): AlienEntity | null {
-    return this.wander(species, x, z);
+  /** Every nest that is left opens at once, and what comes out of them has one thing on its mind */
+  private swell(): void {
+    const { host } = this;
+    const nests = this.count(Nest).filter((n) => !n.a.dead);
+    if (nests.length === 0) return;
+    const { pack } = this.plan.call!;
+    const all = pack.slice(0, Math.ceil((pack.length * nests.length) / this.plan.nests.length));
+    nests.forEach((nest, i) =>
+      nest.answer(all.filter((_, k) => k % nests.length === i), (a) => {
+        a.bent = true;
+        a.speed *= HURRY;
+        a.hp = a.maxHp *= PACK_TOUGH;
+        this.pack.add(a);
+      })
+    );
+    const [near] = nests.sort((a, b) => a.a.pos.distanceToSquared(host.player) - b.a.pos.distanceToSquared(host.player));
+    host.sound.playHiveCall(near.a.pos);
+    host.shake(0.5, host.player.x, host.player.z);
+    host.banner('The hive is calling. Every nest is wide open', '#ff9a5a');
+    host.say('call');
   }
 
   /** She comes up beside the nest that is looked after least */
@@ -249,6 +275,7 @@ export class Mission {
     this.clock = 0;
     const s = this.plan;
     this.visit = s.auntie?.first ?? Infinity;
+    this.tide = s.call?.first ?? Infinity;
     for (const g of this.growths) g.awake = !g.a.dead && (s.goal === 'boss' || !(g instanceof FirstMother));
     if (s.goal === 'walk') this.bucket.march((s.road ?? []).map((p) => this.at(p)));
     this.lastNews.copy(this.bucket.pos);
@@ -301,6 +328,10 @@ export class Mission {
     if (!this.aunt && (this.visit -= dt) <= 0) {
       this.visit = this.plan.auntie!.every;
       this.call();
+    }
+    if ((this.tide -= dt) <= 0) {
+      this.tide = this.plan.call!.every;
+      this.swell();
     }
     if (this.bucket.pos.distanceTo(this.lastNews) > NEWS) {
       this.lastNews.copy(this.bucket.pos);
@@ -412,6 +443,7 @@ export class Mission {
   /** Something that walks is gone: its nest may bear another */
   forget(a: AlienEntity): void {
     for (const n of this.count(Nest)) n.young.delete(a.id);
+    this.pack.delete(a);
     this.bucket.forget(a);
   }
 
@@ -584,7 +616,20 @@ export class Mission {
           : s.goal === 'boss'
             ? [1, 0, boss ? 1 - boss.a.hp / boss.a.maxHp : 0, 'She is listening']
             : [this.marks.length, this.marks.filter((m) => m.done).length, Math.max(0, ...this.marks.filter((m) => !m.done).map((m) => m.progress)), `${this.def.markName.charAt(0).toUpperCase()}${this.def.markName.slice(1)}s`];
-    return { title: s.title, task: s.task, goal: s.goal, stage: this.stage, stages: this.def.stages.length, total, done, progress, step, auntie: this.aunt && !this.aunt.done ? { has: this.aunt.laden, far: this.aunt.left } : null, moving: !this.bucket.arrived && !this.running, marks };
+    return { title: s.title, task: s.task, goal: s.goal, stage: this.stage, stages: this.def.stages.length, total, done, progress, step, auntie: this.aunt && !this.aunt.done ? { has: this.aunt.laden, far: this.aunt.left } : null, call: this.called(), moving: !this.bucket.arrived && !this.running, marks };
+  }
+
+  private called(): MissionHud['call'] {
+    if (!this.running) return null;
+    let far = Infinity;
+    let left = 0;
+    for (const a of this.pack) {
+      if (a.dead) continue;
+      left++;
+      far = Math.min(far, Math.hypot(a.pos.x - this.bucket.pos.x, a.pos.z - this.bucket.pos.z));
+    }
+    const open = this.count(Nest).some((n) => n.calling);
+    return open || left > 0 ? { open, left, far } : null;
   }
 
   /** Nests of this stage whose bodies are gone already */
@@ -610,6 +655,7 @@ export class Mission {
     this.legacy = [];
     this.growths = [];
     this.byAlien.clear();
+    this.pack.clear();
   }
 
   dispose(): void {

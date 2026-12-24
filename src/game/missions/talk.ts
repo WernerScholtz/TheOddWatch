@@ -421,10 +421,35 @@ const AUNTIE: Record<string, RadioLine[]> = {
   hunter_auntie_home: [['hunter', 'He is not hurt. She has never hurt anybody. But he was afraid, and I was not there.']],
 };
 
+/** The first time the hive calls */
+const CALL: Record<string, RadioLine[]> = {
+  patch_call: [
+    ['patch', 'They are singing. All of them. Is it somebody\'s birthday?', 'idle'],
+    ['solaris', 'They are calling Crumb, and whoever comes out now will run straight past you to get him.'],
+    ['patch', 'Their doors are open, though. That is bad manners. I shall go in.', 'happy'],
+  ],
+  mags_call: [
+    ['mags', 'That will be the shift whistle.'],
+    ['solaris', 'They are all coming for the bucket at once, Mags. They will not stop to fight you.'],
+    ['mags', 'Then nobody is minding the shop, are they?'],
+  ],
+  oona_call: [
+    ['oona', 'Listen to that. Six voices and not one in tune.'],
+    ['solaris', 'It is a call, Oona. A pack is on its way to Crumb, and it will not stop for you.'],
+    ['oona', 'And every nest open as wide as it goes. Now, that is what I call an inspection hatch.'],
+  ],
+  hunter_call: [
+    ['hunter', 'I know this song. It means: he is there, run.'],
+    ['solaris', 'And what does one do about it?'],
+    ['hunter', 'One goes where they have come from. While they sing, they do not close.'],
+  ],
+};
+
 /** By name of the beat: `sector_guest_intro`, `mags_in_guest`, `mags_guest_s2`, `guest_won_2` */
 export const MISSION_LINES: Record<string, RadioLine[]> = {
   ...DOWN_AWAY,
   ...AUNTIE,
+  ...CALL,
   ...Object.fromEntries(
     Object.entries(TALK).flatMap(([id, talk]) => [
       [`sector_${id}_intro`, talk.intro],

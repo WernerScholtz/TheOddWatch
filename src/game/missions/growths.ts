@@ -119,6 +119,8 @@ const BIRTH_EVERY = 0.34;
 /** A nest that nobody has come near takes its time */
 const ROUSED_AT = 36;
 const DROWSY = 0.42;
+/** While the hive calls, all of them stand open: long enough to do something about it */
+const CALL_FOR = 7.5;
 
 /** Opens, lets a litter out, shuts again. The longer it is left alone, the more often. */
 export class Nest extends Growth {
@@ -128,13 +130,15 @@ export class Nest extends Growth {
   private litter: WalkingId[] = [];
   private turn = 0;
   private opened = 0;
+  /** What it was asked for by a call, and who wants to know about each of them */
+  private asked: ((a: AlienEntity) => void) | null = null;
 
   constructor(
     host: MissionHost,
     a: AlienEntity,
     readonly plan: NestPlan,
     /** What it bears is sent on its way by whoever keeps count */
-    private readonly bear: (nest: Nest, species: WalkingId, x: number, z: number) => AlienEntity | null
+    private readonly bear: (nest: Nest, species: WalkingId, x: number, z: number, asked: boolean) => AlienEntity | null
   ) {
     super(host, a);
     a.aimAt = 1.65;
@@ -148,6 +152,23 @@ export class Nest extends Growth {
   /** Opens at once: something has just happened next to it */
   startle(): void {
     if (!this.open) this.wait = Math.min(this.wait, 0.4);
+  }
+
+  /** Joins in the call: wide open at once, and out comes its share of the pack */
+  answer(share: WalkingId[], sent: (a: AlienEntity) => void): void {
+    this.open = true;
+    this.opened++;
+    this.wait = CALL_FOR;
+    this.t = 0;
+    this.litter = share;
+    this.asked = sent;
+    const { x, y, z } = this.a.pos;
+    this.host.ring(x, y + 0.5, z, 13, '#ff9a3c', 1.4);
+    this.host.puff(x, y + 2.4, z, 9, '#8a4a1c', 2.2, 2);
+  }
+
+  get calling(): boolean {
+    return this.asked !== null && !this.a.dead;
   }
 
   protected live(dt: number): void {
@@ -165,6 +186,7 @@ export class Nest extends Growth {
       host.puff(a.pos.x, a.pos.y + 2.4, a.pos.z, 4, '#6a3a1c', 1.6, 1.2);
     } else if (this.open && this.wait <= 0 && this.litter.length === 0) {
       this.open = false;
+      this.asked = null;
       const every = plan.every ?? 6.5;
       this.wait = every * Math.max(0.6, 1 - this.opened * 0.035);
       host.sound.playNestShut(a.pos);
@@ -173,7 +195,7 @@ export class Nest extends Growth {
     if (this.open && this.litter.length > 0 && this.t > BIRTH_AT) {
       this.t -= BIRTH_EVERY;
       const species = this.litter.shift()!;
-      if (this.young.size < (plan.most ?? 9)) this.birth(species);
+      if (this.asked || this.young.size < (plan.most ?? 9)) this.birth(species);
     }
   }
 
@@ -183,9 +205,10 @@ export class Nest extends Growth {
     const { dx, dz } = host.way(a.pos.x, a.pos.z);
     const turn = Math.atan2(dx, dz) + (Math.random() - 0.5) * 1.9;
     const r = a.radius + ALIEN_SPECIES[species].radius + 0.25;
-    const born = this.bear(this, species, a.pos.x + Math.sin(turn) * r, a.pos.z + Math.cos(turn) * r);
+    const born = this.bear(this, species, a.pos.x + Math.sin(turn) * r, a.pos.z + Math.cos(turn) * r, this.asked !== null);
     if (!born) return;
     this.young.add(born.id);
+    this.asked?.(born);
     born.yaw = turn;
     born.recoilY = 0.9;
     born.recoilYVel = 2;
