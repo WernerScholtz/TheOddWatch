@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ShipPart } from '../sectorArchitecture';
 import { GLOW_MODES, type GlowMode, M, type Matter, TINT } from '../stage/matter';
 import { type Model, type Pose, type V3, prop } from '../stage/model';
-import { print, scuff } from '../stage/prints';
+import { type PrintRef, print, scuff } from '../stage/prints';
 import { type PutOptions, type Stage, type WallBay, WallSpot } from '../stage/stage';
 import { openingAt } from '../wallChains';
 
@@ -589,6 +589,132 @@ export function wallPipe(m: Model, points: V2[], r: number, mat: Matter, out = r
   return m;
 }
 
+/** One flat quad facing +Z: glass, a dark void, a lit pane. Centre x, bottom y, z. */
+export function pane(m: Model, w: number, h: number, mat: Matter, at: V3): Model {
+  const s = new Shape();
+  s.flat([[-w / 2, 0, 0], [w / 2, 0, 0], [w / 2, h, 0], [-w / 2, h, 0]], [0, 0, 1], (p) => [p[0], p[1]]);
+  return m.geo(s.done(), mat, { at });
+}
+
+/** Railing bars, bed-stead rods, trellis laths: square uprights without ends, 8 triangles each. `t` = thickness. */
+export function bars(m: Model, xs: number[], y0: number, y1: number, z: number, t: number, mat: Matter): Model {
+  const s = new Shape();
+  const r = t / 2;
+  for (const x of xs) {
+    const c: V2[] = [[-r, r], [r, r], [r, -r], [-r, -r]];
+    const n: V3[] = [[0, 0, 1], [1, 0, 0], [0, 0, -1], [-1, 0, 0]];
+    for (let k = 0; k < 4; k++) {
+      const [ax, az] = c[k];
+      const [bx, bz] = c[(k + 1) % 4];
+      s.flat([[x + ax, y0, z + az], [x + bx, y0, z + bz], [x + bx, y1, z + bz], [x + ax, y1, z + az]], n[k], (p) => [p[0] + p[2], p[1]]);
+    }
+  }
+  return m.geo(s.done(), mat);
+}
+
+/** `n` positions from `a` to `b`, ends included */
+export const spread = (a: number, b: number, n: number): number[] => Array.from({ length: n }, (_, i) => a + ((b - a) * i) / Math.max(1, n - 1));
+
+export interface Rect {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+/** A rectangle with others cut out of it, as rectangles */
+export const minus = (from: Rect, holes: Rect[]): Rect[] =>
+  holes.reduce<Rect[]>(
+    (parts, h) =>
+      parts.flatMap((p) => {
+        if (h.x0 >= p.x1 || h.x1 <= p.x0 || h.y0 >= p.y1 || h.y1 <= p.y0) return [p];
+        const lo = Math.max(p.y0, h.y0);
+        const hi = Math.min(p.y1, h.y1);
+        return [{ ...p, y1: lo }, { ...p, y0: hi }, { x0: p.x0, x1: h.x0, y0: lo, y1: hi }, { x0: h.x1, x1: p.x1, y0: lo, y1: hi }].filter((q) => q.x1 - q.x0 > 0.01 && q.y1 - q.y0 > 0.01);
+      }),
+    [from]
+  );
+
+/**
+ * Covers rectangles of a wall with a repeating print (`joints`) at its true size, `size` metres for one print, so
+ * bricks stay bricks however wide the bay is. `z` is the plane it lies on.
+ */
+export function cover(m: Model, ref: PrintRef, size: V2, rects: Rect[], z: number, tint?: THREE.ColorRepresentation): Model {
+  const d = m.parts.decal;
+  for (const r of rects) {
+    for (let i = Math.floor(r.x0 / size[0]); i * size[0] < r.x1 - 0.005; i++) {
+      for (let j = Math.floor(r.y0 / size[1]); j * size[1] < r.y1 - 0.005; j++) {
+        const x0 = Math.max(r.x0, i * size[0]);
+        const x1 = Math.min(r.x1, (i + 1) * size[0]);
+        const y0 = Math.max(r.y0, j * size[1]);
+        const y1 = Math.min(r.y1, (j + 1) * size[1]);
+        if (x1 - x0 < 0.005 || y1 - y0 < 0.005) continue;
+        const from = d.verts;
+        m.print(ref, x1 - x0, y1 - y0, { at: [(x0 + x1) / 2, (y0 + y1) / 2, z + 0.002], tint });
+        for (let k = from; k < d.verts; k++) {
+          d.uv[k * 2] = (x0 + d.uv[k * 2] * (x1 - x0)) / size[0] - i;
+          d.uv[k * 2 + 1] = (y0 + d.uv[k * 2 + 1] * (y1 - y0)) / size[1] - j;
+        }
+      }
+    }
+  }
+  return m;
+}
+
+/**
+ * Many leaves in one go, 2 triangles each: `spots` are [x, y, z] with the way a leaf points as a second vector.
+ * Folded along the middle, so they catch light on both halves. `sway` 0..1 moves them in the draught.
+ */
+export function leaves(m: Model, spots: Array<{ at: V3; to: V3; size: number }>, mat: Matter, sway = 0.12): Model {
+  const s = new Shape();
+  const up = new THREE.Vector3(0, 1, 0);
+  const dir = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const nor = new THREE.Vector3();
+  for (const { at, to, size } of spots) {
+    dir.set(...to).normalize();
+    side.crossVectors(dir, up);
+    if (side.lengthSq() < 0.02) side.set(1, 0, 0);
+    side.normalize();
+    nor.crossVectors(side, dir).normalize();
+    if (nor.z < 0) nor.negate();
+    const p = (f: number, a: number, h: number): V3 => [at[0] + (dir.x * f + side.x * a + nor.x * h) * size, at[1] + (dir.y * f + side.y * a + nor.y * h) * size, at[2] + (dir.z * f + side.z * a + nor.z * h) * size];
+    const n = (a: number): V3 => {
+      const q = nor.clone().addScaledVector(side, a).normalize();
+      return [q.x, q.y, q.z];
+    };
+    const root = s.v(p(0, 0, 0), n(0), 0.5, 0);
+    const tip = s.v(p(1, 0, -0.12), n(0), 0.5, 1);
+    const l = s.v(p(0.42, -0.42, 0.12), n(-0.5), 0, 0.45);
+    const r = s.v(p(0.42, 0.42, 0.12), n(0.5), 1, 0.45);
+    s.tri(root, r, tip);
+    s.tri(root, tip, l);
+  }
+  const from = m.parts.leaf.verts;
+  m.geo(s.done(), mat, { leaf: true });
+  if (sway > 0) for (let i = from; i < m.parts.leaf.verts; i++) m.parts.leaf.fx[i * 4 + 2] = sway * 255;
+  return m;
+}
+
+/** Bush, window box or pot filling: a heap of leaves about w x h x d, with a few flowers. Centre x, bottom y, middle z. */
+export function bush(m: Model, w: number, h: number, d: number, at: V3, n: number, green: number, flower?: number): Model {
+  const spots = (k: number, size: number): Array<{ at: V3; to: V3; size: number }> =>
+    Array.from({ length: k }, () => {
+      const a = m.random() * 6.283;
+      const r = Math.sqrt(m.random());
+      const y = m.random();
+      const lean = 1 - y * 0.6;
+      const x = Math.cos(a) * r * lean;
+      const z = Math.sin(a) * r * lean;
+      return { at: [at[0] + (x * w) / 2, at[1] + y * h * (1 - r * 0.35), at[2] + (z * d) / 2] as V3, to: [x * 1.2 + (m.random() - 0.5) * 0.8, 0.5 + m.random() * 0.7, z * 1.2 + 0.25 + (m.random() - 0.5) * 0.6] as V3, size: size * (0.7 + m.random() * 0.6) };
+    });
+  const c = new THREE.Color(green);
+  leaves(m, spots(Math.ceil(n / 2), 0.15), M.leaf(c.clone().multiplyScalar(0.62).getHex()));
+  leaves(m, spots(Math.floor(n / 2), 0.13), M.leaf(green));
+  if (flower !== undefined) leaves(m, spots(Math.ceil(n * 0.22), 0.075).map((q) => ({ ...q, at: [q.at[0], q.at[1] + h * 0.18, q.at[2] + 0.03] as V3 })), M.leaf(flower));
+  return m;
+}
+
 /** Handwheel valve facing +Z, spindle at `at` */
 export function valve(m: Model, r: number, wheel: Matter, at: V3): Model {
   const ring = Array.from({ length: 10 }, (_, i): V3 => [at[0] + Math.cos((i / 10) * 6.283) * r, at[1] + Math.sin((i / 10) * 6.283) * r, at[2] + 0.1]);
@@ -604,7 +730,7 @@ export function valve(m: Model, r: number, wheel: Matter, at: V3): Model {
  * Joints between bricks, tiles or boards as a see-through print: shadow and light along every edge, tone that differs
  * from brick to brick. Lay it 2 mm before a plain slab of any colour, stretched over it. `cols` x `rows` bricks.
  */
-export const joints = (key: string, cols: number, rows: number, look: { px?: [number, number]; mortar?: string; width?: number; shift?: number; tone?: number; chips?: number } = {}) => {
+export const joints = (key: string, cols: number, rows: number, look: { px?: [number, number]; mortar?: string; width?: number; shift?: number; tone?: number; chips?: number; upright?: boolean } = {}) => {
   const [w, h] = look.px ?? [640, 512];
   return print(`joints-${key}`, w, h, (g, W, H, rnd) => {
     const bw = W / cols;
@@ -621,9 +747,10 @@ export const joints = (key: string, cols: number, rows: number, look: { px?: [nu
         g.fillRect(x, y, bw, bh);
         // Light catches the upper edge, the lower one is in shadow
         g.fillStyle = 'rgba(255,250,235,0.2)';
-        g.fillRect(x + j, y + j, bw - j * 2, 1.6);
+        if (look.upright) g.fillRect(x + j, y, 1.8, bh);
+        else g.fillRect(x + j, y + j, bw - j * 2, 1.6);
         g.fillStyle = 'rgba(0,0,0,0.3)';
-        g.fillRect(x + j, y + bh - j - 1.4, bw - j * 2, 2);
+        if (!look.upright) g.fillRect(x + j, y + bh - j - 1.4, bw - j * 2, 2);
         g.fillRect(x + bw - j - 1, y + j, 1.6, bh - j * 2);
         if (rnd() < (look.chips ?? 0.06)) {
           g.fillStyle = 'rgba(20,14,8,0.4)';
@@ -634,7 +761,8 @@ export const joints = (key: string, cols: number, rows: number, look: { px?: [nu
       }
     }
     g.fillStyle = look.mortar ?? 'rgba(24,20,16,0.82)';
-    for (let r = 0; r <= rows; r++) g.fillRect(0, r * bh - j / 2, W, j);
+    // `upright`: boards that run through, so no joints across
+    for (let r = 0; r <= rows && !look.upright; r++) g.fillRect(0, r * bh - j / 2, W, j);
     for (let r = 0; r < rows; r++) {
       const off = r % 2 === 1 ? (look.shift ?? 0.5) * bw : 0;
       for (let c = 0; c <= cols; c++) if (c * bw + off <= W) g.fillRect(c * bw + off - j / 2, r * bh, j, bh);
@@ -832,8 +960,8 @@ export function scar(b: Bay, rnd: () => number, h: number, z: number, skin: Matt
 
 /** Bare ship over a dressed wall, cheap: deep ribs, plates, one big duct or pipe. For anything from 9 m up. */
 export const shipAbove = prop((m, w: number, h: number, color: number, kind: number) => {
-  const plate = M.paint(color, { wear: 0.75 });
-  const dark = M.paint(new THREE.Color(color).multiplyScalar(0.62).getHex(), { wear: 0.8 });
+  const plate = M.paint(color, { wear: 0.35 });
+  const dark = M.paint(new THREE.Color(color).multiplyScalar(0.62).getHex(), { wear: 0.4 });
   const n = Math.max(1, Math.round(h / 4.5));
   for (let i = 0; i < n; i++) {
     const y = (i * h) / n;

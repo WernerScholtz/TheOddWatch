@@ -1,5 +1,7 @@
 import type { Model } from '../stage/model';
 import type { Spot, Stage } from '../stage/stage';
+import * as street from '../walls/street';
+import * as cabins from '../walls/streetCabins';
 import { samples as basics } from './basics';
 
 /** What a prop file shows on the workbench: single props by name, or a small scene. `width` in metres for scenes. */
@@ -14,4 +16,6 @@ export interface Library {
 /** Everything the workbench can show, by the name in the address. Add your file here. */
 export const LIBRARIES: Record<string, Library> = {
   basics: { samples: basics },
+  'walls-street': { samples: street.samples, walls: street.streetWalls },
+  'walls-cabins': { samples: cabins.samples, walls: cabins.cabinWalls },
 };
