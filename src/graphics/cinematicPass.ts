@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
+import type { AirPass } from './airPass';
 import type { SectorMood } from './sectorMoods';
 
 /**
@@ -26,7 +27,16 @@ export class CinematicPass extends Pass {
     uFade: { value: 0 },
     /** 0..1: signal break-up when the feed glitches */
     uGlitch: { value: 0 },
+    /** Half-size result of `AirPass`, and whether there is one this frame */
+    tAir: { value: null as THREE.Texture | null },
+    tDepth: { value: null as THREE.Texture | null },
+    uAir: { value: 0 },
+    uAirSize: { value: new THREE.Vector2(1, 1) },
+    uClip: { value: new THREE.Vector2(0.25, 1600) },
   };
+
+  /** Haze and corner shade, laid over the picture here */
+  public air: AirPass | null = null;
 
   private readonly material: THREE.RawShaderMaterial;
   private readonly quad: FullScreenQuad;
@@ -53,6 +63,9 @@ export class CinematicPass extends Pass {
         uniform sampler2D tDiffuse;
         uniform float uTime, uAspect, uSaturation, uContrast, uVignette, uGrain, uAberration, uDanger, uFade, uGlitch;
         uniform vec3 uShadows, uHighlights, uDangerColor;
+        uniform sampler2D tAir, tDepth;
+        uniform float uAir;
+        uniform vec2 uAirSize, uClip;
         varying vec2 vUv;
         #include <tonemapping_pars_fragment>
         #include <colorspace_pars_fragment>
@@ -60,6 +73,26 @@ export class CinematicPass extends Pass {
           vec3 q = fract( vec3( p.xyx ) * 0.1031 );
           q += dot( q, q.yzx + 33.33 );
           return fract( ( q.x + q.y ) * q.z );
+        }
+        float far( vec2 uv ) { return uClip.x * uClip.y / ( uClip.y - texture2D( tDepth, uv ).x * ( uClip.y - uClip.x ) ); }
+        // Of the four half-size pixels round this one, trust those at the same distance
+        vec4 airAt( vec2 uv ) {
+          vec2 q = uv * uAirSize - 0.5;
+          vec2 f = fract( q );
+          vec2 base = ( floor( q ) + 0.5 ) / uAirSize;
+          vec2 px = 1.0 / uAirSize;
+          float z = far( uv );
+          vec4 sum = vec4( 0.0 );
+          float w = 0.0;
+          for ( int i = 0; i < 4; i ++ ) {
+            vec2 o = vec2( i == 1 || i == 3 ? 1.0 : 0.0, i > 1 ? 1.0 : 0.0 );
+            vec2 at = base + o * px;
+            vec2 m = mix( 1.0 - f, f, o );
+            float k = ( m.x * m.y + 0.01 ) / ( 0.01 + abs( far( at ) - z ) / z );
+            sum += texture2D( tAir, at ) * k;
+            w += k;
+          }
+          return sum / w;
         }
         void main() {
           vec2 uv = vUv;
@@ -72,6 +105,10 @@ export class CinematicPass extends Pass {
           float r2 = dot( c, c );
           vec2 shift = c * r2 * ( uAberration * 6.0 + uDanger * 0.012 + uGlitch * 0.05 );
           vec3 col = vec3( texture2D( tDiffuse, uv + shift ).r, texture2D( tDiffuse, uv ).g, texture2D( tDiffuse, uv - shift ).b );
+          if ( uAir > 0.5 ) {
+            vec4 air = airAt( uv );
+            col = col * air.a + air.rgb;
+          }
           col = ACESFilmicToneMapping( max( col, vec3( 0.0 ) ) );
 
           // Split tone: lift the shadows towards one hue, roll the highlights towards another
@@ -125,6 +162,13 @@ export class CinematicPass extends Pass {
 
   public override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget): void {
     this.uniforms.tDiffuse.value = readBuffer.texture;
+    const air = this.air?.active ? this.air : null;
+    this.uniforms.uAir.value = air ? 1 : 0;
+    if (air) {
+      this.uniforms.tAir.value = air.result.texture;
+      this.uniforms.tDepth.value = readBuffer.depthTexture;
+      this.uniforms.uAirSize.value.set(air.result.width, air.result.height);
+    }
     this.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.quad.render(renderer);

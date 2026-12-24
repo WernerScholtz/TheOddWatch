@@ -11,6 +11,8 @@ export interface SectorMood {
   rim: number;
   fogColor: number;
   fogDensity: number;
+  /** How much the air catches the light of the lamps: 0 clear, 0.008 normal, 0.02 steam and smoke */
+  haze?: number;
   /** Ceiling and wall lamps */
   lampColor: number;
   lampAccent: number;

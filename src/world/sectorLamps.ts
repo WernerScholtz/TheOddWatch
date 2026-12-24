@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { sectorLight } from '../graphics/sectorLight';
 import type { SectorMood } from '../graphics/sectorMoods';
-import { createSoftBeamMaterial } from '../graphics/softLight';
 import { type SectorDef, sectorGridToWorld } from '../game/sectors';
 import { Kit, placeAt, seededRandom, tubeThrough } from './kit';
 import { type BakedLight, bakeLights } from './lightBake';
@@ -24,7 +23,7 @@ export interface SectorLamps {
 const closeUp = (strength: number, dist: number, reach: number, core: number): number =>
   (strength * (1 + (dist / core) ** 2)) / Math.max(0.05, 1 - (dist / reach) ** 2) ** 2;
 
-/** Hangs, bolts and bakes every lamp in a sector */
+/** Hangs, bolts and bakes every lamp in a sector. The glow in the air below them is `AirPass`, not geometry. */
 export function buildSectorLamps(
   sector: SectorDef,
   terrain: SectorTerrain,
@@ -51,7 +50,6 @@ export function buildSectorLamps(
   const dome = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2);
   const kit = new Kit<'metal' | 'lens' | 'beacon'>();
   const overKit = new Kit<'metal' | 'lens'>();
-  const beamGeos: THREE.BufferGeometry[] = [];
 
   // ---------------------------------------------------------------- hanging work lights
   const spots: Array<[number, number]> = [];
@@ -90,10 +88,6 @@ export function buildSectorLamps(
     overKit.add('lens', cyl, placeAt(x, y - 0.12, z, 0.78, 0.08, 0.78), color);
     halos.push({ x, y: y - 0.35, z, size: 4.4, color, alarm: false });
     lights.push({ x, y: y - 0.2, z, color, strength: closeUp(1.35 * mood.lamp, y - deck - 0.9, 21, 6.5), reach: 21, core: 6.5, aim: [0, -1, 0] });
-    const len = y - deck - 0.1;
-    const beam = new THREE.CylinderGeometry(0.75, 3.6, len, 20, 1, true);
-    beam.translate(x, deck + 0.1 + len / 2, z);
-    beamGeos.push(beam);
   }
 
   // ---------------------------------------------------------------- caged wall lights & beacons
@@ -161,16 +155,6 @@ export function buildSectorLamps(
   track.mat(beaconMat);
   kit.build({ metal: housing, lens: lensMat, beacon: beaconMat }, group, track.geo);
   overKit.build({ metal: housing, lens: lensMat }, overhead, track.geo);
-
-  const beamMat = createSoftBeamMaterial({ color: main.clone().lerp(new THREE.Color(0xffffff), 0.25), opacity: 0.062, tailLevel: 0.08, tailFade: 0.45, edgeSoftness: 2.8 });
-  track.mat(beamMat);
-  for (const g of beamGeos) {
-    track.geo(g);
-    const m = new THREE.Mesh(g, beamMat);
-    m.matrixAutoUpdate = false;
-    m.renderOrder = 3;
-    overhead.add(m);
-  }
 
   // One draw call for every lens flare; `aAlarm` halos only show during an alert
   const haloGeo = new THREE.BufferGeometry();
@@ -243,8 +227,6 @@ export function buildSectorLamps(
       sectorLight.uSlAlarm.value.copy(alarmColor).multiplyScalar(pulse);
       lensMat.color.setScalar(1.7 * power);
       beaconMat.color.setRGB(0.16 + pulse * 2.6, 0.02 + pulse * 0.16, 0.02 + pulse * 0.08);
-      beamMat.uniforms.uTime.value = t;
-      beamMat.uniforms.uOpacity.value = 0.062 * power;
       haloMat.uniforms.uTime.value = t;
     },
   };

@@ -44,6 +44,8 @@ export interface GraphicsSettings {
   exposure: number; // 0.8..1.7
   fov: number; // 50..85
   fog: boolean;
+  /** Ambient occlusion */
+  cornerShade: boolean;
   showFps: boolean;
 }
 
@@ -144,6 +146,7 @@ export const GRAPHICS_PRESETS: Record<
     bloom: false,
     bloomStrength: 0,
     fog: false,
+    cornerShade: false,
   },
   medium: {
     resolution: EVERYDAY_RESOLUTION,
@@ -151,6 +154,7 @@ export const GRAPHICS_PRESETS: Record<
     bloom: true,
     bloomStrength: 0.16,
     fog: true,
+    cornerShade: true,
   },
   high: {
     resolution: HIGH_RESOLUTION,
@@ -158,6 +162,7 @@ export const GRAPHICS_PRESETS: Record<
     bloom: true,
     bloomStrength: 0.22,
     fog: true,
+    cornerShade: true,
   },
   ultra: {
     resolution: 'native',
@@ -165,6 +170,7 @@ export const GRAPHICS_PRESETS: Record<
     bloom: true,
     bloomStrength: 0.3,
     fog: true,
+    cornerShade: true,
   },
 };
 
@@ -190,6 +196,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     exposure: 1.24,
     fov: 60,
     fog: true,
+    cornerShade: true,
     showFps: false,
   },
   gameplay: {
@@ -292,6 +299,7 @@ export function loadSettings(): GameSettings {
         base.graphics.fov = clamp(g.fov, 50, 85);
       }
       if (typeof g.fog === 'boolean') base.graphics.fog = g.fog;
+      if (typeof g.cornerShade === 'boolean') base.graphics.cornerShade = g.cornerShade;
       if (typeof g.showFps === 'boolean') base.graphics.showFps = g.showFps;
     }
 

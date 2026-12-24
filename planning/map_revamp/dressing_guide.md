@@ -67,7 +67,7 @@ stage.eachWall((bay, w) => {...}, 3.2);     // every bay of every wall, for wall
 - `light`, `cable`, `hum(kind, x, z)`, `vent`, `note(id, x, z)`, `actor(model, x, z, yaw, update)` for the few things that move (each is a draw call: keep it under 25 per map).
 - Rooms are declared in `rooms` with `{ id, at: [col, row], w, h, sill, depth }` and cut into the wall. `r.shell({...})` builds floor, walls and frame. Give an open one something that explains why Patch cannot walk in: a counter, a rope, a half-lowered shutter, a glass pane. Light every room from inside: a lit window is worth ten crates. Rooms may sit above each other (`sill: 4.6`).
 - `without: [...]` switches off parts of the plain ship (`ribs`, `pipes`, `band`, `skirting`, `neon`, `machines`, `worklights`, `sconces`, `ceiling ribs`). A good dressing replaces most of them.
-- `decks`, `wall`, `ceiling` choose coverings from `surfaces.ts`; `mood` changes lamp colour, haze and grade.
+- `decks`, `wall`, `ceiling` choose coverings from `surfaces.ts`; `mood` changes lamp colour, haze and grade. `mood.haze` is how much the air catches the light (0.008 normal, 0.02 steam): every lamp you place glows in the air around it by itself, so never build a beam.
 
 ## Composition
 

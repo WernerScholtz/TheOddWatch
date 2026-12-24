@@ -97,7 +97,8 @@ function graphics(snap: HudSnapshot, view: SettingsView): string {
     row('Field of view', 'Wider shows more of the room.', slider('fov', 50, 85, 1, g.fov, `${Math.round(g.fov)}°`), false, 'Wider is slightly slower') +
     row('Glow and film look', 'Light bloom, grain and colour grading.', toggle('data-toggle="bloom"', g.bloom, 'Glow and film look'), false, 'On is slower') +
     row('Glow strength', 'How far bright things bleed into the dark.', slider('bloomStrength', 0, 80, 2, g.bloomStrength * 100, pct(g.bloomStrength), !g.bloom), !g.bloom, 'No effect on speed') +
-    row('Haze', 'Thickens the air with distance.', toggle('data-toggle="fog"', g.fog, 'Haze'), false, 'No effect on speed') +
+    row('Haze', 'Air that thickens with distance and glows round the lamps.', toggle('data-toggle="fog"', g.fog, 'Haze'), false, 'On is slightly slower') +
+    row('Corner shade', 'Soft shadows where things meet the floor and each other.', toggle('data-toggle="cornerShade"', g.cornerShade, 'Corner shade'), false, 'On is slightly slower') +
     row('Frame rate counter', 'Top right corner. F3 does the same.', toggle('data-toggle="showFps"', view.showFps, 'Frame rate counter'), false, 'No effect on speed')
   );
 }

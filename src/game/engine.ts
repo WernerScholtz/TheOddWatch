@@ -138,6 +138,7 @@ import { LaunchTraps } from './launchTraps';
 import { CorePortals } from '../world/corePortals';
 import { AmmoCounter, CasingPool, LaserSights } from '../entities/sentryKit';
 import { photographArsenal } from '../graphics/iconStudio';
+import { AirPass } from '../graphics/airPass';
 import { CinematicPass } from '../graphics/cinematicPass';
 import { installSectorLighting, sectorLight } from '../graphics/sectorLight';
 import type { PatchGround } from '../entities/patchGait';
@@ -191,6 +192,7 @@ export class XenocryptEngine {
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
+  private airPass: AirPass | null = null;
   private cinePass: CinematicPass | null = null;
   private keyDirLight!: THREE.DirectionalLight;
   private rimDirLight!: THREE.DirectionalLight;
@@ -1117,12 +1119,15 @@ export class XenocryptEngine {
       const size = new THREE.Vector2();
       this.renderer.getSize(size);
       // Multisampled HDR target: geometry edges stay clean without a separate AA pass
-      const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+      const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1) });
       const composer = new EffectComposer(this.renderer, target);
       composer.setPixelRatio(this.renderer.getPixelRatio());
       composer.setSize(size.x, size.y);
       this.renderPass = new RenderPass(this.scene, this.camera);
       composer.addPass(this.renderPass);
+      const air = new AirPass(this.camera);
+      composer.addPass(air);
+      this.airPass = air;
       // Bloom is a wide Gaussian blur; half-resolution cuts all 11 blur passes by 4x pixels with identical look
       const bloom = new UnrealBloomPass(
         new THREE.Vector2(Math.max(1, Math.floor(size.x * 0.5)), Math.max(1, Math.floor(size.y * 0.5))),
@@ -1140,6 +1145,7 @@ export class XenocryptEngine {
       composer.addPass(bloom);
       const cine = new CinematicPass();
       cine.setSize(size.x, size.y);
+      cine.air = air;
       composer.addPass(cine);
       this.cinePass = cine;
       this.applySectorMood();
@@ -2633,7 +2639,8 @@ export class XenocryptEngine {
         (patch.graphics.resolution !== undefined ||
           patch.graphics.shadows !== undefined ||
           patch.graphics.bloom !== undefined ||
-          patch.graphics.fog !== undefined)
+          patch.graphics.fog !== undefined ||
+          patch.graphics.cornerShade !== undefined)
       ) {
         nextG.preset = 'custom';
       }
@@ -4938,6 +4945,14 @@ export class XenocryptEngine {
       const outside = this.director.exterior && this.exterior !== null;
       if (outside) this.exterior!.update(this.elapsed);
       this.renderPass.scene = outside ? this.exterior!.scene : this.scene;
+      if (this.airPass) {
+        const g = this.settings.graphics;
+        // The light grid belongs to the dungeon, and from overhead haze only hides it
+        const inside = !outside && this.mode !== 'lab' && !overhead;
+        this.airPass.haze = inside && g.fog ? (moodOf(this.activeSector).haze ?? 0.008) : 0;
+        this.airPass.shade = !outside && g.cornerShade ? 1 : 0;
+        this.airPass.update(this.elapsed);
+      }
     }
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
