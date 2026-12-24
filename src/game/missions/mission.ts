@@ -144,12 +144,12 @@ export class Mission {
 
   private grow(s: StagePlan): void {
     const { host } = this;
-    const add = (species: 'brood' | 'stalk' | 'lash' | 'mother', at: Spot, tough: number, make: (a: AlienEntity) => Growth): void => {
+    const add = (species: 'brood' | 'stalk' | 'lash' | 'mother', at: Spot, tough: number, make: (a: AlienEntity) => Growth, face?: Spot): void => {
       const [x, z] = this.at(at);
       const a = host.spawn(species, x, z);
       a.maxHp = Math.round(a.maxHp * tough);
       a.hp = a.maxHp;
-      const [bx, bz] = [this.bucket.pos.x, this.bucket.pos.z];
+      const [bx, bz] = face ? this.at(face) : [this.bucket.pos.x, this.bucket.pos.z];
       a.yaw = Math.atan2(bx - x, bz - z);
       a.rig.root.rotation.y = a.yaw;
       const g = make(a);
@@ -159,7 +159,17 @@ export class Mission {
     for (const n of s.nests) add('brood', n.at, n.tough ?? 1, (a) => new Nest(host, a, n, (nest, species, x, z) => this.bear(nest, species, x, z)));
     for (const at of s.stalks ?? []) add('stalk', at, 1, (a) => new Stalk(host, a));
     for (const at of s.lashes ?? []) add('lash', at, 1, (a) => new Lash(host, a));
-    if (s.goal === 'boss') add('mother', s.marks![0].at, 1, (a) => new FirstMother(host, a, (sp, x, z) => this.wander(sp, x, z)));
+    // She sits there from the beginning, where one can see her from the way down
+    const last = this.def.stages.find((o) => o.goal === 'boss');
+    if (last && this.count(FirstMother).length === 0) {
+      add('mother', last.marks![0].at, last.hp / s.hp, (a) => new FirstMother(host, a, (sp, x, z) => this.wander(sp, x, z)), last.camp);
+    }
+  }
+
+  /** Whoever has the big bar at the top of the screen */
+  get boss(): AlienEntity | null {
+    if (!this.running || this.plan.goal !== 'boss') return null;
+    return this.count(FirstMother).find((m) => !m.calm)?.a ?? null;
   }
 
   private makeMark(plan: MarkPlan, done: boolean): Mark {
@@ -188,8 +198,8 @@ export class Mission {
   begin(): void {
     this.running = true;
     this.clock = 0;
-    for (const g of this.growths) g.awake = !g.a.dead;
     const s = this.plan;
+    for (const g of this.growths) g.awake = !g.a.dead && (s.goal === 'boss' || !(g instanceof FirstMother));
     if (s.goal === 'walk') {
       this.bucket.march((s.road ?? []).map((p) => this.at(p)));
       this.lastNews.copy(this.bucket.pos);
@@ -274,6 +284,11 @@ export class Mission {
   worth(a: AlienEntity): number {
     const g = this.byAlien.get(a.id);
     return g ? (g.awake ? g.worth : 0) : 1;
+  }
+
+  /** Its stage has not begun: nobody has met it yet */
+  asleep(a: AlienEntity): boolean {
+    return this.byAlien.get(a.id)?.awake === false;
   }
 
   exposed(a: AlienEntity): boolean {
@@ -448,7 +463,7 @@ export class Mission {
     const marks: MissionMark[] = [];
     const asleep = !this.running;
     for (const g of this.growths) {
-      if (g.a.dead) continue;
+      if (g.a.dead || (g instanceof FirstMother && s.goal !== 'boss')) continue;
       const { x, y, z } = g.a.pos;
       const kind = g instanceof Nest ? 'nest' : g instanceof Stalk ? 'stalk' : g instanceof Lash ? 'lash' : 'nest';
       marks.push({ kind, x, y, z, asleep, wanted: s.goal === 'nests' ? kind === 'nest' : s.goal === 'boss' && g instanceof FirstMother });

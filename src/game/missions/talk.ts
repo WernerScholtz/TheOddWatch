@@ -337,11 +337,34 @@ const TALK: Record<MissionId, Talk> = {
   },
 };
 
+/** Falling over a long way from the core */
+const DOWN_AWAY: Record<string, RadioLine[]> = {
+  patch_down_away: [
+    ['solaris', 'Patch? Patch! The bucket has your spare parts. Hold on, I am talking it through.'],
+    ['patch', 'I am back. I was put together by a bucket. I do not know how to feel about that.', 'hit'],
+  ],
+  mags_down_away: [
+    ['solaris', 'Duchess has stalled. It is a long way to tow her, Mags.'],
+    ['mags', 'Nobody is towing anybody. She was admiring the view.'],
+  ],
+  oona_down_away: [
+    ['patch', 'I have you, Oona. The bucket says you can lean on it.', 'hit'],
+    ['oona', 'I have been rescued by a mop bucket. Leave that out of the log.'],
+  ],
+  hunter_down_away: [
+    ['hunter', 'I was lying down on purpose.'],
+    ['solaris', 'Of course you were. Come back when you are finished.'],
+  ],
+};
+
 /** By name of the beat: `sector_guest_intro`, `mags_in_guest`, `mags_guest_s2`, `guest_won_2` */
-export const MISSION_LINES: Record<string, RadioLine[]> = Object.fromEntries(
-  Object.entries(TALK).flatMap(([id, talk]) => [
-    [`sector_${id}_intro`, talk.intro],
-    ...Object.entries(talk.by).flatMap(([who, all]) => all.map((lines, i) => [i ? `${who}_${id}_s${i}` : `${who}_in_${id}`, lines])),
-    ...talk.won.map((lines, i) => [`${id}_won_${i + 1}`, lines]),
-  ])
-);
+export const MISSION_LINES: Record<string, RadioLine[]> = {
+  ...DOWN_AWAY,
+  ...Object.fromEntries(
+    Object.entries(TALK).flatMap(([id, talk]) => [
+      [`sector_${id}_intro`, talk.intro],
+      ...Object.entries(talk.by).flatMap(([who, all]) => all.map((lines, i) => [i ? `${who}_${id}_s${i}` : `${who}_in_${id}`, lines])),
+      ...talk.won.map((lines, i) => [`${id}_won_${i + 1}`, lines]),
+    ])
+  ),
+};

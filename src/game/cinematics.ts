@@ -419,6 +419,102 @@ export function guestEnding(host: CineHost, sector: SectorDef, out: GuestView, o
   };
 }
 
+/** The end of Low Tide: the harps play, and somebody answers */
+export function shoreEnding(host: CineHost, sector: SectorDef, onEnd: () => void): Cutscene {
+  const terrain = host.terrain();
+  const at = (c: number, r: number, h: number): THREE.Vector3 => {
+    const [x, z] = sectorGridToWorld(sector, c, r);
+    return V(x, (terrain.isWalkable(x, z) ? terrain.heightAt(x, z) : 0) + h, z);
+  };
+  return {
+    id: 'mission_end',
+    simScale: 0.6,
+    skippable: true,
+    shots: [
+      {
+        dur: 7.5,
+        fadeIn: 0.8,
+        enter: () => host.sting('title'),
+        cam: (k) => ({ pos: mix(at(75.4, 19.6, 1.4), at(77, 18.8, 5), ease(k)), look: at(78, 10.4, 12), fov: 52 }),
+        caption: line('solaris', 'So that is how it goes. I have only ever had the words.'),
+      },
+      {
+        dur: 7.5,
+        cam: (k) => ({ pos: mix(at(66, 31, 13), at(62, 34, 17), ease(k)), look: at(78, 14, 8), fov: 48 }),
+        caption: line('hunter', 'It has called. A queen will come, and there is nobody left to hold the spears. Good.'),
+      },
+      {
+        dur: 8,
+        fadeOut: 1.2,
+        enter: () => host.sting('rumble'),
+        cam: (k) => ({ pos: mix(at(80.4, 15.4, 1.2), at(79.4, 13.6, 2), k), look: at(77.4, 8.4, 5), fov: 44 }),
+        caption: line('solaris', 'Something is singing back, from under the cliff. Very quietly. Patch, I think that is somebody\'s mother.'),
+      },
+    ],
+    onEnd,
+  };
+}
+
+/** The end of The Nursery, and of the chapter: a bucket is empty */
+export function nurseryEnding(host: CineHost, sector: SectorDef, crumb: () => THREE.Vector3, out: GuestView, onEnd: () => void): Cutscene {
+  const at = (c: number, r: number, h: number): THREE.Vector3 => {
+    const [x, z] = sectorGridToWorld(sector, c, r);
+    return V(x, h, z);
+  };
+  const b = out.berth;
+  const [mc, mr] = sector.mission!.stages[2].marks![0].at;
+  return {
+    id: 'mission_end',
+    simScale: 0.7,
+    skippable: true,
+    shots: [
+      {
+        dur: 7.5,
+        fadeIn: 0.9,
+        cam: (k) => ({ pos: mix(at(mc - 6.6, mr + 2.4, 2), at(mc - 5.4, mr + 1.8, 3), ease(k)), look: at(mc, mr, 7.2), fov: 48 }),
+        caption: line('solaris', 'Hush now. Nobody is taking anybody. Somebody has brought him home.'),
+      },
+      {
+        dur: 7,
+        cam: (k) => {
+          const c = crumb();
+          const away = at(mc, mr, 0).sub(c).setY(0).normalize();
+          return { pos: c.clone().addScaledVector(away, mix(V(5, 0, 0), V(3.4, 0, 0), ease(k)).x).add(V(0.9, 2, 0.9)), look: c.clone().add(V(0, 1.3, 0)), fov: 42 };
+        },
+        caption: line('patch', 'This is your stop, Crumb. I have packed you a sponge. You may keep the bucket until Tuesday.'),
+      },
+      {
+        dur: 7.5,
+        fadeOut: 1,
+        cam: (k) => ({ pos: mix(at(mc - 3.75, mr + 1.35, 3), at(mc - 3.25, mr + 0.95, 2.35), ease(k)), look: at(mc - 2.52, mr + 0.36, 0.95), fov: 38 }),
+        caption: line('hunter', 'Nine hundred years. I came to do something else. Tell nobody.'),
+      },
+      {
+        dur: 8.5,
+        set: 'exterior',
+        fadeIn: 1.2,
+        enter: () => {
+          out.named(true);
+          out.hold(0);
+          host.sting('title');
+        },
+        tick: (k) => out.drift(30 + 26 * k, -20, 52),
+        cam: (k) => ({ pos: mix(V(b.x + 270, b.y + 40, 230), V(b.x + 316, b.y + 60, 190), ease(k)), look: V(b.x + 30, b.y + 22, 14), fov: 44 }),
+        caption: line('solaris', 'It is quiet out here. Nothing knocks. Biscuit says it would like to walk us the rest of the way.'),
+      },
+      {
+        dur: 8,
+        set: 'exterior',
+        fadeOut: 1.8,
+        tick: (k) => out.drift(56 + 30 * k, -20 + 4 * k, 52),
+        cam: (k) => ({ pos: mix(V(b.x - 330, b.y + 90, 260), V(b.x - 400, b.y + 110, 300), k), look: V(b.x + 60, b.y + 40, 0), fov: 40 }),
+        caption: line('patch', 'I have put the bucket back in the cupboard. I may leave the door open. In case.'),
+      },
+    ],
+    onEnd,
+  };
+}
+
 const WEAKNESS: Record<AlienSpeciesId, string> = {
   drone: 'Spikes, tar and anything that shoots without being asked.',
   stalker: 'Fragile once it stops moving. Freeze it, stun it, or throw it down a hole.',
@@ -436,7 +532,7 @@ const WEAKNESS: Record<AlienSpeciesId, string> = {
 export function specimenScene(host: CineHost, species: AlienSpeciesId, strain: AlienStrain | null, subject: () => SubjectView | null, note: string, onEnd: () => void): Cutscene {
   const spec = ALIEN_SPECIES[species];
   const def = strain ? STRAINS[strain] : null;
-  const boss = species === 'matriarch';
+  const boss = species === 'matriarch' || species === 'mother';
   const size = spec.height * (def?.scale ?? 1);
   let last: SubjectView = subject() ?? { pos: V(0, 0, 0), yaw: 0 };
   const view = (ang: number, dist: number, up: number, aim: number): { pos: THREE.Vector3; look: THREE.Vector3 } => {

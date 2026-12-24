@@ -45,6 +45,9 @@ import { samples as loads } from './loads';
 import { samples as showdeck } from './showdeck';
 import { samples as well } from './well';
 import { samples as band } from './band';
+import { samples as guest } from './guest';
+import { samples as shore } from './shore';
+import { samples as nursery } from './nursery';
 import { samples as boarding } from './boarding';
 
 /** What a prop file shows on the workbench: single props by name, or a small scene. `width` in metres for scenes. */
@@ -63,6 +66,9 @@ export const LIBRARIES: Record<string, Library> = {
   damage: { samples: damage },
   hive: { samples: () => ({ ...hiveNests(), ...hive() }) },
   home: { samples: home },
+  guest: { samples: guest },
+  shore: { samples: shore },
+  nursery: { samples: nursery },
   medical: { samples: medical },
   office: { samples: office },
   patch: { samples: patch },

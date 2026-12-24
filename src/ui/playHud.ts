@@ -190,7 +190,11 @@ export class PlayHud {
     this.text('mapBtn', `Map ${formatKeyCode(kb.tacticalCam)}`);
     this.text('muteBtn', s.muted ? 'Sound off' : 'Sound on');
     this.show('down', s.playerDown > 0 && !over);
-    if (s.playerDown > 0) this.fill('downFill', 1 - s.playerDown / 4.5);
+    if (s.playerDown > 0) {
+      this.fill('downFill', 1 - s.playerDown / 4.5);
+      const { downText } = CHARACTER_MAP[s.character];
+      this.text('downText', s.mission ? downText.replace('the core', 'the bucket') : downText);
+    }
     this.updateEnd(s);
   }
 
@@ -226,13 +230,20 @@ export class PlayHud {
     this.set('urgent', '', () => this.el('waveLine').classList.remove('urgent'));
     this.set('next', '', () => (this.el('next').innerHTML = ''));
     const steps = m.total > 1 || m.goal === 'nests' ? `${m.step} ${m.done} of ${m.total}` : m.step;
-    this.html('from', prep && m.moving ? 'Crumb is on his way to the next camp' : `<span class="ph-task">${esc(m.task)}</span>${s.waveActive ? `<b class="ph-steps">${esc(steps)}</b>` : ''}`);
+    this.html('from', prep && m.moving ? 'Crumb is on his way to the next camp' : `<span class="ph-task">${esc(m.task)}</span>${s.waveActive && !s.bossInfo ? `<b class="ph-steps">${esc(steps)}</b>` : ''}`);
     this.show('go', prep && !m.moving);
     this.html('go', `<kbd>${formatKeyCode(s.settings.keyboard.sendWave)}</kbd> Go in`);
-    const bar = s.waveActive && m.goal !== 'nests' && m.progress > 0;
+    const bar = s.waveActive && !s.bossInfo && m.goal !== 'nests' && m.progress > 0;
     this.show('hordeBar', bar);
     if (bar) this.fill('hordeFill', m.progress);
-    this.show('boss', false);
+    this.updateBoss(s);
+  }
+
+  private updateBoss(s: HudSnapshot): void {
+    this.show('boss', s.bossInfo !== null);
+    if (!s.bossInfo) return;
+    this.text('bossName', s.bossInfo.name);
+    this.fill('bossFill', s.bossInfo.hp / s.bossInfo.maxHp);
   }
 
   private updateWave(s: HudSnapshot): void {
@@ -271,11 +282,7 @@ export class PlayHud {
       this.fill('hordeFill', total / Math.max(1, peak));
     } else this.cache.set('peak', '0');
     this.show('hordeBar', s.waveActive && !s.bossInfo);
-    this.show('boss', s.bossInfo !== null);
-    if (s.bossInfo) {
-      this.text('bossName', s.bossInfo.name);
-      this.fill('bossFill', s.bossInfo.hp / s.bossInfo.maxHp);
-    }
+    this.updateBoss(s);
   }
 
   /** Remote read-out of every sentry's magazine */
@@ -387,7 +394,6 @@ export class PlayHud {
     this.el('picDash').innerHTML = abilityGlyph(c.dash.kind);
     this.el('skDash').title = `${c.dash.name}. ${c.dash.does}`;
     this.text('downTitle', c.downTitle);
-    this.text('downText', c.downText);
     this.rack = loadout(c.weapon);
     const list = this.el('gunList');
     list.innerHTML = this.rack.map((w, i) => `<button class="ph-gun" data-weapon="${w.id}" title="${esc(w.name)}">${iconImg('w:' + w.id)}<kbd>${i + 1}</kbd></button>`).join('');

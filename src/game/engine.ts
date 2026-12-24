@@ -139,7 +139,7 @@ import {
 import type { DungeonVisuals } from '../world/dungeon';
 import { markHit, scoreKill, streakAt, type ComboAward } from './combos';
 import { ShaderKeep } from '../graphics/shaderKeep';
-import { Director, guestEnding, missionArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost } from './cinematics';
+import { Director, guestEnding, nurseryEnding, shoreEnding, missionArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
 import { ExteriorSet } from '../world/exteriorSet';
 import { DIFFICULTY_MAP } from './difficulty';
 import { STRAINS, strainForSpawn, styleStrain } from './strains';
@@ -1585,6 +1585,15 @@ export class XenocryptEngine {
     this.hasActiveRun = true;
   }
 
+  /** Every stain is gone at once */
+  private mopUp(): void {
+    for (const d of this.decals) {
+      this.gameplayGroup.remove(d.mesh);
+      if (d.glowMesh) this.gameplayGroup.remove(d.glowMesh);
+    }
+    this.decals = [];
+  }
+
   private clearActiveCombatEntities(): void {
     this.coreBreachTimer = 0;
     this.clearAliens();
@@ -1603,11 +1612,7 @@ export class XenocryptEngine {
     this.shockwaves = [];
     for (const pf of this.puffs) this.gameplayGroup.remove(pf.sprite);
     this.puffs = [];
-    for (const d of this.decals) {
-      this.gameplayGroup.remove(d.mesh);
-      if (d.glowMesh) this.gameplayGroup.remove(d.glowMesh);
-    }
-    this.decals = [];
+    this.mopUp();
     this.floatingTexts = [];
     this.particleCount = 0;
     this.particleMesh.count = 0;
@@ -3233,7 +3238,7 @@ export class XenocryptEngine {
     this.waveActive = true;
     this.mission?.begin();
     this.sound.playWaveHorn();
-    this.sound.musicStinger(def.entries.some((e) => e.species === 'matriarch') ? 'boss' : 'wave');
+    this.sound.musicStinger(this.mission?.boss || def.entries.some((e) => e.species === 'matriarch') ? 'boss' : 'wave');
 
     const isFinalWave = !this.endless && this.activeSectorWave >= sectorWaves.length;
     const bannerColor =
@@ -5595,7 +5600,7 @@ export class XenocryptEngine {
       else if (fighting) {
         const [cx, cz] = this.getActiveCoreWorldCenter();
         let threat = 0;
-        let boss = false;
+        let boss = Boolean(this.mission?.boss);
         for (const a of this.aliens) {
           if (a.dead) continue;
           if (a.species === 'matriarch') boss = true;
@@ -9549,32 +9554,29 @@ export class XenocryptEngine {
 
   /** How a landing ends. The report comes up when it is over */
   private playMissionEnd(): void {
-    const { id } = this.activeSector;
-    if (id !== 'guest') return this.showBanner('All done here', '#ffb45a');
+    const sector = this.activeSector;
     this.radio.clear();
     this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
     const set = this.exterior;
     const biscuit = set.guest();
-    // Until the scene is over
+    // Until the scene is over. He mops before he says goodbye.
     this.sectorHeldTimer = 999;
-    this.director.play(
-      guestEnding(
-        this.cineHost,
-        this.activeSector,
-        {
-          hold: (k) => void (biscuit.hold = k),
-          named: (yes) => biscuit.named(yes),
-          drift: (x, y, z) => void biscuit.group.position.copy(set.berth).add(new THREE.Vector3(x, y, z)),
-          berth: set.berth,
-          face: () => biscuit.face(new THREE.Vector3()),
-        },
-        () => {
-          set.hideGuest();
-          this.sectorHeldTimer = 0.4;
-          this.endCinematic();
-        }
-      )
-    );
+    this.mopUp();
+    const view: GuestView = {
+      hold: (k) => void (biscuit.hold = k),
+      named: (yes) => biscuit.named(yes),
+      drift: (x, y, z) => void biscuit.group.position.copy(set.berth).add(new THREE.Vector3(x, y, z)),
+      berth: set.berth,
+      face: () => biscuit.face(new THREE.Vector3()),
+    };
+    const done = (): void => {
+      set.hideGuest();
+      this.sectorHeldTimer = 0.4;
+      this.endCinematic();
+    };
+    if (sector.id === 'guest') this.director.play(guestEnding(this.cineHost, sector, view, done));
+    else if (sector.id === 'shore') this.director.play(shoreEnding(this.cineHost, sector, done));
+    else this.director.play(nurseryEnding(this.cineHost, sector, () => this.mission!.bucket.pos.clone(), view, done));
   }
 
   private playArrival(): void {
@@ -9599,6 +9601,7 @@ export class XenocryptEngine {
 
   /** First sight of a species or strain gets its own slow-motion moment */
   private maybeIntroduce(a: AlienEntity): void {
+    if (this.mission?.asleep(a)) return;
     if (a.age < 1.5 || this.mode !== 'play' || this.director.active || this.introCooldown > 0) return;
     if (this.gameOver || this.victory || this.paused || this.playerDownTimer > 0 || this.tacticalCam || a.launch || !this.waveActive) return;
     const key = a.strain ? `strain:${a.strain}` : a.species;
@@ -9664,7 +9667,7 @@ export class XenocryptEngine {
     this.sound.playPlayerDown();
     this.spawnBurst(this.playerPos.x, this.playerPos.y + 1, this.playerPos.z, 26, '#9fe8ff', 9);
     this.spawnPuff(this.playerPos.clone().setY(this.playerPos.y + 1), this.yAxis, 5, '#2a2f33', 0.6, 2, 1.6, 1.4, 0.6, 1.6);
-    this.radio.enqueue(this.shift.who === 'patch' ? 'patch_down' : `${this.shift.who}_down`);
+    this.radio.enqueue(`${this.shift.who}_down${this.mission ? '_away' : ''}`);
     this.emitHud();
   }
 
@@ -11202,7 +11205,7 @@ export class XenocryptEngine {
       };
     }
 
-    const boss = this.aliens.find((a) => !a.dead && a.species === 'matriarch');
+    const boss = this.mission?.boss ?? this.aliens.find((a) => !a.dead && a.species === 'matriarch');
     const storyActInfo = getStoryActForWave(this.wave, this.cryoWingUnlocked);
     return {
       mode: this.mode,
@@ -11267,7 +11270,7 @@ export class XenocryptEngine {
       muted: this.sound.muted,
       settings: this.paused ? cloneSettings(this.settings) : this.settings,
       bossInfo: boss
-        ? { name: 'BROOD MATRIARCH', hp: Math.max(0, Math.round(boss.hp)), maxHp: boss.maxHp }
+        ? { name: ALIEN_SPECIES[boss.species].name, hp: Math.max(0, Math.round(boss.hp)), maxHp: boss.maxHp }
         : null,
       bannerText: this.bannerText,
       bannerColor: this.bannerColor,
