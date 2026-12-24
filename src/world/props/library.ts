@@ -1,5 +1,6 @@
 import type { Model } from '../stage/model';
 import type { Spot, Stage } from '../stage/stage';
+import { openSamples } from '../dressing/openSamples';
 import * as berths from '../walls/berths';
 import * as burrow from '../walls/burrow';
 import * as ceilings from '../walls/ceilings';
@@ -101,4 +102,7 @@ export const LIBRARIES: Record<string, Library> = {
   'walls-berths': { samples: berths.samples },
   'walls-burrow': { samples: burrow.samples, walls: burrow.walls },
   markings: { samples: markings },
+  'floor-1': { samples: () => openSamples(0) },
+  'floor-2': { samples: () => openSamples(1) },
+  'floor-3': { samples: () => openSamples(2) },
 };

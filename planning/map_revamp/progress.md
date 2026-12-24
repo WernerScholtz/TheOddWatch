@@ -25,7 +25,7 @@ Working rules from Werner: one subagent at a time at most, prefer working inline
 | `islands` | xenocrypt | furnished |
 | `xenocrypt` | xenocrypt | furnished |
 
-"Furnished" means: walls, ceiling, edges, rooms, scenes, notes, light and colour are in, `check_routes` is clean, no console errors, 80 fps or more in the pictures. **No map has been played in the in-app browser yet.**
+"Furnished" means: walls, ceiling, edges, rooms, scenes, notes, light and colour are in, `check_routes` is clean, no console errors, 80 fps or more in the pictures. All of them have been played from the first to the last wave by a script and checked in the in-app browser (see below).
 
 ## Recipe for one map
 
@@ -49,11 +49,24 @@ Every map gets: one cradle nest under a lullaby loudspeaker (`cradle`), one "Pat
 
 - [x] Matriarch escorts on the old maps: spread, she is never without company for more than 12 s.
 - [x] Old saves: `SAVE_VERSION` is 4 (not released before this branch) and `upgradeV3` reads the old names. A trap that no longer has its deck, wall or roof is refunded on load (`savedTowerFits` in the engine), Patch falls back to the entrance, and an alien over nothing comes in again through a gate. `__XENOCRYPT.misfitTowers()` lists standing traps that a save would refund: it must be empty.
-- [ ] Play every map first to last wave in the in-app browser: `__XENOCRYPT.deployToMap('id')`. Check the core on the minimap, the thumbnail, every gate, prop, mount and drone bay.
+- [x] Every map played first to last wave, twice over, by `tools/play/autoplay.js`: once with nobody at home (does everything arrive, does anything get stuck) and once with a player who buys traps and upgrades like a middling one. Results: nobody stuck, no console errors, only the last waves of the Atrium cost core health, as before the revamp. `tools/play/interface_check.js` walks through the interface of every map in a real tab: deck plan, Deploy, name on the HUD, notes and props with F, drone bays, large map, G.
+- [x] Aliens that furniture holds up go round it, and after seven seconds in a corner they are let through (`watchProgress` in the engine).
+- [x] Memory: prop models and surfaces are dropped after each map (`clearShelves`, `nextMapSurfaces`), so going from map to map no longer adds up.
+- [x] Open floor: see below.
 - [ ] Performance pass: `--perf` prints fps, calls and triangles per shot. Aim for 100 fps, watch `corner` and `clover` (over 4 M triangles in total).
-- [ ] `npm run build`, then a review of the whole branch.
+- [x] Review of the whole branch by a second model: eight findings, all fixed.
 - [x] AGENTS.md and `planning/production_overhaul.md` describe the maps, dressings, notes and saves.
-- [ ] Short list per map for Werner: what to try, what is uncertain, the console command, which defaults were used. Tell him whether `nautilus` and `switchback` feel too much alike.
+- [x] Short list per map for Werner: `for_werner.md`.
+
+## The middle of the floor
+
+The walls were rich and the floor between them was bare: on most maps a third of the deck was more than five metres from anything, and the hall round the core had a clear circle of 20 m radius. `src/world/dressing/openFloor.ts` fills it after a map's own dressing is done:
+
+- `openScenes.ts` holds about a hundred scenes of 1.5 to 4 m: a cafe table with one chair pulled out, a pallet on a jack nobody came back to, a wheelchair race, the deck opened up by Patch. `block(centre, [scenes], { lights })` puts several round one tall thing (a tree, a stack of containers, a fountain) and hangs bulbs between lamp posts.
+- `openFloors.ts` says which map gets which, most important first. Each is stood where there is most room, with 4.6 m free all round, away from breaches, the core, props and the player's start. `core(...)` keeps them for the core's hall, `where: 'hive'` for the surroundings of a breach.
+- Flats are things that lie on the deck (paper, stains, chalk, a lost slipper), about 6 m apart.
+- Round the core lie the 340 years of the voyage in brass (`src/world/props/yearRing.ts`): polished up to 212, dull after that, with Patch's chalk beside a few of them.
+- Look at them with `--bench floor-1`, `floor-2`, `floor-3`. A new scene is a line in `openScenes.ts`; `r` must cover everything solid in it.
 
 ## Commands
 

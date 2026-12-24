@@ -199,6 +199,7 @@
       if (n === 1) res.misses = bought.misses;
       X.sendWave(n);
       let t = 0, harm = 0;
+      res.slowAt = -99;
       const full = E.coreMaxHp;
       perStep = (dt) => {
         t += dt;
@@ -210,6 +211,11 @@
         let best = null, near = 60;
         for (const a of E.aliens) if (!a.dead) { const d = Math.hypot(a.pos.x - cx, a.pos.z - cz); if (d < near) { near = d; best = a; } }
         if (best) E.damageAlien(best, DPS * (1 + index * 0.25) * dt, false, false, 'player');
+        // A wave that drags on: who is left, and what is it doing?
+        if (t > 260 && t - (res.slowAt ?? -99) > 60 && E.spawnQueue.length === 0) {
+          res.slowAt = t;
+          (res.slow ??= []).push(`wave ${n} at ${Math.round(t)} s: ${E.aliens.filter((a) => !a.dead).slice(0, 4).map((a) => `${a.species} ${tile(a.pos.x, a.pos.z)} ${about(a)}`).join(' / ')}`);
+        }
       };
       await until(() => (!E.waveActive && t > 2) || t > 700 || E.mode !== 'play');
       perStep = null;

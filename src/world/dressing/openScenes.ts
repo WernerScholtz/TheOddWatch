@@ -391,7 +391,7 @@ export const shipInGlass = isle(2.1, (s) => void s.put(shipModelCase(), 0, 0).pu
 export const lookout = isle(1.7, (s) => void s.put(telescope(38), 0, 0).put(observationBench(1.6), 0, -1.2).put(chartSpread(1, 0.9), 0.4, -1.2, 10, on(0.47)).put(starBox('STARS', 2), 1.15, 0, -30), { yaw: 160 });
 export const charts = isle(2.0, (s) => void s.put(chartTable(), 0, 0).put(bridgeStool(), -0.6, 1.0, 180).put(bridgeStool(), 0.7, -1.0).put(chartBin(9), 1.4, 0.2).put(sextant(), 0.5, 0.1, 40, on(1.0)).put(redThermos(), -0.7, -0.3, 0, on(1.0)));
 export const deskRing = isle(2.0, (s) => void s.put(consoleIsland(), 0, 0).each(bridgeStool(), [[1.45, 0.2, -90], [-1.4, -0.3, 90], [0.3, 1.5, 180]]).put(crewMug('Ilse'), 0.5, 0.7, 0, on(1.0)));
-export const spareConsole = isle(1.8, (s) => void s.put(consoleSeated('hull', 'sleepers', 'patience', 4), 0, 0.2, 180).put(officersChair(0x4c1712, 30), 0.1, 1.2, 160).put(serverRack(1, 3), -0.7, -0.85).put(serverRack(2, 5), 0.1, -0.85).put(batteryBank(5), 1.1, -0.7));
+export const spareConsole = isle(1.8, (s) => void s.put(consoleSeated('hull', 'sleepers', 'patience', 4), 0, 0.2).put(officersChair(0x4c1712, 30), 0.1, 1.2, 160).put(serverRack(1, 3), -0.7, -0.85).put(serverRack(2, 5), 0.1, -0.85).put(batteryBank(5), 1.1, -0.7));
 export const clockwork = isle(1.9, (s) => void s.put(orreryBase(), 0, 0).put(brassRope(2), 0, 1.5).put(brassRope(2), 0, -1.5).put(starHeap(0.7, 14, 1), 1.2, 0.5));
 export const periscopeSpot = isle(2, (s) => void s.put(periscopePlatform(), 0, 0).put(officersChair(0x1f3a2c, -20), 1.4, 0.8, -140));
 export const starsToFold = isle(1.7, (s) => void s.put(starTable(), 0, 0).put(bridgeStool(), -0.4, 0.9, 180).put(starBox('STARS. FOLDED', 1), 1.25, 0.1, 10).put(starHeap(1.2, 60, 3), -1.1, -0.4));
