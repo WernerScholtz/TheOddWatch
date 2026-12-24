@@ -356,16 +356,18 @@ function hydroponics(): SectorPlan {
 
   // The spiral hill: two terraces and a stair that winds up around them
   L.floor('cryo', 2.4, circle(hx, hy, 8.4));
-  L.floor('sanctum', 4.8, circle(hx, hy, 4.4));
+  L.floor('plaza', 4.8, circle(hx, hy, 4.4));
+  // Under the pumpkin
+  L.solid(circle(hx, hy, 0.66), 5);
   L.stairs('bridge', 0, 2.4, arcPoints(hx, hy, 9.4, 200, 158), 3.8);
-  L.floor('sanctum', 4.8, arcBand(hx, hy, 6, 3.4, 302, 326));
+  L.floor('plaza', 4.8, arcBand(hx, hy, 6, 3.4, 302, 326));
   L.stairs('bridge', 2.4, 4.8, arcPoints(hx, hy, 6, 246, 303), 3.4);
   L.stairs('bridge', 0, 2.4, around(hx, hy, 12.4, 352).concat(around(hx, hy, 7.4, 352)), 3.8);
   L.stairs('bridge', 0, 2.4, around(hx, hy, 12, 45).concat(around(hx, hy, 7, 45)), 3.8);
 
   // Root tunnels hugging the dome wall on both flanks
-  L.floor('hive', 0, path(curve([[39, 8], [47, 6.6], [55, 10], [59, 17]]), 4.4));
-  L.floor('hive', 0, path(curve([[39, 45.4], [47, 46.6], [55, 43], [59, 36]]), 4.4));
+  L.floor('smelter', 0, path(curve([[39, 8], [47, 6.6], [55, 10], [59, 17]]), 4.4));
+  L.floor('smelter', 0, path(curve([[39, 45.4], [47, 46.6], [55, 43], [59, 36]]), 4.4));
   L.roof(path(curve([[42.6, 7], [47, 6.6], [55, 10], [57, 13]]), 6), 5.8, 7.6);
   L.roof(path(curve([[42.6, 46.2], [47, 46.6], [55, 43], [57, 40]]), 6), 5.8, 7.6);
 
@@ -375,13 +377,15 @@ function hydroponics(): SectorPlan {
   L.stairs('sanctum', 0, 2.4, [[59.2, 15], [60.6, 20.8]], 4.2);
   L.stairs('sanctum', 0, 2.4, [[59.2, 38], [60.6, 32.2]], 4.2);
 
-  // Leaf-shaped hedges and planters
-  L.solid(poly([[27, 11.6], [30.4, 13.4], [27.4, 15.2], [25.6, 13.8]], 0.5), 1.7);
-  L.solid(poly([[39, 38], [42.4, 40], [38, 41.4], [36.4, 40]], 0.5), 1.7);
-  L.solid(path(curve([[13.4, 18.6], [15.2, 22], [14, 24.4]]), 1.3), 1.7);
-  L.solid(path(curve([[15.4, 30], [16, 32.4], [14.8, 34.8]]), 1.3), 1.7);
-  L.solid(path(curve([[40.4, 12.4], [42.6, 14.4], [42.4, 16.4]]), 1.2), 1.7);
-  L.solid(circle(29.4, 38.4, 1.4), 1.7);
+  // Raised beds with timber sides: an orchard, beans, the pumpkins that did not win, the bees, and a field of maize
+  L.floor('plaza', 0.9, poly([[27, 11.6], [30.4, 13.4], [27.4, 15.2], [25.6, 13.8]], 0.5));
+  L.floor('cryo', 0.9, poly([[39, 38], [42.4, 40], [38, 41.4], [36.4, 40]], 0.5));
+  L.floor('cryo', 0.9, path(curve([[40.4, 12.4], [42.6, 14.4], [42.4, 16.4]]), 1.2));
+  L.floor('plaza', 0.9, circle(29.4, 38.4, 1.4));
+  L.floor('cryo', 0.9, path(curve([[15.2, 29.8], [15.8, 32.2], [14.6, 34.6]]), 2));
+  // Two rows of racks stand on these
+  L.solid(path([[13.6, 20.7], [16.4, 20.7]], 0.36), 0.6);
+  L.solid(path([[13.6, 23.5], [16.4, 23.5]], 0.36), 0.6);
 
   return {
     layout: L.build(),
@@ -411,18 +415,7 @@ function hydroponics(): SectorPlan {
       hy_decoy: { at: [37.4, 16.6], target: [34, 15] },
       hy_repair: { at: [60, 21.6], target: [59, 26.5] },
     },
-    decor: [
-      { kind: 'tree', col: hx, row: hy, scale: 1.5 },
-      { kind: 'tree', col: 27.6, row: 13.4 },
-      { kind: 'tree', col: 39, row: 39.8 },
-      { kind: 'tree', col: 14.4, row: 21.6, scale: 0.8 },
-      { kind: 'tree', col: 15.9, row: 32.4, scale: 0.8 },
-      { kind: 'tree', col: 29.4, row: 38.4, scale: 0.7 },
-      { kind: 'tree', col: 51.4, row: 22, scale: 0.9 },
-      { kind: 'tree', col: 51, row: 31, scale: 0.9 },
-      { kind: 'planter', col: 65.4, row: 21.4, yaw: -40 },
-      { kind: 'planter', col: 65.4, row: 31.6, yaw: 40 },
-    ],
+    decor: [],
   };
 }
 

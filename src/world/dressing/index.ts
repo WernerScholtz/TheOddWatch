@@ -14,13 +14,14 @@ import { corner } from './corner';
 import { cryo } from './cryo';
 import type { Dressing } from './dressing';
 import { hourglass } from './hourglass';
+import { hydroponics } from './hydroponics';
 import { nautilus } from './nautilus';
 import { quarters } from './quarters';
 
 export type { Dressing } from './dressing';
 
 /** Maps without a dressing get the random clutter of `sectorDressing.ts` */
-const DRESSINGS: Partial<Record<MapId, Dressing>> = { clover, corner, cryo, hourglass, nautilus, quarters };
+const DRESSINGS: Partial<Record<MapId, Dressing>> = { clover, corner, cryo, hourglass, hydroponics, nautilus, quarters };
 
 if (BENCH) DRESSINGS['bench' as MapId] = benchDressing(BENCH);
 

@@ -292,7 +292,8 @@ const growPumpkin = (m: Model, at: V3, size: number, color: number, r: Rnd, turn
   const squash = 0.68 + r() * 0.16;
   const ribs = 10;
   const c = rgb(color);
-  touch(m, () => m.surface(ribs * 4, 8, (u, v) => {
+  const fine = size > 2 ? 2 : 1;
+  touch(m, () => m.surface(ribs * 4 * fine, 8 * fine, (u, v) => {
     const a = -u * TAU;
     const b = v * Math.PI;
     const rib = 1 - 0.17 * Math.pow(Math.abs(Math.cos((a * ribs) / 2)), 3) * Math.sin(b);
