@@ -1947,6 +1947,21 @@ export class DungeonPathfinder {
     return null;
   }
 
+  /** Slides something small out of defenses and whatever stands fixed on a deck of height `y` */
+  public clearOfDefenses(x: number, z: number, r: number, y: number): [number, number] {
+    for (const obs of this.obstacles) {
+      if (Math.abs(obs.x - x) + Math.abs(obs.z - z) > 6 || Math.abs(this.deckY(obs.x, obs.z) - y) > DECK_SPLIT) continue;
+      const res = resolveCircleVsFootprint(x, z, r, obs.x, obs.z, obs.yaw, getTowerFootprintSpec(obs.type));
+      if (res.hit) [x, z] = [res.x, res.z];
+    }
+    for (const p of this.staticProps) {
+      const [dx, dz] = [x - p.x, z - p.z];
+      const d = Math.hypot(dx, dz);
+      if (d < p.radius + r && d > 1e-4) [x, z] = [p.x + (dx / d) * (p.radius + r), p.z + (dz / d) * (p.radius + r)];
+    }
+    return [x, z];
+  }
+
   public resolveAllCollisions(
     x: number,
     z: number,

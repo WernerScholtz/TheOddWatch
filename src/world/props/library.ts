@@ -1,3 +1,4 @@
+import { samples as loose } from './looseKinds';
 import type { Model } from '../stage/model';
 import type { Spot, Stage } from '../stage/stage';
 import { openSamples } from '../dressing/openSamples';
@@ -57,6 +58,8 @@ export interface Library {
   samples?: () => Samples;
   /** Dresses the walls of the bench hall */
   walls?: (stage: Stage) => void;
+  /** Metres in a row on the bench: less for small things, so that the camera comes closer */
+  row?: number;
 }
 
 /** Everything the workbench can show, by the name in the address. Add your file here. */
@@ -101,6 +104,7 @@ export const LIBRARIES: Record<string, Library> = {
   egg: { samples: egg },
   foundry: { samples: foundry },
   loads: { samples: loads },
+  loose: { samples: loose, row: 1.7 },
   showdeck: { samples: showdeck },
   well: { samples: well },
   band: { samples: band },

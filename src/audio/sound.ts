@@ -1,3 +1,4 @@
+import type { Knock } from '../world/props/looseKinds';
 import type { NoteKind } from '../game/notes';
 import type { CharacterId } from '../game/characters/roster';
 import type { RadioSpeaker, WeaponId } from '../types';
@@ -1083,6 +1084,13 @@ export class SoundEngine {
     const sp = this.getSpatial(pos, 0.08, 10, 48);
     if (sp.skip || !this.canPlay('tin_bite', 70)) return;
     this.playTake('tin_bite', sp, 0.34);
+  }
+
+  /** Something small meets something hard at `speed` metres a second */
+  public playKnock(kind: Knock, pos: AudioPos, speed: number): void {
+    const sp = this.getSpatial(pos, 0.12, 9, 44);
+    if (sp.skip || !this.canPlay(`knock_${kind}`, 60)) return;
+    this.playTake(`knock_${kind}`, sp, 0.42 * Math.min(1, 0.12 + speed / 9), { rate: 0.94 + Math.min(0.12, speed * 0.012) });
   }
 
   public playWindUp(pos?: AudioPos): void {

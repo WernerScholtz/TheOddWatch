@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { type By, type LooseMover, LooseThings } from '../world/looseThings';
+import type { LooseGame } from '../world/stage/looseSet';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import type {
@@ -1707,6 +1709,7 @@ export class XenocryptEngine {
     this.sectorProps = createSectorProps(this.tex, nextSector);
     this.shipProps = this.sectorProps;
     this.dungeon.group.add(this.shipProps.group);
+    this.layOutLoose();
 
     this.lightPool.captureLights(this.dungeon.group, {
       excludeRoot: this.lab.group,
@@ -2455,11 +2458,78 @@ export class XenocryptEngine {
       balls.push({ x: bx, y: 19.4, z: bz, r: 10.2 });
     }
     this.flightSpace = new FlightSpace(this.terrain, dungeon.group, dungeon.droneHatches, {
-      skip: new Set<THREE.Object3D>([dungeon.spaceExterior.group, dungeon.buildGhost, dungeon.spores, ...dungeon.wallSurfaces, ...dungeon.breaches.seals]),
+      skip: new Set<THREE.Object3D>([dungeon.spaceExterior.group, ...(dungeon.loose ? [dungeon.loose.group] : []), dungeon.buildGhost, dungeon.spores, ...dungeon.wallSurfaces, ...dungeon.breaches.seals]),
       balls,
       posts,
     });
     this.cleanupSwarm.setHatches(dungeon.droneHatches, this.flightSpace);
+  }
+
+  // ------------------------------------------------------------------ cups, tins and balls
+
+  private loose: LooseThings | null = null;
+  private readonly looseMovers: LooseMover[] = [];
+  private readonly looseLook = new THREE.Vector3();
+
+  /** Wakes up whatever lies about loose on the map that was just built */
+  private layOutLoose(): void {
+    this.loose?.dispose();
+    this.loose = null;
+    const set = (this.dungeon as SectorDungeonVisuals).loose;
+    if (!set) return;
+    this.loose = new LooseThings(set, {
+      terrain: this.terrain,
+      nudge: (x, z, r, y) => {
+        const out = this.pathfinder.clearOfDefenses(x, z, r, y);
+        return this.mission?.pushOut(out[0], out[1], r, y) ?? out;
+      },
+      knock: (kind, at, speed) => this.sound.playKnock(kind, at, speed),
+      sank: (fill, at, size) => {
+        const y = this.terrain.heightAt(at.x, at.z);
+        this.liquidSplash.splash(fill, at.x, y, at.z, 0.03 + size * 0.5);
+      },
+      won: (game, by, at) => this.playedWell(game, by, at),
+    });
+  }
+
+  private updateLoose(dt: number): void {
+    if (!this.loose) return;
+    const list = this.looseMovers;
+    let n = 0;
+    const put = (id: number, by: LooseMover['by'], p: THREE.Vector3, r: number, h: number): void => {
+      const m = (list[n++] ??= { id, by, x: 0, y: 0, z: 0, r: 0, h: 0 });
+      [m.id, m.by, m.x, m.y, m.z, m.r, m.h] = [id, by, p.x, p.y, p.z, r, h];
+    };
+    if (this.mode === 'play') put(-1, 'player', this.playerPos, this.shift.def.radius * 0.8, 1.8);
+    const helper = this.caretaker.at;
+    if (helper && this.mode === 'play') put(-2, 'other', helper, 0.35, 1.5);
+    if (this.mission) put(-3, 'other', this.mission.bucket.pos, 0.6, 1.2);
+    for (const a of this.aliens) {
+      if (a.dead || a.flying || a.launch || a.ai.airOffsetY + a.hoverY > 0.9 || ALIEN_SPECIES[a.species].rooted) continue;
+      put(a.id, 'alien', a.pos, getAlienPhysicalRadius(a.radius) * 0.85, 1.6);
+    }
+    list.length = n;
+    this.loose.update(dt, list, this.camera.position, this.camera.getWorldDirection(this.looseLook));
+  }
+
+  /** Ten skittles, six tins or a goal. Pays once per map, is worth it every time */
+  private playedWell(game: LooseGame['kind'], by: By, at: THREE.Vector3): void {
+    if (this.mode !== 'play' || by === 'other') return;
+    const own = by === 'alien';
+    const text = game === 'goal' ? (own ? 'Own goal' : 'Goal!') : game === 'skittles' ? 'All ten!' : 'All six!';
+    this.floatingTexts.push({ worldPos: new THREE.Vector3(at.x, at.y + 1.3, at.z), text, color: own ? '#ff9a7a' : '#ffd98a', life: 0, maxLife: 1.6, crit: true });
+    if (own) {
+      this.radio.enqueueOnce('play_own');
+      return;
+    }
+    this.spawnBurst(at.x, at.y + 0.8, at.z, 26, '#ffe0a0', 7);
+    this.sound.playPatchChirp('happy');
+    this.playerRig.triggerHappyBounce?.();
+    if (!this.waveActive) this.radio.enqueueOnce(`${this.shift.who}_play_${game}`);
+    const once = `played:${this.activeSector.mapId}`;
+    if (this.seenIntros.has(once)) return;
+    this.seenIntros.add(once);
+    this.grantAward({ title: game === 'goal' ? 'Goal' : game === 'skittles' ? 'Strike' : 'Clean shelf', detail: 'For the morale of the ship', color: '#ffd98a', scrap: 40 });
   }
 
   /** Living aliens and Patch, as upright capsules that drones and their loads keep out of */
@@ -5552,6 +5622,7 @@ export class XenocryptEngine {
       this.guide.update(sdt, this.playerPos.x, this.playerPos.z, this.leftMouseDown && !this.selectedBuild && !this.removeMode);
     }
     this.updateAliens(sdt);
+    this.updateLoose(sdt);
     this.corpseTargetsScratch.length = 0;
     for (let i = 0; i < this.aliens.length; i++) {
       const a = this.aliens[i];
@@ -5642,6 +5713,7 @@ export class XenocryptEngine {
       this.camera.lookAt(this.debugCam.look);
       this.dungeon.raftersGroup.visible = this.debugCam.pos.y < this.activeSector.ceilingHeight;
     }
+    if (this.mode !== 'lab') this.loose?.draw(this.camera.position);
     // From overhead the whole map sits in the shade of its own walls, so open the lens up
     const overhead = this.tacticalCam && this.mode === 'play';
     // Haze made for looking along a hall would swallow the decks from up there
@@ -6443,6 +6515,7 @@ export class XenocryptEngine {
       maxLen = surfaceHit.distance;
     }
     const end = muzzle.clone().addScaledVector(dir, maxLen);
+    this.loose?.shot(muzzle, dir, maxLen, 24 * dt, true);
 
     if (surfaceHit) {
       const distSinceLast = surfaceHit.point.distanceTo(this.lastLaserMarkPos);
@@ -9459,6 +9532,7 @@ export class XenocryptEngine {
     return new LaunchTraps({
       aliens: () => this.aliens,
       exposed: (a) => this.exposed(a),
+      scatter: (x, y, z, radius, push, byPlayer) => this.loose?.blast(x, y, z, radius, push * 0.8, byPlayer ? 'player' : 'other'),
       towers: () => this.towers,
       terrain: () => this.terrain,
       now: () => this.elapsed,
@@ -9892,6 +9966,7 @@ export class XenocryptEngine {
       const surfaceHit = stepDist > 0.0001 && !skipOwnWall ? this.raycastWorldSurface(prevPos, stepDir, stepDist + 0.14) : null;
       const impactKind = this.getProjectileImpactKind(p);
       const hex = '#' + p.color.getHexString();
+      if (p.fromPlayer && !p.isFlame) this.loose?.shot(prevPos, stepDir, surfaceHit ? surfaceHit.distance : stepDist, THREE.MathUtils.clamp(p.damage * 0.12, 2.5, 9));
 
       let remove = p.life >= p.maxLife;
       let hitSurface = false;

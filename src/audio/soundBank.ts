@@ -39,6 +39,15 @@ const TAKES: Partial<Record<SoundName, number>> = {
   harp: 2,
   crumb_cry: 4,
   auntie_hum: 4,
+  knock_tin: 4,
+  knock_cup: 3,
+  knock_glass: 3,
+  knock_box: 3,
+  knock_plastic: 3,
+  knock_ball: 4,
+  knock_wood: 5,
+  knock_duck: 3,
+  knock_soft: 3,
 };
 
 /** Renders the weapon sounds in small steps once audio is allowed, and hands out a different take each time */

@@ -1,4 +1,5 @@
 import { HIVE_RECIPES } from './hiveSounds';
+import { KNOCK_RECIPES } from './knockSounds';
 import {
   between,
   biquad,
@@ -773,6 +774,7 @@ const RECIPES = {
       for (let i = 0; i < 5; i++) burst(t, { at: 0.24 + i * 0.075 + between(rng, 0, 0.008), lo: 900, hi: 3800, decay: 0.003, level: 0.1 });
     }),
   ...HIVE_RECIPES,
+  ...KNOCK_RECIPES,
 } satisfies Record<string, (sr: number, rng: Rng) => Take>;
 
 export type SoundName = keyof typeof RECIPES;

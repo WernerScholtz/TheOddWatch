@@ -274,11 +274,41 @@ const DOWN: Record<Newcomer, RadioLine[]> = {
   ],
 };
 
+/** What there is to say about ten skittles, six tins, a goal, and a goal by the wrong side */
+const PLAY: Record<string, RadioLine[]> = {
+  patch_play_skittles: [
+    ['patch', 'All ten! That is two hundred and twelve.', 'happy'],
+    ['solaris', 'I have asked you before. How am I supposed to throw?'],
+    ['patch', 'You could cheer.', 'idle'],
+  ],
+  patch_play_tins: [
+    ['patch', 'Every one. Nobody liked the fish anyway.', 'happy'],
+    ['solaris', 'You realise you will be the one who stacks them again.'],
+    ['patch', 'That is my second favourite part.', 'idle'],
+  ],
+  patch_play_goal: [
+    ['patch', 'Goal! Aegis two, rest of the universe nothing!', 'happy'],
+    ['solaris', 'The rest of the universe did not have a keeper.'],
+    ['patch', 'It never does. That is its weakness.', 'idle'],
+  ],
+  mags_play_skittles: [['mags', 'Ha! Ten. Write that down, Patch.'], ['patch', 'On the board or in the drawer?', 'happy'], ['mags', 'Both.']],
+  mags_play_tins: [['mags', 'Six tins, no survivors.'], ['solaris', 'Those were your peaches, Mags.'], ['mags', 'Two hundred years old. I have done them a favour.']],
+  mags_play_goal: [['mags', 'And they said Duchess had no left foot.'], ['solaris', 'She has two forks.'], ['mags', 'Her left fork, then.']],
+  oona_play_skittles: [['oona', 'Ten. It is only levers, with extra steps.'], ['patch', 'Do you want to go again?', 'happy'], ['oona', 'No. Yes. Set them up.']],
+  oona_play_tins: [['oona', 'That is one way to test a tin.'], ['solaris', 'And the result?'], ['oona', 'The tin is fine. The stacking was sloppy.']],
+  oona_play_goal: [['oona', 'Goal. Do not tell the furnace crew, they will want me back on the team.'], ['patch', 'They are asleep.', 'idle'], ['oona', 'They will hear about it anyway.']],
+  hunter_play_skittles: [['hunter', 'They stood in a row and waited. What did they do wrong?'], ['patch', 'Nothing! It is a game.', 'happy'], ['hunter', 'Then I am sorry. Stand them up. I will do it again.']],
+  hunter_play_tins: [['hunter', 'I have killed the small shining ones.'], ['solaris', 'It is very proud. I did not have the heart.']],
+  hunter_play_goal: [['hunter', 'The round one ran between the orange ones. I chased it. Is that good?'], ['patch', 'That is as good as it gets.', 'happy']],
+  play_own: [['patch', 'Solaris. One of them scored.', 'hit'], ['solaris', 'I saw. We never speak of this.']],
+};
+
 export const SHIFT_LINES = 3;
 
-/** By name of the beat: `shift_mags_1`, `mags_down`, `mags_in_airlock` and `mags_talk_airlock` */
+/** By name of the beat: `shift_mags_1`, `mags_down`, `mags_play_goal`, `mags_in_airlock` and `mags_talk_airlock` */
 export const CREW_LINES: Record<string, RadioLine[]> = {
   ...Object.fromEntries(Object.entries(SHIFTS).flatMap(([who, all]) => all.map((l, i) => [`shift_${who}_${i}`, l]))),
+  ...PLAY,
   ...Object.fromEntries(Object.entries(DOWN).map(([who, l]) => [`${who}_down`, l])),
   ...Object.fromEntries(
     Object.entries(TALKS).flatMap(([who, sectors]) => Object.entries(sectors).flatMap(([id, [arrival, talk]]) => [[`${who}_in_${id}`, arrival], [`${who}_talk_${id}`, talk]]))

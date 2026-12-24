@@ -49,13 +49,13 @@ export function benchDressing(name: string): Dressing {
         x = 0;
       };
       const place = (label: string, width: number, height: number, put: (c: number, r: number, off: number) => void): void => {
-        if (x + width > ROW_WIDTH) close();
+        if (x > 0 && x + width > (lib?.row ?? ROW_WIDTH)) close();
         const c = COLUMNS[slot % COLUMNS.length];
         const r = 7 + Math.floor(slot / COLUMNS.length) * 4.2;
         // Rows are filled from the left; the camera looks at the middle of a full one
         put(c, r, -ROW_WIDTH / 2 + x + width / 2);
         row.push({ name: label, x, height });
-        x += width + 0.5;
+        x += width + Math.min(0.5, 0.08 + width * 0.6);
       };
       for (const [label, item] of Object.entries(lib?.samples?.() ?? {})) {
         if (!(item instanceof Model)) {

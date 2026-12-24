@@ -40,6 +40,8 @@ export interface LaunchHost {
   scorch(x: number, z: number, scale: number): void;
   shakeAt(x: number, z: number, amount: number): void;
   hazard(x: number, z: number, weight: number): void;
+  /** Whatever lies about loose here is blown away */
+  scatter(x: number, y: number, z: number, radius: number, push: number, byPlayer: boolean): void;
   /** A thrown grenade went off here */
   grenadeDone(x: number, y: number, z: number): void;
   wallTrapSees(tw: TowerEntity, a: AlienEntity): boolean;
@@ -213,6 +215,7 @@ export class LaunchTraps {
       h.puff(this.v, UP, 6, '#8feaff', 0.6, radius * 0.8, radius * 1.3, 0.34, 0.7, 0.6, true);
     }
     h.shakeAt(x, z, hot ? 0.75 : 0.45);
+    h.scatter(x, y, z, radius, push, fromPlayer);
     let hits = 0;
     for (const a of h.aliens()) {
       const dx = a.pos.x - x;
