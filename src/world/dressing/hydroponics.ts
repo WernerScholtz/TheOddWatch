@@ -32,7 +32,7 @@ import { openShop, shopRoom } from './shops';
 /**
  * Hydroponics: the farm that fed sixty-four people and was laid out for four hundred. Racks, a packing line, mushrooms
  * in the dark, and in the middle a terraced hill with the pumpkin that Bashir asked Patch to water until he was back.
- * That was 328 years ago. It is going well.
+ * That was 200 years ago. It is going well.
  */
 
 type XY = [number, number];

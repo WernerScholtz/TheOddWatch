@@ -586,14 +586,7 @@ function bridge(): SectorPlan {
       br_cryo: { at: [48.6, 30.8], target: [47, 26.5] },
       br_repair: { at: [58, 23.4], target: [57, 26.5] },
     },
-    decor: [
-      { kind: 'console', col: 64.6, row: 18.4, yaw: -50 },
-      { kind: 'console', col: 64.6, row: 34.6, yaw: 50 },
-      { kind: 'console', col: 39.4, row: 21, yaw: 74 },
-      { kind: 'console', col: 39.4, row: 32, yaw: -74 },
-      { kind: 'statue', col: 15.4, row: 31.6 },
-      { kind: 'statue', col: 15.4, row: 21.4 },
-    ],
+    decor: [],
   };
 }
 
