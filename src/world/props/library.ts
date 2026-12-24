@@ -37,6 +37,7 @@ import { samples as scraps } from './scrapAnimals';
 import { samples as speakers } from './speaker';
 import { samples as street } from './street';
 import { samples as vault } from './vault';
+import { samples as memorial } from './memorial';
 import { samples as well } from './well';
 import { samples as band } from './band';
 import { samples as boarding } from './boarding';
@@ -85,6 +86,7 @@ export const LIBRARIES: Record<string, Library> = {
   coil: { samples: coil.samples },
   farm: { samples: farm.samples },
   hospital: { samples: hospital.samples },
+  memorial: { samples: memorial },
   well: { samples: well },
   band: { samples: band },
   boarding: { samples: boarding },

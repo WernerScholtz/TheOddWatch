@@ -490,7 +490,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     // Rose vault: ribs springing from the bulkheads and crossing at the great oculus
     const span = 29 * T;
     const ribGeo = trackGeo(new THREE.TorusGeometry(span, 1.05, 10, 64, Math.PI));
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 6 && !without.has('ceiling ribs'); i++) {
       const rib = new THREE.Mesh(ribGeo, brassMat);
       rib.rotation.y = (i * Math.PI) / 6 + Math.PI / 12;
       rib.position.y = 9.4;
@@ -549,7 +549,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
 
   // ================== THEMED ARCHITECTURAL SIGNATURES ==================
   const animatedSignatures: Array<(t: number) => void> = [];
-  if (sector.mapId === 'bridge') {
+  if (sector.mapId === 'bridge' && !without.has('centrepiece')) {
     const holoMat = trackMat(
       new THREE.MeshBasicMaterial({
         color: 0x56e8ff,
@@ -568,7 +568,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       starMap.rotation.y = t * 0.28;
       starMap.rotation.x = Math.sin(t * 0.2) * 0.12;
     });
-  } else if (sector.mapId === 'xenocrypt') {
+  } else if (sector.mapId === 'xenocrypt' && !without.has('centrepiece')) {
     // Monumental floating rotating violet Warp Ring monolith above the central dais!
     const [wx, wz] = sectorGridToWorld(sector, 35.5, 26.5);
     const ringMat = trackMat(

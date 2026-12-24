@@ -10,6 +10,7 @@ import { sectorGridToWorld } from '../../game/sectors';
 import { BENCH } from '../../game/maps/bench';
 import { benchDressing } from './bench';
 import { airlock } from './airlock';
+import { atrium } from './atrium';
 import { bridge } from './bridge';
 import { clover } from './clover';
 import { commons } from './commons';
@@ -26,7 +27,7 @@ import { quarters } from './quarters';
 export type { Dressing } from './dressing';
 
 /** Maps without a dressing get the random clutter of `sectorDressing.ts` */
-const DRESSINGS: Partial<Record<MapId, Dressing>> = { airlock, bridge, clover, commons, corner, cryo, dock, horseshoe, hourglass, hydroponics, nautilus, quarters };
+const DRESSINGS: Partial<Record<MapId, Dressing>> = { airlock, atrium, bridge, clover, commons, corner, cryo, dock, horseshoe, hourglass, hydroponics, nautilus, quarters };
 
 if (BENCH) DRESSINGS['bench' as MapId] = benchDressing(BENCH);
 

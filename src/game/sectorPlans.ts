@@ -757,6 +757,7 @@ function atrium(): SectorPlan {
       { col: cx, row: cy, radius: 13 },
       ...around(cx, cy, 31.4, 45, 135, 225, 315).map(([col, row]) => ({ col, row, radius: 4.6 })),
     ],
+    views: around(cx, cy, 31.4, 45, 135, 225, 315).map(([col, row]) => ({ col, row, radius: 17 })),
     windows: [
       { side: 'north', start: 6, end: 34, edge: 9, depth: 9, bottomY: 6.6, topY: 42, hero: true },
       { side: 'north', start: 53, end: 81, edge: 9, depth: 9, bottomY: 6.6, topY: 42, hero: true },
@@ -771,15 +772,7 @@ function atrium(): SectorPlan {
       at_drop: { at: [27.6, 33], target: [28.4, 35.5] },
       at_decoy: { at: [59.4, 33], target: [58.6, 35.5] },
     },
-    decor: [
-      ...around(cx, cy, 34.4, 45, 135, 225, 315).map(([col, row]) => ({ kind: 'statue' as const, col, row, scale: 1.5 })),
-      ...around(cx, cy, 27.6, 32, 58, 122, 148, 212, 238, 302, 328).map(([col, row], i) => ({
-        kind: 'planter' as const,
-        col,
-        row,
-        yaw: [122, 148, 32, 58, 122, 148, 32, 58][i],
-      })),
-    ],
+    decor: [],
   };
 }
 

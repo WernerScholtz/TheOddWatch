@@ -63,7 +63,7 @@ export const WALL_UV = 4.2;
 const CHUNK = 42;
 
 /** What every sector gets by itself, unless its dressing brings its own */
-export const SHIP_PARTS = ['ribs', 'pipes', 'band', 'skirting', 'neon', 'machines', 'worklights', 'sconces', 'ceiling ribs'] as const;
+export const SHIP_PARTS = ['ribs', 'pipes', 'band', 'skirting', 'neon', 'machines', 'worklights', 'sconces', 'ceiling ribs', 'centrepiece'] as const;
 export type ShipPart = (typeof SHIP_PARTS)[number];
 const WHITE = new THREE.Color(1, 1, 1);
 

@@ -14,7 +14,7 @@ import { openingAt } from '../wallChains';
  */
 
 /** Parts of the plain ship a full wall style replaces: put them in the dressing's `without` */
-export const STYLED: ShipPart[] = ['ribs', 'pipes', 'band', 'skirting', 'neon', 'sconces'];
+export const STYLED: ShipPart[] = ['ribs', 'pipes', 'band', 'skirting', 'neon', 'sconces', 'centrepiece'];
 
 type V2 = [number, number];
 
