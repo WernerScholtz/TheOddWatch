@@ -71,6 +71,8 @@ export interface AlienEntity {
   slowAmount: number;
   slowTimer: number;
   stunTimer: number;
+  /** How used it is to being shocked, 0 to 1: every stun in a row is shorter, so two pylons cannot hold an alien for ever */
+  numb: number;
   /** Riveted or nailed to the deck: cannot walk, can still claw */
   pinTimer: number;
   /** Rivets in it, and seconds until they no longer count */

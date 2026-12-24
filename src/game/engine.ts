@@ -2311,6 +2311,7 @@ export class XenocryptEngine {
       slowAmount: 0,
       slowTimer: 0,
       stunTimer: 0,
+      numb: 0,
       pinTimer: 0,
       rivets: 0,
       rivetTimer: 0,
@@ -7169,7 +7170,8 @@ export class XenocryptEngine {
               lightSparks: true,
             });
           }
-          cur.stunTimer = Math.max(cur.stunTimer, 0.65 + (tw.tier - 1) * 0.25 + this.mods.arcStunBonus);
+          cur.stunTimer = Math.max(cur.stunTimer, (0.65 + (tw.tier - 1) * 0.25 + this.mods.arcStunBonus) * (1 - cur.numb));
+          cur.numb = Math.min(0.92, cur.numb + (1 - cur.numb) * (cur.species === 'juggernaut' || cur.species === 'matriarch' ? 0.42 : 0.24));
           const arcDx = curPos.x - prevPos.x;
           const arcDz = curPos.z - prevPos.z;
           const arcL = Math.hypot(arcDx, arcDz) || 1;
@@ -7673,6 +7675,7 @@ export class XenocryptEngine {
         if (a.slowTimer <= 0) a.slowAmount = 0;
       }
       if (a.stunTimer > 0) a.stunTimer -= dt;
+      else if (a.numb > 0) a.numb = Math.max(0, a.numb - dt * 0.14);
       if (a.pinTimer > 0) a.pinTimer -= dt;
       if (a.rivetTimer > 0) a.rivetTimer -= dt;
       if (a.markTimer > 0) a.markTimer -= dt;
