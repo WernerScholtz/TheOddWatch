@@ -62,14 +62,26 @@ export interface DeckCovering {
   recipe: Recipe;
 }
 
-const made = new Map<string, Surface>();
+const made = new Map<string, { surface: Surface; map: number }>();
+/** Counts the maps that were built */
+let current = 0;
+
+/** Call before a map is built. Surfaces of the map before last are let go: each weighs 12 MB */
+export function nextMapSurfaces(): void {
+  current++;
+  for (const [key, s] of made) if (s.map < current - 1) made.delete(key);
+}
+
 const PIXELS = 1024;
 
 /** Paints a surface, or hands out the one it painted before */
 export function surface(name: SurfaceName, colors?: number[]): Surface {
   const key = colors ? `${name}|${colors.map((c) => c?.toString(16) ?? '').join()}` : name;
   const old = made.get(key);
-  if (old) return old;
+  if (old) {
+    old.map = current;
+    return old.surface;
+  }
   const recipe: Recipe = RECIPES[name];
   const { color, normal, rough } = paint(recipe, colors, PIXELS);
   const tex = (data: Uint8Array, srgb: boolean): THREE.DataTexture => {
@@ -84,7 +96,7 @@ export function surface(name: SurfaceName, colors?: number[]): Surface {
     return t;
   };
   const s: Surface = { map: tex(color, true), normalMap: tex(normal, false), roughnessMap: tex(rough, false), size: recipe.size };
-  made.set(key, s);
+  made.set(key, { surface: s, map: current });
   return s;
 }
 

@@ -746,12 +746,20 @@ export class Model {
   }
 }
 
+const shelves: Array<Map<string, Model>> = [];
+
+/** Lets go of all modelled props once a map has been put together: together they weigh more than the map itself */
+export function clearShelves(): void {
+  for (const s of shelves) s.clear();
+}
+
 /**
  * Turns a builder into a prop: `const crate = prop((m, color: number) => { m.box(...); })`, then `crate(TINT.teal)`.
- * Every set of arguments is modelled once and shared, so call it as often as you like.
+ * Every set of arguments is modelled once per map and shared, so call it as often as you like.
  */
 export function prop<A extends unknown[]>(build: (m: Model, ...args: A) => void): (...args: A) => Model {
   const made = new Map<string, Model>();
+  shelves.push(made);
   return (...args) => {
     const key = JSON.stringify(args);
     let m = made.get(key);

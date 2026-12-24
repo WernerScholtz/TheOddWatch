@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createSoftBeamMaterial, createSoftLightPoolTexture } from '../graphics/softLight';
-import { applySurface } from '../graphics/surfaces';
+import { clearShelves } from './stage/model';
+import { applySurface, nextMapSurfaces } from '../graphics/surfaces';
 import type { TextureLibrary } from '../graphics/textures';
 import { type SectorDef, sectorGridToWorld } from '../game/sectors';
 import type {
@@ -129,6 +130,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     return { x, z, r };
   };
 
+  nextMapSurfaces();
   const wallSurfaces: THREE.Object3D[] = [];
   const conduitSurfaces: THREE.Object3D[] = [];
   const propColliders: StaticPropCollider[] = [];
@@ -674,6 +676,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     raftersGroup.add(clutter.overhead);
   }
   const props = stage?.finish(tex.noise, own?.dust ?? 0.6, track) ?? null;
+  clearShelves();
   if (stage && props) {
     group.add(stage.group);
     raftersGroup.add(stage.overhead);
