@@ -290,6 +290,53 @@ export class Pins {
 }
 
 /** Lemon soap, as it lies on a deck: a film with bubbles, thin at the edge */
+/** Deck plates that have had a forklift jump on them */
+export function crackTexture(): THREE.CanvasTexture {
+  return canvasTexture(512, 512, (g) => {
+    const rnd = ((n) => () => (n = (n * 16807) % 2147483647) / 2147483647)(7741);
+    const dust = g.createRadialGradient(256, 256, 10, 256, 256, 250);
+    dust.addColorStop(0, 'rgba(24,20,17,0.62)');
+    dust.addColorStop(0.35, 'rgba(38,33,28,0.3)');
+    dust.addColorStop(1, 'rgba(38,33,28,0)');
+    g.fillStyle = dust;
+    g.fillRect(0, 0, 512, 512);
+    g.lineCap = 'round';
+    const crack = (x: number, y: number, way: number, wide: number, left: number): void => {
+      while (left > 0 && wide > 0.4) {
+        const step = 7 + rnd() * 17;
+        way += (rnd() - 0.5) * 0.85;
+        const nx = x + Math.cos(way) * step;
+        const ny = y + Math.sin(way) * step;
+        // A lit lip beside the dark, or it is only a line
+        g.strokeStyle = 'rgba(214,200,180,0.32)';
+        g.lineWidth = wide * 0.8;
+        g.beginPath();
+        g.moveTo(x + 1.6, y + 1.8);
+        g.lineTo(nx + 1.6, ny + 1.8);
+        g.stroke();
+        g.strokeStyle = 'rgba(10,8,7,0.92)';
+        g.lineWidth = wide;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(nx, ny);
+        g.stroke();
+        if (rnd() < 0.24) crack(nx, ny, way + (rnd() < 0.5 ? 1 : -1) * (0.6 + rnd() * 0.5), wide * 0.6, left * 0.5);
+        x = nx;
+        y = ny;
+        left -= step;
+        wide *= 0.93;
+      }
+    };
+    // Where each fork went in
+    for (const fx of [214, 298]) {
+      g.fillStyle = 'rgba(8,6,5,0.9)';
+      g.fillRect(fx - 15, 222, 11, 66);
+      g.fillRect(fx + 5, 222, 11, 66);
+      for (let i = 0; i < 9; i++) crack(fx + (rnd() - 0.5) * 20, 256 + (rnd() - 0.5) * 60, (i / 9) * Math.PI * 2 + rnd() * 0.5, 5.4 + rnd() * 2.4, 90 + rnd() * 120);
+    }
+  });
+}
+
 export function soapTexture(): THREE.CanvasTexture {
   return canvasTexture(256, 256, (g) => {
     const blob = (x: number, y: number, r: number, a: number): void => {

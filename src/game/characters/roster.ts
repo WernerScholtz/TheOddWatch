@@ -17,6 +17,8 @@ export interface CharacterDef {
   job: string;
   /** Joins once this sector has been held */
   joinsAfter: SectorId | null;
+  /** The first thing they say */
+  arrives: string;
   /** Two or three sentences for the card */
   story: string;
   /** What it is like to play them, one short line each */
@@ -50,6 +52,7 @@ export const CHARACTERS: CharacterDef[] = [
     shortName: 'Patch',
     job: 'M-08 maintenance robot',
     joinsAfter: null,
+    arrives: 'I am here already. I have always been here.',
     story: 'Has kept the ship clean and the plants watered for two hundred years, alone. Was never told that he is not a guard, and has decided not to ask.',
     plays: ['An all-rounder who jumps twice', 'Blows holes in a crowd with grenades'],
     weapon: 'pistol',
@@ -72,6 +75,7 @@ export const CHARACTERS: CharacterDef[] = [
     shortName: 'Mags',
     job: 'Dock boss of the First Watch, and forklift number 7',
     joinsAfter: 'airlock',
+    arrives: 'Who scratched my forklift?',
     story: 'Duchess has a theft alarm, and it rings Mags wherever she is. A hook through the cargo doors was all it took. She was promised another 128 years of sleep, and somebody is going to hear about it.',
     plays: ['Slow, broad and very hard to stop', 'Shoves a doorway empty and stands in it'],
     weapon: 'rivet',
@@ -94,6 +98,7 @@ export const CHARACTERS: CharacterDef[] = [
     shortName: 'Oona',
     job: 'Chief engineer of the First Watch',
     joinsAfter: 'smelter',
+    arrives: 'Solaris woke me. She is not allowed to do that. Show me the core.',
     story: 'Solaris woke her on purpose, which she is not allowed to do. The core is making a sound it should not make, and only one person ever knew the right one. She brought the animals she used to weld for the children.',
     plays: ['Builds, mends and tunes while the guns work', 'Lets small angry machines do the biting'],
     weapon: 'welder',
@@ -116,6 +121,7 @@ export const CHARACTERS: CharacterDef[] = [
     shortName: 'Walks-After',
     job: 'A hunter, not from here',
     joinsAfter: 'hydroponics',
+    arrives: 'I am a visitor. It says so here.',
     story: 'Has followed one queen for nine hundred years, holding on to the outside of whatever the hive holds on to. The lullaby Solaris sings is an old hunting song of these people. Patch has made out a visitor badge.',
     plays: ['Light, fast and gone before the claw lands', 'Pulls, pins, and shoots from a rope under the ceiling'],
     weapon: 'thornbow',
@@ -222,7 +228,7 @@ export function heroStats(who: CharacterId, rank: (id: string) => number): HeroS
     case 'oona':
       Object.assign(s, {
         health: 130, mend: 6, speed: 13.6,
-        abilityCooldown: 9, abilityCharges: 3 + rank('oona_shift'), abilityPower: 26 * (1 + 0.35 * rank('oona_teeth')), abilityReach: 18,
+        abilityCooldown: 9, abilityCharges: 3 + rank('oona_shift'), abilityPower: 14 * (1 + 0.35 * rank('oona_teeth')), abilityReach: 18,
         upgradeCost: 0.85,
         windUp: 16 + 5 * rank('oona_shift'),
         scraplings: 3 + rank('oona_shift'),

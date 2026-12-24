@@ -49,6 +49,7 @@ export class Scraplings {
     const rig = this.shelf[kind].pop() ?? createScrapling(kind);
     rig.root.visible = true;
     this.host.parent.add(rig.root);
+    rig.root.scale.setScalar(1.3);
     this.pack.push({
       kind, rig, pos: from.clone(), vel: dir.clone().multiplyScalar(24).add(new THREE.Vector3(0, 4.5, 0)), yaw: Math.atan2(dir.x, dir.z),
       thrown: true, life: stats.windUp, span: stats.windUp, target: null, look: 0, bite: 0, bitten: 0, still: 0, end: 0,

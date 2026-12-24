@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { freeHand } from './acts';
 import type { LegSpec, PatchGround } from '../patchGait';
 import type { PlayerVisualRig } from '../player';
 import { glowMaterial } from '../weaponKit';
@@ -74,7 +75,7 @@ export function createHunter(ground: () => PatchGround | null): PlayerVisualRig 
   const t = new Tailor(walker.root);
   const skin = cloth('hide', 0x5a5570, { coat: 0.25, relief: 1.1 });
   const bone = cloth('bone', 0xdccfb4, { coat: 0.2, relief: 1.1 });
-  const plate = cloth('scale', 0x4a3560, { coat: 0.75, oil: 0.7, relief: 1 });
+  const plate = cloth('scale', 0x3a2c4a, { coat: 0.75, oil: 0.7, relief: 1 });
   const dark = cloth('scale', 0x2a2433, { coat: 0.6, oil: 0.4 });
   const wrap = cloth('cotton', 0x5d4a3c, { sheen: 0.2, relief: 1.3 });
   const hide = cloth('leather', 0x3c2b28);
@@ -411,8 +412,13 @@ export function createHunter(ground: () => PatchGround | null): PlayerVisualRig 
     }
   };
 
+  const arm = freeHand(top, PLAN.upper + PLAN.fore);
   return assembleRig(walker, top, {
     lights: [{ mat: eyes, idle: 1.7, combat: 3 }],
-    before: cloak,
+    before: (f) => {
+      cloak(f);
+      arm(f);
+    },
+    hook: () => top.left.elbow.localToWorld(new THREE.Vector3(0.05, -0.4, 0.022)),
   });
 }

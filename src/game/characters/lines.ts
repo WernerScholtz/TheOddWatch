@@ -1,0 +1,286 @@
+import type { PatchMood, SectorId } from '../../types';
+import type { CharacterId } from './roster';
+
+/**
+ * What the watch says on the radio when somebody other than Patch has the shift. Patch is then at the core with a mop
+ * and a microphone. Who these people are is in `planning/characters.md`; how they talk matters more than what they say.
+ */
+
+export type RadioLine = ['patch', string, PatchMood] | ['solaris' | 'mags' | 'oona' | 'hunter', string];
+
+type Newcomer = Exclude<CharacterId, 'patch'>;
+
+/** A word on arrival, right after the briefing, and a talk in the fourth wave */
+const TALKS: Record<Newcomer, Record<SectorId, [arrival: RadioLine[], talk: RadioLine[]]>> = {
+  mags: {
+    airlock: [
+      [['mags', 'That is my dock. Whoever left those doors open is going to sweep it, and then be swept.']],
+      [
+        ['mags', 'Patch. There is a table laid down here. Cups, plates, the lot. It is clean.'],
+        ['patch', 'I lay it every spring. In case you came back early.', 'happy'],
+        ['mags', 'Two hundred springs. Duchess, did you know about this? She knew about this.'],
+      ],
+    ],
+    cryo: [
+      [['mags', 'Forty thousand people having a lie-in, and they wake the one with the forklift.']],
+      [
+        ['solaris', 'Your pod is still open, Mags. I could warm it up for you.'],
+        ['mags', 'When I am done here. A hundred and twenty-eight more years, I was promised. I have it in writing.'],
+        ['patch', 'I have the writing. It is in the drawer with the important things.', 'idle'],
+      ],
+    ],
+    smelter: [
+      [['mags', 'Mind the edge, girl. You are a forklift, not a fondue.']],
+      [
+        ['mags', 'Tomas swore we had one deck too many down here. I told him to count again. He counted eleven times.'],
+        ['solaris', 'He was right. I only found out recently.'],
+        ['mags', 'He is going to be unbearable about that.'],
+      ],
+    ],
+    hydroponics: [
+      [['mags', 'Bashir will bury me if I drive over his marrows. Keep left, Duchess. Your other left.']],
+      [
+        ['mags', 'We bowled in here once. With melons. Do not write that down, Patch.'],
+        ['patch', 'It is already in the log. You got a strike.', 'happy'],
+        ['mags', 'Course I did.'],
+      ],
+    ],
+    commons: [
+      [['mags', 'There is my bar. There is my stool. And there is something with horns sitting on it. Forks up.']],
+      [
+        ['patch', 'The bowling shoes are in the locker. I polished yours on Sundays.', 'idle'],
+        ['mags', 'You are going to make a grown woman cry inside a forklift, Patch.'],
+        ['patch', 'There are tissues under the seat. I put them there in year 40.', 'idle'],
+      ],
+    ],
+    bridge: [
+      [['mags', 'Never liked it up here. You cannot trust a room without one puddle in it.']],
+      [
+        ['mags', 'Solaris. A pod that has been opened once. How do you close it again?'],
+        ['solaris', 'Mags.'],
+        ['mags', 'That is what I thought. Not a word to Patch.'],
+        ['patch', 'I am on this channel, Mags.', 'idle'],
+      ],
+    ],
+    xenocrypt: [
+      [['mags', 'So this is the extra deck. Tomas bet me a drink on it in year 9. I owe him a drink.']],
+      [
+        ['mags', 'Thirty years I have shifted freight. You do not strap a thing down like this unless it has already moved.'],
+        ['solaris', 'I do not remember loading it.'],
+        ['mags', 'No. Somebody made sure of that. When I find him, he can carry it back.'],
+      ],
+    ],
+    atrium: [
+      [['mags', 'Big room, four doors, one forklift. I have had worse Saturdays.']],
+      [
+        ['mags', 'I went by the shift board. Somebody had wiped my name off it.'],
+        ['patch', 'That was me. I thought you would want to sleep.', 'hit'],
+        ['mags', 'Well, I have put it back. In chalk. If I have to be up, I am having the good shifts.'],
+      ],
+    ],
+  },
+  oona: {
+    airlock: [
+      [['oona', 'Nine bolts are missing from that door, and all nine are on the floor. Tidy, for a break-in.']],
+      [
+        ['oona', 'Patch, there is a small tin dog on the crane. I left it there in year 6. It should have dust on it.'],
+        ['patch', 'I dust him on Tuesdays. His name is Bolt.', 'happy'],
+        ['oona', 'Bolt. Yes. That is a good name.'],
+      ],
+    ],
+    cryo: [
+      [['oona', 'I was asleep in here until very recently. It was a good pod. Quiet bearings.']],
+      [
+        ['solaris', 'I was not allowed to wake you, Oona. I am allowed one mistake every hundred years, and I had saved two.'],
+        ['oona', 'Then you have one left. Do not waste it on me.'],
+      ],
+    ],
+    smelter: [
+      [['oona', 'My smelter. Nobody told the slag it could be that colour.']],
+      [
+        ['oona', 'There is a weld on that wall which is not mine. It is better than mine. That does not happen.'],
+        ['patch', 'It was there when I was new. I thought you were having a good day.', 'idle'],
+        ['oona', 'I taught one person to weld like that. He asked very politely.'],
+      ],
+    ],
+    hydroponics: [
+      [['oona', 'Eleven pumps, ten running. Somebody has been talking to the eleventh. It is wearing a ribbon.']],
+      [
+        ['oona', 'The core is loose in its mounts. It should hum a low E. It hums a low E and an apology.'],
+        ['solaris', 'I hear it too. It is the note I start the lullaby on.'],
+        ['oona', 'Then keep singing. I am tightening it by ear.'],
+      ],
+    ],
+    commons: [
+      [['oona', 'I wired that jukebox. It cheats. B7 always plays the trumpet.']],
+      [
+        ['oona', 'Pim painted this mask. I said a welder cannot smile on the job. Pim said: then the mask will do it.'],
+        ['patch', 'It is a very good smile. I have a sticker by the same artist.', 'happy'],
+      ],
+    ],
+    bridge: [
+      [['oona', 'Four hundred panes of glass, and they knock on every one. I would like a word with the designer. Ah. It is my signature.']],
+      [
+        ['oona', 'There is a letter behind this panel, from Ruth to the next captain. Panels are my department, so I read it.'],
+        ['solaris', 'What does it say?'],
+        ['oona', 'It says sorry. Mostly to you.'],
+      ],
+    ],
+    xenocrypt: [
+      [['oona', 'I followed a weld down here. Every seam is the same hand. Alban Crane. He asked me to teach him, and I was flattered.']],
+      [
+        ['oona', 'He held the torch too tight. I told him: a thing like that you weld shut once, so be sure.'],
+        ['patch', 'Was he sure?', 'idle'],
+        ['oona', 'Look at the door, Patch. It is open.'],
+      ],
+    ],
+    atrium: [
+      [['oona', 'Core mounts one to eight: tight. I did them twice. Nothing is taking that out of the floor.']],
+      [
+        ['oona', 'They were always supposed to walk, the animals. I ran out of year.'],
+        ['patch', 'All eighteen came when you whistled. I counted, the way you do.', 'happy'],
+        ['oona', 'Then we are nobody short. Good. Wind them up.'],
+      ],
+    ],
+  },
+  hunter: {
+    airlock: [
+      [['hunter', 'They came in by the big mouth. No manners.']],
+      [
+        ['patch', 'You are still wearing the badge.', 'happy'],
+        ['hunter', 'One does not refuse a gift.'],
+        ['solaris', 'I believe that is the nicest thing anybody has said about our stationery.'],
+      ],
+    ],
+    cryo: [
+      [
+        ['hunter', 'So many young, and all asleep. Who guards them?'],
+        ['patch', 'I do. Well. I clean.', 'idle'],
+        ['hunter', 'It is the same word.'],
+      ],
+      [
+        ['hunter', 'Some of these are old. And still you sing to them.'],
+        ['solaris', 'Somebody has to.'],
+        ['hunter', 'Where I am from, everyone who sleeps is young.'],
+      ],
+    ],
+    smelter: [
+      [
+        ['hunter', 'Hot. Good. The small ones smell of fear here.'],
+        ['solaris', 'Or of soup. I am still learning.'],
+      ],
+      [
+        ['hunter', 'That song. My mother\'s mother sang it. It calls a queen to the spears.'],
+        ['solaris', 'It is a lullaby.'],
+        ['hunter', 'Yes. For queens.'],
+      ],
+    ],
+    hydroponics: [
+      [
+        ['hunter', 'I came in through this roof. I am sorry about the roof.'],
+        ['patch', 'That was you? I filled in a form about that roof!', 'hit'],
+      ],
+      [
+        ['hunter', 'Who gave you the song?'],
+        ['solaris', 'It was in my library when I was switched on. The name of the sender is cut out.'],
+        ['hunter', 'Cut badly?'],
+        ['solaris', 'Very neatly.'],
+        ['hunter', 'Then it was not one of us.'],
+      ],
+    ],
+    commons: [
+      [
+        ['hunter', 'What is this place for?'],
+        ['patch', 'For sitting down.', 'idle'],
+        ['hunter', 'All of it?'],
+      ],
+      [
+        ['hunter', 'The box with the music. I gave it a coin. It gave me a trumpet.'],
+        ['patch', 'That is B7. It always does that.', 'happy'],
+        ['hunter', 'I gave it another coin.'],
+      ],
+    ],
+    bridge: [
+      [
+        ['hunter', 'I held on to this window for two years. You never looked up.'],
+        ['patch', 'I waved at you once! I thought you were ice.', 'hit'],
+      ],
+      [
+        ['hunter', 'That star. Low, and red. The queens come from there.'],
+        ['solaris', 'It is not on my course.'],
+        ['hunter', 'No. It is on mine.'],
+      ],
+    ],
+    xenocrypt: [
+      [
+        ['hunter', 'I came to break the egg and to silence the singer.'],
+        ['solaris', 'I am the singer.'],
+        ['hunter', 'Yes. I did not know yet that you had young.'],
+      ],
+      [
+        ['hunter', 'An egg does not travel. Somebody carried it out of a nest and lived.'],
+        ['patch', 'Is that hard?', 'idle'],
+        ['hunter', 'In nine hundred years: nobody.'],
+      ],
+    ],
+    atrium: [
+      [['hunter', 'Four doors. Good. A nest with one door is a grave.']],
+      [
+        ['hunter', 'When this is done the hunt goes on. To where they come from.'],
+        ['patch', 'Is it far?', 'idle'],
+        ['hunter', 'Yes.'],
+        ['patch', 'I will pack a mop.', 'happy'],
+      ],
+    ],
+  },
+};
+
+/** What is said when somebody takes the shift. One of them is picked */
+const SHIFTS: Record<CharacterId, RadioLine[][]> = {
+  patch: [
+    [['patch', 'Back on shift. I mopped the core while I was waiting. Twice.', 'happy']],
+    [['patch', 'My turn. I have been looking after the kettle.', 'happy']],
+    [['solaris', 'Welcome back, little one.'], ['patch', 'I was only over there.', 'idle']],
+  ],
+  mags: [
+    [['mags', 'Right. Duchess is warm, I am awake, and somebody has scratched my dock.']],
+    [['mags', 'Forks up, girl. Ladies and gentlemen, mind your ankles.']],
+    [['mags', 'Go and have a sit-down, Patch.'], ['patch', 'I do not sit, Mags. But thank you.', 'happy']],
+  ],
+  oona: [
+    [['oona', 'Marchetti, on shift. Nobody touch anything I have labelled.']],
+    [['oona', 'Three springs, eight teeth each. Let us see who runs out first.']],
+    [['oona', 'I have counted the bolts. Let us keep it that way.']],
+  ],
+  hunter: [
+    [['hunter', 'I walk in front now.'], ['solaris', 'It also said something about your ceiling. I will not repeat it.']],
+    [['hunter', 'What is a shift?'], ['patch', 'It is when it is your turn.', 'happy'], ['hunter', 'Good. It is my turn.']],
+    [['hunter', 'The string is dry.'], ['solaris', 'Either it is ready, or it would like a drink.']],
+  ],
+};
+
+const DOWN: Record<Newcomer, RadioLine[]> = {
+  mags: [
+    ['solaris', 'Duchess has stalled. Hold on, Mags, I am turning her over from here.'],
+    ['mags', 'She has never stalled in her life. She was resting.'],
+  ],
+  oona: [
+    ['patch', 'I have you, Oona. You weigh less than the mop bucket.', 'hit'],
+    ['oona', 'Put me down by the core. And tell nobody.'],
+  ],
+  hunter: [
+    ['solaris', 'It says it is not hurt. It says the floor came up to meet it.'],
+    ['hunter', 'The floor here is rude.'],
+  ],
+};
+
+export const SHIFT_LINES = 3;
+
+/** By name of the beat: `shift_mags_1`, `mags_down`, `mags_in_airlock` and `mags_talk_airlock` */
+export const CREW_LINES: Record<string, RadioLine[]> = {
+  ...Object.fromEntries(Object.entries(SHIFTS).flatMap(([who, all]) => all.map((l, i) => [`shift_${who}_${i}`, l]))),
+  ...Object.fromEntries(Object.entries(DOWN).map(([who, l]) => [`${who}_down`, l])),
+  ...Object.fromEntries(
+    Object.entries(TALKS).flatMap(([who, sectors]) => Object.entries(sectors).flatMap(([id, [arrival, talk]]) => [[`${who}_in_${id}`, arrival], [`${who}_talk_${id}`, talk]]))
+  ),
+};

@@ -1,5 +1,7 @@
 import type { AlienSpeciesId, PatchMood, RadioMessage, SectorId, TowerType, WeaponId, WingId } from '../types';
 
+import { CREW_LINES, type RadioLine } from './characters/lines';
+
 export interface StoryActDef {
   act: number;
   roman: string;
@@ -62,10 +64,9 @@ export function getStoryUnlockedTowersForWave(wave: number): TowerType[] {
   return unlocked;
 }
 
-type Line = ['patch', string, PatchMood] | ['solaris', string];
-
 /** Radio talk by beat. Time on air follows the length of the line. */
-const LINES: Record<string, Line[]> = {
+const LINES: Record<string, RadioLine[]> = {
+  ...CREW_LINES,
   // ----- Cargo Airlock -----
   sector_airlock_intro: [
     ['solaris', 'They are coming in by the freight doors, straight for the core. You have sentries, spikes and a very good mop.'],

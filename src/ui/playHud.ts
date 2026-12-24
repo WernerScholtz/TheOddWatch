@@ -5,7 +5,7 @@ import { SECTORS } from '../game/sectors';
 import { hudZoom } from '../game/overview';
 import { formatKeyCode } from '../game/settings';
 import type { XenocryptEngine } from '../game/engine';
-import { ICONS, onIconsReady } from '../graphics/iconStudio';
+import { ICONS } from '../graphics/iconStudio';
 import { abilityGlyph } from './abilityGlyphs';
 import { Minimap } from './minimap';
 import { mapLegendMarkup } from './defenseMarks';
@@ -125,7 +125,6 @@ export class PlayHud {
     this.bind(this.root);
     this.fit();
     window.addEventListener('resize', this.fit);
-    onIconsReady(() => this.root.querySelectorAll<HTMLImageElement>('img[data-icon]').forEach((i) => (i.src = ICONS.get(i.dataset.icon as string) ?? '')));
   }
 
   /** The layout is drawn for 1600 x 900 and scaled as one piece */
@@ -204,6 +203,8 @@ export class PlayHud {
     this.css('acid', 'opacity', Math.min(0.8, s.corrodeFlash).toFixed(2));
     this.set('hit', s.hitMarker > 0.25 ? (s.hitMarkerCrit ? 'crit' : 'on') : '', (v) => (this.el('hit').className = v));
     this.set('cross', s.removeMode ? 'sell' : s.selectedBuild ? 'build' : s.activeWeapon, (v) => (this.el('cross').dataset.kind = v));
+    this.set('line', s.lineWould ?? '', (v) => (this.el('cross').dataset.line = v));
+    this.css('cross', '--drawn', s.drawn.toFixed(2));
   }
 
   private updateCore(s: HudSnapshot): void {

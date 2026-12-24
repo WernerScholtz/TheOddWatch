@@ -1,10 +1,9 @@
 import type { CineCaption, CineState } from '../types';
+import { speakerName } from './portraits';
 
 function esc(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
-
-const SPEAKERS = { solaris: 'Solaris', patch: 'Patch' } as const;
 
 /** Letterbox, captions and the skip prompt that replace the HUD during a cutscene */
 export class CinemaHud {
@@ -61,7 +60,7 @@ export class CinemaHud {
     if (cap.kind === 'title') {
       box.innerHTML = `<div class="cine-logo">${[...(cap.title ?? '')].map((c, i) => `<span style="--i:${i}">${esc(c)}</span>`).join('')}</div><div class="cine-kicker">${esc(cap.kicker ?? '')}</div>`;
     } else if (cap.kind === 'line') {
-      const who = cap.speaker ? SPEAKERS[cap.speaker as keyof typeof SPEAKERS] ?? cap.speaker : '';
+      const who = cap.speaker ? speakerName(cap.speaker) : '';
       box.innerHTML = `<span class="cine-who">${esc(who)}</span><span class="cine-text">${esc(cap.lines?.[0] ?? '')}</span>`;
     } else if (cap.kind === 'crawl') {
       this.type(box, cap.lines ?? []);

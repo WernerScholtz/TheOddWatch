@@ -1,6 +1,10 @@
 import { CinemaHud } from './cinemaHud';
 import { labMarkup, nodeDetailMarkup, pauseMarkup, upgradeTreeMarkup } from './menus';
 import { settingsMarkup, type SettingsTab, type SettingsView } from './settingsMarkup';
+import { CHARACTERS, type CharacterId } from '../game/characters/roster';
+import { ALL_UPGRADES } from '../game/upgrades';
+import { ICONS, onIconsReady } from '../graphics/iconStudio';
+import { crewMarkup } from './crewView';
 import { deckPlanMarkup, difficultyName, titleMarkup } from './deckPlan';
 import { fitNote } from './noteSheet';
 import { noteByKey, notesSignature, notesTabLabel, notesTabMarkup } from './notesTab';
@@ -18,7 +22,6 @@ import type {
 import {
   ALIEN_SPECIES_ORDER,
   TOWERS,
-  UPGRADE_TREE,
   WEAPONS,
 } from '../game/data';
 import {
@@ -41,7 +44,7 @@ interface CampaignEngineHooks {
   dismissRadio?: () => void;
 }
 
-type StagingTab = 'briefing' | 'upgrades' | 'notes' | 'settings';
+type StagingTab = 'briefing' | 'crew' | 'upgrades' | 'notes' | 'settings';
 
 const FPS_STORAGE_KEY = 'oddwatch.showFps';
 
@@ -65,6 +68,8 @@ export class HudRenderer {
   private settingsTab: SettingsTab = 'sound';
   private treeNode = 'ars_base';
   private stagingTab: StagingTab = 'briefing';
+  /** Whose card is open on the crew page; null = whoever is on shift */
+  private crewPick: CharacterId | null = null;
   /** The found note being read in the notes tab */
   private noteOpen: string | null = null;
   private stagingSelectedSector: SectorId | null = null;
@@ -112,6 +117,7 @@ export class HudRenderer {
 
     window.addEventListener('keydown', this.handleGlobalKeyDown, true);
     this.applyFpsToggleState();
+    onIconsReady(() => this.contentEl.querySelectorAll<HTMLImageElement>('img[data-icon]').forEach((i) => (i.src = ICONS.get(i.dataset.icon as string) ?? '')));
   }
 
   private loadShowFps(): boolean {
@@ -309,6 +315,10 @@ export class HudRenderer {
         snap.mode,
         snap.runActive,
         this.stagingTab,
+        this.crewPick,
+        snap.character,
+        snap.joined.join(),
+        ALL_UPGRADES.filter((n) => n.branch === 'personal').map((n) => this.engine.upgrades.getRank(n.id)).join(''),
         this.noteOpen,
         notesSignature(),
         selectedId,
@@ -435,6 +445,8 @@ export class HudRenderer {
       tabContentHtml = deckPlanMarkup(snap, summaries, selected);
     } else if (tabId === 'upgrades') {
       tabContentHtml = upgradeTreeMarkup(snap, this.engine.upgrades, this.treeNode);
+    } else if (tabId === 'crew') {
+      tabContentHtml = crewMarkup(snap, this.crewPick ?? snap.character, this.engine.upgrades);
     } else if (tabId === 'notes') {
       tabContentHtml = notesTabMarkup(this.noteOpen);
     } else {
@@ -452,7 +464,7 @@ export class HudRenderer {
 
     const tab = (id: StagingTab, label: string): string =>
       `<button type="button" role="tab" aria-selected="${tabId === id}" class="${tabId === id ? 'on' : ''}" data-staging-tab="${id}">${label}</button>`;
-    const tabsHtml = tab('briefing', 'Deck plan') + tab('upgrades', `Upgrades ${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks}`) + tab('notes', notesTabLabel()) + tab('settings', 'Settings');
+    const tabsHtml = tab('briefing', 'Deck plan') + tab('crew', `Watch ${snap.joined.length}/${CHARACTERS.length}`) + tab('upgrades', `Upgrades ${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks}`) + tab('notes', notesTabLabel()) + tab('settings', 'Settings');
 
     // Keep the existing overlay root mounted across clicks/updates so the fade animation
     // and backdrop-filter never disappear & reappear (flicker).
@@ -469,6 +481,7 @@ export class HudRenderer {
         const scrollSelectors = [
           '.dp-map',
           '.dp-brief',
+          '.cw-card',
           '.ns-list',
           '.st-body',
         ];
@@ -532,7 +545,7 @@ export class HudRenderer {
         this.contentEl.querySelectorAll('.ut-node.sel').forEach((n) => n.classList.remove('sel'));
         el.classList.add('sel');
         const panel = this.contentEl.querySelector<HTMLElement>('[data-ut-detail]');
-        const node = UPGRADE_TREE.find((n) => n.id === id);
+        const node = ALL_UPGRADES.find((n) => n.id === id);
         if (!panel || !node || !this.currentSnap) return;
         panel.innerHTML = nodeDetailMarkup(node, this.engine.upgrades, this.currentSnap.scrap);
         this.bindActionsIn(panel);
@@ -868,6 +881,22 @@ export class HudRenderer {
       el.onclick = (e) => {
         e.stopPropagation();
         this.engine.selectBuild(el.dataset.build as typeof TOWERS[number]['type']);
+      };
+    });
+
+    container.querySelectorAll<HTMLElement>('[data-crew]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        this.crewPick = el.dataset.crew as CharacterId;
+        this.forceRerender();
+      };
+    });
+
+    container.querySelectorAll<HTMLElement>('[data-shift]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.chooseCharacter(el.dataset.shift as CharacterId);
       };
     });
 

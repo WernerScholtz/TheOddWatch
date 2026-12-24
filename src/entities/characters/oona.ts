@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { freeHand } from './acts';
 import type { LegSpec, PatchGround } from '../patchGait';
 import type { PlayerVisualRig } from '../player';
 import { glowMaterial } from '../weaponKit';
@@ -409,5 +410,6 @@ export function createOona(ground: () => PatchGround | null): PlayerVisualRig {
   t.finish();
   return assembleRig(walker, top, {
     lights: [{ mat: lamp, idle: 1.2, combat: 1.9 }],
+    before: freeHand(top, PLAN.upper + PLAN.fore),
   });
 }

@@ -99,6 +99,25 @@
 .ph-cross[data-kind='laser'] { --gap: 3px; --len: 4px; }
 .ph-cross[data-kind='cryo'],
 .ph-cross[data-kind='singularity'] { --gap: 14px; --len: 10px; }
+.ph-cross[data-kind='rivet'] { --gap: 9px; --len: 7px; }
+.ph-cross[data-kind='welder'] { --gap: 12px; --len: 5px; }
+/* The bow closes in as it is drawn */
+.ph-cross[data-kind='thornbow'] { --gap: calc(17px - var(--drawn, 0) * 13px); --len: calc(5px + var(--drawn, 0) * 5px); }
+/* The harpoon would hold here: two hooks. Pointing at the hunter, it brings the alien; pointing away, it takes the hunter there */
+.ph-cross[data-line^='pull']::before,
+.ph-cross[data-line^='pull']::after {
+  content: '';
+  position: absolute;
+  top: 22px;
+  width: 9px;
+  height: 9px;
+  border: solid #c9a2ff;
+  border-width: 0 3px 3px 0;
+}
+.ph-cross[data-line^='pull']::before { left: -5px; transform: rotate(45deg); }
+.ph-cross[data-line^='pull']::after { left: -5px; top: 30px; transform: rotate(45deg); }
+.ph-cross[data-line='pull me']::before,
+.ph-cross[data-line='pull me']::after { transform: rotate(225deg); }
 .ph-cross[data-kind='build'] i { background: var(--green); }
 .ph-cross[data-kind='sell'] i { background: var(--red); }
 .ph-cross b {
@@ -433,6 +452,11 @@
   background: linear-gradient(90deg, rgba(9, 11, 12, 0.88), rgba(9, 11, 12, 0.55));
   animation: ph-in-left 0.25s cubic-bezier(0.1, 0.9, 0.2, 1);
 }
+.portrait-photo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.ph-call .portrait-photo { background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--p-glow) 38%, #12181a), #0c1011); overflow: hidden; border-radius: 4px; }
+.ph-call.mags strong { color: #f2a02a; }
+.ph-call.oona strong { color: #ff8a52; }
+.ph-call.hunter strong { color: #c9a2ff; }
 .ph-call .portrait-wrap { flex: 0 0 58px; width: 58px; height: 58px; }
 .ph-call strong { display: block; color: var(--amber); }
 .ph-call.patch strong { color: #7fe3ee; }
@@ -482,6 +506,7 @@
 }
 .ph-skill.ready { opacity: 1; }
 .ph-skill.ready svg { filter: drop-shadow(0 0 5px rgba(255, 180, 90, 0.75)); }
+.ph-skill b { position: absolute; left: 50%; top: -5px; margin-left: 9px; font: 700 17px/1 var(--font-display); }
 .ph-skill kbd { display: block; width: max-content; margin: 0 auto; }
 .ph-status { align-self: center; color: #c9ff7a; font-weight: 600; }
 

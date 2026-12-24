@@ -100,6 +100,8 @@ export interface SectorClearReport {
   grade: 'S' | 'A' | 'B' | 'C';
   unlockedWeapons: WeaponId[];
   unlockedTowers: TowerType[];
+  /** Who joined the watch because of it */
+  joined?: CharacterId;
   debriefSpeaker: RadioSpeaker;
   debriefText: string;
 }
@@ -431,6 +433,8 @@ export interface HudSnapshot {
   /** Uses left, how many fit, how far the next one is (0 to 1), and how many of them are running about */
   ability: { charges: number; max: number; progress: number; running: number };
   dash: { charges: number; max: number; progress: number };
+  /** What the hunter's line would do to what is under the crosshair */
+  lineWould: 'pull it' | 'pull me' | null;
   /** How far a drawn weapon is pulled */
   drawn: number;
   doubleJumpUnlocked?: boolean;

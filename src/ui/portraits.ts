@@ -1,5 +1,5 @@
 import { CHARACTER_MAP } from '../game/characters/roster';
-import { ICONS } from '../graphics/iconStudio';
+import { ICONS, photographCrew } from '../graphics/iconStudio';
 import type { PatchMood, RadioSpeaker } from '../types';
 
 export function renderPatchPortrait(mood: PatchMood): string {
@@ -122,6 +122,7 @@ export function renderSolarisPortrait(): string {
 
 /** Everybody else on the watch had their picture taken */
 export function renderCrewPortrait(who: 'mags' | 'oona' | 'hunter'): string {
+  if (!ICONS.has(`face:${who}`)) photographCrew();
   return `<div class="portrait-wrap portrait-photo" style="--p-glow:${CHARACTER_MAP[who].color}"><img data-icon="face:${who}" src="${ICONS.get(`face:${who}`) ?? ''}" alt="" draggable="false"></div>`;
 }
 

@@ -1,9 +1,10 @@
 import type { AlienAnimState, ComputedModifiers, HudSnapshot, UpgradeBranch, UpgradeNodeDef } from '../types';
-import { ALIEN_SPECIES, ALIEN_SPECIES_ORDER, UPGRADE_TREE, WEAPONS } from '../game/data';
+import { CHARACTER_MAP, heroStats, type PersonalNode } from '../game/characters/roster';
+import { ALIEN_SPECIES, ALIEN_SPECIES_ORDER, UPGRADE_TREE, loadout } from '../game/data';
 import { SECTORS } from '../game/sectors';
 import { PATCH_FIELD_NOTES } from '../game/story';
 import { STRAINS } from '../game/strains';
-import { modifiersFor, type UpgradeState } from '../game/upgrades';
+import { ALL_UPGRADES, modifiersFor, type UpgradeState } from '../game/upgrades';
 import { iconImg } from './playHud';
 import { renderPatchPortrait } from './portraits';
 
@@ -15,7 +16,7 @@ const num = (n: number): string => Math.round(n).toLocaleString('en-US');
 const BRANCHES: Array<[UpgradeBranch, string, string, string]> = [
   ['arsenal', 'Arsenal', 'What you carry', '#ff9a5c'],
   ['fortress', 'Fortress', 'What you build', '#ffcf5a'],
-  ['command', 'Command', 'What the ship does for you', '#86ffb2'],
+  ['command', 'Command', 'What the ship does', '#86ffb2'],
 ];
 
 /** Stamped pictograms, 24 x 24, drawn as strokes */
@@ -91,12 +92,19 @@ const NODE_STATS: Record<string, Stat[]> = {
 };
 
 /** Running total of one upgrade's ranks, beside what the next rank would make it */
-function statTable(node: UpgradeNodeDef, rank: number): string {
-  const now = modifiersFor(node.id, rank);
-  const next = rank < node.maxRank ? modifiersFor(node.id, rank + 1) : null;
-  const rows = (NODE_STATS[node.id] ?? [])
-    .map(([label, value]) => `<tr><th scope="row">${label}</th><td>${value(now)}</td>${next ? `<td>${value(next)}</td>` : ''}</tr>`)
-    .join('');
+function statTable(node: UpgradeNodeDef, rank: number, upgrades: UpgradeState): string {
+  const next = rank < node.maxRank;
+  const row = (label: string, now: string, then: string): string => `<tr><th scope="row">${label}</th><td>${now}</td>${next ? `<td>${then}</td>` : ''}</tr>`;
+  let rows: string;
+  if (node.branch === 'personal') {
+    const own = node as PersonalNode;
+    const at = (r: number) => heroStats(own.who, (id) => (id === node.id ? r : upgrades.getRank(id)));
+    rows = own.stats.map(([label, value]) => row(label, value(at(rank)), value(at(Math.min(node.maxRank, rank + 1))))).join('');
+  } else {
+    const now = modifiersFor(node.id, rank);
+    const then = modifiersFor(node.id, Math.min(node.maxRank, rank + 1));
+    rows = (NODE_STATS[node.id] ?? []).map(([label, value]) => row(label, value(now), value(then))).join('');
+  }
   return `<table class="ut-stats"><thead><tr><td></td><th scope="col">Now</th>${next ? '<th scope="col">Next rank</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
@@ -104,7 +112,7 @@ export function nodeDetailMarkup(node: UpgradeNodeDef, upgrades: UpgradeState, s
   const rank = upgrades.getRank(node.id);
   const cost = upgrades.getNodeCost(node, rank);
   const open = upgrades.isUnlocked(node);
-  const missing = node.requires.filter((r) => upgrades.getRank(r) === 0).map((r) => UPGRADE_TREE.find((n) => n.id === r)?.name ?? r);
+  const missing = node.requires.filter((r) => upgrades.getRank(r) === 0).map((r) => ALL_UPGRADES.find((n) => n.id === r)?.name ?? r);
   const foot =
     rank >= node.maxRank
       ? '<p class="ut-state done">Fully installed</p>'
@@ -118,14 +126,16 @@ export function nodeDetailMarkup(node: UpgradeNodeDef, upgrades: UpgradeState, s
     <h2>${esc(node.name)}</h2>
     <p class="ut-rank">Rank ${rank} of ${node.maxRank}</p>
     <p class="ut-what">${esc(node.shortDesc)}</p>
-    ${statTable(node, rank)}
+    ${statTable(node, rank, upgrades)}
     <p class="ut-why">${esc(node.detail)}</p>
     ${foot}`;
 }
 
 export function upgradeTreeMarkup(snap: HudSnapshot, upgrades: UpgradeState, selected: string): string {
-  const cols = BRANCHES.map(([branch, title, sub, color]) => {
-    const nodes = UPGRADE_TREE.filter((n) => n.branch === branch);
+  const me = CHARACTER_MAP[snap.character];
+  const branches: typeof BRANCHES = [...BRANCHES, ['personal', me.shortName, 'What only they can do', me.color]];
+  const cols = branches.map(([branch, title, sub, color]) => {
+    const nodes = ALL_UPGRADES.filter((n) => n.branch === branch && (branch !== 'personal' || (n as PersonalNode).who === me.id));
     const lines = nodes
       .flatMap((n) =>
         n.requires.map((id) => {
@@ -157,8 +167,8 @@ export function upgradeTreeMarkup(snap: HudSnapshot, upgrades: UpgradeState, sel
     </section>`;
   }).join('');
 
-  const have = new Set(snap.unlockedWeapons && snap.unlockedWeapons.length > 0 ? snap.unlockedWeapons : ['pistol']);
-  const rack = WEAPONS.map((w) => {
+  const have = new Set(snap.unlockedWeapons && snap.unlockedWeapons.length > 0 ? snap.unlockedWeapons : [me.weapon]);
+  const rack = loadout(me.weapon).map((w) => {
     const got = have.has(w.id);
     const from = SECTORS.find((s) => s.unlocksWeaponsOnEnter.includes(w.id));
     const dmg = Math.round(w.damage * upgrades.computeModifiers().weaponDamageMult);
@@ -166,10 +176,12 @@ export function upgradeTreeMarkup(snap: HudSnapshot, upgrades: UpgradeState, sel
     return `<li class="${got ? '' : 'shut'}">${iconImg('w:' + w.id)}<b>${esc(w.name)}</b><small>${esc(line)}</small></li>`;
   }).join('');
 
-  const node = UPGRADE_TREE.find((n) => n.id === selected) ?? UPGRADE_TREE[0];
+  const picked = ALL_UPGRADES.find((n) => n.id === selected);
+  // Somebody else's upgrades are not on the board
+  const node = picked && (picked.branch !== 'personal' || (picked as PersonalNode).who === me.id) ? picked : UPGRADE_TREE[0];
   return `
     <div class="ut">
-      <div class="ut-tree">${cols}</div>
+      <div class="ut-tree four">${cols}</div>
       <aside class="ut-side">
         <div class="ut-detail" data-ut-detail>${nodeDetailMarkup(node, upgrades, snap.scrap)}</div>
         <div class="ut-tools">

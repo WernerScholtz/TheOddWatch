@@ -173,6 +173,7 @@ import { createTowerRig, disposeTowerRig } from '../entities/towers';
 import { isLaunchTrap } from '../entities/trapRigs';
 import type { PlayerVisualRig } from '../entities/player';
 import { createCharacterRig } from '../entities/characters';
+import { SHIFT_LINES } from './characters/lines';
 import { CHARACTERS, CHARACTER_MAP, isCharacter, type CharacterId } from './characters/roster';
 import { Shift } from './characters/shift';
 
@@ -1925,7 +1926,7 @@ export class XenocryptEngine {
     const seenKey = `sector:${mapId}`;
     const firstVisit = switchingSector && !this.seenIntros.has(seenKey);
     this.seenIntros.add(seenKey);
-    if (!firstVisit) this.radio.enqueueOnce(`sector_${sectorId}_intro`, { replace: true });
+    if (!firstVisit) this.briefOnRadio();
     this.showBanner(
       def.name,
       def.accentColor
@@ -3110,6 +3111,7 @@ export class XenocryptEngine {
       this.radio.enqueueOnce('boss_spawn', { replace: true });
     } else {
       this.radio.enqueueOnce(`sector_${this.activeSector.id}_w${this.activeSectorWave}`);
+      if (this.activeSectorWave === 4) this.radio.enqueueOnce(`${this.shift.who}_talk_${this.activeSector.id}`);
     }
     this.saveGame();
     this.emitHud();
@@ -3680,7 +3682,7 @@ export class XenocryptEngine {
     }
     this.putOnShift(id);
     this.sound.playUpgrade();
-    this.radio.enqueue(`shift_${id}`, { replace: true });
+    this.radio.enqueue(`shift_${id}_${Math.floor(Math.random() * SHIFT_LINES)}`, { replace: true });
     this.saveGame();
     this.emitHud();
   }
@@ -3690,6 +3692,7 @@ export class XenocryptEngine {
   private putOnShift(who: CharacterId, gun?: WeaponId): void {
     const wasOwn = this.activeWeapon === this.shift.def.weapon;
     this.shift.set(who, this.rankOf);
+    this.sound.voice = who;
     const next = this.bodyOf(who);
     if (next !== this.playerRig) {
       const { visible, position, rotation } = this.playerRig.root;
@@ -3867,10 +3870,12 @@ export class XenocryptEngine {
       this.emitHud();
       return;
     }
-    if (id !== this.activeWeapon) this.sound.updatePlayerLaser(false, false, 1);
-    this.shift.dropString();
-    this.activeWeapon = id;
-    this.playerRig.setWeapon(id);
+    if (id !== this.activeWeapon) {
+      this.sound.updatePlayerLaser(false, false, 1);
+      this.shift.dropString();
+      this.activeWeapon = id;
+      this.playerRig.setWeapon(id);
+    }
     if (this.newlyUnlockedWeapon === id) {
       this.newlyUnlockedWeapon = null;
       this.newlyUnlockedTimer = 0;
@@ -6404,6 +6409,7 @@ export class XenocryptEngine {
         // SECTOR SECURED! Save persistent defenses, award bonus, compute report card,
         // unlock next sector(s), and open the Intermediate Staging Menu (or Victory on Atrium Finale)!
         this.saveActiveSectorTowers();
+        const joined = this.clearedSectors.has(sector.id) ? undefined : CHARACTERS.find((c) => c.joinsAfter === sector.id)?.id;
         this.clearedSectors.add(sector.id);
         this.scrap += sector.clearBonusScrap;
         this.sectorScrapEarned += sector.clearBonusScrap;
@@ -6448,6 +6454,7 @@ export class XenocryptEngine {
           grade,
           unlockedWeapons: unlockedW,
           unlockedTowers: unlockedT,
+          joined,
           debriefSpeaker: SECTOR_DEBRIEF[sector.id][0],
           debriefText: SECTOR_DEBRIEF[sector.id][1],
         };
@@ -9194,6 +9201,13 @@ export class XenocryptEngine {
     this.emitHud();
   }
 
+  /** Solaris explains the room, and whoever is on shift has an opinion */
+  private briefOnRadio(): void {
+    const { id } = this.activeSector;
+    this.radio.enqueueOnce(`sector_${id}_intro`, { replace: true });
+    this.radio.enqueueOnce(`${this.shift.who}_in_${id}`);
+  }
+
   private playArrival(): void {
     const sector = this.activeSector;
     this.snapCameraNextFrame = true;
@@ -9206,7 +9220,7 @@ export class XenocryptEngine {
     this.director.play(
       arrivalScene(this.cineHost, sector, route, breach, into, home, () => {
         this.endCinematic();
-        this.radio.enqueueOnce(`sector_${sector.id}_intro`, { replace: true });
+        this.briefOnRadio();
       })
     );
     this.emitHud();
@@ -10788,6 +10802,7 @@ export class XenocryptEngine {
       ability: this.shift.abilityState,
       dash: this.shift.dashState,
       drawn: this.shift.draw,
+      lineWould: this.mode === 'play' && !this.tacticalCam ? this.shift.lineWould : null,
       doubleJumpUnlocked: this.canAirJump,
       doubleJumpReady: this.canAirJump && (this.playerGrounded || this.airJumpAvailable),
       activeWeapon: this.activeWeapon,

@@ -16,7 +16,7 @@ export interface RigFrame {
   velY: number;
   happy: number;
   /** A move that runs once: `k` from 0 to 1, and null when none does */
-  act: { name: BodyAct | null; k: number };
+  act: { name: BodyAct | null; k: number; len: number };
 }
 
 export interface RigExtras {

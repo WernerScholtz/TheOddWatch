@@ -1265,3 +1265,234 @@
     animation: none;
   }
 }
+
+/* ---------- The watch ---------- */
+.dp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.cw-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cw-row > span {
+  margin-right: 8px;
+  color: var(--dim);
+}
+.cw-row button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 58px;
+  padding: 0 14px 0 6px;
+  border-radius: 4px;
+  background: #15191a;
+}
+.cw-row button:hover {
+  background: #20282a;
+}
+.cw-row .on {
+  box-shadow: inset 0 -3px 0 var(--amber);
+}
+.cw-row .portrait-wrap,
+.cw-face {
+  width: 48px;
+  height: 48px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.cw-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.cw-row .shut {
+  color: var(--dim);
+}
+.cw-row .shut img,
+.cw-body.shut img {
+  filter: brightness(0) drop-shadow(0 0 1px rgba(238, 240, 236, 0.55));
+}
+.cw {
+  display: grid;
+  grid-template-columns: 1fr 470px;
+  gap: 36px;
+  height: 100%;
+}
+.cw-line {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 0.95fr 1fr;
+  align-items: end;
+  min-height: 0;
+  background: radial-gradient(60% 9% at 50% 88%, rgba(255, 196, 120, 0.13), transparent);
+}
+.cw-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  min-width: 0;
+  text-align: center;
+}
+.cw-body img {
+  /* All to one scale: the height of the picture decides, and neighbours may overlap */
+  position: absolute;
+  bottom: 74px;
+  left: 50%;
+  width: auto;
+  max-width: none;
+  height: calc(100% - 74px);
+  transform: translateX(-50%);
+  filter: brightness(0.5) saturate(0.7);
+  transition: filter 0.2s ease-out;
+  pointer-events: none;
+}
+.cw-body:hover img {
+  filter: brightness(0.8);
+}
+.cw-body.sel img {
+  filter: drop-shadow(0 0 22px color-mix(in srgb, var(--c) 28%, transparent));
+}
+.cw-body.shut:hover img,
+.cw-body.shut.sel img {
+  filter: brightness(0) drop-shadow(0 0 2px rgba(238, 240, 236, 0.9));
+}
+.cw-body b {
+  position: relative;
+  margin-top: 2px;
+  font: 700 27px/1.1 var(--font-display);
+}
+.cw-body small {
+  position: relative;
+  min-height: 44px;
+  padding: 0 8px;
+  text-wrap: balance;
+  color: var(--dim);
+  font-size: 16px;
+  line-height: 1.3;
+}
+.cw-body.sel b {
+  color: var(--c);
+}
+.cw-body.duty small {
+  color: var(--green);
+}
+.cw-card {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.cw-card h2 {
+  color: var(--c);
+  font-size: 38px;
+  line-height: 1.05;
+}
+.cw-job {
+  margin-top: 4px;
+  color: var(--dim);
+}
+.cw-story {
+  margin-top: 12px;
+  color: #d9dcd6;
+  font-size: 19px;
+  line-height: 1.4;
+}
+.cw-plays,
+.cw-kit,
+.cw-bars {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cw-plays li {
+  position: relative;
+  padding: 2px 0 2px 18px;
+  line-height: 1.35;
+}
+.cw-plays li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.66em;
+  width: 8px;
+  height: 3px;
+  background: var(--c);
+}
+.cw-bars li {
+  display: grid;
+  grid-template-columns: 70px 1fr 82px;
+  align-items: center;
+  gap: 12px;
+  padding: 3px 0;
+}
+.cw-bars i {
+  height: 9px;
+  background: linear-gradient(90deg, var(--c) calc(var(--v) * 100%), #2a2f30 0);
+}
+.cw-bars b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cw-kit li {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  gap: 14px;
+  align-items: center;
+  padding: 9px 0;
+  border-top: 1px solid var(--rule);
+}
+.cw-kit img,
+.cw-kit svg {
+  justify-self: center;
+  width: 56px;
+  height: 56px;
+}
+.cw-kit svg {
+  width: 38px;
+  height: 38px;
+  fill: var(--c);
+}
+.cw-kit b,
+.cw-kit span {
+  display: block;
+}
+.cw-kit span {
+  color: var(--dim);
+  font-size: 16px;
+  line-height: 1.3;
+}
+.cw-go {
+  display: flex;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 16px;
+}
+.cw-go .big {
+  flex: 1;
+}
+.dp-joins {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 330px;
+}
+.dp-joins img {
+  width: 92px;
+  height: 92px;
+}
+.dp-joins b {
+  display: block;
+  color: var(--c);
+  font: 700 24px/1.1 var(--font-display);
+}
+
+/* Fourth branch of the tree, for whoever is on shift */
+.ut-tree.four {
+  grid-template-columns: 1fr 1fr 1fr 0.86fr;
+}

@@ -2,6 +2,8 @@ import type { HudSnapshot, MapSummaryHud, SectorId, SectorSummaryHud } from '../
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from '../game/data';
 import { foundOn, notesOf } from '../game/notes';
 import { DIFFICULTIES, DIFFICULTY_MAP } from '../game/difficulty';
+import { CHARACTERS } from '../game/characters/roster';
+import { shiftRow } from './crewView';
 import { renderPatchPortrait, renderSolarisPortrait } from './portraits';
 import { iconImg } from './playHud';
 
@@ -86,6 +88,7 @@ export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: 
 
   const several = (id: SectorId): boolean => (all.find((s) => s.id === id)?.maps.length ?? 0) > 1;
   const r = snap.lastClearReport;
+  const joiner = r?.joined ? CHARACTERS.find((c) => c.id === r.joined) : undefined;
   const report = r
     ? `<div class="dp-report">
         <div class="dp-grade g-${r.grade}">${r.grade}</div>
@@ -102,6 +105,7 @@ export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: 
               ].join('')}</div>`
             : ''
         }
+        ${joiner ? `<div class="dp-joins" style="--c:${joiner.color}">${iconImg(`face:${joiner.id}`)}<p><b>${esc(joiner.shortName)} joins the watch</b>${esc(joiner.arrives)}</p></div>` : ''}
       </div>`
     : '';
 
@@ -127,7 +131,7 @@ export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: 
           </svg>
           ${rooms}
         </div>
-        <label class="dp-tour"><button type="button" class="switch${snap.showcaseAllSectorsUnlocked ? ' on' : ''}" data-act="toggle-showcase-sectors" aria-pressed="${Boolean(snap.showcaseAllSectorsUnlocked)}"><i></i></button>Open every sector (showcase)</label>
+        <div class="dp-foot">${shiftRow(snap)}<label class="dp-tour"><button type="button" class="switch${snap.showcaseAllSectorsUnlocked ? ' on' : ''}" data-act="toggle-showcase-sectors" aria-pressed="${Boolean(snap.showcaseAllSectorsUnlocked)}"><i></i></button>Open every sector (showcase)</label></div>
       </section>
 
       <aside class="dp-brief">

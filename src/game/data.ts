@@ -548,7 +548,7 @@ export const PERSONAL_WEAPONS: WeaponSpec[] = [
     shortName: 'Arc Welder',
     tier: 1,
     role: 'Short Arc, Mends and Tunes',
-    damage: 250,
+    damage: 205,
     fireRate: 15,
     projectileSpeed: 400,
     spread: 0,

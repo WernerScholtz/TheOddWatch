@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { SoundEngine } from '../../audio/sound';
 import type { SectorTerrain } from '../../world/terrain';
 import type { PlayerVisualRig } from '../../entities/player';
-import { ArcBeam, HuntMarks, HunterLine, Pins, soapTexture, type ArcRun, type Marked } from '../../entities/characters/abilityFx';
+import { ArcBeam, HuntMarks, HunterLine, Pins, crackTexture, soapTexture, type ArcRun, type Marked } from '../../entities/characters/abilityFx';
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from '../data';
 import type { AlienEntity, HitImpulseInfo, TowerEntity } from '../combatTypes';
 import type { ComboAward } from '../combos';
@@ -104,6 +104,7 @@ export class Shift {
   private readonly marks = new HuntMarks();
   private readonly pins = new Pins();
   private soap: THREE.CanvasTexture | null = null;
+  private crack: THREE.CanvasTexture | null = null;
 
   constructor(private readonly host: ShiftHost) {
     this.scraplings = new Scraplings(host);
@@ -301,6 +302,9 @@ export class Shift {
     host.ring(x, y + 0.18, z, reach * 1.15, '#ffc56b', 0.4);
     host.ring(x, y + 0.3, z, reach * 0.7, '#fff1d6', 0.26);
     host.burst(x, y + 0.2, z, 26, '#ffb45a', 11);
+    host.burst(x, y + 0.3, z, 18, '#8c857a', 8);
+    this.crack ??= crackTexture();
+    host.print(x, z, this.crack, '#ffffff', 5.4 * Math.min(1.4, k), 16);
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
       v2.set(Math.cos(a), 0.35, Math.sin(a)).normalize();
@@ -326,23 +330,37 @@ export class Shift {
 
   // ------------------------------------------------------------------------------------------------ harpoon
 
-  private shootLine(): void {
-    const { host, stats } = this;
+  /** What the line would hit from here: an alien, or a wall within reach */
+  private lineAim(): { from: THREE.Vector3; dir: THREE.Vector3; far: number; alien: AlienEntity | null; wall: RayHit | null } {
+    const { host } = this;
     const from = this.hand();
     const dir = host.aim(from).sub(from).normalize();
-    const reach = stats.abilityReach;
+    const reach = this.stats.abilityReach;
     const wall = host.ray(from, dir, reach);
-    let best = wall?.distance ?? reach;
+    let far = wall?.distance ?? reach;
     let alien: AlienEntity | null = null;
     for (const a of host.aliens()) {
       if (a.dead) continue;
       v1.set(a.pos.x, host.middle(a), a.pos.z).sub(from);
       const t = v1.dot(dir);
-      if (t < 0.5 || t > best || v1.addScaledVector(dir, -t).length() > a.radius + 0.55) continue;
-      best = t;
+      if (t < 0.5 || t > far || v1.addScaledVector(dir, -t).length() > a.radius + 0.55) continue;
+      far = t;
       alien = a;
     }
-    const to = from.clone().addScaledVector(dir, best);
+    return { from, dir, far, alien, wall };
+  }
+
+  /** For the crosshair: what the harpoon would do if it were shot now */
+  get lineWould(): 'pull it' | 'pull me' | null {
+    if (this.who !== 'hunter' || this.hook || this.charges < 1) return null;
+    const { alien, wall } = this.lineAim();
+    return alien ? (small(alien) ? 'pull it' : 'pull me') : wall ? 'pull me' : null;
+  }
+
+  private shootLine(): void {
+    const { host } = this;
+    const { from, dir, far, alien, wall } = this.lineAim();
+    const to = from.clone().addScaledVector(dir, far);
     const goal = to.clone();
     if (!alien && wall) {
       const n = wall.normal;
@@ -422,6 +440,7 @@ export class Shift {
         } else h.phase = a ? 'back' : 'pull';
         if (h.phase === 'pull') {
           host.leap(1);
+          host.rig().playAct?.('hook', 2.2);
           host.sound.playStep();
         }
       }

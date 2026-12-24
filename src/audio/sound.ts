@@ -1766,7 +1766,14 @@ export class SoundEngine {
     this.oscAt(dest, delay + 0.004, f1Start * ratio, f1End * ratio, duration * 0.88, 'triangle', vol * 0.36, 0.006, 2800);
   }
 
+  /** Whose body is hit and frightened: only Patch chirps, and a forklift clanks */
+  public voice: 'patch' | 'mags' | 'oona' | 'hunter' = 'patch';
+
   public playPatchChirp(mood: 'happy' | 'curious' | 'alert' | 'hurt'): void {
+    if (this.voice !== 'patch' && (mood === 'hurt' || mood === 'alert')) {
+      if (this.voice === 'mags' && mood === 'hurt' && this.canPlay('duchess_dent', 220, true)) this.playTake('rivet_set', this.getSpatial(undefined, 0.2), 0.8);
+      return;
+    }
     if (!this.canPlay(`patch_${mood}`, mood === 'hurt' ? 220 : 140, true)) return;
     const out = this.createVoiceOutput(this.getSpatial(undefined, 0.08), 0.52, { ui: true });
     if (!out) return;

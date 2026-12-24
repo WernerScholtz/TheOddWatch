@@ -62,7 +62,15 @@ Four each, in a fourth branch of the tree, "Personal". Only the ones of whoever 
 
 ## How it is built
 
-- `src/game/characters/roster.ts` holds the facts above. Nothing in the engine asks "is this Mags", it asks for a value in the roster.
-- `src/entities/characters/walker.ts` makes any two-legged body walk with the same planted boots as Patch: a leg is described by its lengths (`LegSpec`) and its size.
+- `src/game/characters/roster.ts` holds the facts above, every number (`heroStats`) and the personal upgrades. Nothing in the engine asks "is this Mags", it asks for a value in the roster.
+- `src/game/characters/shift.ts` has what `Q`, `Shift` and slot 1 do for whoever is on shift, `scraplings.ts` the little animals, `src/entities/characters/abilityFx.ts` what all of it looks like.
+- `src/game/characters/lines.ts` is everything they say: a word on arrival in each sector, a talk in the fourth wave of each sector, what is said when somebody takes the shift or goes down.
+- `src/entities/characters/walker.ts` makes any two-legged body walk with the same planted boots as Patch: a leg is described by its lengths (`LegSpec`) and its size. `tailor.ts` sews skinned bodies, `gunner.ts` is everything above the hips, `acts.ts` what the free hand does.
 - One file per body in `src/entities/characters/`. Each returns a `PlayerVisualRig`, the same thing Patch returns.
-- `src/game/characters/abilities.ts` has what `Q`, `Shift` and slot 1 do.
+- Their pictures (the group on the "Watch" page, faces on the radio) are photographs of the real bodies, taken by `photographCrew` in `src/graphics/iconStudio.ts` when somebody first needs one.
+
+## Looking at them and testing
+
+- `node tools/characters/sheet.mjs OUT.png mags "40,1.5,5,1.3,slam.5,rivet"` photographs a body on the bench in any pose (dev server on port 5190).
+- `__XENOCRYPT.setCharacter('hunter')` changes the shift in a running game.
+- `tools/play/crew_check.js` lets all four run wild in a wave and reports errors, lost bodies, and the damage each move did. With their own guns and a crosshair that is usually on something they are meant to be close: Patch 5 to 8 thousand in two minutes, Mags 7, the hunter 6 (more against a queue, the arrows go through), Oona 9 to 10, because she has to stand within eleven metres for it.
