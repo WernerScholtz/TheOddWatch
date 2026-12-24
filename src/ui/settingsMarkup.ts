@@ -1,5 +1,7 @@
 import type { HudSnapshot } from '../types';
 import { TOWERS, WEAPONS } from '../game/data';
+import { HOLD_TO_START, padCap } from '../game/pad/caps';
+import type { PadButton } from '../game/pad/device';
 import { KEY_BIND_LIST, formatKeyCode, type KeyBindAction, renderPixelRatio, resolutionSteps, type RenderResolution } from '../game/settings';
 
 export type SettingsTab = 'sound' | 'controls' | 'graphics' | 'gameplay';
@@ -46,6 +48,35 @@ function sound(snap: HudSnapshot): string {
   );
 }
 
+/** What every button of a controller does. Fixed: they are where hands expect them */
+const PAD_LIST: Array<[PadButton[], string]> = [
+  [['rt'], 'Shoot, place, sell'],
+  [['lt'], 'Ability'],
+  [['a'], 'Jump'],
+  [['b'], 'Dash, or put away'],
+  [['x'], 'Use, rearm, read'],
+  [['y'], 'Upgrade a defense'],
+  [['lb', 'rb'], 'Weapon, or turn a defense'],
+  [['left', 'right'], 'Choose a defense'],
+  [['down'], 'Sell mode'],
+  [['up'], `Upgrades. Hold ${HOLD_TO_START.toFixed(1)} s to start a wave`],
+  [['view'], 'Large map'],
+  [['menu'], 'Pause'],
+];
+
+function controller(snap: HudSnapshot): string {
+  const c = snap.settings.controller;
+  const list = PAD_LIST.map(([on, does]) => `<span>${does}<i>${on.map((b) => `<kbd>${padCap(b, snap.pad ?? 'xbox')}</kbd>`).join('')}</i></span>`).join('');
+  return (
+    `<h3>Controller</h3><p class="st-fixed">${snap.pad ? 'In use now. Touch the mouse or a key and the keyboard is back.' : 'Connect one and press any button on it. It works everywhere, menus too.'}</p>` +
+    row('Turning speed', 'Of the right stick.', slider('controllerSpeed', 30, 250, 5, c.speed * 100, `${c.speed.toFixed(2)}×`)) +
+    row('Steady hand', 'The crosshair slows down over an alien and leans along with it. It never aims for you.', toggle('data-toggle="steady"', c.steady, 'Steady hand')) +
+    row('Invert the right stick', 'Push it away to look down.', toggle('data-toggle="padInvertY"', c.invertY, 'Invert the right stick')) +
+    row('Rumble', 'Blasts, hits and the kick of a gun.', toggle('data-toggle="rumble"', c.rumble, 'Rumble')) +
+    `<div class="st-keys st-pad">${list}</div>`
+  );
+}
+
 function controls(snap: HudSnapshot, view: SettingsView): string {
   const m = snap.settings.mouse;
   const keys = (['Movement', 'Combat & Build', 'Interface'] as const)
@@ -60,6 +91,7 @@ function controls(snap: HudSnapshot, view: SettingsView): string {
     )
     .join('');
   return (
+    (snap.pad ? controller(snap) + '<h3>Mouse</h3>' : '') +
     row('Mouse speed', 'Applies with and without the cursor captured.', slider('mouseSensitivity', 25, 250, 5, m.sensitivity * 100, `${m.sensitivity.toFixed(2)}×`)) +
     row('Invert vertical look', 'Push the mouse away to look down.', toggle('data-toggle="invertY"', m.invertY, 'Invert vertical look')) +
     row('Capture the cursor when you fire', 'Lets you turn without running out of screen.', toggle('data-toggle="pointerLockOnClick"', m.pointerLockOnClick, 'Capture the cursor')) +
@@ -67,7 +99,8 @@ function controls(snap: HudSnapshot, view: SettingsView): string {
     `${keys}
     <h3>Fixed keys</h3>
     <p class="st-fixed"><kbd>1</kbd> to <kbd>6</kbd> weapons, <kbd>Z</kbd> to <kbd>N</kbd> floor traps, <kbd>7</kbd> to <kbd>0</kbd> wall and ceiling traps, <kbd>Esc</kbd> pause, <kbd>F3</kbd> frame rate</p>
-    <p class="st-fixed">Click a key to change it. If it is already used, the two swap. <button type="button" class="mbtn" data-act="reset-keys">Reset keys</button></p>`
+    <p class="st-fixed">Click a key to change it. If it is already used, the two swap. <button type="button" class="mbtn" data-act="reset-keys">Reset keys</button></p>` +
+    (snap.pad ? '' : controller(snap))
   );
 }
 

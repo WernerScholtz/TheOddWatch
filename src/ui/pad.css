@@ -1,0 +1,96 @@
+/* The controller's hand on a page, and what changes while a controller is in use */
+.pad-in-hand,
+.pad-in-hand * { cursor: none !important; }
+
+.pad-hand { display: none; position: fixed; inset: 0; z-index: 9000; pointer-events: none; font-family: var(--font-ui); }
+.pad-hand.on { display: block; }
+
+.pad-mark {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #1a0f04;
+  border-radius: 50%;
+  background: #ffb347;
+  box-shadow: 0 0 0 1.5px rgba(255, 214, 150, 0.9), 0 2px 8px rgba(0, 0, 0, 0.6);
+  transition: opacity 0.12s;
+}
+.pad-hand.grip .pad-mark { opacity: 0.5; }
+
+/* On the large map it points at the deck, not at a button */
+.pad-hand.aiming .pad-mark {
+  left: -13px;
+  top: -13px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  background:
+    linear-gradient(#ffcf8a, #ffcf8a) 50% 0 / 2px 8px no-repeat,
+    linear-gradient(#ffcf8a, #ffcf8a) 50% 100% / 2px 8px no-repeat,
+    linear-gradient(#ffcf8a, #ffcf8a) 0 50% / 8px 2px no-repeat,
+    linear-gradient(#ffcf8a, #ffcf8a) 100% 50% / 8px 2px no-repeat;
+  box-shadow: none;
+  filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 2px #000);
+}
+
+.pad-frame {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 2px solid #ffb347;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px rgba(20, 12, 4, 0.8), 0 0 14px rgba(255, 170, 70, 0.35);
+  opacity: 0;
+}
+.pad-hand.grip .pad-frame { opacity: 1; }
+
+.pad-hints {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 7px 12px;
+  border-radius: 6px;
+  background: rgba(12, 14, 15, 0.88);
+  color: #e9e4d8;
+  font-size: 15px;
+}
+.pad-hints:empty { display: none; }
+.pad-hints span { display: inline-flex; align-items: center; gap: 6px; }
+.pad-hints kbd {
+  min-width: 20px;
+  padding: 1px 6px;
+  border: 1px solid rgba(255, 190, 110, 0.55);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  color: #ffd9a3;
+  font: 600 14px/1.25 var(--font-ui);
+  text-align: center;
+}
+
+/* Keys for single slots mean nothing on a controller */
+.pad-in-hand .ph-slot > kbd,
+.pad-in-hand .ph-gun kbd { display: none; }
+
+/* Which buttons go through the weapons */
+.pad-in-hand .ph-gun-list.on::before,
+.pad-in-hand .ph-gun-list.on::after {
+  content: var(--cap-lb);
+  align-self: center;
+  margin: 0 5px;
+  padding: 1px 6px 2px;
+  border: 1px solid rgba(238, 240, 236, 0.4);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: #0b0d0e;
+  font: 600 14px var(--font-ui);
+}
+.pad-in-hand .ph-gun-list.on::after { content: var(--cap-rb); margin-right: 0; }
+
+/* Room for the line that says what the buttons do. The page's own colour runs on under it */
+.pad-in-hand .menu { border-bottom: 44px solid transparent; }
+.pad-in-hand .lb-drag { visibility: hidden; }

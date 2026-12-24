@@ -4,7 +4,7 @@ import { ALIEN_SPECIES, TOWERS, TOWER_MAP, WEAPON_MAP, loadout } from '../game/d
 import { CHARACTER_MAP } from '../game/characters/roster';
 import { SECTORS } from '../game/sectors';
 import { hudZoom } from '../game/overview';
-import { formatKeyCode } from '../game/settings';
+import { actionCap, awayCap, mainCap, padCap } from '../game/pad/caps';
 import type { XenocryptEngine } from '../game/engine';
 import { ICONS } from '../graphics/iconStudio';
 import { abilityGlyph } from './abilityGlyphs';
@@ -190,7 +190,7 @@ export class PlayHud {
     this.updatePrompts(s);
     this.updateTower(s);
     this.updateList(s.guide);
-    this.text('mapBtn', `Map ${formatKeyCode(kb.tacticalCam)}`);
+    this.text('mapBtn', s.pad ? `Map (${actionCap(kb, 'tacticalCam')})` : `Map ${actionCap(kb, 'tacticalCam')}`);
     this.text('muteBtn', s.muted ? 'Sound off' : 'Sound on');
     this.show('down', s.playerDown > 0 && !over);
     if (s.playerDown > 0) {
@@ -238,7 +238,7 @@ export class PlayHud {
     const pack = m.call ? `<b class="ph-aunt">${m.call.open ? 'The hive is calling. Nests are wide open' : `${m.call.left} of the pack left, ${Math.ceil(m.call.far)} m from Crumb`}</b>` : '';
     this.html('from', prep && m.moving ? 'Crumb is on his way to the next camp' : `<span class="ph-task">${esc(m.task)}</span>${s.waveActive && !s.bossInfo ? `<b class="ph-steps">${esc(steps)}</b>` : ''}${pack}${aunt}`);
     this.show('go', prep && !m.moving);
-    this.html('go', `<kbd>${formatKeyCode(s.settings.keyboard.sendWave)}</kbd> Go in`);
+    this.html('go', `<kbd>${actionCap(s.settings.keyboard, 'sendWave')}</kbd> Go in`);
     const bar = s.waveActive && !s.bossInfo && m.goal !== 'nests' && m.progress > 0;
     this.show('hordeBar', bar);
     if (bar) this.fill('hordeFill', m.progress);
@@ -281,7 +281,7 @@ export class PlayHud {
     const from = s.nextWave?.gates ?? [];
     this.text('from', prep && from.length > 0 ? `From breach ${from.length > 1 ? `${from.slice(0, -1).join(', ')} and ` : ''}${from[from.length - 1]}` : '');
     this.show('go', prep);
-    this.html('go', `<kbd>${formatKeyCode(s.settings.keyboard.sendWave)}</kbd> Start now`);
+    this.html('go', `<kbd>${actionCap(s.settings.keyboard, 'sendWave')}</kbd> Start now`);
     const total = s.enemiesAlive + s.enemiesRemainingToSpawn;
     if (s.waveActive) {
       const peak = Math.max(total, Number(this.cache.get('peak') ?? 0));
@@ -376,9 +376,9 @@ export class PlayHud {
     }
     this.lastHp = s.playerHp;
     const kb = s.settings.keyboard;
-    this.text('kAbility', formatKeyCode(kb.grenade));
-    this.text('kDash', formatKeyCode(kb.dash).replace(/left|right/i, '').trim());
-    this.text('kJump', formatKeyCode(kb.jump));
+    this.text('kAbility', actionCap(kb, 'grenade'));
+    this.text('kDash', actionCap(kb, 'dash').replace(/left|right/i, '').trim());
+    this.text('kJump', actionCap(kb, 'jump'));
     const skill = (name: string, ready: number): void => {
       this.css(name, '--k', ready.toFixed(2));
       this.set('r:' + name, ready >= 0.999 ? '1' : '', (v) => this.el(name).classList.toggle('ready', v === '1'));
@@ -434,15 +434,17 @@ export class PlayHud {
       });
     });
     this.set('sell', s.removeMode ? 'on' : '', (v) => (slots.lastElementChild as HTMLElement).className = `ph-slot sell have ${v}`);
-    this.text('kSell', formatKeyCode(s.settings.keyboard.salvage));
+    this.text('kSell', actionCap(s.settings.keyboard, 'salvage'));
     const pick = s.selectedBuild ? TOWER_MAP[s.selectedBuild] : null;
     this.html(
       'pick',
       pick
-        ? `<strong>${esc(pick.name)}</strong><span>${PLACES[pick.mount]}</span><kbd>${formatKeyCode(s.settings.keyboard.rotate)}</kbd> turn <kbd>Click</kbd> place <kbd>Esc</kbd> put away`
+        ? `<strong>${esc(pick.name)}</strong><span>${PLACES[pick.mount]}</span><kbd>${actionCap(s.settings.keyboard, 'rotate')}</kbd> turn <kbd>${mainCap()}</kbd> place <kbd>${awayCap()}</kbd> put away`
         : s.removeMode
-          ? `<strong>Sell</strong><span>Aim at a defense</span><kbd>Click</kbd> sell <kbd>${formatKeyCode(s.settings.keyboard.salvage)}</kbd> done`
-          : ''
+          ? `<strong>Sell</strong><span>Aim at a defense</span><kbd>${mainCap()}</kbd> sell <kbd>${actionCap(s.settings.keyboard, 'salvage')}</kbd> done`
+          : s.pad
+            ? `<kbd>${padCap('left')}</kbd><kbd>${padCap('right')}</kbd> build <kbd>${padCap('down')}</kbd> sell`
+            : ''
     );
   }
 
@@ -461,7 +463,7 @@ export class PlayHud {
   }
 
   private updatePrompts(s: HudSnapshot): void {
-    const key = formatKeyCode(s.settings.keyboard.interact);
+    const key = actionCap(s.settings.keyboard, 'interact');
     const to = s.interact;
     const prompt = !to ? '' : to.ready ? `<kbd>${key}</kbd> ${esc(to.label)}` : `<span class="wait">${esc(to.label)} ${esc(to.wait ?? '')}</span>`;
     this.html('prompt', prompt);
@@ -528,7 +530,7 @@ export class PlayHud {
         el.innerHTML = '';
         return;
       }
-      const up = formatKeyCode(s.settings.keyboard.upgrade);
+      const up = actionCap(s.settings.keyboard, 'upgrade');
       const canPay = t.upgradeCost !== null && s.scrap >= t.upgradeCost;
       el.innerHTML = `
         ${iconImg(t.type)}
@@ -541,7 +543,7 @@ export class PlayHud {
               t.upgradeCost === null
                 ? '<em>Fully upgraded</em>'
                 : t.lockedByTree
-                  ? `<span><kbd>${formatKeyCode(s.settings.keyboard.upgradeTree)}</kbd> Unlock the next tier</span>`
+                  ? `<span><kbd>${actionCap(s.settings.keyboard, 'upgradeTree')}</kbd> Unlock the next tier</span>`
                   : `<span class="${canPay ? '' : 'poor'}"><kbd>${up}</kbd> Upgrade <b>${num(t.upgradeCost)}</b></span>`
             }
             <span>Sells for <b>${num(t.sellValue)}</b></span>

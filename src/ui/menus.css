@@ -1150,6 +1150,8 @@
   border-color: var(--amber);
   color: var(--amber);
 }
+.st-pad { margin-top: 14px; }
+.st-pad i { display: flex; gap: 5px; font-style: normal; }
 .st-fixed {
   margin: 12px 0;
   color: var(--dim);

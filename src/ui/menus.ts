@@ -245,7 +245,7 @@ export function labMarkup(snap: HudSnapshot): string {
       <footer class="lb-ctl">
         <div class="st-pick">${ANIMS.map(([id, l]) => [id, id === 'walk' && spec.rooted ? 'Awake' : id === 'die' && spec.id === 'mother' ? 'Listen' : id === 'die' && spec.id === 'auntie' ? 'Go home' : l]).map(([id, l]) => `<button class="${snap.labAnim === id ? 'on' : ''}" data-anim="${id}">${l}</button>`).join('')}</div>
         <div class="st-pick">${LIGHTS.map(([id, l]) => `<button class="${snap.labLighting === id ? 'on' : ''}" data-light="${id}">${l}</button>`).join('')}</div>
-        <span>Drag to turn, scroll to zoom</span>
+        <span class="lb-drag">Drag to turn, scroll to zoom</span>
       </footer>
     </div>`;
 }

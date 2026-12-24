@@ -36,6 +36,15 @@ export interface MouseSettings {
   scrollWeaponSwap: boolean;
 }
 
+export interface ControllerSettings {
+  /** How fast the right stick turns, 0.3..2.5 */
+  speed: number;
+  invertY: boolean;
+  /** The crosshair slows down over an alien and leans along with it */
+  steady: boolean;
+  rumble: boolean;
+}
+
 export interface GraphicsSettings {
   preset: GraphicsPreset;
   resolution: RenderResolution;
@@ -62,6 +71,7 @@ export interface GameplaySettings {
 export interface GameSettings {
   sound: SoundSettings;
   mouse: MouseSettings;
+  controller: ControllerSettings;
   keyboard: KeyBindings;
   graphics: GraphicsSettings;
   gameplay: GameplaySettings;
@@ -189,6 +199,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     pointerLockOnClick: true,
     scrollWeaponSwap: true,
   },
+  controller: { speed: 1, invertY: false, steady: true, rumble: true },
   keyboard: { ...DEFAULT_KEY_BINDINGS },
   graphics: {
     preset: 'high',
@@ -225,6 +236,7 @@ export function cloneSettings(s: GameSettings): GameSettings {
   return {
     sound: { ...s.sound },
     mouse: { ...s.mouse },
+    controller: { ...s.controller },
     keyboard: { ...s.keyboard },
     graphics: { ...s.graphics },
     gameplay: { ...s.gameplay },
@@ -264,6 +276,12 @@ export function loadSettings(): GameSettings {
       if (typeof parsed.mouse.scrollWeaponSwap === 'boolean') {
         base.mouse.scrollWeaponSwap = parsed.mouse.scrollWeaponSwap;
       }
+    }
+
+    if (parsed.controller) {
+      const c = parsed.controller;
+      if (typeof c.speed === 'number') base.controller.speed = clamp(c.speed, 0.3, 2.5);
+      for (const k of ['invertY', 'steady', 'rumble'] as const) if (typeof c[k] === 'boolean') base.controller[k] = c[k];
     }
 
     if (parsed.keyboard) {

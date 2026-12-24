@@ -1,3 +1,4 @@
+import { padCap, padInHand } from '../game/pad/caps';
 import type { CineCaption, CineState } from '../types';
 import { speakerName } from './portraits';
 
@@ -39,6 +40,9 @@ export class CinemaHud {
     }
     if (!state) return;
     this.skip.style.display = state.skippable ? '' : 'none';
+    const cap = padInHand() ? padCap('a') : 'Space';
+    const kbd = this.skip.firstElementChild!;
+    if (kbd.textContent !== cap) kbd.textContent = cap;
     this.setCaption(state.caption);
   }
 

@@ -1,3 +1,4 @@
+import { mainCap, padCap, padInHand } from '../game/pad/caps';
 import { type KeyBindings, formatKeyCode } from '../game/settings';
 import type { PhotoLook } from '../game/photoMode';
 import { FILMS, type FilmName } from '../graphics/films';
@@ -36,8 +37,6 @@ export class PhotoView {
     private readonly look: PhotoLook,
     private readonly act: PhotoActions
   ) {
-    const k = act.keys;
-    const key = (c: string): string => `<kbd>${formatKeyCode(c)}</kbd>`;
     this.root.className = 'photo';
     this.root.innerHTML = `
       <canvas class="ph-paper"></canvas>
@@ -57,16 +56,26 @@ export class PhotoView {
           <button type="button" data-flag="faces">${esc(act.who)} looks up</button>
           <button type="button" data-flag="shown">${esc(act.who)} is in it</button>
         </div>
-        <button type="button" class="ph-take">Take the picture ${key('Enter')}</button>
+        <button type="button" class="ph-take">Take the picture <kbd></kbd></button>
       </aside>
-      <p class="ph-keys">
-        <span>${key(k.moveForward)}${key(k.moveLeft)}${key(k.moveBack)}${key(k.moveRight)} move</span><span>${key('KeyQ')}${key('KeyE')} down, up</span><span>Drag to look</span><span>Click what should be sharp</span><span>Hold ${key('KeyT')} to let time run</span><span>${key('KeyH')} hide this</span><button type="button" class="ph-close">Back ${key('Escape')}</button>
-      </p>`;
+      <p class="ph-keys"></p>`;
+    this.writeKeys();
     document.getElementById('app')!.append(this.root);
     document.body.classList.add('taking-photo');
     this.paper = this.q<HTMLCanvasElement>('.ph-paper');
     this.listen();
     this.refresh();
+  }
+
+  writeKeys(): void {
+    const pad = padInHand();
+    const k = this.act.keys;
+    const key = (c: string): string => `<kbd>${formatKeyCode(c)}</kbd>`;
+    const b = (c: Parameters<typeof padCap>[0]): string => `<kbd>${padCap(c)}</kbd>`;
+    this.q('.ph-take kbd').textContent = pad ? padCap('a') : formatKeyCode('Enter');
+    this.q('.ph-keys').innerHTML = pad
+      ? `<span>Left stick moves, right stick looks</span><span>${b('lt')}${b('rt')} down, up</span><span>${b('up')}${b('down')} zoom</span><span>${b('lb')}${b('rb')} film</span><span>${b('left')}${b('right')} frame</span><span>Hold ${b('x')} to let time run</span><span>${b('view')} to the dials</span><span>${b('y')} hide this</span><button type="button" class="ph-close">Back ${b('b')}</button>`
+      : `<span>${key(k.moveForward)}${key(k.moveLeft)}${key(k.moveBack)}${key(k.moveRight)} move</span><span>${key('KeyQ')}${key('KeyE')} down, up</span><span>Drag to look</span><span>${mainCap()} what should be sharp</span><span>Hold ${key('KeyT')} to let time run</span><span>${key('KeyH')} hide this</span><button type="button" class="ph-close">Back ${key('Escape')}</button>`;
   }
 
   private listen(): void {
@@ -131,8 +140,8 @@ export class PhotoView {
     this.replay(el, 'on');
   }
 
-  toggle(): void {
-    this.root.classList.toggle('bare');
+  toggle(shown?: boolean): void {
+    this.root.classList.toggle('bare', shown === undefined ? undefined : !shown);
   }
 
   flash(): void {

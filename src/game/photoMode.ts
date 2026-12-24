@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { keepPicture } from './album';
 import { FILMS, type FilmName } from '../graphics/films';
-import { type FrameName, drawFrame } from '../ui/photoFrames';
+import { FRAMES, type FrameName, drawFrame } from '../ui/photoFrames';
 import { PhotoView } from '../ui/photoView';
 import type { KeyBindings } from './settings';
 
@@ -59,6 +59,8 @@ export class PhotoMode {
   private readonly pos: THREE.Vector3;
   private readonly speed = new THREE.Vector3();
   private readonly held = new Set<string>();
+  /** The sticks of a controller: right, forward, up, and whether it runs */
+  private readonly stick = { x: 0, y: 0, rise: 0, fast: false };
   private readonly view: PhotoView;
   private yaw: number;
   private pitch: number;
@@ -113,6 +115,46 @@ export class PhotoMode {
     else if (ev.code === 'KeyH') this.view.toggle();
   }
 
+  /** By controller: `rise` is up and down, `zoom` out and in */
+  fly(move: { x: number; y: number }, look: { x: number; y: number }, rise: number, zoom: number, fast: boolean, dt: number): void {
+    Object.assign(this.stick, { x: move.x, y: -move.y, rise, fast });
+    // Zoomed in, the same push turns it less
+    const k = (dt * this.look.zoom) / 60;
+    this.yaw -= look.x * Math.abs(look.x) * 2.1 * k;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - look.y * Math.abs(look.y) * 1.5 * k, -1.5, 1.5);
+    if (zoom) this.setZoom(this.look.zoom * Math.exp(zoom * dt * 0.9));
+  }
+
+  nextFilm(step: number): void {
+    this.look.film = next(Object.keys(FILMS) as FilmName[], this.look.film, step);
+    this.turned();
+  }
+
+  nextFrame(step: number): void {
+    this.look.frame = next(Object.keys(FRAMES) as FrameName[], this.look.frame, step);
+    this.turned();
+  }
+
+  private turned(): void {
+    this.host.click();
+    this.view.refresh();
+  }
+
+  /** Focuses on what is in the middle */
+  sharpen(): void {
+    this.drag = { x: window.innerWidth / 2, y: window.innerHeight / 2, far: 0 };
+    this.letGo(this.drag.x, this.drag.y, window.innerWidth, window.innerHeight);
+  }
+
+  panel(show?: boolean): void {
+    this.view.toggle(show);
+  }
+
+  /** From the keyboard to a controller, or back: other buttons in the list */
+  handsChanged(): void {
+    this.view.writeKeys();
+  }
+
   private dragTo(x: number, y: number): void {
     if (!this.drag) return;
     const [dx, dy] = [x - this.drag.x, y - this.drag.y];
@@ -149,12 +191,13 @@ export class PhotoMode {
     e.set(this.pitch, this.yaw, 0, 'YXZ');
     f.set(0, 0, -1).applyEuler(e);
     r.set(1, 0, 0).applyEuler(e);
-    to.set(0, on('KeyE') - on('KeyQ'), 0)
-      .addScaledVector(f, on(keys.moveForward, 'ArrowUp') - on(keys.moveBack, 'ArrowDown'))
-      .addScaledVector(r, on(keys.moveRight, 'ArrowRight') - on(keys.moveLeft, 'ArrowLeft'));
+    const { stick } = this;
+    to.set(0, on('KeyE') - on('KeyQ') + stick.rise, 0)
+      .addScaledVector(f, on(keys.moveForward, 'ArrowUp') - on(keys.moveBack, 'ArrowDown') + stick.y)
+      .addScaledVector(r, on(keys.moveRight, 'ArrowRight') - on(keys.moveLeft, 'ArrowLeft') + stick.x);
     if (to.lengthSq() > 1) to.normalize();
     // Zoomed in, a step is a small one
-    to.multiplyScalar((on('ShiftLeft', 'ShiftRight') ? 9 : 3.2) * Math.min(1, this.look.zoom / 50));
+    to.multiplyScalar((stick.fast || on('ShiftLeft', 'ShiftRight') ? 9 : 3.2) * Math.min(1, this.look.zoom / 50));
     const k = 1 - Math.exp(-dt * 9);
     this.speed.lerp(to, k);
     this.walk(dt);
@@ -240,6 +283,8 @@ export class PhotoMode {
     this.host.closed();
   }
 }
+
+const next = <T>(all: T[], now: T, step: number): T => all[(all.indexOf(now) + step + all.length) % all.length];
 
 /** Hour, minute and second, so that two pictures never share a name */
 function stamp(): string {

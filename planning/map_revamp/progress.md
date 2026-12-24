@@ -114,6 +114,14 @@ Everything on the deck was nailed to it. Now 30 to 45 things per map are not: `s
 - The last five pictures hang on a line over Patch's charging nook on fifteen maps, developed by the time the next map is built. Until there are any, his own first tries hang there.
 - If the slow time brings the end of a wave, a defeat or a cutscene, the camera is put away by itself.
 
+## Controller
+
+- `src/game/pad/`. Sticks have a round dead middle, the right one turns finer near the middle and quicker after 0.4 s right at the edge. "Steady hand" slows the crosshair to 42 % over an alien it can see and lets it lean along with it (`underCrosshair` in the engine, 0.03 ms).
+- Whoever touches the mouse or a key has put the pad down; made-up keys do not count (`isTrusted`). Pulling the plug in a fight pauses the game.
+- Rumble follows `recoilShake`: whatever shakes the picture shakes the hands, so a new blast needs nothing.
+- Tested with a made-up pad only (`tools/play/pad_check.js`, on commons and smelter, and every page at 1280 x 720). Nobody has held a real one yet: turning speed and the feel of the steady hand are guesses.
+- On the way: `Esc put away` in the build prompt was not true, it paused the game. It puts away now, and pauses with empty hands.
+
 ## Commands
 
 ```sh

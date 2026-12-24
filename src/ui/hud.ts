@@ -238,6 +238,8 @@ export class HudRenderer {
         snap.settings.mouse.invertY,
         snap.settings.mouse.pointerLockOnClick,
         snap.settings.mouse.scrollWeaponSwap,
+        snap.pad,
+        Object.values(snap.settings.controller).slice(1).join(),
         snap.settings.graphics.preset,
         snap.settings.graphics.resolution,
         snap.settings.graphics.shadows,
@@ -342,6 +344,8 @@ export class HudRenderer {
         snap.settings.mouse.invertY,
         snap.settings.mouse.pointerLockOnClick,
         snap.settings.mouse.scrollWeaponSwap,
+        snap.pad,
+        Object.values(snap.settings.controller).slice(1).join(),
         snap.settings.graphics.preset,
         snap.settings.graphics.resolution,
         snap.settings.graphics.shadows,
@@ -676,6 +680,10 @@ export class HudRenderer {
           const val = raw / 100;
           if (readout) readout.textContent = `${val.toFixed(2)}×`;
           this.engine.updateSettings({ mouse: { sensitivity: val } });
+        } else if (key === 'controllerSpeed') {
+          const val = raw / 100;
+          if (readout) readout.textContent = `${val.toFixed(2)}×`;
+          this.engine.updateSettings({ controller: { speed: val } });
         } else if (key === 'bloomStrength') {
           if (readout) readout.textContent = `${Math.round(raw)}%`;
           this.engine.updateSettings({ graphics: { bloomStrength: raw / 100 } });
@@ -718,6 +726,10 @@ export class HudRenderer {
         if (key === 'invertY') this.engine.updateSettings({ mouse: { invertY: !s.mouse.invertY } });
         else if (key === 'pointerLockOnClick') {
           this.engine.updateSettings({ mouse: { pointerLockOnClick: !s.mouse.pointerLockOnClick } });
+        } else if (key === 'padInvertY') {
+          this.engine.updateSettings({ controller: { invertY: !s.controller.invertY } });
+        } else if (key === 'steady' || key === 'rumble') {
+          this.engine.updateSettings({ controller: { [key]: !s.controller[key] } });
         } else if (key === 'scrollWeaponSwap') {
           this.engine.updateSettings({ mouse: { scrollWeaponSwap: !s.mouse.scrollWeaponSwap } });
         } else if (key === 'bloom') {

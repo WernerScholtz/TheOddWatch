@@ -57,6 +57,8 @@ import {
   type SectorDef,
 } from './sectors';
 import { MAPS, MAP_MAP, mapsOf, placeName } from './maps';
+import { actionCap, padInHand } from './pad/caps';
+import { PadControl, type PadHost, type PadTarget } from './pad/control';
 import { PhotoMode } from './photoMode';
 import { SurfaceHits } from '../entities/surfaceHits';
 import type { SurfaceTouch } from '../world/drawnSurfaces';
@@ -92,7 +94,6 @@ import {
   type GraphicsPreset,
   type KeyBindAction,
   renderPixelRatio,
-  formatKeyCode,
 } from './settings';
 import { createTextureLibrary, type TextureLibrary } from '../graphics/textures';
 import { createDungeonEnvironment } from '../graphics/env';
@@ -350,8 +351,11 @@ export class XenocryptEngine {
   private interactTarget: InteractTarget | null = null;
   /** The note in Patch's hand, and where it was picked up */
   private openNote: { note: CrewNote; spot: NoteSpot } | null = null;
-  private noteClosedAt = -Infinity;
+  private escapeSpentAt = -Infinity;
   public settings: GameSettings = loadSettings();
+  private lastBuild: TowerType | null = null;
+  /** How hard the picture shook when the controller last felt it */
+  private shakeFelt = 0;
   /** What to press, until everybody has pressed it once */
   public readonly guide = new Guide();
   private onHudUpdate: (snap: HudSnapshot) => void;
@@ -3017,6 +3021,7 @@ export class XenocryptEngine {
   public updateSettings(patch: {
     sound?: Partial<GameSettings['sound']>;
     mouse?: Partial<GameSettings['mouse']>;
+    controller?: Partial<GameSettings['controller']>;
     graphics?: Partial<GameSettings['graphics']>;
     gameplay?: Partial<GameSettings['gameplay']>;
   }): void {
@@ -3027,6 +3032,7 @@ export class XenocryptEngine {
     if (patch.mouse) {
       this.settings.mouse = { ...this.settings.mouse, ...patch.mouse };
     }
+    if (patch.controller) this.settings.controller = { ...this.settings.controller, ...patch.controller };
     if (patch.gameplay) {
       this.settings.gameplay = { ...this.settings.gameplay, ...patch.gameplay };
     }
@@ -4024,7 +4030,7 @@ export class XenocryptEngine {
     if (!this.openNote) return;
     this.sound.playNote(this.openNote.note.kind, false);
     this.openNote = null;
-    this.noteClosedAt = performance.now();
+    this.escapeSpentAt = performance.now();
     this.emitHud();
   }
 
@@ -4270,7 +4276,7 @@ export class XenocryptEngine {
   private hintAsleep(): void {
     if (this.elapsed - this.asleepHintAt < 4) return;
     this.asleepHintAt = this.elapsed;
-    this.showBanner(`Fast asleep, and hard as a rock. ${formatKeyCode(this.settings.keyboard.sendWave)} wakes them`, '#ffb45a');
+    this.showBanner(`Fast asleep, and hard as a rock. ${actionCap(this.settings.keyboard, 'sendWave')} wakes them`, '#ffb45a');
   }
 
   private asleepHintAt = -10;
@@ -4411,6 +4417,7 @@ export class XenocryptEngine {
     }
     this.selectedBuild = this.selectedBuild === type ? null : type;
     if (this.selectedBuild) {
+      this.lastBuild = this.selectedBuild;
       this.newlyUnlockedTowers.delete(this.selectedBuild);
       this.removeMode = false;
       this.clearRemoveHighlight();
@@ -4900,12 +4907,105 @@ export class XenocryptEngine {
     this.canvas.addEventListener('wheel', this.handleWheel, { passive: false });
     window.addEventListener('blur', this.handleWindowBlur);
     // The title theme starts with whatever the player touches first
-    const wake = (): void => this.sound.unlock();
-    window.addEventListener('pointerdown', wake, { once: true, capture: true });
-    window.addEventListener('keydown', wake, { once: true, capture: true });
+    const wake = (e: Event): void => {
+      // Keys made up by the controller do not count
+      if (!e.isTrusted) return;
+      this.sound.unlock();
+      for (const type of ['pointerdown', 'keydown']) window.removeEventListener(type, wake, { capture: true });
+    };
+    for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, wake, { capture: true });
     window.addEventListener('pagehide', this.handlePageHide);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  /** What a controller can do here. Everything that has a key goes the way of the key, see `PadControl` */
+  private readonly padHost: PadHost = ((engine: XenocryptEngine): PadHost => ({
+    get settings() {
+      return engine.settings;
+    },
+    get photo() {
+      return engine.photo;
+    },
+    scene: () => {
+      if (this.photo) return 'camera';
+      if (this.director.active) return 'film';
+      if (this.mode === 'lab') return 'lab';
+      if (this.mode !== 'play' || this.paused || this.gameOver || this.victory) return 'desk';
+      return this.tacticalCam ? 'map' : 'play';
+    },
+    page: () => `${this.mode} ${this.paused} ${this.gameOver} ${this.victory}`,
+    handsFull: () => (this.selectedBuild ? 'build' : this.removeMode ? 'sell' : null),
+    reading: () => this.openNote !== null,
+    waiting: () => !this.waveActive,
+    turn: (yaw, pitch) => {
+      this.camYaw += yaw;
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch + pitch, -0.65, 1.0);
+    },
+    target: () => this.underCrosshair(),
+    point: (x, y) => this.updateMouseNdc(x, y),
+    main: (down) => {
+      if (down) this.useMain();
+      else this.leftMouseDown = false;
+    },
+    putAway: () => this.putAway(),
+    pause: () => this.pauseGame(),
+    weapon: (step) => this.stepWeapon(step),
+    build: (step) => this.stepBuild(step),
+    rotate: (step) => this.rotateBuild(step * (Math.PI / 12)),
+    orbit: (dx, dy) => this.lab.orbit(dx, dy),
+    zoom: (d) => this.lab.zoom(d),
+    wake: () => this.sound.unlock(),
+    handsChanged: () => {
+      this.photo?.handsChanged();
+      this.emitHud();
+    },
+  }))(this);
+  private readonly pad = new PadControl(this.padHost);
+
+  /** The alien the crosshair is on or closest to, for the steady hand of a controller */
+  private underCrosshair(): PadTarget | null {
+    const eye = this.camera.position;
+    const fwd = this.camera.getWorldDirection(this.tmpFwd);
+    let best: { a: AlienEntity; off: number; far: number } | null = null;
+    for (const a of this.aliens) {
+      if (a.dead || !this.exposed(a)) continue;
+      const to = this.tmpRight.set(a.pos.x, this.alienAimY(a, 0.5), a.pos.z).sub(eye);
+      const far = to.length();
+      if (far > 60 || far < 1) continue;
+      const off = Math.acos(THREE.MathUtils.clamp(to.dot(fwd) / far, -1, 1)) - Math.atan(a.radius / far);
+      if (off < 0.06 && (!best || off < best.off)) best = { a, off, far };
+    }
+    if (!best) return null;
+    const { a, off, far } = best;
+    const y = this.alienAimY(a, 0.5);
+    // Nobody is given away behind a wall
+    if (!this.terrain.hasLineOfSight(eye.x, eye.y, eye.z, a.pos.x, y, a.pos.z)) return null;
+    return { id: a.id, off, yaw: Math.atan2(eye.x - a.pos.x, eye.z - a.pos.z), pitch: Math.asin((y - eye.y) / far) };
+  }
+
+  private stepWeapon(step: number): void {
+    const have = loadout(this.shift.def.weapon).filter((w) => this.isWeaponUnlocked(w.id));
+    if (have.length <= 1) return;
+    const i = Math.max(0, have.findIndex((w) => w.id === this.activeWeapon));
+    this.selectWeapon(have[(i + step + have.length) % have.length].id);
+  }
+
+  /** Through the defenses one after the other, starting with the one that was in the hand last */
+  private stepBuild(step: number): void {
+    const have = TOWERS.filter((t) => this.unlockedTowers.has(t.type));
+    if (!have.length) return;
+    const i = have.findIndex((t) => t.type === (this.selectedBuild ?? this.lastBuild));
+    const to = this.selectedBuild || i < 0 ? (i + step + have.length) % have.length : i;
+    this.selectBuild(have[to].type);
+  }
+
+  /** Puts the defense back in the box, or ends selling. False when the hands were empty */
+  private putAway(): boolean {
+    if (this.removeMode) this.toggleRemoveMode(false);
+    else if (this.selectedBuild) this.selectBuild(null);
+    else return false;
+    return true;
   }
 
   private handlePageHide = (): void => {
@@ -4994,9 +5094,10 @@ export class XenocryptEngine {
       !this.tacticalCam &&
       document.hasFocus()
     ) {
-      // Escape puts a note back first. The browser frees the pointer on the same press, before or after telling us of the key
+      // Escape puts away what is in the hands first. The browser frees the pointer on the same press, before or after telling us of the key
       if (this.openNote) this.closeNote();
-      else if (performance.now() - this.noteClosedAt > 400) this.pauseGame();
+      else if (this.putAway()) this.escapeSpentAt = performance.now();
+      else if (performance.now() - this.escapeSpentAt > 400) this.pauseGame();
       else this.emitHud();
       return;
     }
@@ -5024,10 +5125,14 @@ export class XenocryptEngine {
 
     if (e.code === 'Escape') {
       e.preventDefault();
-      // Some browsers free the pointer before they tell of the key: the note went away on this very press
-      if (performance.now() - Math.max(this.lastPauseToggleTime, this.noteClosedAt) < 120) return;
+      // Some browsers free the pointer before they tell of the key: something was put away on this very press
+      if (performance.now() - Math.max(this.lastPauseToggleTime, this.escapeSpentAt) < 120) return;
       if (this.openNote && !this.paused) {
         this.closeNote();
+        return;
+      }
+      if (!this.paused && this.mode === 'play' && this.putAway()) {
+        this.escapeSpentAt = performance.now();
         return;
       }
       if (this.paused) {
@@ -5122,7 +5227,7 @@ export class XenocryptEngine {
     this.lastPointerX = e.clientX;
     this.lastPointerY = e.clientY;
     this.hasLastPointer = true;
-    this.updateMouseNdc(e);
+    this.updateMouseNdc(e.clientX, e.clientY);
 
     if (this.mode === 'lab') {
       this.labDrag = true;
@@ -5131,46 +5236,32 @@ export class XenocryptEngine {
     if (this.mode !== 'play' || this.paused || this.gameOver || this.victory || this.director.active) return;
 
     if (e.button === 2) {
-      if (this.removeMode && !this.tacticalCam) {
-        this.toggleRemoveMode(false); // right-click cancels remove mode cleanly
-      } else if (this.selectedBuild && !this.tacticalCam) {
-        this.selectBuild(null); // right-click cancels build mode cleanly
-      } else if (this.selectedBuild || this.removeMode) {
+      if (this.tacticalCam) this.rightMouseDown = true;
+      else if (!this.putAway()) {
         this.rightMouseDown = true;
-      } else {
-        this.rightMouseDown = true;
-        if (!this.tacticalCam) this.useAbility();
+        this.useAbility();
       }
       return;
     }
 
     if (e.button === 0) {
-      if (this.removeMode) {
-        const target = this.getTowerUnderAim();
-        if (target) {
-          this.removeTowerById(target.id);
-        } else {
-          this.sound.playError();
-        }
-        if (this.settings.mouse.pointerLockOnClick && !this.pointerLocked && !this.tacticalCam) {
-          this.requestPointerLock();
-        }
-        return;
-      }
-      if (this.selectedBuild) {
-        this.tryPlaceSelectedTower();
-        if (this.settings.mouse.pointerLockOnClick && !this.pointerLocked && !this.tacticalCam) {
-          this.requestPointerLock();
-        }
-        return;
-      }
-      // Lock pointer smoothly for infinite shooter rotation while firing immediately
+      this.useMain();
+      // Without the pointer locked, turning ends at the edge of the screen
       if (this.settings.mouse.pointerLockOnClick && !this.pointerLocked && !this.tacticalCam) {
         this.requestPointerLock();
       }
-      this.leftMouseDown = true;
     }
   };
+
+  /** The main button: sells or places what is marked, or pulls the trigger */
+  private useMain(): void {
+    if (this.removeMode) {
+      const target = this.getTowerUnderAim();
+      if (target) this.removeTowerById(target.id);
+      else this.sound.playError();
+    } else if (this.selectedBuild) this.tryPlaceSelectedTower();
+    else this.leftMouseDown = true;
+  }
 
   private handleMouseUp = (e: MouseEvent): void => {
     if (e.button === 0) {
@@ -5189,7 +5280,7 @@ export class XenocryptEngine {
    * - In Tactical Overview (`tacticalCam`), the mouse points freely at the arena map.
    */
   private handleMouseMove = (e: MouseEvent): void => {
-    this.updateMouseNdc(e);
+    this.updateMouseNdc(e.clientX, e.clientY);
     if (this.director.active) return;
 
     if (this.mode === 'lab' && this.labDrag) {
@@ -5235,20 +5326,15 @@ export class XenocryptEngine {
         return;
       }
       if (!this.settings.mouse.scrollWeaponSwap) return;
-      const unlockedList = loadout(this.shift.def.weapon).filter((w) => this.isWeaponUnlocked(w.id));
-      if (unlockedList.length <= 1) return;
-      const idx = unlockedList.findIndex((w) => w.id === this.activeWeapon);
-      const safeIdx = idx === -1 ? 0 : idx;
-      const next = (safeIdx + (e.deltaY > 0 ? 1 : -1) + unlockedList.length) % unlockedList.length;
-      this.selectWeapon(unlockedList[next].id);
+      this.stepWeapon(e.deltaY > 0 ? 1 : -1);
     }
   };
 
-  private updateMouseNdc(e: MouseEvent): void {
+  private updateMouseNdc(x: number, y: number): void {
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
-    this.mouseNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    this.mouseNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    this.mouseNdc.x = ((x - rect.left) / rect.width) * 2 - 1;
+    this.mouseNdc.y = -((y - rect.top) / rect.height) * 2 + 1;
   }
 
   private triggerDash(): void {
@@ -5257,13 +5343,21 @@ export class XenocryptEngine {
     const fwd = new THREE.Vector3(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
     const right = new THREE.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
     this.dashDir.set(0, 0, 0);
-    const kb = this.settings.keyboard;
-    if (this.keys.has(kb.moveForward) || this.keys.has('ArrowUp')) this.dashDir.add(fwd);
-    if (this.keys.has(kb.moveBack) || this.keys.has('ArrowDown')) this.dashDir.sub(fwd);
-    if (this.keys.has(kb.moveRight) || this.keys.has('ArrowRight')) this.dashDir.add(right);
-    if (this.keys.has(kb.moveLeft) || this.keys.has('ArrowLeft')) this.dashDir.sub(right);
+    const go = this.steering();
+    this.dashDir.addScaledVector(fwd, -go.y).addScaledVector(right, go.x);
     if (this.dashDir.lengthSq() < 0.01) this.dashDir.copy(fwd);
     this.dashDir.normalize();
+  }
+
+  /** Where the player wants to go: x to the right, y towards the camera. From 0 to 1 long, by keys or by stick */
+  private steering(): { x: number; y: number } {
+    const kb = this.settings.keyboard;
+    const on = (key: string, arrow: string): number => (this.keys.has(key) || this.keys.has(arrow) ? 1 : 0);
+    const { move } = this.pad;
+    const x = on(kb.moveRight, 'ArrowRight') - on(kb.moveLeft, 'ArrowLeft') + move.x;
+    const y = on(kb.moveBack, 'ArrowDown') - on(kb.moveForward, 'ArrowUp') + move.y;
+    const l = Math.max(1, Math.hypot(x, y));
+    return { x: x / l, y: y / l };
   }
 
   private get canAirJump(): boolean {
@@ -5640,6 +5734,9 @@ export class XenocryptEngine {
     const dt = Math.min(0.05, rawDt) * (photo?.rolling ? 0.25 : 1);
     this.lastTime = now;
     this.wall += dt;
+    this.pad.update(Math.min(0.1, rawDt));
+    if (this.recoilShake > this.shakeFelt + 0.03) this.pad.shake(this.recoilShake * 0.85);
+    this.shakeFelt = this.recoilShake;
 
     this.fpsAccum += rawDt;
     this.fpsFrames++;
@@ -6294,20 +6391,11 @@ export class XenocryptEngine {
       this.playerHp = Math.min(this.playerMaxHp, this.playerHp + this.shift.stats.mend * dt);
     }
 
-    const kb = this.settings.keyboard;
-    const move = this.tmpMove.set(0, 0, 0);
-    if (this.tacticalCam) {
-      if (this.keys.has(kb.moveForward) || this.keys.has('ArrowUp')) move.z -= 1;
-      if (this.keys.has(kb.moveBack) || this.keys.has('ArrowDown')) move.z += 1;
-      if (this.keys.has(kb.moveLeft) || this.keys.has('ArrowLeft')) move.x -= 1;
-      if (this.keys.has(kb.moveRight) || this.keys.has('ArrowRight')) move.x += 1;
-    } else {
-      const fwd = this.tmpFwd.set(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw));
-      const right = this.tmpRight.set(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
-      if (this.keys.has(kb.moveForward) || this.keys.has('ArrowUp')) move.add(fwd);
-      if (this.keys.has(kb.moveBack) || this.keys.has('ArrowDown')) move.sub(fwd);
-      if (this.keys.has(kb.moveRight) || this.keys.has('ArrowRight')) move.add(right);
-      if (this.keys.has(kb.moveLeft) || this.keys.has('ArrowLeft')) move.sub(right);
+    const go = this.steering();
+    const move = this.tmpMove.set(go.x, 0, go.y);
+    if (!this.tacticalCam) {
+      const [s, c] = [Math.sin(this.camYaw), Math.cos(this.camYaw)];
+      move.set(go.x * c + go.y * s, 0, go.y * c - go.x * s);
     }
 
     const moving = move.lengthSq() > 0.001 ? 1 : 0;
@@ -6327,7 +6415,6 @@ export class XenocryptEngine {
       nextX += this.dashDir.x * dashSpeed * dt;
       nextZ += this.dashDir.z * dashSpeed * dt;
     } else if (moving) {
-      move.normalize();
       nextX += move.x * speed * dt;
       nextZ += move.z * speed * dt;
     }
@@ -11690,6 +11777,7 @@ export class XenocryptEngine {
       aimedTowerInfo,
       tacticalCam: this.tacticalCam,
       pointerLocked: this.pointerLocked,
+      pad: padInHand(),
       paused: this.paused && !this.photo,
       runActive: this.hasActiveRun,
       muted: this.sound.muted,

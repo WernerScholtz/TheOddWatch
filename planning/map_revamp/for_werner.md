@@ -83,6 +83,12 @@ Maps with a street or a garden have birds: Eddo's racing pigeons, two hundred ye
 
 Press `P` for the souvenir camera. Everything stops, and you can walk round the scene, choose a film and a paper frame, make Patch smile and save the picture. The maps have a lot in them that nobody sees during a wave, and this is the way to look at it. Hold `T` to let time run on slowly until the alien is where you want it. The file goes to your downloads, and Patch hangs a small print of the last five over his charging nook, on whatever map you play next.
 
+## With a controller
+
+Plug one in and press any button. Everything works with it, from the title to the souvenir camera: left stick walks, right stick looks, `RT` shoots, places and sells, `LT` is the ability, `A` jumps, `B` dashes, `X` uses, `Y` upgrades, left and right on the d-pad go through the defenses, down sells, up opens the upgrades, and **holding** up starts the wave. The prompts change to the buttons of your controller (Xbox, PlayStation or Nintendo) and back when you touch the mouse. Settings, Controls has the whole list and the turning speed.
+
+I had no controller here, only a program that pretends to be one. So whether it turns at the right speed, and whether the crosshair is helped too much or too little over an alien, only you can say.
+
 ## For somebody who has never played
 
 A new player gets a list in Patch's handwriting, taped to the left of the screen: five things to do before the first wave, five more after it, ticked off as they are done. You will see it once as well. Settings, Gameplay, "List for newcomers" switches it off or starts it over.

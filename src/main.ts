@@ -4,6 +4,7 @@ import './ui/menus.css';
 import './ui/notes.css';
 import './ui/cinema.css';
 import './ui/photo.css';
+import './ui/pad.css';
 import { openAlbum } from './game/album';
 import { XenocryptEngine } from './game/engine';
 import { HudRenderer } from './ui/hud';

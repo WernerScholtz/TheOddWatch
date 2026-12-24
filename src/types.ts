@@ -1,6 +1,7 @@
 import type { GuideView } from './game/guide';
 import type { MissionHud, MissionMark } from './game/missions/types';
 import type { CharacterId } from './game/characters/roster';
+import type { PadBrand } from './game/pad/device';
 import type { GameSettings } from './game/settings';
 import type { SavedGameSummary } from './game/save';
 import type { SectorDef } from './game/sectors';
@@ -491,6 +492,8 @@ export interface HudSnapshot {
   } | null;
   tacticalCam: boolean;
   pointerLocked: boolean;
+  /** The controller in the player's hands, if it is one */
+  pad: PadBrand | null;
   paused: boolean;
   /** False on the title screen and in menus opened from it */
   runActive: boolean;
