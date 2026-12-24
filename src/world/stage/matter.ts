@@ -20,11 +20,12 @@ export interface Matter {
   opacity: number;
 }
 
-export const GLOW_MODES = ['steady', 'faulty', 'blink', 'pulse', 'screen', 'alarm', 'flame', 'battery', 'chase'] as const;
+export const GLOW_MODES = ['steady', 'faulty', 'blink', 'pulse', 'screen', 'alarm', 'flame', 'battery', 'chase', 'lullaby'] as const;
 /**
  * steady: on the ship's mains, browns out with them. faulty: a dying tube. blink: on and off. pulse: breathes.
  * screen: scan lines and a slow roll. alarm: only during an alert. flame: candle or pilot light.
  * battery: never browns out. chase: a running row, in the order the parts were placed.
+ * lullaby: rocks slowly in six-eight time, strong beat and weak beat, never quite dark (the hive's nests).
  */
 export type GlowMode = (typeof GLOW_MODES)[number];
 
@@ -122,7 +123,10 @@ float stageGlow( float mode, float ph ) {
   if ( mode < 5.5 ) return 0.03 + uSlAlarm.r * 1.6;
   if ( mode < 6.5 ) return 0.78 + 0.13 * sin( t * 9.0 + ph * 30.0 ) + 0.09 * sin( t * 23.7 + ph * 77.0 );
   if ( mode < 7.5 ) return 1.0;
-  return smoothstep( 0.72, 1.0, fract( ph - t * 0.45 ) ) * 0.95 + 0.05;
+  if ( mode < 8.5 ) return smoothstep( 0.72, 1.0, fract( ph - t * 0.45 ) ) * 0.95 + 0.05;
+  float bar = fract( t * 0.21 - ph * 0.22 ) * 2.0;
+  float beat = fract( bar );
+  return 0.16 + ( bar < 1.0 ? 0.84 : 0.5 ) * smoothstep( 0.0, 0.34, beat ) * ( 1.0 - smoothstep( 0.34, 1.0, beat ) );
 }
 `;
 
