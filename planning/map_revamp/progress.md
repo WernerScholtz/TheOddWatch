@@ -20,7 +20,7 @@ Working rules from Werner: one subagent at a time at most, prefer working inline
 | `dock` | airlock | furnished |
 | `airlock` | airlock | furnished |
 | `switchback` | smelter | furnished |
-| `smelter` | smelter | **to do** |
+| `smelter` | smelter | furnished |
 | `nest` | xenocrypt | **to do** (layout and waves are in) |
 | `islands` | xenocrypt | **to do** (layout and waves are in) |
 | `xenocrypt` | xenocrypt | **to do** |
@@ -40,14 +40,13 @@ Order inside `dress`: walls, rooms, scenes, ceilings, `burrowGrowth`, `resinCeil
 
 Every map gets: one cradle nest under a lullaby loudspeaker (`cradle`), one "Patch has been busy" spot (`patchWasHere`, `chargingNook`), one paper rocket out of reach, one hidden scrap animal by Oona, one named mug where that person does not work, one trace of Alban Crane.
 
-- Scrap animals used: quarters penguin and duck, corner cat, hourglass dachshund, nautilus heron, cryo hedgehog, clover snail, hydroponics mouse, horseshoe owl, bridge whale, dock crab, airlock giraffe, commons turtle (and ten of them on the carousel), atrium fox, switchback elephant (and the whole zoo on Oona's bench). Left: beetle, horse, octopus.
+- Scrap animals used: quarters penguin and duck, corner cat, hourglass dachshund, nautilus heron, cryo hedgehog, clover snail, hydroponics mouse, horseshoe owl, bridge whale, dock crab, airlock giraffe, commons turtle (and ten of them on the carousel), atrium fox, switchback elephant (and the whole zoo on Oona's bench), smelter beetle. Left: horse, octopus.
 - Mugs used away from home: cryo Dray, clover Lou, hydroponics Mags and Eddo, horseshoe Bashir, bridge Lou.
 - Calendar: it is **year 212 of 340**. The First Watch was awake in years 1 to 12, so Patch has been alone for 200 years. Earth stopped answering in year 201, eleven years ago. "328 years" is only right when somebody in year 12 looks ahead to year 340.
 - Nobody comments on the cradles before Hydroponics. Patch does so there for the first time (`hydro_nest`).
 
 ## Ideas already chosen for the maps to do
 
-- **smelter**: engineering: turbines, control room, the same foundry walls.
 - **nest**: a perfect white company corridor cut open like a cake by a burrow. Dozens of cradles. A waiting room with forms. Crane's real office: camp bed, two hundred cans, a wall of tallies that stops, a drawing by Pim. Walls `burrowWalls`, `resinCeiling(stage, { reach: Infinity })`, deck `composite`, props in `vault.ts` and `office.ts` (company pieces).
 - **islands**: a kitchen cut in half by the gap with the table still laid on both sides. A piano on the edge. Doors onto the drop. Patch's rope bridge "NOT A BRIDGE". Things still floating.
 - **xenocrypt**: the hall of the egg. Crane's bed was never slept in.

@@ -237,8 +237,12 @@ function smelter(): SectorPlan {
   const L = new LayoutBuilder();
   L.solid(poly([[6, 10], [20, 9.4], [40, 9.4], [52, 11], [59, 17], [60, 37], [56, 48], [31, 48], [22, 42.6], [6, 42.6]], 1), 8.2);
 
+  // Lava up to the feet of the yard and the crossings, so that one sees the flywheel from everywhere
+  const course = curve([[34, 2], [30, 9], [37, 17], [40, 26.5], [34, 36], [31, 44], [36, 52]]);
+  L.pit('lava', -2.2, path(course, 12), ellipse(33.6, 21, 4.4, 6), ellipse(33, 31.4, 4.4, 5));
+
   // West bank: three furnace alleys that merge in a kidney-shaped yard
-  L.floor('smelter', 0, circle(6.6, 11, 4.8), circle(6.6, 27, 4.8), circle(6.6, 42.6, 4.8));
+  L.floor('hive', 0, circle(6.6, 11, 4.8), circle(6.6, 27, 4.8), circle(6.6, 42.6, 4.8));
   L.floor('smelter', 0, path(curve([[7, 11], [14, 9.4], [20, 12], [24, 19]]), 5));
   L.floor('smelter', 0, path(curve([[7, 27], [14, 29], [20, 26], [27, 27]]), 5));
   L.floor('smelter', 0, path(curve([[7, 42.6], [14, 43.6], [20, 40], [24, 33]]), 5));
@@ -246,7 +250,7 @@ function smelter(): SectorPlan {
   L.floor('smelter', 0, path(curve([[6, 14], [10.4, 19], [6.6, 25]]), 4), path(curve([[6.6, 30], [10.6, 35], [6, 40]]), 4));
 
   // The river
-  const river = path(curve([[34, 2], [30, 9], [37, 17], [40, 26.5], [34, 36], [31, 44], [36, 52]]), 7);
+  const river = path(course, 7);
   L.floor('smelter', 2.4, path(curve([[41, 5.5], [38, 10], [43.5, 17]]), 6));
   L.pit('lava', -2.2, river);
 
@@ -279,7 +283,7 @@ function smelter(): SectorPlan {
   L.floor('smelter', 2.4, path([[46.4, 17.8], [46.4, 11]], 3.8));
 
   // Furnaces and columns
-  L.solid(circle(24, 26.5, 2.3), 6.4);
+  L.solid(circle(24, 26.5, 1.6), 5);
   L.solid(circle(14, 18.6, 3.1), 8.2);
   L.solid(circle(14, 35.2, 3.1), 8.2);
   L.columns(0.65, [57, 21.8], [57, 31.2], [43.4, 24.2], [43.4, 28.8]);
@@ -309,14 +313,10 @@ function smelter(): SectorPlan {
       sm_shutter: { at: [44, 41.6], target: [38, 42.8] },
       sm_repair: { at: [63, 21], target: [61, 26.5] },
     },
-    decor: [
-      { kind: 'furnace', col: 20.8, row: 21, yaw: 90 },
-      { kind: 'furnace', col: 20.8, row: 32, yaw: 90 },
-      { kind: 'furnace', col: 9.8, row: 27, yaw: 90, scale: 0.8 },
-      { kind: 'container', col: 57.4, row: 12.4, yaw: 30 },
-      { kind: 'console', col: 66.4, row: 21.6, yaw: -40 },
-      { kind: 'console', col: 66.4, row: 31.4, yaw: 40 },
+    views: [
+      { col: 37.4, row: 18, radius: 9 },
     ],
+    decor: [],
   };
 }
 

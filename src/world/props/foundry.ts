@@ -267,7 +267,7 @@ export const workBench = prop((m, lit: boolean = true) => {
 });
 
 /** Steam turbine with its generator, `len` metres along X: ribbed casing, fat pipes, gauges, a brass plate (hero) */
-export const turbine = prop((m, len: number = 7, color: number = 0x3f5a58) => {
+export const turbine = prop((m, len: number = 7, color: number = 0x3f5a58, no: number = 2) => {
   const paint = M.paint(color, { wear: 0.6 });
   const r = 1.25;
   m.box(len, 0.4, 2.7, IRON, { bevel: 0.04 });
@@ -297,8 +297,84 @@ export const turbine = prop((m, len: number = 7, color: number = 0x3f5a58) => {
     const x = -len / 2 + 1.7 + i * 0.36;
     m.cyl(0.13, 0.06, BRASS, { at: [x, 2.86 - i * 0.02, 0.7], rot: [70, 0, 0], sides: 20 }).cyl(0.11, 0.064, M.paper(0xd8d0b8), { at: [x, 2.861 - i * 0.02, 0.7], rot: [70, 0, 0], sides: 20 }).tube([[x, 2.8, 0.7], [x, 2.4, 0.5]], 0.018, BRASS, { sides: 5 });
   }
-  m.print(stencil([['Turbine 2', 64], ['Purrs when it is happy', 30]], 420, 140, '#d8ccae', { align: 'center' }), 1.5, 0.5, { at: [gx - 0.2, 0.9, 1.04] });
+  m.print(stencil([[`Turbine ${no}`, 64], ['Purrs when it is happy', 30]], 420, 140, '#d8ccae', { align: 'center' }), 1.5, 0.5, { at: [gx - 0.2, 0.9, 1.04] });
   m.solid(len, 3, 2.7);
+});
+
+/** The flywheel that keeps the lights on, `r` metres to the rim, axis along Z and centred on it. Turn it about Z. (hero) */
+export const flywheel = prop((m, r: number = 5.2, paint: number = 0x24463e) => {
+  const green = M.paint(paint, { wear: 0.45 });
+  const cream = M.paint(0xa89c7c, { wear: 0.5 });
+  const flat: V3 = [90, 0, 0];
+  m.lathe([[r - 0.62, -0.5], [r - 0.1, -0.5], [r, -0.42], [r, 0.42], [r - 0.1, 0.5], [r - 0.62, 0.5], [r - 0.5, 0.3], [r - 0.5, -0.3], [r - 0.62, -0.5]], green, { rot: flat, sides: 96, crease: 25 });
+  for (const s of [-1, 1]) m.lathe([[r - 0.4, 0], [r - 0.3, 0], [r - 0.3, 0.02], [r - 0.4, 0.02]], cream, { at: [0, 0, s * 0.505 - 0.01], rot: flat, sides: 96 });
+  for (let i = 0; i < 110; i++) m.box(0.15, 0.2, 0.5, STEEL, { at: [Math.sin((i / 110) * TAU) * (r - 0.02), Math.cos((i / 110) * TAU) * (r - 0.02), 0], rot: [0, 0, (-i / 110) * 360], bevel: 0.02 });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU;
+    const rot: V3 = [0, 0, (-a * 180) / Math.PI];
+    m.box(0.5, r - 1.1, 0.16, green, { at: [Math.sin(a) * 0.7, Math.cos(a) * 0.7, 0], rot, bevel: 0.05 });
+    m.box(0.16, r - 1.2, 0.5, green, { at: [Math.sin(a) * 0.7, Math.cos(a) * 0.7, 0], rot, bevel: 0.05 });
+  }
+  m.cyl(1, 1.3, green, { at: [0, 0, -0.65], rot: flat, sides: 40, bevel: 0.08 }).cyl(0.62, 1.7, BRASS, { at: [0, 0, -0.85], rot: flat, sides: 32, bevel: 0.05 });
+  boltRing(m, [0, 0, 0.66], 0.82, 12, 0.06);
+  boltRing(m, [0, 0, -0.66], 0.82, 12, 0.06);
+  m.cyl(0.26, 6.4, STEEL, { at: [0, 0, -3.2], rot: flat, sides: 24 });
+  // The one good spot, marked in chalk
+  for (const q of [45, -45]) m.box(0.07, 0.6, 0.01, M.paper(0xd8d2c0), { at: [0, r - 0.32, 0.505], rot: [0, 0, q], mid: true, bevel: 0 });
+});
+
+/** Bearings for the flywheel: two iron trestles that stand `down` metres below the shaft, brass caps, a catwalk with a ladder */
+export const flywheelStand = prop((m, r: number = 5.2, down: number = 7) => {
+  for (const s of [-1, 1]) {
+    const z = s * 1.75;
+    for (const x of [-1, 1]) {
+      strut(m, [x * 2.2, -down, z], [x * 0.5, -0.5, z], 0.42, IRON, 0.5);
+      strut(m, [x * 1.7, -down * 0.66, z], [-x * 1.08, -down * 0.32, z], 0.16, IRON);
+    }
+    m.box(3.6, 0.24, 0.4, IRON, { at: [0, -down * 0.68, z], bevel: 0.03 }).box(1.7, 0.5, 0.7, IRON, { at: [0, -0.75, z], bevel: 0.06 });
+    m.box(1.1, 0.5, 0.6, BRASS, { at: [0, -0.3, z], bevel: 0.1 }).cyl(0.42, 0.62, BRASS, { at: [0, 0, z - 0.31], rot: [90, 0, 0], sides: 28, bevel: 0.05 });
+    m.lathe([[0, 0], [0.09, 0], [0.1, 0.16], [0.04, 0.2], [0, 0.2]], M.gloss(0x9a6a20), { at: [0, 0.42, z], sides: 14 });
+  }
+  m.light([0, r * 0.4, 3.4], 0xffd8a0, 3.4, 10).light([0, -down * 0.6, 2.6], 0xff7a2a, 3.6, 12);
+});
+
+/** Iron platform on four legs, `w` x `d`, deck at y = 0, legs `down` metres long, rail on three sides */
+export const ironPlatform = prop((m, w: number, d: number, down: number) => {
+  m.box(w, 0.18, d, IRON, { at: [0, -0.18, 0], bevel: 0.03 });
+  hazard(m, w - 0.1, 0.13, { at: [0, -0.09, d / 2 + 0.004] });
+  for (const x of [-1, 1]) for (const z of [-1, 1]) {
+    strut(m, [x * (w / 2 - 0.4), -down, z * (d / 2 - 0.3)], [x * (w / 2 - 0.4), -0.16, z * (d / 2 - 0.3)], 0.36, IRON);
+    strut(m, [x * (w / 2 - 0.4), -1.8, z * (d / 2 - 0.3)], [x * (w / 2 - 1.9), -0.16, z * (d / 2 - 0.3)], 0.14, IRON);
+  }
+  for (const y of [0.55, 1.05]) m.tube([[-w / 2 + 0.1, y, d / 2 - 0.1], [w / 2 - 0.1, y, d / 2 - 0.1], [w / 2 - 0.1, y, -d / 2 + 0.1], [-w / 2 + 0.1, y, -d / 2 + 0.1]], 0.028, BRASS, { corner: 0.08, sides: 6 });
+  const n = Math.round(w / 1.5);
+  for (let i = 0; i <= n; i++) for (const z of [-1, 1]) m.cyl(0.024, 1.05, IRON, { at: [-w / 2 + 0.1 + ((w - 0.2) * i) / n, 0, z * (d / 2 - 0.1)], sides: 6 });
+});
+
+/** Bath on lion's feet, full, with a duck. An engineer is thinking. */
+export const engineersBath = prop((m) => {
+  const white = M.ceramic(0xb8b2a0);
+  const oval = (k: number, y: number): V3[] => Array.from({ length: 36 }, (_, i): V3 => [Math.cos((i / 36) * TAU) * 0.86 * k, y, Math.sin((i / 36) * TAU) * 0.42 * k]);
+  m.lathe([[0.3, 0.14], [0.6, 0.18], [0.8, 0.34], [0.86, 0.62], [0.92, 0.64], [0.92, 0.67], [0.84, 0.67], [0.77, 0.36], [0.5, 0.24], [0, 0.22]], white, { scale: [1, 1, 0.52], sides: 40 });
+  m.lathe([[0, 0.56], [0.815, 0.56], [0.815, 0.565], [0, 0.565]], M.gloss(0x4a7a80), { scale: [1, 1, 0.52], sides: 40 });
+  m.tube(oval(1.07, 0.66), 0.03, white, { closed: true, sides: 8 });
+  for (const x of [-0.5, 0.5]) for (const z of [-0.2, 0.2]) m.lathe([[0, 0], [0.07, 0.01], [0.05, 0.08], [0.09, 0.2], [0, 0.22]], BRASS, { at: [x, 0, z], sides: 10 });
+  m.tube([[0.98, 0, 0], [0.98, 0.92, 0], [0.76, 0.92, 0], [0.76, 0.82, 0]], 0.025, BRASS, { corner: 0.08, sides: 8 });
+  // Duck
+  const yellow = M.gloss(0xc89a28);
+  m.ball(0.075, yellow, { at: [-0.3, 0.6, 0.06], sides: 12, scale: [1.3, 0.8, 1] }).ball(0.048, yellow, { at: [-0.23, 0.68, 0.06], sides: 10 }).box(0.04, 0.014, 0.03, OXIDE, { at: [-0.175, 0.67, 0.06], bevel: 0.004 });
+  m.solid(1.9, 0.7, 1);
+});
+
+/** Deckchair in striped cloth */
+export const deckChair = prop((m, a: number = 0x8a3a30, b: number = 0xb8ae94) => {
+  const oak = M.wood(0x7a5a36, { wear: 0.7 });
+  for (const s of [-1, 1]) {
+    strut(m, [s * 0.3, 0.02, 0.5], [s * 0.3, 1.02, -0.42], 0.04, oak, 0.05);
+    strut(m, [s * 0.26, 0.02, -0.44], [s * 0.26, 0.42, 0.44], 0.04, oak, 0.05);
+  }
+  for (let i = 0; i < 6; i++) m.tube([[-0.225 + i * 0.09, 1.02, -0.42], [-0.225 + i * 0.09, 0.46, -0.08], [-0.225 + i * 0.09, 0.27, 0.16], [-0.225 + i * 0.09, 0.42, 0.42]], 0.045, M.cloth(i % 2 ? a : b), { corner: 0.2, sides: 4, scale: [1, 1, 1] });
+  m.solid(0.7, 0.9, 1);
 });
 
 /** The canteen that hangs over the metal: a raft of steel plate 6.4 x 4 m on four chains, table laid, rail, sign. Deck at y = 0. */
@@ -342,6 +418,8 @@ export const samples = (): Samples => ({
   'mould car': mouldCar(),
   ingots: ingots(),
   anvil: anvil(),
+  flywheel: { width: 14, build: (s) => void s.put(flywheel(), 0, 0, 0, { y: 6 }).put(flywheelStand(), 0, 0, 0, { y: 6 }) },
+  bath: { width: 4, build: (s) => void s.put(engineersBath(), -0.6, 0).put(deckChair(), 1.3, 0, -20) },
   'weld screen': weldScreen(),
   'tongs rack': tongsRack(),
   bench: workBench(),
