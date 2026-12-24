@@ -25,6 +25,8 @@ const THROW: Record<AlienEntity['species'], number> = {
 
 export interface LaunchHost {
   aliens(): AlienEntity[];
+  /** False for what is asleep, hidden or out of reach: nothing goes off for that */
+  exposed(a: AlienEntity): boolean;
   towers(): TowerEntity[];
   terrain(): SectorTerrain;
   now(): number;
@@ -299,7 +301,7 @@ export class LaunchTraps {
         const nz = tw.mountNormal[2];
         const nl = Math.hypot(nx, nz) || 1;
         const victims = h.aliens().filter((a) => {
-          if (a.dead || a.launch) return false;
+          if (a.dead || a.launch || !h.exposed(a)) return false;
           const rx = a.pos.x - tw.pos.x;
           const rz = a.pos.z - tw.pos.z;
           const along = (rx * nx + rz * nz) / nl;
@@ -330,7 +332,7 @@ export class LaunchTraps {
           m.position.y = 0.1 + (armed ? Math.sin(now * 3 + tw.id) * 0.015 : 0);
         }
         if (!armed) return;
-        const near = h.aliens().some((a) => !a.dead && !a.flying && !a.launch && Math.abs(a.pos.y - tw.pos.y) < 1.4 && Math.hypot(a.pos.x - tw.pos.x, a.pos.z - tw.pos.z) < 1.3 + a.radius);
+        const near = h.aliens().some((a) => !a.dead && !a.flying && !a.launch && h.exposed(a) && Math.abs(a.pos.y - tw.pos.y) < 1.4 && Math.hypot(a.pos.x - tw.pos.x, a.pos.z - tw.pos.z) < 1.3 + a.radius);
         if (!near) return;
         this.detonateMine(tw, damage, fireRate);
         return;

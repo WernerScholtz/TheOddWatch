@@ -35,6 +35,7 @@ export interface BucketRig {
   update(p: BucketPose): void;
   /** How far the rim is off the deck, for things that want to reach him */
   readonly rim: number;
+  dispose(): void;
 }
 
 const THIGH = 0.62;
@@ -54,7 +55,7 @@ interface Leg {
   step: number;
 }
 
-function parasolCloth(): THREE.Material {
+function parasolCloth(): THREE.MeshStandardMaterial {
   const cv = document.createElement('canvas');
   cv.width = 256;
   cv.height = 64;
@@ -77,7 +78,7 @@ function parasolCloth(): THREE.Material {
 }
 
 /** The label on the bucket, in Patch's hand */
-function label(): THREE.Material {
+function label(): THREE.MeshStandardMaterial {
   const cv = document.createElement('canvas');
   cv.width = 256;
   cv.height = 128;
@@ -185,6 +186,11 @@ export function createBucket(tex: TextureLibrary): BucketRig {
   root.traverse((o) => {
     if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.frustumCulled = false;
   });
+  // The materials of the workshop are shared, what was sewn here is not
+  const own: Array<{ dispose(): void }> = [lamp];
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) own.push((o as THREE.Mesh).geometry);
+  });
 
   // Canvas between the ribs, sagging a little
   const N = 48;
@@ -211,7 +217,9 @@ export function createBucket(tex: TextureLibrary): BucketRig {
   cover.castShadow = true;
   cover.receiveShadow = true;
   shade.add(cover);
-  const tag = new THREE.Mesh(new THREE.CylinderGeometry(0.383, 0.362, 0.17, 12, 1, true, -0.42, 0.84), label());
+  const paper = label();
+  const tag = new THREE.Mesh(new THREE.CylinderGeometry(0.383, 0.362, 0.17, 12, 1, true, -0.42, 0.84), paper);
+  own.push(canopy, tag.geometry, cloth.map!, cloth, paper.map!, paper);
   tag.position.y = 0.4;
   tub.add(tag);
 
@@ -236,6 +244,7 @@ export function createBucket(tex: TextureLibrary): BucketRig {
     root,
     crumb,
     rim: 1.1,
+    dispose: () => own.forEach((o) => o.dispose()),
     update(p) {
       const { dt } = p;
       const walking = p.speed > 0.05;

@@ -132,8 +132,9 @@ export class Mission {
     missionMood.done = false;
     if (fresh) {
       this.clear();
-      // Harps that were tuned earlier are still in tune
-      this.legacy = this.def.stages.slice(0, stage - 1).flatMap((s) => (s.goal === 'tune' ? (s.marks ?? []).map((m) => this.makeMark(m, true)) : []));
+      // Harps that were tuned earlier are still in tune, and loudspeakers go on playing
+      const stays = (s: StagePlan): boolean => s.goal === 'tune' || (s.goal === 'plant' && this.def.markLook === 'speaker');
+      this.legacy = this.def.stages.slice(0, stage - 1).flatMap((s) => (stays(s) ? (s.marks ?? []).map((m) => this.makeMark(m, true)) : []));
     } else if (stage !== before) {
       this.legacy.push(...this.marks);
       this.marks = [];
@@ -153,7 +154,19 @@ export class Mission {
     if (fresh) this.bucket.place(cx, cz, Math.PI);
     else this.bucket.settle(cx, cz);
     this.grow(s);
-    this.marks = (s.marks ?? []).map((m) => this.makeMark(m, false));
+    // Of the last stage the mark is only where she sits
+    this.marks = s.goal === 'boss' ? [] : (s.marks ?? []).map((m) => this.makeMark(m, false));
+  }
+
+  /** A shut door is shut at any height: nobody swings over it on a line */
+  barred(x: number, z: number): boolean {
+    return this.doors.some(({ open, plan, rig }) => {
+      if (open) return false;
+      const { position: p, rotation } = rig.root;
+      const [s, c] = [Math.sin(rotation.y), Math.cos(rotation.y)];
+      const [dx, dz] = [x - p.x, z - p.z];
+      return Math.abs(dx * c - dz * s) < plan.w / 2 + 1 && Math.abs(dx * s + dz * c) < 1.3;
+    });
   }
 
   /** Doors stand in the way like furniture does */
@@ -469,8 +482,7 @@ export class Mission {
         busy = !host.playerDown() && Math.hypot(host.player.x - m.x, host.player.z - m.z) < RING;
         if (busy && !m.heard) this.wake(m);
         m.progress = THREE.MathUtils.clamp(m.progress + (busy ? dt / TUNE_SECONDS : -dt / SLIP_SECONDS), 0, 1);
-        m.beep -= dt * (busy ? 1 : 0);
-        if (m.beep <= 0) {
+        if (busy && (m.beep -= dt) <= 0) {
           m.beep = 1.1 - m.progress * 0.5;
           host.sound.playHarp(m.rig.root.position, m.progress);
         }
@@ -597,7 +609,7 @@ export class Mission {
       const { x, y, z } = g.a.pos;
       const kind = g instanceof Nest ? 'nest' : g instanceof Stalk ? 'stalk' : g instanceof Lash ? 'lash' : g instanceof Auntie ? 'auntie' : 'nest';
       if (g instanceof Auntie && g.done) continue;
-      marks.push({ kind, x, y, z, asleep, wanted: g instanceof Auntie || s.goal === 'nests' ? kind === 'nest' : s.goal === 'boss' && g instanceof FirstMother });
+      marks.push({ kind, x, y, z, asleep, wanted: g instanceof Auntie || (s.goal === 'nests' ? kind === 'nest' : s.goal === 'boss' && g instanceof FirstMother) });
     }
     for (const m of this.marks) marks.push({ kind: 'goal', x: m.x, y: m.y, z: m.z, asleep, wanted: !m.done && !m.set && s.goal !== 'boss', progress: m.progress });
     if (s.goal === 'walk') {

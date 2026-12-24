@@ -57,8 +57,8 @@ export class PlayHud {
           <button data-act="open-staging">Deck plan</button>
           <button data-act="toggle-cam" data-r="mapBtn">Map</button>
           <button data-act="open-lab">Specimens</button>
-          <button data-act="spawn-all">All species</button>
-          <button data-act="spawn-boss">Boss</button>
+          <button data-act="spawn-all" data-r="allBtn">All species</button>
+          <button data-act="spawn-boss" data-r="bossBtn">Boss</button>
           <button data-act="toggle-mute" data-r="muteBtn"></button>
         </div>
       </section>
@@ -255,6 +255,7 @@ export class PlayHud {
   private updateWave(s: HudSnapshot): void {
     this.set('legendKind', s.mission ? 'mission' : 'ship', (v) => (this.el('legend').innerHTML = mapLegendMarkup(v === 'mission')));
     this.set('horde', s.mission ? 'task' : '', (v) => this.el('hordeBar').classList.toggle('task', v === 'task'));
+    this.set('showcase', s.mission ? '' : 'yes', (v) => ['allBtn', 'bossBtn'].forEach((b) => (this.el(b).hidden = v === '')));
     if (s.mission) return this.updateMission(s, s.mission);
     const prep = !s.waveActive && !s.gameOver && !s.victory;
     this.set('pips', s.endless ? 'endless' : `${s.wave}/${s.maxWaves}/${s.waveActive}`, () => {

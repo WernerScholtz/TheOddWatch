@@ -106,7 +106,7 @@ export class Scraplings {
       host.sound.playTinBite(s.pos);
     } else s.pos.addScaledVector(s.vel, dt);
     for (const a of host.aliens()) {
-      if (a.dead || Math.hypot(a.pos.x - s.pos.x, a.pos.y + a.hoverY + a.radius - s.pos.y, a.pos.z - s.pos.z) > a.radius + 0.5) continue;
+      if (a.dead || !host.exposed(a) || Math.hypot(a.pos.x - s.pos.x, a.pos.y + a.hoverY + a.radius - s.pos.y, a.pos.z - s.pos.z) > a.radius + 0.5) continue;
       this.sink(s, a, stats, 1.8);
       s.vel.set(s.vel.x * 0.1, 2, s.vel.z * 0.1);
       break;
@@ -196,7 +196,7 @@ export class Scraplings {
     let best: AlienEntity | null = null;
     let score = SIGHT;
     for (const a of this.host.aliens()) {
-      if (a.dead || a.launch || a.flying || Math.abs(a.pos.y - s.pos.y) > 3.5 || a.opacity < 0.3) continue;
+      if (a.dead || a.launch || a.flying || !this.host.exposed(a) || Math.abs(a.pos.y - s.pos.y) > 3.5 || a.opacity < 0.3) continue;
       const d = Math.hypot(a.pos.x - s.pos.x, a.pos.z - s.pos.z);
       const taken = this.pack.reduce((n, o) => n + (o !== s && o.target === a ? 1 : 0), 0);
       const k = d + taken * 5 - (a === s.target ? 3 : 0);

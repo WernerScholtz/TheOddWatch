@@ -22,6 +22,10 @@ export interface RayHit {
 
 export interface ShiftHost {
   aliens(): AlienEntity[];
+  /** False for what is asleep, hidden or not to be hurt yet */
+  exposed(a: AlienEntity): boolean;
+  /** A shut door stands here, and it is shut at any height */
+  barred(x: number, z: number): boolean;
   towers(): TowerEntity[];
   terrain(): SectorTerrain;
   now(): number;
@@ -340,7 +344,7 @@ export class Shift {
     let far = wall?.distance ?? reach;
     let alien: AlienEntity | null = null;
     for (const a of host.aliens()) {
-      if (a.dead) continue;
+      if (a.dead || !host.exposed(a)) continue;
       v1.set(a.pos.x, host.middle(a), a.pos.z).sub(from);
       const t = v1.dot(dir);
       if (t < 0.5 || t > far || v1.addScaledVector(dir, -t).length() > a.radius + 0.55) continue;
@@ -479,7 +483,7 @@ export class Shift {
     if (d > 0.001) v3.multiplyScalar(step / d);
     v3.add(host.pos);
     // The line had a free way, the shoulders may not
-    const blocked = terrain.kindAt(v3.x, v3.z) === 'solid' && terrain.heightAt(v3.x, v3.z) > v3.y + 0.4;
+    const blocked = (terrain.kindAt(v3.x, v3.z) === 'solid' && terrain.heightAt(v3.x, v3.z) > v3.y + 0.4) || (host.barred(v3.x, v3.z) && !host.barred(host.pos.x, host.pos.z));
     if (blocked) {
       v3.x = host.pos.x;
       v3.z = host.pos.z;
@@ -586,7 +590,7 @@ export class Shift {
     let first: AlienEntity | null = null;
     let score = Infinity;
     for (const a of host.aliens()) {
-      if (a.dead) continue;
+      if (a.dead || !host.exposed(a)) continue;
       const y = host.middle(a);
       v2.set(a.pos.x, y, a.pos.z).sub(muzzle);
       const t = v2.dot(dir);
@@ -610,7 +614,7 @@ export class Shift {
         let next: AlienEntity | null = null;
         let near = 5.5;
         for (const a of host.aliens()) {
-          const d = a.dead || hit.includes(a) ? Infinity : a.pos.distanceTo(at.pos);
+          const d = a.dead || hit.includes(a) || !host.exposed(a) ? Infinity : a.pos.distanceTo(at.pos);
           if (d < near) {
             near = d;
             next = a;

@@ -350,6 +350,8 @@ export class XenocryptEngine {
   private rafId = 0;
   private lastTime = 0;
   private elapsed = 0;
+  /** Runs on while the game is paused, for whatever is only looked at */
+  private wall = 0;
   private hudEmitTimer = 0;
   private fpsAccum = 0;
   private fpsFrames = 0;
@@ -1383,7 +1385,8 @@ export class XenocryptEngine {
       sectorScrapEarned: this.sectorScrapEarned,
       sectorKills: this.sectorKills,
       sectorElapsedSec: Math.max(0, this.elapsed - this.sectorStartElapsed),
-      coreHp: this.coreHp,
+      // The stage begins again, so Crumb gets his courage back with it
+      coreHp: this.mission && this.waveActive ? this.coreMaxHp : this.coreHp,
       coreShield: this.coreShield,
       waveActive: inWave,
       wavePrepRemaining: this.wavePrepRemaining,
@@ -1628,8 +1631,16 @@ export class XenocryptEngine {
     this.laserBeamCore.visible = false;
     this.spawnQueue = [];
     this.waveActive = false;
+    this.stageWon = false;
     this.wavePrepRemaining = 0;
     this.wavePrepDuration = 0;
+    this.standUp();
+  }
+
+  /** Whoever lay broken on the deck is on their feet again */
+  private standUp(): void {
+    this.playerDownTimer = 0;
+    this.playerRig.root.rotation.x = 0;
   }
 
   private loadSectorWorld(
@@ -2479,6 +2490,7 @@ export class XenocryptEngine {
     this.liquidSplash.clear();
     this.corePortals.clear();
     for (const a of this.aliens) {
+      if (ALIEN_SPECIES[a.species].rooted) this.lightPool.releaseRoot(a.rig.root);
       this.gameplayGroup.remove(a.rig.root);
       disposeAlienRig(a.rig);
     }
@@ -2696,6 +2708,7 @@ export class XenocryptEngine {
     this.lastPauseToggleTime = performance.now();
     this.leftMouseDown = false;
     this.rightMouseDown = false;
+    this.shift.dropString();
     this.keys.clear();
     this.hasLastPointer = false;
     this.sound.updatePlayerLaser(false, false, 1);
@@ -3124,6 +3137,7 @@ export class XenocryptEngine {
     this.mode = newMode;
     if (this.menuCoversScene() !== wasCovered) this.handleResize();
     if (newMode !== 'play') {
+      this.shift.dropString();
       this.sectorHeldTimer = 0;
       this.paused = false;
       this.keyCaptureActive = false;
@@ -3257,6 +3271,7 @@ export class XenocryptEngine {
     this.spawnQueue.sort((a, b) => a.spawnAt - b.spawnAt);
     if (this.mission) this.spawnQueue = [];
     this.waveActive = true;
+    this.stageWon = false;
     this.mission?.begin();
     this.sound.playWaveHorn();
     this.sound.musicStinger(this.mission?.boss || def.entries.some((e) => e.species === 'matriarch') ? 'boss' : 'wave');
@@ -3352,6 +3367,7 @@ export class XenocryptEngine {
   }
 
   public spawnAllSpeciesShowcase(): void {
+    if (this.mission) return;
     this.sound.unlock();
     this.wavePrepRemaining = 0;
     this.wavePrepDuration = 0;
@@ -3363,6 +3379,7 @@ export class XenocryptEngine {
   }
 
   public spawnBossNow(): void {
+    if (this.mission) return;
     this.sound.unlock();
     this.wavePrepRemaining = 0;
     this.wavePrepDuration = 0;
@@ -3864,6 +3881,7 @@ export class XenocryptEngine {
   private readonly rankOf = (id: string): number => this.upgrades.getRank(id);
 
   private putOnShift(who: CharacterId, gun?: WeaponId): void {
+    this.standUp();
     const wasOwn = this.activeWeapon === this.shift.def.weapon;
     this.shift.set(who, this.rankOf);
     this.sound.voice = who;
@@ -3899,10 +3917,17 @@ export class XenocryptEngine {
     }
   }
 
+  /** Growths of a mission that are asleep, under ground or not to be hurt yet are nothing to aim at */
+  private exposed(a: AlienEntity): boolean {
+    return !this.mission || this.mission.exposed(a);
+  }
+
   private createShift(): Shift {
     const engine = this;
     return new Shift({
       aliens: () => this.aliens,
+      exposed: (a) => this.exposed(a),
+      barred: (x, z) => this.mission?.barred(x, z) ?? false,
       towers: () => this.towers,
       terrain: () => this.terrain,
       now: () => this.elapsed,
@@ -5390,7 +5415,7 @@ export class XenocryptEngine {
     const rawDt = Math.max(0.001, (now - this.lastTime) / 1000);
     const dt = Math.min(0.05, rawDt);
     this.lastTime = now;
-    this.elapsed += dt;
+    this.wall += dt;
 
     this.fpsAccum += rawDt;
     this.fpsFrames++;
@@ -5403,7 +5428,7 @@ export class XenocryptEngine {
     if (this.mode !== 'play' || this.director.active) this.markAimedTower(null);
     if (this.mode === 'lab') {
       this.lightPool.silenceAll();
-      this.lab.update(this.elapsed, dt, this.camera, !this.labDrag);
+      this.lab.update(this.wall, dt, this.camera, !this.labDrag);
       this.clearOverlayCanvas();
       this.renderFrame();
       this.tickHudEmit(dt);
@@ -5417,6 +5442,8 @@ export class XenocryptEngine {
       return;
     }
 
+    // Stands still while the game is paused: soap, tuning and pins last by it
+    this.elapsed += dt;
     this.slowMo = Math.max(0, this.slowMo - dt);
     if (this.sectorHeldTimer > 0 && this.mode === 'play') {
       this.sectorHeldTimer -= dt;
@@ -6369,7 +6396,7 @@ export class XenocryptEngine {
       const padding = mode === 'clamped' ? 0 : 0.65;
       const minEnemyT = mode === 'clamped' && !this.tacticalCam ? muzzleProj + 3.0 : 0;
       for (const a of this.aliens) {
-        if (a.dead || (this.mission && !this.mission.exposed(a))) continue;
+        if (a.dead || !this.exposed(a)) continue;
         const cy = this.alienAimY(a);
         const ocX = a.pos.x - ro.x;
         const ocY = cy - ro.y;
@@ -6698,7 +6725,7 @@ export class XenocryptEngine {
     if (!this.waveActive || this.mode !== 'play') return;
     this.waveClock += dt;
     if (this.mission) {
-      if (this.stageWon) this.finishWave();
+      if (this.stageWon && !this.gameOver) this.finishWave();
       return;
     }
     while (this.spawnQueue.length > 0 && this.spawnQueue[0].spawnAt <= this.waveClock) {
@@ -7007,7 +7034,7 @@ export class XenocryptEngine {
       if (tw.type === 'barricade') {
         const thornsDmg = (tw.tier >= 2 ? 22 * tw.tier : 0) + this.mods.barricadeThorns;
         if (thornsDmg > 0 && tw.cooldown <= 0) {
-          const hit = this.aliens.find((a) => !a.dead && !a.flying && a.pos.distanceTo(tw.pos) < 3.2);
+          const hit = this.aliens.find((a) => !a.dead && !a.flying && this.exposed(a) && a.pos.distanceTo(tw.pos) < 3.2);
           if (hit) {
             tw.cooldown = 1.05;
             this.sound.playBarricadeZap(tw.pos);
@@ -7178,6 +7205,7 @@ export class XenocryptEngine {
           (a) =>
             !a.dead &&
             !a.flying &&
+            this.exposed(a) &&
             !(a.ai.intent === 'leap' && a.ai.airOffsetY > 0.45) &&
             Math.abs(a.pos.y - tw.pos.y) < 1.2 &&
             signedDistToOBB(a.pos.x, a.pos.z, tw.pos.x, tw.pos.z, fp.halfW + 0.16, fp.halfD + 0.16, tw.yaw) <= a.radius * 0.45
@@ -7210,6 +7238,7 @@ export class XenocryptEngine {
           const triggered = this.aliens.some(
             (a) =>
               !a.dead &&
+              this.exposed(a) &&
               signedDistToOBB(
                 a.pos.x,
                 a.pos.z,
@@ -7235,7 +7264,7 @@ export class XenocryptEngine {
       if (tw.type === 'wall_blades' && tw.mountKind === 'wall') {
         const horizDir = this.tmpHorizDir.set(tw.mountNormal[0], 0, tw.mountNormal[2]).normalize();
         const trigger = this.aliens.find((a) => {
-          if (a.dead) return false;
+          if (a.dead || !this.exposed(a)) return false;
           const rel = this.tmpV1.set(a.pos.x - tw.pos.x, 0, a.pos.z - tw.pos.z);
           const along = rel.dot(horizDir);
           if (along < 0 || along > range) return false;
@@ -7274,7 +7303,7 @@ export class XenocryptEngine {
       if (tw.type === 'wall_flame' && tw.mountKind === 'wall') {
         const horizDir = this.tmpHorizDir.set(tw.mountNormal[0], 0, tw.mountNormal[2]).normalize();
         const victims = this.aliens.filter((a) => {
-          if (a.dead) return false;
+          if (a.dead || !this.exposed(a)) return false;
           const rel = this.tmpV1.set(a.pos.x - tw.pos.x, 0, a.pos.z - tw.pos.z);
           const along = rel.dot(horizDir);
           if (along < 0 || along > range) return false;
@@ -7320,7 +7349,7 @@ export class XenocryptEngine {
       }
 
       if (tw.type === 'cryo') {
-        const targets = this.aliens.filter((a) => !a.dead && Math.abs(a.pos.y - tw.pos.y) < 3 && a.pos.distanceTo(tw.pos) <= range);
+        const targets = this.aliens.filter((a) => !a.dead && this.exposed(a) && Math.abs(a.pos.y - tw.pos.y) < 3 && a.pos.distanceTo(tw.pos) <= range);
         if (targets.length > 0) {
           tw.cooldown = 1 / fireRate;
           this.sound.playCryoVent(tw.pos, tw.tier);
@@ -7520,7 +7549,7 @@ export class XenocryptEngine {
           let nextTarget: AlienEntity | null = null;
           let bestD = 8.4;
           for (const other of this.aliens) {
-            if (other.dead || visited.has(other.id)) continue;
+            if (other.dead || visited.has(other.id) || !this.exposed(other)) continue;
             const d = other.pos.distanceTo(cur.pos);
             if (d < bestD) {
               bestD = d;
@@ -7615,7 +7644,7 @@ export class XenocryptEngine {
   private findBestTarget(tw: TowerEntity, range: number): AlienEntity | null {
     const candidates: Array<{ alien: AlienEntity; left: number }> = [];
     for (const a of this.aliens) {
-      if (a.dead || a.opacity < 0.4 || (this.mission && !this.mission.exposed(a))) continue;
+      if (a.dead || a.opacity < 0.4 || !this.exposed(a)) continue;
       // A ceiling mount covers the ring drawn on the deck below it, however high the hall is
       const dist = tw.mountKind === 'ceiling' ? Math.hypot(a.pos.x - tw.pos.x, a.pos.z - tw.pos.z) : a.pos.distanceTo(tw.pos);
       if (dist > range) continue;
@@ -9429,6 +9458,7 @@ export class XenocryptEngine {
   private createLaunchTraps(): LaunchTraps {
     return new LaunchTraps({
       aliens: () => this.aliens,
+      exposed: (a) => this.exposed(a),
       towers: () => this.towers,
       terrain: () => this.terrain,
       now: () => this.elapsed,
@@ -9539,6 +9569,7 @@ export class XenocryptEngine {
 
   /** PATCH stands by while the camera is elsewhere */
   private holdPlayer(dt: number): void {
+    this.shift.dropString();
     this.laserBeamMesh.visible = false;
     this.laserBeamCore.visible = false;
     this.sound.updatePlayerLaser(false, false, 1);
@@ -10198,6 +10229,7 @@ export class XenocryptEngine {
       v.mesh.scale.setScalar(1 + Math.sin(v.life * 16) * 0.15);
 
       for (const a of this.aliens) {
+        if (ALIEN_SPECIES[a.species].rooted) continue;
         const d = a.pos.distanceTo(v.pos);
         if (d < v.radius) {
           const dir = this.tmpV1.copy(v.pos).sub(a.pos).setY(0);

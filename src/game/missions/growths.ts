@@ -203,8 +203,11 @@ export class Nest extends Growth {
     const { a, host } = this;
     // Over the rim on the side that leads away, a little to the left and right of it
     const { dx, dz } = host.way(a.pos.x, a.pos.z);
-    const turn = Math.atan2(dx, dz) + (Math.random() - 0.5) * 1.9;
     const r = a.radius + ALIEN_SPECIES[species].radius + 0.25;
+    const on = (t: number): boolean => host.terrain.isWalkable(a.pos.x + Math.sin(t) * r, a.pos.z + Math.cos(t) * r);
+    let turn = Math.atan2(dx, dz) + (Math.random() - 0.5) * 1.9;
+    // Not into the water, nor into the wall of the hollow it sits in
+    for (let i = 0; i < 5 && !on(turn); i++) turn = Math.atan2(dx, dz) + (Math.random() - 0.5) * (i < 3 ? 1.2 : 0);
     const born = this.bear(this, species, a.pos.x + Math.sin(turn) * r, a.pos.z + Math.cos(turn) * r, this.asked !== null);
     if (!born) return;
     this.young.add(born.id);

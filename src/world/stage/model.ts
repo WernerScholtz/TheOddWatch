@@ -656,7 +656,7 @@ export class Model {
       pose,
       0,
       (g) => {
-        const n = pose.bend ? 6 : 1;
+        const n = pose.bend ? Math.max(6, Math.ceil((w / pose.bend) * 3)) : 1;
         const base = g.verts;
         for (let i = 0; i <= n; i++) {
           const u = i / n;

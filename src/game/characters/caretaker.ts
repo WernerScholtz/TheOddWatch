@@ -154,9 +154,9 @@ export class Caretaker {
     }
     const lead = this.host.lead();
     if (lead) this.follow(lead);
-    else if (Math.hypot(cx - this.round.x, cz - this.round.y) > 3) {
+    else this.prints.length = 0;
+    if (!lead && Math.hypot(cx - this.round.x, cz - this.round.y) > 3) {
       // A new camp. He is there already, unless somebody has begun in the middle
-      this.prints.length = 0;
       this.findSpots();
       if (this.spots.length === 0) this.spots.push(pos.clone());
       if (Math.hypot(cx - pos.x, cz - pos.z) > 25) pos.copy(this.spots[0]);

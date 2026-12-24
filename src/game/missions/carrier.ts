@@ -87,8 +87,9 @@ export class Carrier {
     // He is turned round to look at whoever has him
     this.yaw += off * Math.min(1, up);
     this.arms.copy(face);
-    const [bx, bz] = this.back[this.back.length - 1];
-    if (Math.hypot(bx - x, bz - z) > 1.4) this.back.push([x, z]);
+    // Empty when a new stage began while he was in the air: then he goes straight to the new camp
+    const last = this.back[this.back.length - 1];
+    if (last && Math.hypot(last[0] - x, last[1] - z) > 1.4) this.back.push([x, z]);
   }
 
   /** Back on its own legs */
@@ -241,5 +242,6 @@ export class Carrier {
   dispose(): void {
     this.host.lit(this.rig.root, false);
     this.host.parent.remove(this.rig.root);
+    this.rig.dispose();
   }
 }
