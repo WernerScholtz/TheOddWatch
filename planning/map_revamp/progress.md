@@ -114,6 +114,10 @@ Everything on the deck was nailed to it. Now 30 to 45 things per map are not: `s
 - The last five pictures hang on a line over Patch's charging nook on fifteen maps, developed by the time the next map is built. Until there are any, his own first tries hang there.
 - If the slow time brings the end of a wave, a defeat or a cutscene, the camera is put away by itself.
 
+## First steps
+
+- `src/world/dressing/firstSteps.ts`: the first picture of every map was a wide bare floor. It has to stay free, so what lies there is flat: the ship's crest that Patch was halfway through mopping (airlock), a nautilus with a chamber for every ten years (nautilus), a cast plate with the hands of the first shift (smelter), a sunflower (hydroponics), a compass (horseshoe, atrium), a chess board for night shift against day shift (hourglass), a zebra crossing (corner), and so on. To look at all of them: deploy, skip the arrival, `snap`.
+
 ## Controller
 
 - `src/game/pad/`. Sticks have a round dead middle, the right one turns finer near the middle and quicker after 0.4 s right at the edge. "Steady hand" slows the crosshair to 42 % over an alien it can see and lets it lean along with it (`underCrosshair` in the engine, 0.03 ms).

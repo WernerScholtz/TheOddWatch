@@ -52,6 +52,7 @@ import { samples as guest } from './guest';
 import { samples as shore } from './shore';
 import { samples as nursery } from './nursery';
 import { samples as boarding } from './boarding';
+import { samples as inlays } from './inlays';
 
 /** What a prop file shows on the workbench: single props by name, or a small scene. `width` in metres for scenes. */
 export type Samples = Record<string, Model | { width: number; build: (s: Spot) => void }>;
@@ -113,6 +114,7 @@ export const LIBRARIES: Record<string, Library> = {
   well: { samples: well },
   band: { samples: band },
   boarding: { samples: boarding },
+  inlays: { samples: inlays },
   'walls-berths': { samples: berths.samples },
   'walls-burrow': { samples: burrow.samples, walls: burrow.walls },
   markings: { samples: markings },

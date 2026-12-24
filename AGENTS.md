@@ -88,6 +88,7 @@
     - `?bench=<library>` with `deployToMap('bench')` shows one prop library; `tools/dressing/sheet_of_shots.sh` takes a contact sheet of a map.
     - Wall styles live in `src/world/walls/` (`freight`, `clinic`, `metro`, `street`, `officer`, `greenhouse`, `burrow`, `company`, `torn`, ...), ceilings in the `ceilings*.ts` files next to them. `without` in a dressing switches off parts of the plain ship.
     - The middle of the floor is furnished last and by rule: `openFloor.ts` places the scenes that `openFloors.ts` lists for the map (built in `openScenes.ts`) wherever there is most room, always with 4.6 m free all round. Do not place islands by hand unless they belong to one spot. `r` of a scene must cover everything solid in it.
+    - The floor before the start is the first thing a player sees of a map and has to stay free: `firstSteps.ts` lays one large flat thing there (crest, mosaic, compass, chess board; `src/world/props/inlays.ts`, `--bench inlays`), a little to the right, because the camera hangs over that shoulder. A new map needs one too.
     - Pictures and lettering are prints in a shared atlas: `print(key, ...)`, and a family of them through `printsBy`, or every call adds a copy until the atlas is full.
     - Furniture with `m.solid(...)` blocks Patch, shots, building and drones. Keep it off the routes, away from mounts, gates and drone bays.
     - The load over a `cargo_drop` prop is a real thing per sector (`loadOf` in `src/world/props/loads.ts`).

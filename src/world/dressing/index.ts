@@ -18,6 +18,7 @@ import { corner } from './corner';
 import { cradle } from './cradle';
 import { cryo } from './cryo';
 import { dock } from './dock';
+import { firstSteps } from './firstSteps';
 import type { Dressing } from './dressing';
 import { horseshoe } from './horseshoe';
 import { hourglass } from './hourglass';
@@ -60,6 +61,7 @@ export function dressMap(map: SectorDef, terrain: SectorTerrain, runs: WallRun[]
   }
   const stage = new Stage(map, terrain, runs, rooms, sectorGates(map));
   dressing.dress(stage);
+  firstSteps(stage);
   for (const p of map.props) {
     if (p.kind !== 'cargo_drop') continue;
     const s = stage.spot(p.targetCol, p.targetRow, 24);

@@ -67,6 +67,10 @@ Not sure about, and only a person can say:
 - Whether the end works. It is meant to.
 - Whether Auntie is a nuisance or the best thing in it. `auntie: { first, every }` in a stage is how often she comes.
 
+## The first step
+
+Look down when a map starts. The floor there has to stay free for building, and it was the barest part of every map. Now something lies in it that somebody took trouble over: the ship's crest, half mopped; a nautilus with a chamber for every ten years of the crossing; a cast plate with everybody's hands in it, and one paw; a chess board for people with time.
+
 ## Things to kick
 
 On every map there are now tins, balls, cups, cones, pots, a helmet, a wheel and one rubber duck that are not nailed down. Walk through them, shoot them, or put a charge under them. By a wall near the start of most maps somebody has set up a game: skittles with a bowling ball, a pyramid of tins, or a goal chalked on the wall with a football in front of it. Win one and listen to the radio.
