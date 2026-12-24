@@ -27,6 +27,8 @@ export interface PitLook {
   goo?: { deep: number; bright: number; glow: number; flow: number };
   /** An abyss that is a window in the bottom of the ship */
   window?: FloorWindowLook;
+  /** The exterior draws the water, inside the map as well as outside, and the banks that run down into it */
+  sea?: boolean;
   /** False for banks one can see are banks. Pits still stop everybody who should be stopped. */
   rails?: boolean;
 }

@@ -376,6 +376,11 @@ export class Mission {
     const { host } = this;
     m.done = true;
     const y = m.y + 1.6;
+    if (this.def.markLook === 'speaker') {
+      host.ring(m.x, m.y + 0.4, m.z, 16, '#ffc890', 1.1);
+      host.sound.playHarpInTune(m.rig.root.position);
+      return this.wake(m);
+    }
     host.explode(m.x, y, m.z, 6.5, 400, 14);
     if (!host.playerDown() && Math.hypot(host.player.x - m.x, host.player.z - m.z) < 6) {
       const [dx, dz] = [host.player.x - m.x, host.player.z - m.z];
@@ -395,7 +400,8 @@ export class Mission {
 
   offer(): MissionOffer | null {
     const m = this.markHere();
-    return m ? { label: `Set a charge on the ${this.def.markName}, then keep away`, ready: true } : null;
+    if (!m) return null;
+    return { label: this.def.markLook === 'speaker' ? `Set up the ${this.def.markName}` : `Set a charge on the ${this.def.markName}, then keep away`, ready: true };
   }
 
   interact(): boolean {

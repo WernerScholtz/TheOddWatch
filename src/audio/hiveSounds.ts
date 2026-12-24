@@ -170,4 +170,22 @@ export const HIVE_RECIPES = {
       biquad(t.d, sr, 'hp', 420);
       biquad(t.d, sr, 'lp', 5200);
     }, 1.1),
+
+  // She calls: a chest like a ship's hold, three throats that do not quite agree
+  mother_call: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 3.4, (t) => {
+      throat(t, 0, 3, [34, 21], 60, 520, 1.4);
+      throat(t, 0.12, 2.7, [51, 30], 180, 1500, 0.8);
+      throat(t, 0.3, 2.3, [88, 47], 600, 3400, 0.4);
+      burst(t, { lo: 26, hi: 120, decay: 0.6, level: 1.1 });
+      tear(t, 0.02, 0.5, 26, 0.25);
+    }, 2),
+
+  // And stops: the same throats, letting go of a breath she has held for a very long time
+  mother_calm: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 4.2, (t) => {
+      throat(t, 0, 3.9, [26, 9], 60, 600, 1);
+      throat(t, 0.2, 3.2, [39, 12], 220, 1300, 0.45);
+      burst(t, { at: 1.1, lo: 30, hi: 150, decay: 0.35, level: 1.3 });
+    }, 1.2),
 } satisfies Record<string, (sr: number, rng: Rng) => Take>;

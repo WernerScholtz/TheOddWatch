@@ -3,6 +3,7 @@ import { createDungeonEnvironment } from '../../src/graphics/env';
 import { createTextureLibrary } from '../../src/graphics/textures';
 import { createBucket } from '../../src/entities/hive/bucket';
 import { createBroodNest } from '../../src/entities/hive/broodNest';
+import { createFirstMother } from '../../src/entities/hive/firstMother';
 import { createLash } from '../../src/entities/hive/lash';
 import { type RootedPose, type RootedRig, restPose } from '../../src/entities/hive/rooted';
 import { createSporeStalk } from '../../src/entities/hive/sporeStalk';
@@ -35,7 +36,7 @@ scene.environmentIntensity = 0.9;
 const key = new THREE.DirectionalLight(0xfff0dc, 2.6);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
-Object.assign(key.shadow.camera, { left: -10, right: 10, top: 12, bottom: -8 });
+Object.assign(key.shadow.camera, { left: -16, right: 16, top: 18, bottom: -12, far: 80 });
 key.shadow.bias = -0.0004;
 key.shadow.normalBias = 0.03;
 const rim = new THREE.DirectionalLight(0x9fc4ff, 1.8);
@@ -46,7 +47,7 @@ floor.receiveShadow = true;
 scene.add(floor);
 
 const tex = createTextureLibrary();
-const MAKE: Record<string, (t: typeof tex) => RootedRig> = { nest: createBroodNest, stalk: createSporeStalk, lash: createLash };
+const MAKE: Record<string, (t: typeof tex) => RootedRig> = { nest: createBroodNest, stalk: createSporeStalk, lash: createLash, mother: createFirstMother };
 const cam = new THREE.PerspectiveCamera(Number(q.get('fov') ?? 36), W / cols / (H / rows), 0.05, 200);
 renderer.setScissorTest(true);
 
@@ -55,7 +56,7 @@ function aim(i: number, turn: number, height: number, dist: number, look: number
   const a = THREE.MathUtils.degToRad(turn);
   cam.position.set(x0 + Math.sin(a) * dist, height, Math.cos(a) * dist);
   cam.lookAt(x0, look, 0);
-  key.position.set(x0 - 5, 9, 7);
+  key.position.set(x0 - 15, 27, 21);
   key.target.position.set(x0, 0, 0);
   rim.position.set(x0 + 7, 5, -8);
   rim.target = key.target;

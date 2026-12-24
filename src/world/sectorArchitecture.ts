@@ -64,7 +64,8 @@ const CHUNK = 42;
 
 /** What every sector gets by itself, unless its dressing brings its own */
 export const SHIP_PARTS = ['ribs', 'pipes', 'band', 'skirting', 'neon', 'machines', 'worklights', 'sconces', 'ceiling ribs', 'centrepiece', 'gantries', 'drone bays', 'core', 'ceiling', 'keel', 'space'] as const;
-export type ShipPart = (typeof SHIP_PARTS)[number];
+/** `walls`: nothing at all, for a place under an open sky; whoever leaves them out draws what stops people there */
+export type ShipPart = (typeof SHIP_PARTS)[number] | 'walls';
 /** What there is no use for off the ship. The gantries are still there to hang traps from: draw something in their place. */
 export const OFF_SHIP: ShipPart[] = [...SHIP_PARTS];
 const WHITE = new THREE.Color(1, 1, 1);
@@ -447,6 +448,7 @@ export function buildSectorArchitecture(
   for (const [fill, b] of pits) {
     const m = keep(wish.pits?.window && fill === 'abyss' ? floorWindowMaterial(wish.pits.window) : pitMaterial(fill, pitLook(fill)));
     pitMats.push(m);
+    if (fill === 'water' && wish.pits?.sea) m.visible = false;
     b.build(m, group, false);
   }
 
@@ -680,6 +682,7 @@ export function buildSectorArchitecture(
       const top: [number, number] = [f.t0, f.t1];
       const mid: [number, number] = [Math.max(base[0], top[0] - 3), Math.max(base[1], top[1] - 3)];
       const deep = f.kind === 'pit';
+      if (deep && wish.pits?.sea) continue;
       wallQuad(cliffs, seg, mid, top, [deep ? 0.6 : 0.66, 1]);
       wallQuad(cliffs, seg, [base[0] - 0.3, base[1] - 0.3], mid, [deep ? 0.12 : 0.6, 0.6]);
       strip(copings, seg, [top[0] - 0.26, top[1] - 0.26], 0.32, 0.12, 0.34);
@@ -741,6 +744,11 @@ export function buildSectorArchitecture(
   // Plain dark backs, so a neighbouring hall seen through a curved window is never see-through
   const backMat = keep(new THREE.MeshStandardMaterial({ color: 0x0b1017, roughness: 0.9, metalness: 0.4, side: THREE.BackSide }));
   for (const m of wallMeshes) {
+    // Still there for the wall traps to find
+    if (!has('walls')) {
+      m.visible = false;
+      continue;
+    }
     const back = new THREE.Mesh(m.geometry, backMat);
     back.matrixAutoUpdate = false;
     overhead.add(back);

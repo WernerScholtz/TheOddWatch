@@ -130,12 +130,12 @@ function thorns(tex: TextureLibrary, { w, h }: DoorShape): DoorRig {
     const lean = (noise(i * 2.3, 8) - 0.5) * 2.4;
     const z = (i % 3) * 0.55 - 0.55;
     const deep = (noise(i * 0.9, 12) - 0.5) * 1.8;
-    f.tube([[x, -0.6, z], [x + lean * 0.1, tall * 0.3, z + deep * 0.6], [x + lean * 0.5, tall * 0.7, z + deep], [x + lean, tall, z + deep * 0.6]], (t) => 0.27 * (1 - t) * (1 + 0.1 * Math.sin(t * 40)) + 0.012, {
+    f.tube([[x, -0.9, z], [x + lean * 0.1, tall * 0.3, z + deep * 0.6], [x + lean * 0.5, tall * 0.7, z + deep], [x + lean, tall, z + deep * 0.6]], (t) => 0.27 * (1 - t) * (1 + 0.1 * Math.sin(t * 40)) + 0.012, {
       sides: 8,
       segs: 18,
       uv: [2, 4],
       tint: (_u, t) => 0.35 + 1.1 * t * t,
-      glow: (_u, t) => 0.5 * smooth(0.3, 0, t),
+      glow: (_u, t) => 0.14 * smooth(0.24, 0.06, t),
       phase: () => i * 0.13,
     });
     if (i % 2) f.tube([[x + lean * 0.3, tall * 0.5, z + deep * 0.8], [x + lean * 0.3 + 0.5 * (i % 4 ? 1 : -1), tall * 0.62, z + deep + 0.3], [x + lean * 0.3 + 0.9 * (i % 4 ? 1 : -1), tall * 0.86, z + deep + 0.2]], (t) => 0.13 * (1 - t) + 0.008, { sides: 6, segs: 9, tint: (_u, t) => 0.5 + t });

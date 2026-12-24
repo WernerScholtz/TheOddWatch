@@ -224,6 +224,7 @@ export class XenocryptEngine {
   private airPass: AirPass | null = null;
   private cinePass: CinematicPass | null = null;
   private keyDirLight!: THREE.DirectionalLight;
+  private keyFrom: [number, number, number] = [22, 46, 30];
   private rimDirLight!: THREE.DirectionalLight;
   private hemiLight!: THREE.HemisphereLight;
   private studioEnv: THREE.WebGLRenderTarget | null = null;
@@ -1183,6 +1184,7 @@ export class XenocryptEngine {
     if (this.keyDirLight) {
       this.keyDirLight.color.set(inLab ? 0xd8f0ff : mood.keyColor);
       this.keyDirLight.intensity = inLab ? 2.15 : mood.key;
+      this.keyFrom = mood.keyFrom ?? [22, 46, 30];
     }
     if (this.rimDirLight) {
       this.rimDirLight.color.set(inLab ? 0xff9c4a : mood.rimColor);
@@ -5849,7 +5851,8 @@ export class XenocryptEngine {
       const tz = Math.round(this.playerPos.z / snap) * snap;
       const ty = Math.round(this.playerPos.y / snap) * snap;
       this.keyDirLight.target.position.set(tx, ty, tz);
-      this.keyDirLight.position.set(tx + 22, ty + 46, tz + 30);
+      const [sx, sy, sz] = this.keyFrom;
+      this.keyDirLight.position.set(tx + sx, ty + sy, tz + sz);
     }
 
     const lookDist = 36;

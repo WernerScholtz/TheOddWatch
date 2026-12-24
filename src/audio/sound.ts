@@ -1499,6 +1499,10 @@ export class SoundEngine {
     this.playHive('lash_slam', pos, 1.15, 60, { near: 18 });
   }
 
+  public playMotherCall(pos: AudioPos, calm: boolean): void {
+    this.playHive(calm ? 'mother_calm' : 'mother_call', pos, 1.5, 500, { near: 50, far: 240 });
+  }
+
   public playDoorTear(pos: AudioPos): void {
     this.playHive('door_tear', pos, 1.1, 0, { near: 40, far: 200 });
   }

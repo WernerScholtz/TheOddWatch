@@ -7,6 +7,8 @@ export interface SectorMood {
   hemi: number;
   keyColor: number;
   key: number;
+  /** Where the key light comes from, seen from the player (metres); default high up in the south-east */
+  keyFrom?: [number, number, number];
   rimColor: number;
   rim: number;
   fogColor: number;
@@ -106,7 +108,7 @@ export const SECTOR_MOODS: Record<SectorId, SectorMood> = {
   // A red sun that never sets, low over a sea that glows
   shore: {
     hemiSky: 0x9a7a94, hemiGround: 0x2a2430, hemi: 0.72,
-    keyColor: 0xffa070, key: 2.1, rimColor: 0x58c8d8, rim: 0.4,
+    keyColor: 0xffa070, key: 2.6, keyFrom: [45, 24, 33], rimColor: 0x58c8d8, rim: 0.4,
     fogColor: 0x5a3440, fogDensity: 0.0042, haze: 0.004,
     lampColor: 0x8ff2e4, lampAccent: 0xffb27a, lamp: 0.8,
     env: { top: 0xa06a80, side: 0xd88058, floor: 0x1a1a22, intensity: 0.62 },

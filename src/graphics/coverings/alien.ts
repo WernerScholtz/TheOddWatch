@@ -111,7 +111,7 @@ const sand: Recipe = {
       const e = pick(grit.edge, x / 4, y / 4);
       set(o, a, 0.7 + rip * some * 0.42 + (f - 0.5) * 0.42);
       toward(o, b, (1 - rip) * some * 0.45 + step(0.55, 0.9, w) * 0.25);
-      const chip = g > 0.965 && e > 0.16 ? 1 : 0;
+      const chip = g > 0.984 && e > 0.16 ? 1 : 0;
       if (chip) tone(o, c[0], c[1], c[2], 0.75);
       if (g < 0.02 && e > 0.24) tone(o, 0.62, 0.3, 0.3, 0.5);
       o.h = 0.25 + rip * some * 0.42 + (w - 0.5) * 0.24 + (f - 0.5) * 0.16 + chip * 0.2;

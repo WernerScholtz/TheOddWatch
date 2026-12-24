@@ -181,7 +181,7 @@ function frame(): Flesh {
   // Lashed together with sinew, and a foot of stones
   for (let i = 0; i < 6; i++) {
     const y = 8.3 + i * 0.16;
-    f.tube([[-1.4 + i * 0.1, y, -0.9], [-0.2, y + 0.24, -0.5], [1.1 - i * 0.05, y - 0.05, -0.85], [0.1, y - 0.1, -1.35], [-1.4 + i * 0.1, y, -0.9]], () => 0.05, { sides: 5, segs: 16, tint: 0.4 as never });
+    f.tube([[-1.4 + i * 0.1, y, -0.9], [-0.2, y + 0.24, -0.5], [1.1 - i * 0.05, y - 0.05, -0.85], [0.1, y - 0.1, -1.35], [-1.4 + i * 0.1, y, -0.9]], () => 0.05, { sides: 5, segs: 16, tint: () => 0.4 });
   }
   for (let i = 0; i < 11; i++) {
     const a = (i / 11) * TAU;
