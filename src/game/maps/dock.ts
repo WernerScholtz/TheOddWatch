@@ -1,5 +1,5 @@
 import { LayoutBuilder, circle, curve, ellipse, mirrorLayout, path, type Pt } from '../../world/terrainShapes';
-import { FACING, borrowWaves, type MapSpec } from './spec';
+import { FACING, group, ownWaves, type MapSpec } from './spec';
 
 /**
  * Airlock: one very long dock. The lane splits and joins again in three bays with chokes between them, so
@@ -43,7 +43,58 @@ export const dock: MapSpec = {
     { name: 'inner quay', points: ([[27, 11.4], [58, 11], [88, 9.2]] as Pt[]).map(flip), width: 5 },
     { name: 'outer quay', points: ([[27, 21.8], [58, 21], [88, 18.2]] as Pt[]).map(flip), width: 5 },
   ],
-  waves: borrowWaves('airlock', [[1], [1], [1, 2], [1], [1, 2]]),
+  waves: ownWaves('airlock', [
+    {
+      title: 'Early shift',
+      entries: [
+        group('drone', 10, 0.6, 0),
+        group('drone', 10, 0.6, 16),
+        group('drone', 10, 0.5, 34),
+      ],
+    },
+    {
+      title: 'Something at the far end',
+      entries: [
+        group('drone', 12, 0.6, 0),
+        group('stalker', 3, 1.5, 14),
+        group('drone', 14, 0.6, 26),
+        group('stalker', 3, 1.5, 44),
+      ],
+    },
+    {
+      title: 'The late shuttle',
+      entries: [
+        group('drone', 12, 0.6, 0),
+        group('stalker', 4, 1.3, 8),
+        group('drone', 10, 0.6, 24, [2]),
+        group('squid', 3, 2, 34),
+        group('stalker', 4, 1.3, 44, [2]),
+      ],
+    },
+    {
+      title: 'Night freight',
+      entries: [
+        group('spitter', 3, 3, 0),
+        group('drone', 14, 0.6, 10),
+        group('stalker', 5, 1.3, 22),
+        group('squid', 5, 2, 34),
+        group('drone', 14, 0.6, 52),
+        group('stalker', 5, 1.3, 62),
+      ],
+    },
+    {
+      title: 'Overtime',
+      entries: [
+        group('juggernaut', 2, 9, 0),
+        group('drone', 16, 0.6, 14),
+        group('stalker', 6, 1.2, 26, [2]),
+        group('spitter', 5, 2.5, 38),
+        group('drone', 16, 0.6, 56, [2]),
+        group('squid', 6, 1.6, 72),
+        group('stalker', 6, 1.2, 88, [2]),
+      ],
+    },
+  ]),
   plan: {
     layout: layout(),
     spawnTiles: ([[5, 19.4], [5, 20.6], [56, 33.4]] as Pt[]).map(flip),

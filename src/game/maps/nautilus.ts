@@ -1,5 +1,5 @@
 import { LayoutBuilder, arcBand, circle, curve, ellipse, path, type Pt } from '../../world/terrainShapes';
-import { FACING, around, borrowWaves, spoke, type MapSpec } from './spec';
+import { FACING, around, group, ownWaves, spoke, type MapSpec } from './spec';
 
 /**
  * Cryo: one coil from 4.8 m down to 0, like the shell. The frost door through the coil wall is the short cut:
@@ -49,7 +49,63 @@ export const nautilus: MapSpec = {
   ceilingHeight: 18,
   openGates: [1],
   lanes: [{ name: 'coil', points: [...coil(214, 600)], width: 6 }],
-  waves: borrowWaves('cryo', [[1], [1], [1, 2], [1], [1, 2]]),
+  waves: ownWaves('cryo', [
+    {
+      title: 'Cold feet',
+      entries: [
+        group('drone', 12, 0.6, 0),
+        group('stalker', 4, 1.3, 12),
+        group('drone', 10, 0.6, 24),
+        group('stalker', 4, 1.3, 38),
+      ],
+    },
+    {
+      title: 'Down the drain',
+      entries: [
+        group('drone', 12, 0.6, 0),
+        group('squid', 3, 2, 10),
+        group('stalker', 6, 1.2, 18),
+        group('drone', 12, 0.6, 32),
+        group('stalker', 6, 1.2, 44),
+        group('squid', 3, 2, 54),
+      ],
+    },
+    {
+      title: 'Second opinion',
+      entries: [
+        group('juggernaut', 2, 8, 0),
+        group('stalker', 7, 1.2, 10, [2]),
+        group('spitter', 7, 2, 22),
+        group('squid', 7, 1.6, 40, [2]),
+        group('stalker', 7, 1.2, 54),
+      ],
+    },
+    {
+      title: 'Visiting hours',
+      entries: [
+        group('juggernaut', 1, 1, 0),
+        group('drone', 18, 0.5, 6),
+        group('stalker', 8, 1.1, 20),
+        group('spitter', 8, 2, 32),
+        group('juggernaut', 2, 7, 44),
+        group('drone', 18, 0.5, 60),
+        group('stalker', 8, 1.1, 74),
+      ],
+    },
+    {
+      title: 'The long way down',
+      entries: [
+        group('juggernaut', 2, 7, 0),
+        group('drone', 18, 0.5, 8, [2]),
+        group('stalker', 9, 1, 22),
+        group('spitter', 9, 1.8, 36),
+        group('squid', 10, 1.3, 54, [2]),
+        group('drone', 18, 0.5, 70),
+        group('juggernaut', 2, 7, 80, [2]),
+        group('stalker', 9, 1, 96, [2]),
+      ],
+    },
+  ]),
   plan: {
     layout: layout(),
     spawnTiles: [[7, 46.4], [7, 47.6], [63.6, 41]],

@@ -1,5 +1,5 @@
 import { LayoutBuilder, arcBand, circle, curve, ellipse, path, type Pt } from '../../world/terrainShapes';
-import { FACING, borrowWaves, spoke, type MapSpec } from './spec';
+import { FACING, group, ownWaves, spoke, type MapSpec } from './spec';
 
 /** Hydroponics: three domes (a pond, a planted hill, a hedge maze) on one stem, and the root chamber below */
 const HUB: Pt = [40, 36];
@@ -45,7 +45,76 @@ export const clover: MapSpec = {
     { name: 'west walk', points: [[31, 4], [22, 12], [15, 21], [13, 29], [10, 38], [16, 49], [27, 40]], width: 5 },
     { name: 'east walk', points: [[31, 4], [45, 9], [55, 12], [62, 19], [54, 33]], width: 5 },
   ],
-  waves: borrowWaves('hydroponics', [[1], [2], [1, 2], [2, 3], [1, 3], [1, 2, 3]]),
+  waves: ownWaves('hydroponics', [
+    {
+      title: 'Weeding',
+      entries: [
+        group('drone', 16, 0.5, 0),
+        group('squid', 5, 1.8, 10),
+        group('drone', 16, 0.5, 22),
+        group('squid', 5, 1.8, 32),
+      ],
+    },
+    {
+      title: 'Hill walk',
+      entries: [
+        group('squid', 6, 1.6, 0, [2]),
+        group('stalker', 9, 1, 10, [2]),
+        group('spitter', 10, 1.8, 22, [2]),
+        group('stalker', 9, 1, 42, [2]),
+        group('squid', 6, 1.6, 52, [2]),
+      ],
+    },
+    {
+      title: 'Hedge trimmers',
+      entries: [
+        group('juggernaut', 2, 7, 0),
+        group('drone', 21, 0.45, 8, [2]),
+        group('spitter', 6, 2, 22),
+        group('squid', 14, 1.2, 34, [2]),
+        group('drone', 21, 0.45, 52),
+        group('spitter', 6, 2, 62, [2]),
+        group('juggernaut', 3, 7, 74, [2]),
+      ],
+    },
+    {
+      title: 'Lost in the maze',
+      entries: [
+        group('stalker', 11, 0.9, 0, [2]),
+        group('juggernaut', 3, 7, 8, [3]),
+        group('squid', 9, 1.3, 30, [2]),
+        group('spitter', 14, 1.6, 42, [2, 3]),
+        group('stalker', 11, 0.9, 62, [3]),
+        group('juggernaut', 3, 7, 72, [2]),
+        group('squid', 9, 1.3, 92, [3]),
+      ],
+    },
+    {
+      title: 'Harvest',
+      entries: [
+        group('drone', 24, 0.4, 0),
+        group('juggernaut', 4, 6, 10, [3]),
+        group('squid', 10, 1.3, 34),
+        group('spitter', 15, 1.5, 46),
+        group('drone', 24, 0.4, 66, [3]),
+        group('juggernaut', 4, 6, 76),
+        group('squid', 10, 1.3, 100, [3]),
+      ],
+    },
+    {
+      title: 'Garden party',
+      entries: [
+        group('stalker', 10, 0.9, 0, [2]),
+        group('matriarch', 1, 1, 6),
+        group('squid', 9, 1.6, 20, [3]),
+        group('juggernaut', 3, 7, 36, [2]),
+        group('stalker', 10, 0.9, 58, [3]),
+        group('squid', 9, 1.6, 70, [2]),
+        group('juggernaut', 3, 7, 86, [3]),
+        group('drone', 16, 0.5, 108, [2]),
+      ],
+    },
+  ]),
   plan: {
     layout: layout(),
     spawnTiles: [[3.8, 42.6], [3.8, 43.6], [30.6, 3.2], [31.6, 3.2], [77.4, 25.6]],

@@ -34,18 +34,24 @@ export const spoke = (cx: number, cy: number, deg: number, r0: number, r1: numbe
 /** Which way Patch looks when he arrives */
 export const FACING = { north: 0, west: Math.PI / 2, south: Math.PI, east: -Math.PI / 2 } as const;
 
-/** The waves of the sector's first map, sent through other gates: a start until a map has waves of its own */
-export function borrowWaves(sector: SectorId, gates: number[][]): WaveSpec[] {
-  return SECTOR_MAP[sector].waves.map((w, i) => ({
-    title: w.title,
-    hpScale: w.hpScale,
-    speedScale: w.speedScale,
-    bountyScale: w.bountyScale,
-    gates: gates[Math.min(i, gates.length - 1)],
-    entries: w.entries.map((e) => ({ ...e })),
-  }));
+/**
+ * The waves of one map, as tough and as well paid as the same wave of its sector (`bounty` changes the pay). Send
+ * something new every 10 to 15 seconds for as long as the slowest alien walks: `check_routes.ts --waves` shows it.
+ */
+export function ownWaves(sector: SectorId, waves: Array<{ title: string; bounty?: number; entries: SectorWaveEntry[] }>): WaveSpec[] {
+  const like = SECTOR_MAP[sector].waves;
+  return waves.map((w, i) => {
+    const { hpScale, speedScale, bountyScale = 1 } = like[Math.min(i, like.length - 1)];
+    const gates = [...new Set(w.entries.flatMap((e) => e.gates ?? [1]))].sort((a, b) => a - b);
+    return { title: w.title, hpScale, speedScale, bountyScale: bountyScale * (w.bounty ?? 1), gates, entries: w.entries };
+  });
 }
 
-/** One group of a wave, written short */
-export const group = (species: SectorWaveEntry['species'], count: number, interval: number, delay: number, gates?: number[]): SectorWaveEntry =>
-  gates ? { species, count, interval, delay, gates } : { species, count, interval, delay };
+/** `count` of a kind, one every `interval` seconds, the first `delay` seconds into the wave, dealt out over its gates */
+export const group = (species: SectorWaveEntry['species'], count: number, interval: number, delay: number, gates: number[] = [1]): SectorWaveEntry => ({
+  species,
+  count,
+  interval,
+  delay,
+  gates,
+});

@@ -1,5 +1,5 @@
 import { LayoutBuilder, arcPoints, circle, curve, path } from '../../world/terrainShapes';
-import { FACING, borrowWaves, type MapSpec } from './spec';
+import { FACING, group, ownWaves, type MapSpec } from './spec';
 
 /**
  * Smelter: a casting line folded into three runs, one below the other, with lava between them. Two crane
@@ -43,7 +43,64 @@ export const switchback: MapSpec = {
   ceilingHeight: 22,
   openGates: [1],
   lanes: [{ name: 'round the bends', points: [...TOP, ...arcPoints(46, 19, 9.2, -90, 90), ...MIDDLE, ...arcPoints(15, 40.4, 9.6, 270, 90), ...BOTTOM], width: 7 }],
-  waves: borrowWaves('smelter', [[1], [1], [1, 2], [1], [1, 2]]),
+  waves: ownWaves('smelter', [
+    {
+      title: 'Cold iron',
+      entries: [
+        group('drone', 14, 0.55, 0),
+        group('spitter', 4, 2.4, 10),
+        group('drone', 14, 0.55, 26),
+        group('spitter', 4, 2.4, 36),
+      ],
+    },
+    {
+      title: 'Top shelf',
+      entries: [
+        group('juggernaut', 1, 1, 0),
+        group('stalker', 6, 1.2, 8),
+        group('spitter', 6, 2, 20),
+        group('juggernaut', 2, 7, 34),
+        group('stalker', 6, 1.2, 50),
+        group('spitter', 6, 2, 60),
+      ],
+    },
+    {
+      title: 'Side door',
+      entries: [
+        group('juggernaut', 3, 8, 0),
+        group('drone', 18, 0.5, 12, [2]),
+        group('spitter', 10, 1.8, 26),
+        group('squid', 8, 1.5, 46, [2]),
+        group('drone', 18, 0.5, 62),
+        group('juggernaut', 2, 7, 74, [2]),
+      ],
+    },
+    {
+      title: 'Slag run',
+      entries: [
+        group('spitter', 8, 1.8, 0),
+        group('juggernaut', 3, 6, 10),
+        group('stalker', 9, 0.9, 30),
+        group('squid', 9, 1.4, 44),
+        group('spitter', 7, 1.8, 60),
+        group('juggernaut', 3, 6, 72),
+        group('stalker', 9, 0.9, 92),
+      ],
+    },
+    {
+      title: 'Full pour',
+      entries: [
+        group('juggernaut', 4, 6, 0),
+        group('drone', 22, 0.45, 14, [2]),
+        group('stalker', 9, 0.9, 28),
+        group('spitter', 16, 1.5, 40, [1, 2]),
+        group('squid', 10, 1.3, 66, [2]),
+        group('drone', 22, 0.45, 82),
+        group('juggernaut', 4, 6, 92, [2]),
+        group('stalker', 9, 0.9, 114, [2]),
+      ],
+    },
+  ]),
   plan: {
     layout: layout(),
     spawnTiles: [[5, 8.4], [5, 9.6], [60, 29]],

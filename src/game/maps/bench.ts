@@ -1,5 +1,5 @@
 import { LayoutBuilder, circle, path, poly } from '../../world/terrainShapes';
-import { FACING, borrowWaves, type MapSpec } from './spec';
+import { FACING, group, ownWaves, type MapSpec } from './spec';
 
 /** Which prop library to lay out on the workbench: `?bench=freight` in the address. Development only. */
 export const BENCH: string | null = (import.meta as { env?: { DEV?: boolean } }).env?.DEV ? new URLSearchParams(globalThis.location?.search ?? '').get('bench') : null;
@@ -27,7 +27,7 @@ export const bench: MapSpec = {
   ceilingHeight: 12,
   openGates: [1],
   lanes: [],
-  waves: borrowWaves('commons', [[1]]),
+  waves: ownWaves('commons', [{ title: 'Bench', entries: [group('drone', 1, 1, 0)] }]),
   plan: {
     layout: layout(),
     spawnTiles: [[55, 24]],

@@ -1,5 +1,5 @@
 import { LayoutBuilder, circle, curve, path } from '../../world/terrainShapes';
-import { FACING, borrowWaves, type MapSpec } from './spec';
+import { FACING, group, ownWaves, type MapSpec } from './spec';
 
 /**
  * Commons: a street corner. Main street comes in from the west and Station street from the south, to the
@@ -47,7 +47,76 @@ export const corner: MapSpec = {
     { name: 'arcade', points: [[19, 6.8], [32, 7.2], [47, 9.4]], width: 4.4 },
     { name: 'cut-through', points: [[43, 17], [46, 26], [58, 30]], width: 4.4 },
   ],
-  waves: borrowWaves('commons', [[1], [2], [1, 2], [3], [1, 3], [1, 2, 3]]),
+  waves: ownWaves('commons', [
+    {
+      title: 'Late opening',
+      entries: [
+        group('drone', 20, 0.4, 0),
+        group('stalker', 8, 0.9, 12),
+        group('juggernaut', 2, 6, 20),
+        group('drone', 20, 0.4, 32),
+        group('stalker', 8, 0.9, 44),
+        group('juggernaut', 3, 6, 52),
+      ],
+    },
+    {
+      title: 'Station Street',
+      entries: [
+        group('spitter', 7, 1.7, 0, [2]),
+        group('juggernaut', 4, 6, 12, [2]),
+        group('squid', 12, 1.2, 34, [2]),
+        group('spitter', 7, 1.7, 50, [2]),
+        group('juggernaut', 4, 6, 62, [2]),
+      ],
+    },
+    {
+      title: 'Rush hour',
+      entries: [
+        group('drone', 24, 0.35, 0),
+        group('juggernaut', 5, 6, 10, [2]),
+        group('stalker', 12, 0.8, 36),
+        group('drone', 24, 0.35, 50, [2]),
+        group('juggernaut', 4, 6, 58),
+        group('stalker', 12, 0.8, 82, [2]),
+      ],
+    },
+    {
+      title: 'The metro is running',
+      entries: [
+        group('squid', 8, 1.4, 0, [3]),
+        group('juggernaut', 5, 6, 8, [3]),
+        group('spitter', 9, 1.5, 36, [3]),
+        group('squid', 8, 1.4, 50, [3]),
+        group('juggernaut', 5, 6, 62, [3]),
+        group('spitter', 9, 1.5, 88, [3]),
+      ],
+    },
+    {
+      title: 'Closing time',
+      entries: [
+        group('drone', 28, 0.35, 0),
+        group('juggernaut', 5, 6, 10, [3]),
+        group('stalker', 13, 0.8, 36),
+        group('spitter', 18, 1.4, 46, [1, 3]),
+        group('drone', 28, 0.35, 72, [3]),
+        group('juggernaut', 6, 6, 82),
+        group('stalker', 13, 0.8, 112, [3]),
+      ],
+    },
+    {
+      title: 'Last train',
+      entries: [
+        group('stalker', 12, 0.8, 0),
+        group('matriarch', 1, 1, 8, [2]),
+        group('squid', 8, 1.5, 18, [3]),
+        group('juggernaut', 4, 6, 30),
+        group('stalker', 12, 0.8, 54, [3]),
+        group('squid', 8, 1.5, 66),
+        group('juggernaut', 4, 6, 80, [3]),
+        group('drone', 20, 0.45, 106),
+      ],
+    },
+  ]),
   plan: {
     layout: layout(),
     spawnTiles: [[5, 12.4], [5, 13.6], [63.4, 70], [64.6, 70], [33.6, 43], [34.6, 43]],

@@ -1,5 +1,5 @@
 import { LayoutBuilder, path, poly, type Pt } from '../../world/terrainShapes';
-import { FACING, borrowWaves, type MapSpec } from './spec';
+import { FACING, group, ownWaves, type MapSpec } from './spec';
 
 /** Xenocrypt: a deck torn into plates over open space. Drops on every side: launch plates and rams shine. */
 function layout() {
@@ -35,7 +35,80 @@ export const islands: MapSpec = {
     { name: 'low road', points: [[10, 17], [17, 32], [36, 32], [48, 34], [61, 39]], width: 5 },
     { name: 'long way', points: [[20, 38], [31, 48], [40, 47], [41, 38]], width: 5 },
   ],
-  waves: borrowWaves('xenocrypt', [[1], [1], [1, 2], [1], [1, 2], [1, 2]]),
+  waves: ownWaves('xenocrypt', [
+    {
+      title: 'Stepping stones',
+      entries: [
+        group('stalker', 12, 0.9, 0),
+        group('squid', 9, 1.5, 12),
+        group('juggernaut', 5, 7, 26),
+        group('stalker', 12, 0.9, 58),
+        group('squid', 9, 1.5, 70),
+        group('juggernaut', 5, 7, 82),
+      ],
+    },
+    {
+      title: 'Mind the gap',
+      entries: [
+        group('drone', 30, 0.35, 0),
+        group('spitter', 11, 1.6, 12),
+        group('juggernaut', 6, 6, 30),
+        group('drone', 30, 0.35, 64),
+        group('spitter', 11, 1.6, 76),
+        group('juggernaut', 6, 6, 92),
+      ],
+    },
+    {
+      title: 'From below',
+      entries: [
+        group('stalker', 13, 0.8, 0),
+        group('matriarch', 1, 1, 10),
+        group('squid', 11, 1.4, 18, [2]),
+        group('stalker', 13, 0.8, 38, [2]),
+        group('squid', 11, 1.4, 56),
+        group('drone', 24, 0.4, 76, [2]),
+        group('stalker', 6, 1, 96, [2]),
+        group('squid', 6, 1.6, 114, [2]),
+      ],
+    },
+    {
+      title: 'High road, low road',
+      entries: [
+        group('squid', 12, 1.3, 0),
+        group('spitter', 12, 1.5, 14),
+        group('juggernaut', 8, 6, 32),
+        group('squid', 12, 1.3, 78),
+        group('spitter', 12, 1.5, 92),
+        group('juggernaut', 8, 6, 108),
+      ],
+    },
+    {
+      title: 'Nothing under your feet',
+      entries: [
+        group('drone', 32, 0.35, 0),
+        group('matriarch', 1, 1, 12),
+        group('juggernaut', 7, 6, 18, [2]),
+        group('spitter', 12, 1.5, 58),
+        group('drone', 32, 0.35, 78, [2]),
+        group('juggernaut', 7, 6, 90),
+        group('spitter', 12, 1.5, 126, [2]),
+      ],
+    },
+    {
+      title: 'The last seven plates',
+      entries: [
+        group('stalker', 15, 0.7, 0),
+        group('matriarch', 1, 1, 10),
+        group('squid', 12, 1.3, 20, [2]),
+        group('juggernaut', 6, 7, 38),
+        group('matriarch', 1, 1, 60, [2]),
+        group('stalker', 15, 0.7, 80, [2]),
+        group('squid', 12, 1.3, 96),
+        group('juggernaut', 6, 7, 112, [2]),
+        group('drone', 24, 0.4, 140),
+      ],
+    },
+  ]),
   plan: {
     layout: layout(),
     spawnTiles: [[6.6, 8.6], [6.6, 9.8], [35, 52]],

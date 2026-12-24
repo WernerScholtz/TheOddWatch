@@ -1,5 +1,5 @@
 import { LayoutBuilder, arcPoints, circle, ellipse, path, rect, union, type Pt } from '../../world/terrainShapes';
-import { FACING, borrowWaves, spoke, type MapSpec } from './spec';
+import { FACING, group, ownWaves, spoke, type MapSpec } from './spec';
 
 /**
  * Bridge: a horseshoe round the window well. Gate and core look at each other across the void. Patch can take
@@ -46,7 +46,81 @@ export const horseshoe: MapSpec = {
     { name: 'upper tier', points: ring(23), width: 6 },
     { name: 'lower tier', points: ring(17), width: 6 },
   ],
-  waves: borrowWaves('bridge', [[1], [1], [1, 2], [2], [1, 2], [1, 2]]),
+  waves: ownWaves('bridge', [
+    {
+      title: 'Upper gallery',
+      entries: [
+        group('stalker', 11, 0.9, 0),
+        group('squid', 8, 1.5, 12),
+        group('spitter', 12, 1.7, 26),
+        group('stalker', 11, 0.9, 50),
+        group('squid', 8, 1.5, 62),
+      ],
+    },
+    {
+      title: 'Round the well',
+      entries: [
+        group('drone', 24, 0.4, 0),
+        group('juggernaut', 5, 6, 10),
+        group('squid', 9, 1.4, 42),
+        group('drone', 24, 0.4, 58),
+        group('juggernaut', 5, 6, 68),
+        group('squid', 9, 1.4, 100),
+      ],
+    },
+    {
+      title: 'Both ends',
+      entries: [
+        group('stalker', 13, 0.8, 0),
+        group('juggernaut', 6, 6, 10),
+        group('spitter', 10, 1.6, 34, [2]),
+        group('stalker', 13, 0.8, 54, [2]),
+        group('juggernaut', 5, 6, 66, [2]),
+        group('spitter', 10, 1.6, 94),
+      ],
+    },
+    {
+      title: "The captain's chair",
+      entries: [
+        group('drone', 26, 0.4, 0),
+        group('matriarch', 1, 1, 12, [2]),
+        group('squid', 10, 1.4, 24),
+        group('juggernaut', 5, 6, 40),
+        group('drone', 26, 0.4, 72, [2]),
+        group('squid', 10, 1.4, 86, [2]),
+        group('juggernaut', 4, 6, 100),
+        group('drone', 18, 0.45, 124, [2]),
+      ],
+    },
+    {
+      title: 'Red watch',
+      entries: [
+        group('juggernaut', 5, 6, 0),
+        group('stalker', 14, 0.8, 14, [2]),
+        group('spitter', 11, 1.6, 32),
+        group('juggernaut', 5, 6, 54, [2]),
+        group('stalker', 14, 0.8, 84),
+        group('spitter', 11, 1.6, 100, [2]),
+        group('juggernaut', 4, 6, 118),
+      ],
+    },
+    {
+      title: 'The long way round',
+      entries: [
+        group('squid', 12, 1.4, 0),
+        group('matriarch', 1, 1, 6),
+        group('juggernaut', 4, 6, 20),
+        group('spitter', 10, 1.6, 46, [2]),
+        group('squid', 6, 1.6, 68),
+        group('juggernaut', 4, 6, 82, [2]),
+        group('stalker', 12, 0.9, 108),
+        group('spitter', 10, 1.6, 124),
+        group('juggernaut', 4, 6, 144, [2]),
+        group('squid', 6, 1.6, 168),
+        group('drone', 24, 0.45, 186, [2]),
+      ],
+    },
+  ]),
   plan: {
     layout: layout(),
     spawnTiles: [[13, 7.4], [13, 8.6], [35.4, 66.8], [36.6, 66.8]],

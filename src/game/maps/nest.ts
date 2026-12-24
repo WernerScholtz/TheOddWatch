@@ -1,5 +1,5 @@
 import { LayoutBuilder, curve, ellipse, path, type Pt } from '../../world/terrainShapes';
-import { FACING, borrowWaves, type MapSpec } from './spec';
+import { FACING, group, ownWaves, type MapSpec } from './spec';
 
 /** Xenocrypt: a burrow nest. No front line: chambers and burrows on every side of the core, and short walks. */
 function layout() {
@@ -61,7 +61,78 @@ export const nest: MapSpec = {
     { name: 'west burrows', points: [[7, 24], [10, 36], [27, 41], [34, 34], [38, 32]], width: 5 },
     { name: 'south burrows', points: [[68, 50], [55, 57.6], [41, 58], [46, 40]], width: 5 },
   ],
-  waves: borrowWaves('xenocrypt', [[1], [2], [1, 3], [2, 4], [1, 4, 5], [1, 2, 3, 4, 5]]),
+  waves: ownWaves('xenocrypt', [
+    {
+      title: 'Scratching',
+      entries: [
+        group('stalker', 12, 0.9, 0),
+        group('squid', 9, 1.5, 12),
+        group('juggernaut', 5, 7, 26),
+        group('stalker', 12, 0.9, 58),
+        group('squid', 9, 1.5, 70),
+        group('juggernaut', 5, 7, 82),
+      ],
+    },
+    {
+      title: 'The other wall',
+      entries: [
+        group('drone', 30, 0.35, 0, [2]),
+        group('spitter', 11, 1.6, 12, [2]),
+        group('juggernaut', 6, 6, 30, [2]),
+        group('drone', 30, 0.35, 64, [2]),
+        group('spitter', 11, 1.6, 76, [2]),
+        group('juggernaut', 6, 6, 92, [2]),
+      ],
+    },
+    {
+      title: 'From three sides',
+      entries: [
+        group('stalker', 13, 0.8, 0),
+        group('matriarch', 1, 1, 14, [3]),
+        group('squid', 11, 1.4, 22),
+        group('stalker', 13, 0.8, 42, [3]),
+        group('squid', 11, 1.4, 56, [3]),
+        group('drone', 20, 0.4, 74),
+      ],
+    },
+    {
+      title: 'Under the floor',
+      entries: [
+        group('squid', 12, 1.3, 0, [4]),
+        group('spitter', 12, 1.5, 12, [2]),
+        group('juggernaut', 8, 6, 30, [4]),
+        group('squid', 12, 1.3, 74, [2]),
+        group('spitter', 12, 1.5, 86, [4]),
+        group('juggernaut', 8, 6, 102, [2]),
+      ],
+    },
+    {
+      title: 'No front line',
+      entries: [
+        group('drone', 32, 0.35, 0),
+        group('juggernaut', 7, 6, 10, [5]),
+        group('matriarch', 1, 1, 40, [4]),
+        group('spitter', 12, 1.5, 48),
+        group('drone', 32, 0.35, 66, [5]),
+        group('juggernaut', 7, 6, 78),
+        group('spitter', 12, 1.5, 112, [4]),
+      ],
+    },
+    {
+      title: 'All five holes',
+      entries: [
+        group('stalker', 15, 0.7, 0, [1, 2]),
+        group('squid', 12, 1.3, 12, [4, 5]),
+        group('matriarch', 1, 1, 26, [3]),
+        group('juggernaut', 6, 7, 34, [1, 2]),
+        group('stalker', 15, 0.7, 62, [3, 4, 5]),
+        group('matriarch', 1, 1, 78, [2]),
+        group('squid', 12, 1.3, 86, [1, 2, 3]),
+        group('juggernaut', 6, 7, 100, [4, 5]),
+        group('drone', 24, 0.4, 132, [1, 3, 5]),
+      ],
+    },
+  ]),
   plan: {
     layout: layout(),
     spawnTiles: [[6.6, 13], [7.6, 13], [73.6, 16], [74.6, 16], [8.4, 38.6], [70.4, 51], [39, 59]],

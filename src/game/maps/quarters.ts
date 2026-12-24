@@ -1,5 +1,5 @@
 import { LayoutBuilder, circle, curve, path } from '../../world/terrainShapes';
-import { FACING, borrowWaves, type MapSpec } from './spec';
+import { FACING, group, ownWaves, type MapSpec } from './spec';
 
 /**
  * Commons: the crew quarters. The one small map: four corridors crossing like a hash sign, cabins behind every
@@ -36,7 +36,83 @@ export const quarters: MapSpec = {
     { name: 'north corridor', points: NORTH, width: 4.4 },
     { name: 'south corridor', points: SOUTH, width: 4.4 },
   ],
-  waves: borrowWaves('commons', [[1], [2], [1, 2], [3], [1, 4], [1, 2, 3, 4]]),
+  waves: ownWaves('commons', [
+    {
+      title: 'Knock knock',
+      bounty: 1.3,
+      entries: [
+        group('drone', 12, 0.5, 0),
+        group('stalker', 5, 1, 10),
+        group('drone', 12, 0.5, 24),
+        group('juggernaut', 2, 8, 34),
+        group('stalker', 5, 1, 50),
+      ],
+    },
+    {
+      title: 'Thin walls',
+      bounty: 1.3,
+      entries: [
+        group('spitter', 5, 2, 0, [2]),
+        group('juggernaut', 2, 8, 10, [2]),
+        group('squid', 5, 1.5, 28, [2]),
+        group('spitter', 5, 2, 42, [2]),
+        group('juggernaut', 3, 8, 54, [2]),
+        group('squid', 4, 1.5, 78, [2]),
+      ],
+    },
+    {
+      title: 'Bathroom queue',
+      bounty: 1.3,
+      entries: [
+        group('drone', 15, 0.45, 0),
+        group('stalker', 8, 0.9, 10, [2]),
+        group('juggernaut', 3, 8, 22),
+        group('drone', 15, 0.45, 48, [2]),
+        group('stalker', 8, 0.9, 58),
+        group('juggernaut', 3, 8, 70, [2]),
+      ],
+    },
+    {
+      title: 'House rules',
+      bounty: 1.3,
+      entries: [
+        group('squid', 7, 1.4, 0, [3]),
+        group('spitter', 7, 1.8, 12, [3]),
+        group('juggernaut', 4, 7, 28, [3]),
+        group('squid', 6, 1.4, 58, [3]),
+        group('spitter', 6, 1.8, 70, [3]),
+        group('juggernaut', 3, 8, 84, [3]),
+      ],
+    },
+    {
+      title: 'Everybody out of bed',
+      bounty: 1.25,
+      entries: [
+        group('drone', 20, 0.4, 0),
+        group('stalker', 10, 0.8, 10, [4]),
+        group('spitter', 8, 1.6, 22),
+        group('juggernaut', 4, 7, 38, [4]),
+        group('drone', 20, 0.4, 66, [4]),
+        group('stalker', 9, 0.8, 76),
+        group('spitter', 6, 1.6, 86, [4]),
+        group('juggernaut', 4, 7, 98),
+      ],
+    },
+    {
+      title: 'Table for sixty-five',
+      bounty: 1.2,
+      entries: [
+        group('stalker', 9, 0.8, 0, [1, 3]),
+        group('squid', 7, 1.4, 12, [4]),
+        group('juggernaut', 3, 8, 26),
+        group('matriarch', 1, 1, 44, [2]),
+        group('stalker', 8, 0.9, 52, [4]),
+        group('juggernaut', 3, 8, 62, [3]),
+        group('squid', 6, 1.4, 74),
+        group('drone', 20, 0.4, 86, [1, 2, 3, 4]),
+      ],
+    },
+  ]),
   plan: {
     layout: layout(),
     spawnTiles: [[3.8, 14.6], [42.2, 29.4], [13.4, 40.2], [32.6, 3.8]],
