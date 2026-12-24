@@ -11,12 +11,6 @@ import { LEG, PatchGait, solePose, solveLeg, type GaitInput, type LegJoints, typ
 
 export interface PlayerVisualRig {
   root: THREE.Group;
-  body: THREE.Group;
-  rightArm: THREE.Group;
-  leftArm: THREE.Group;
-  leftLeg: THREE.Group;
-  rightLeg: THREE.Group;
-  thrusterFlame: THREE.Mesh;
   muzzleWorldPos: () => THREE.Vector3;
   muzzleLight: THREE.PointLight;
   setWeapon: (id: WeaponId) => void;
@@ -480,8 +474,6 @@ export function createPlayerRig(ground: () => PatchGround | null = () => null): 
 
   const thrusterFlameL = makeThruster(-1);
   const thrusterFlameR = makeThruster(1);
-  // Expose left plume as canonical thrusterFlame property (both toggle together in updateAnim)
-  const thrusterFlame = thrusterFlameL;
 
   // Right-side backpack power cable socket (character faces +Z, so right is -X)
   const cableSocketPos = new THREE.Vector3(-0.24, 0.08, -0.02);
@@ -1653,12 +1645,6 @@ export function createPlayerRig(ground: () => PatchGround | null = () => null): 
 
   const rig: PlayerVisualRig = {
     root,
-    body,
-    rightArm,
-    leftArm,
-    leftLeg,
-    rightLeg,
-    thrusterFlame,
     muzzleWorldPos,
     muzzleLight,
     setWeapon,

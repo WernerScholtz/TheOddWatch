@@ -1,0 +1,93 @@
+import * as THREE from 'three';
+import type { PatchMood } from '../../types';
+import { getGooPalette, type GooEffectKind } from '../../graphics/gooVisuals';
+import type { PlayerVisualRig } from '../player';
+import type { Gunner } from './gunner';
+import type { WalkPose, Walker } from './walker';
+
+export interface RigFrame {
+  t: number;
+  dt: number;
+  mood: PatchMood;
+  pose: WalkPose;
+  aim: number;
+  dashing: boolean;
+  grounded: boolean;
+  velY: number;
+  happy: number;
+}
+
+export interface RigExtras {
+  /** Lamps that burn brighter in a fight */
+  lights?: Array<{ mat: THREE.MeshStandardMaterial; idle: number; combat: number }>;
+  /** Before the arms are solved */
+  before?: (f: RigFrame) => void;
+  /** After everything stands */
+  after?: (f: RigFrame) => void;
+  airJump?: () => void;
+}
+
+/** Joins legs and upper body into what the engine calls a player */
+export function assembleRig(walker: Walker, top: Gunner, extra: RigExtras = {}): PlayerVisualRig {
+  const { root } = walker;
+  let mood: PatchMood = 'idle';
+  let happy = 0;
+  let goo = 0;
+  let glow = 1;
+
+  /** What a splash of bile soaks: every cloth and plate, with the colour it has when clean */
+  const soaked: Array<{ mat: THREE.MeshStandardMaterial; color: THREE.Color; rough: number }> = [];
+  root.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isSkinnedMesh) return;
+    const mat = m.material as THREE.MeshStandardMaterial;
+    if (mat.emissiveIntensity > 0 && mat.emissive.getHex() !== 0) return;
+    soaked.push({ mat, color: mat.color.clone(), rough: mat.roughness });
+  });
+  const wet = new THREE.Color();
+
+  const rig: PlayerVisualRig = {
+    root,
+    muzzleWorldPos: () => top.muzzle(),
+    muzzleLight: top.muzzleLight,
+    setWeapon: (id) => top.setWeapon(id),
+    triggerRecoil: () => top.kick(),
+    setMood: (m) => {
+      mood = m;
+    },
+    triggerHappyBounce: () => {
+      happy = 1.4;
+    },
+    triggerDoubleJump: () => {
+      walker.leapAgain();
+      extra.airJump?.();
+    },
+    setGooState: (intensity: number, kind: GooEffectKind, _t: number, dt: number) => {
+      const goal = THREE.MathUtils.clamp(intensity, 0, 1);
+      if (goal < 0.01 && goo < 0.01) return;
+      goo += (goal - goo) * Math.min(1, dt * (goal > goo ? 12 : 4.2));
+      wet.set(getGooPalette(kind).body);
+      for (const s of soaked) {
+        s.mat.color.copy(s.color).lerp(wet, goo * 0.62);
+        s.mat.roughness = THREE.MathUtils.lerp(s.rough, 0.25, goo);
+      }
+    },
+    updateAnim: (t, dtRaw, moving, dashing, aim = 0, grounded = true, velY = 0) => {
+      const dt = Math.min(0.05, Math.max(0.001, dtRaw));
+      happy = Math.max(0, happy - dt);
+      const pose = walker.update({ t, dt, moving: Math.min(1, Math.max(0, moving)), dashing, grounded, velY });
+      const f: RigFrame = { t, dt, mood, pose, aim, dashing, grounded, velY, happy };
+      extra.before?.(f);
+      top.update({ t, dt, aim, pose, dashing, building: mood === 'build', alert: mood === 'combat' || mood === 'hit', happy });
+      const hot = mood === 'combat' || mood === 'hit' ? 1 : 0;
+      glow += (hot - glow) * Math.min(1, dt * 5);
+      for (const l of extra.lights ?? []) l.mat.emissiveIntensity = THREE.MathUtils.lerp(l.idle, l.combat, glow);
+      extra.after?.(f);
+    },
+    updateDown: () => walker.updateShadow(),
+    onFootPlant: null,
+  };
+  walker.onPlant = (at, left, weight) => rig.onFootPlant?.(at, left, weight);
+  top.setWeapon('pistol');
+  return rig;
+}

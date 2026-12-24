@@ -84,6 +84,33 @@ export interface GaitOutput {
   dirZ: number;
 }
 
+/**
+ * One leg, in the pose it stands in. Lengths are in gait units: a body that is `k` times as big as Patch gives the
+ * same numbers and scales the group its legs hang in (see `Walker`), because a longer leg also swings slower.
+ */
+export interface LegSpec {
+  hipX: number;
+  hipY: number;
+  kneeX: number;
+  kneeY: number;
+  kneeZ: number;
+  ankleY: number;
+  ankleZ: number;
+  /** Middle of the sole in ankle space */
+  soleY: number;
+  soleZ: number;
+  soleHalfW: number;
+  soleHalfL: number;
+  /** How far the shin rod can run out */
+  extend: number;
+  /** Length of a stride, 1 = Patch's. Legs that cannot run out need less. */
+  stride?: number;
+  /** How high a boot is swung, 1 = Patch's */
+  lift?: number;
+  /** Steps per second at the same speed, 1 = Patch's */
+  cadence?: number;
+}
+
 export const LEG = {
   hipX: 0.25,
   hipY: 0.56,
@@ -92,23 +119,53 @@ export const LEG = {
   kneeZ: 0.09,
   ankleY: -0.23,
   ankleZ: -0.11,
-  /** Middle of the sole in ankle space */
   soleY: -0.1,
   soleZ: 0.06,
   soleHalfW: 0.11,
   soleHalfL: 0.165,
-  /** How far the shin rod can run out */
   extend: 0.15,
-} as const;
+} as const satisfies LegSpec;
 
-const REST_X = LEG.hipX + LEG.kneeX;
-const REST_Z = LEG.kneeZ + LEG.ankleZ + LEG.soleZ;
-const THIGH = Math.hypot(LEG.kneeY, LEG.kneeZ);
-const SHIN = Math.hypot(LEG.ankleY, LEG.ankleZ);
-const REST_BEND = Math.atan2(LEG.kneeZ, -LEG.kneeY) + Math.atan2(-LEG.ankleZ, -LEG.ankleY);
-/** Hip to ankle distance beyond which the shin rod runs out instead of the knee straightening */
-const FLEX_REACH = 0.476;
-const FULL_REACH = FLEX_REACH + LEG.extend;
+/** A leg with everything that follows from its lengths */
+export interface GaitLeg extends Required<LegSpec> {
+  restX: number;
+  restZ: number;
+  thigh: number;
+  shin: number;
+  restBend: number;
+  /** Hip to ankle distance beyond which the shin rod runs out instead of the knee straightening */
+  flexReach: number;
+  fullReach: number;
+  solePoints: ReadonlyArray<readonly [number, number]>;
+}
+
+export function gaitLeg(l: LegSpec): GaitLeg {
+  const thigh = Math.hypot(l.kneeY, l.kneeZ);
+  const shin = Math.hypot(l.ankleY, l.ankleZ);
+  const flexReach = (thigh + shin) * 0.948;
+  return {
+    stride: 1,
+    lift: 1,
+    cadence: 1,
+    ...l,
+    restX: l.hipX + l.kneeX,
+    restZ: l.kneeZ + l.ankleZ + l.soleZ,
+    thigh,
+    shin,
+    restBend: Math.atan2(l.kneeZ, -l.kneeY) + Math.atan2(-l.ankleZ, -l.ankleY),
+    flexReach,
+    fullReach: flexReach + l.extend,
+    solePoints: [
+      [0, 0],
+      [l.soleHalfW, l.soleHalfL],
+      [-l.soleHalfW, l.soleHalfL],
+      [l.soleHalfW, -l.soleHalfL],
+      [-l.soleHalfW, -l.soleHalfL],
+    ],
+  };
+}
+
+const PATCH_LEG = gaitLeg(LEG);
 /** A planted boot further than this from its place under the hip has to step */
 const MAX_TRAIL = 0.66;
 /** How far the hips give way to a leg that is fully run out */
@@ -125,13 +182,13 @@ const wrap = (a: number) => a - TAU * Math.round(a / TAU);
 const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
 export class PatchGait {
-  readonly left = makeFoot(1);
-  readonly right = makeFoot(-1);
+  readonly left: PatchFoot;
+  readonly right: PatchFoot;
   readonly out: GaitOutput = { hipX: 0, hipY: 0, hipZ: 0, hipYaw: 0, pitch: 0, roll: 0, speed: 0, dirX: 0, dirZ: 1 };
   /** Called for every boot that comes down; `weight` is about 1 for a running step */
   onPlant: ((foot: PatchFoot, weight: number) => void) | null = null;
 
-  private readonly feet = [this.left, this.right];
+  private readonly feet: PatchFoot[];
   private readonly last = new THREE.Vector3();
   private started = false;
   /** Smoothed ground velocity, and a slower copy that shows acceleration */
@@ -158,7 +215,14 @@ export class PatchGait {
   private sway = 0;
   private dip = 0;
 
-  constructor(private readonly ground: () => PatchGround | null) {}
+  constructor(
+    private readonly ground: () => PatchGround | null,
+    private readonly leg: GaitLeg = PATCH_LEG
+  ) {
+    this.left = makeFoot(1, leg);
+    this.right = makeFoot(-1, leg);
+    this.feet = [this.left, this.right];
+  }
 
   /** Stands both boots under the hips, for a fresh spawn or a jump through space */
   reset(root: THREE.Vector3, yaw: number): void {
@@ -234,8 +298,8 @@ export class PatchGait {
     const backwards = Math.max(0, -latZ) * (1 - sideways);
 
     // ---- step cycle
-    const cadence = (1.25 + 0.235 * Math.min(speed, 17)) * (1 + 0.15 * sideways + 0.12 * backwards);
-    const longest = lerp(lerp(1, 0.82, backwards), 0.68, sideways);
+    const cadence = (1.25 + 0.235 * Math.min(speed, 17)) * (1 + 0.15 * sideways + 0.12 * backwards) * this.leg.cadence;
+    const longest = lerp(lerp(1, 0.82, backwards), 0.68, sideways) * this.leg.stride;
     const duty = Math.min(0.62, (longest * cadence) / Math.max(0.1, speed));
     /** Ground the hips cover while a boot is down */
     const stance = (duty * speed) / cadence;
@@ -348,7 +412,7 @@ export class PatchGait {
       }
       this.swing(f, root, dt, {
         yaw: hipYaw + f.side * 0.05,
-        height: lerp(0.1, lerp(0.15, 0.06, g.sideways), Math.min(1, g.pace)),
+        height: lerp(0.1, lerp(0.15, 0.06, g.sideways), Math.min(1, g.pace)) * this.leg.lift,
         backX: ux * follow,
         backZ: uz * follow,
         tiltX: -ux * landTilt,
@@ -457,8 +521,8 @@ export class PatchGait {
     const dz = f.pos.z - other.pos.z;
     const aside = (dx * c - dz * s) * f.side;
     const along = Math.abs(dx * s + dz * c);
-    const room = LEG.soleHalfW * 2 + 0.035;
-    const push = Math.max(0, room - aside) * (1 - THREE.MathUtils.smoothstep(along, LEG.soleHalfL * 2, LEG.soleHalfL * 2 + 0.22));
+    const room = this.leg.soleHalfW * 2 + 0.035;
+    const push = Math.max(0, room - aside) * (1 - THREE.MathUtils.smoothstep(along, this.leg.soleHalfL * 2, this.leg.soleHalfL * 2 + 0.22));
     f.detour += (push * f.side - f.detour) * ease(70, dt);
     f.pos.x += c * f.detour;
     f.pos.z -= s * f.detour;
@@ -549,10 +613,10 @@ export class PatchGait {
     for (const f of this.feet) {
       const p = f.side > 0 ? inp.air.left : inp.air.right;
       // The leap splits along the way he moves, not always fore and aft
-      const split = p.z - REST_Z;
+      const split = p.z - this.leg.restZ;
       const along = lerp(1, dirZ, run);
       const lx = p.x + split * dirX * run * 0.7;
-      const lz = REST_Z + split * along;
+      const lz = this.leg.restZ + split * along;
       const ly = lerp(p.y, 0, reach);
       const pitch = p.pitch * along * (1 - reach);
       if (first) {
@@ -658,14 +722,14 @@ export class PatchGait {
       for (const f of this.feet) {
         if (!f.planted && !this.skimming) continue;
         this.pose(f);
-        ankle.set(0, -LEG.soleY, -LEG.soleZ).applyQuaternion(f.quat).add(f.sole);
-        const hx = root.x + out.hipX * cosY + out.hipZ * sinY + Math.cos(hy) * f.side * LEG.hipX;
-        const hz = root.z - out.hipX * sinY + out.hipZ * cosY - Math.sin(hy) * f.side * LEG.hipX;
+        ankle.set(0, -this.leg.soleY, -this.leg.soleZ).applyQuaternion(f.quat).add(f.sole);
+        const hx = root.x + out.hipX * cosY + out.hipZ * sinY + Math.cos(hy) * f.side * this.leg.hipX;
+        const hz = root.z - out.hipX * sinY + out.hipZ * cosY - Math.sin(hy) * f.side * this.leg.hipX;
         const flat = Math.hypot(ankle.x - hx, ankle.z - hz);
-        const tall = Math.sqrt(Math.max(0.01, (FULL_REACH - 0.008) ** 2 - flat * flat));
+        const tall = Math.sqrt(Math.max(0.01, (this.leg.fullReach - 0.008) ** 2 - flat * flat));
         // The roll of the hips lifts or drops this side a little
-        const side = f.side * LEG.hipX * Math.sin(out.roll);
-        const short = hipY - (ankle.y + tall - LEG.hipY - root.y - side);
+        const side = f.side * this.leg.hipX * Math.sin(out.roll);
+        const short = hipY - (ankle.y + tall - this.leg.hipY - root.y - side);
         f.strained = f.planted && short > MAX_DIP + 0.02;
         need = Math.max(need, Math.min(MAX_DIP, short));
       }
@@ -710,8 +774,9 @@ export class PatchGait {
     const s = Math.sin(yaw);
     const c = Math.cos(yaw);
     let best = -Infinity;
-    for (let i = 0; i < SOLE_POINTS.length; i++) {
-      const [lx, lz] = SOLE_POINTS[i];
+    const points = this.leg.solePoints;
+    for (let i = 0; i < points.length; i++) {
+      const [lx, lz] = points[i];
       const ox = lx * c + lz * s;
       const oz = -lx * s + lz * c;
       const h = g.treadHeightAt(x + ox, z + oz);
@@ -754,11 +819,11 @@ export class PatchGait {
 
   /** Where the boot belongs under its hip */
   private restSpot(f: PatchFoot, root: THREE.Vector3, yaw: number, width: number): void {
-    const lx = f.side * REST_X * width;
+    const lx = f.side * this.leg.restX * width;
     const s = Math.sin(yaw);
     const c = Math.cos(yaw);
-    spot.x = root.x + lx * c + REST_Z * s;
-    spot.z = root.z - lx * s + REST_Z * c;
+    spot.x = root.x + lx * c + this.leg.restZ * s;
+    spot.z = root.z - lx * s + this.leg.restZ * c;
   }
 
   /** Turns flat position and lean into the real boot: it always tips over its own edge */
@@ -778,7 +843,7 @@ export class PatchGait {
       const c = Math.cos(f.yaw);
       const lx = dx * c - dz * s;
       const lz = dx * s + dz * c;
-      edge.set(lx >= 0 ? LEG.soleHalfW : -LEG.soleHalfW, 0, lz >= 0 ? LEG.soleHalfL : -LEG.soleHalfL).applyQuaternion(qBase);
+      edge.set(lx >= 0 ? this.leg.soleHalfW : -this.leg.soleHalfW, 0, lz >= 0 ? this.leg.soleHalfL : -this.leg.soleHalfL).applyQuaternion(qBase);
       f.sole.add(edge);
       f.quat.copy(qTilt).multiply(qBase);
       f.sole.sub(edge.applyQuaternion(qTilt));
@@ -786,14 +851,6 @@ export class PatchGait {
     f.gap = f.planted ? 0 : Math.max(0, f.pos.y - this.footing(f.pos.x, f.pos.z, f.yaw, f.pos.y, probe));
   }
 }
-
-const SOLE_POINTS: ReadonlyArray<readonly [number, number]> = [
-  [0, 0],
-  [LEG.soleHalfW, LEG.soleHalfL],
-  [-LEG.soleHalfW, LEG.soleHalfL],
-  [LEG.soleHalfW, -LEG.soleHalfL],
-  [-LEG.soleHalfW, -LEG.soleHalfL],
-];
 
 const spot = { x: 0, z: 0 };
 let aimY = 0;
@@ -806,18 +863,18 @@ const qYaw = new THREE.Quaternion();
 const qBase = new THREE.Quaternion();
 const qTilt = new THREE.Quaternion();
 
-function makeFoot(side: 1 | -1): PatchFoot {
+function makeFoot(side: 1 | -1, leg: GaitLeg): PatchFoot {
   return {
     side,
     planted: true,
     strained: false,
     brace: false,
-    pos: new THREE.Vector3(side * REST_X, 0, REST_Z),
+    pos: new THREE.Vector3(side * leg.restX, 0, leg.restZ),
     yaw: 0,
     tiltX: 0,
     tiltZ: 0,
     normal: new THREE.Vector3(0, 1, 0),
-    sole: new THREE.Vector3(side * REST_X, 0, REST_Z),
+    sole: new THREE.Vector3(side * leg.restX, 0, leg.restZ),
     quat: new THREE.Quaternion(),
     gap: 0,
     detour: 0,
@@ -852,18 +909,19 @@ export function solePose(
   hip: number,
   knee: number,
   ankleAngle: number,
-  splay: number
+  splay: number,
+  dims: GaitLeg = PATCH_LEG
 ): void {
   const at = (angle: number, y: number, z: number, o: { y: number; z: number }) => {
     o.y += y * Math.cos(angle) - z * Math.sin(angle);
     o.z += y * Math.sin(angle) + z * Math.cos(angle);
   };
   const p = { y: 0, z: 0 };
-  at(hip, LEG.kneeY, LEG.kneeZ, p);
-  at(hip + knee, LEG.ankleY, LEG.ankleZ, p);
-  at(hip + knee + ankleAngle, LEG.soleY, LEG.soleZ, p);
-  out.x = side * (REST_X - p.y * Math.sin(splay));
-  out.y = LEG.hipY + p.y * Math.cos(splay);
+  at(hip, dims.kneeY, dims.kneeZ, p);
+  at(hip + knee, dims.ankleY, dims.ankleZ, p);
+  at(hip + knee + ankleAngle, dims.soleY, dims.soleZ, p);
+  out.x = side * (dims.restX - p.y * Math.sin(splay));
+  out.y = dims.hipY + p.y * Math.cos(splay);
   out.z = p.z;
   out.pitch = hip + knee + ankleAngle;
 }
@@ -892,23 +950,23 @@ function basis(m: THREE.Matrix4, along: THREE.Vector3, side: THREE.Vector3): voi
  * the hip joint must already be in place. `kneeYaw` is the way the knee points.
  * Returns the knee angle, for the hydraulics.
  */
-export function solveLeg(leg: LegJoints, sole: THREE.Vector3, boot: THREE.Quaternion, kneeYaw: number): number {
-  ankle.set(0, -LEG.soleY, -LEG.soleZ).applyQuaternion(boot).add(sole);
+export function solveLeg(leg: LegJoints, sole: THREE.Vector3, boot: THREE.Quaternion, kneeYaw: number, dims: GaitLeg = PATCH_LEG): number {
+  ankle.set(0, -dims.soleY, -dims.soleZ).applyQuaternion(boot).add(sole);
   hipToAnkle.subVectors(ankle, leg.hip.position);
-  const offX = leg.side * LEG.kneeX;
+  const offX = leg.side * dims.kneeX;
   const reach = Math.sqrt(Math.max(0.03, hipToAnkle.lengthSq() - offX * offX));
   // A little beyond the usual run for the frame in which a strained boot lets go
-  const extra = clamp(reach - FLEX_REACH, 0, LEG.extend + 0.09);
-  const shin = SHIN + extra;
-  const flex = clamp(reach, 0.17, FLEX_REACH + extra);
-  const bend = Math.acos(clamp((flex * flex - THIGH * THIGH - shin * shin) / (2 * THIGH * shin), -1, 1));
-  const knee = bend - REST_BEND;
+  const extra = clamp(reach - dims.flexReach, 0, dims.extend + 0.09);
+  const shin = dims.shin + extra;
+  const flex = clamp(reach, 0.17, dims.flexReach + extra);
+  const bend = Math.acos(clamp((flex * flex - dims.thigh * dims.thigh - shin * shin) / (2 * dims.thigh * shin), -1, 1));
+  const knee = bend - dims.restBend;
 
-  const ay = (LEG.ankleY * shin) / SHIN;
-  const az = (LEG.ankleZ * shin) / SHIN;
+  const ay = (dims.ankleY * shin) / dims.shin;
+  const az = (dims.ankleZ * shin) / dims.shin;
   const c = Math.cos(knee);
   const s = Math.sin(knee);
-  chain.set(offX, LEG.kneeY + ay * c - az * s, LEG.kneeZ + ay * s + az * c);
+  chain.set(offX, dims.kneeY + ay * c - az * s, dims.kneeZ + ay * s + az * c);
   sideAxis.set(Math.cos(kneeYaw), 0, -Math.sin(kneeYaw));
   basis(mTo, hipToAnkle, sideAxis);
   basis(mFrom, chain, X);

@@ -258,10 +258,16 @@ export class GunKit {
   public readonly mats: GunMaterials;
   private readonly edges: Map<THREE.Material, THREE.Material>;
 
-  constructor(private readonly id: WeaponId) {
+  /** `id` is the gun whose markings `marks` prints */
+  constructor(private readonly id: WeaponId | null = null) {
     const s = sharedMaterials();
     this.mats = s.mats;
     this.edges = s.edges;
+  }
+
+  /** Paint and metal that every gun shares, as opposed to a material made for one thing */
+  public isStock(mat: THREE.Material): boolean {
+    return Object.values(this.mats).includes(mat) || [...this.edges.values()].includes(mat);
   }
 
   /** A sub-assembly that moves on its own; parts added to it are placed relative to its origin */
@@ -383,7 +389,7 @@ export class GunKit {
   /** Stencilled name and maker's marks on both flanks, `h` tall, starting at `z` */
   public marks(z: number, y: number, x: number, h: number, light = false): void {
     const w = (h * MARK_W) / MARK_ROW;
-    const row = MARK_IDS.indexOf(this.id);
+    const row = Math.max(0, MARK_IDS.indexOf(this.id ?? 'pistol'));
     for (const s of [-1, 1]) {
       const geo = new THREE.PlaneGeometry(w, h);
       const uv = geo.getAttribute('uv');

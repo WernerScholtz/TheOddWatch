@@ -15,6 +15,8 @@ export interface WeaponMotion {
   since: number;
   /** 0 cold, 1 after a long burst */
   heat: number;
+  /** 0 to 1: how far a weapon that is drawn has been pulled */
+  charge?: number;
 }
 
 export interface WeaponRig {
