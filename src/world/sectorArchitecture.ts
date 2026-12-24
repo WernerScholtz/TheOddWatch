@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import type { TextureLibrary } from '../graphics/textures';
-import { applyDeckWear, applyWallWear } from '../graphics/surfaceWear';
+import { applyDeckWear, applyWallWear, setDeckTime } from '../graphics/surfaceWear';
 import { type SectorDef, type WindowWallSpan, sectorGridToWorld } from '../game/sectors';
 import type { SectorTerrain, TerrainFace, TerrainPoly } from './terrain';
 import { PIT_LOOK, type PitFill } from './terrainShapes';
+import { bakeDeckTraffic } from './deckTraffic';
 import { type BayKeepOut, type DroneBay, bayCut, bayOverlaps, bayTop, bayUnderside, chooseDroneBays, fitDroneBay } from './droneBays';
 import { type Chain, type ChainPoint, type ChainSegment, type Opening, buildChains, openingAt, spansBetween, splitAtOpenings } from './wallChains';
 import { type FittedRoom, type RoomWish, WallRun, fitRooms, roomOpening } from './stage/wallRuns';
@@ -167,12 +168,13 @@ function strip(b: MeshBuilder, seg: ChainSegment, y: [number, number], height: n
   b.quad([[aox, y[0], aoz], [box, y[1], boz], [bix, y[1], biz], [aix, y[0], aiz]], [down, down, down, down], uv);
 }
 
-/** R = contact shadows from walls and ledges, G = alien resin spreading from the breaches; by world position */
+/** By world position: contact shadows from walls and ledges, alien resin round the breaches, where boots went, and how far the wall is */
 function bakeOcclusion(terrain: SectorTerrain, sector: SectorDef): THREE.DataTexture {
   const res = 4;
   const w = sector.cols * res;
   const h = sector.rows * res;
-  const data = new Uint8Array(w * h * 2);
+  const data = new Uint8Array(w * h * 4);
+  const boots = bakeDeckTraffic(terrain, sector, w, h, sector.tileSize / res);
   const nests = sector.spawnTiles.map(([c, r]) => sectorGridToWorld(sector, c, r));
   const infested = sector.id === 'xenocrypt' ? 0.34 : 0;
   const step = sector.tileSize / res;
@@ -194,11 +196,14 @@ function bakeOcclusion(terrain: SectorTerrain, sector: SectorDef): THREE.DataTex
       }
       let nest = Infinity;
       for (const [nx, nz] of nests) nest = Math.min(nest, Math.hypot(x - nx, z - nz));
-      data[(r * w + c) * 2] = Math.round(v * 255);
-      data[(r * w + c) * 2 + 1] = Math.round(Math.max(infested, Math.min(1, Math.max(0, 1.12 - nest / 21))) * 255);
+      const p = (r * w + c) * 4;
+      data[p] = Math.round(v * 255);
+      data[p + 2] = Math.round(boots[r * w + c] * 255);
+      data[p + 3] = Math.round(Math.min(1, Math.max(0, terrain.wallDistance(x, z) / 3.2)) * 255);
+      data[p + 1] = Math.round(Math.max(infested, Math.min(1, Math.max(0, 1.12 - nest / 21))) * 255);
     }
   }
-  const tex = new THREE.DataTexture(data, w, h, THREE.RGFormat);
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
@@ -290,7 +295,7 @@ export function buildSectorArchitecture(
   /** Places the drone doorways must stay clear of */
   bayKeepOut: BayKeepOut[],
   /** What this map's dressing wants from its walls */
-  wish: { rooms: RoomWish[]; without: ReadonlySet<ShipPart> },
+  wish: { rooms: RoomWish[]; without: ReadonlySet<ShipPart>; dust: number },
   track: { geo: (g: THREE.BufferGeometry) => void; mat: (m: THREE.Material) => void; tex: (t: THREE.Texture) => void }
 ): SectorArchitecture {
   const group = new THREE.Group();
@@ -313,6 +318,7 @@ export function buildSectorArchitecture(
       noise: tex.noise,
       wetness: dry ? 0 : zone === 'hive' || zone === 'cryo' ? 0.75 : 0.45,
       grime: sector.isFinale || sector.id === 'bridge' ? 0.55 : 0.95,
+      dust: wish.dust,
     });
   }
   applyWallWear(mats.wall, tex.noise, sector.isFinale ? 0.6 : 1);
@@ -783,6 +789,7 @@ export function buildSectorArchitecture(
     runs,
     rooms,
     update: (t) => {
+      setDeckTime(t);
       for (const m of pitMats) m.uniforms.uTime.value = t;
     },
   };
