@@ -418,6 +418,8 @@ export class XenocryptEngine {
   private static readonly SINGLE_JUMP_VEL = 9.4;
   private static readonly DOUBLE_JUMP_VEL = 9.6;
   private static readonly PLAYER_GRAVITY = 24;
+  /** So long an alien may try to get past something before it is let through */
+  private static readonly STUCK_SECONDS = 7;
   private static readonly PLAYER_RADIUS = 0.72;
   private static readonly COYOTE_TIME = 0.11;
   private static readonly PLAYER_FOOT_RADIUS = 0.44;
@@ -922,6 +924,11 @@ export class XenocryptEngine {
       deployToSector: (id: SectorId) => this.deployToSector(id),
       /** Straight to one map, retired or not; it also becomes the chosen map of its sector */
       deployToMap: (id: MapId) => this.deployToMap(id),
+      /** Price of the next rank, or 0 if it cannot be bought yet */
+      upgradeCost: (id: string) => {
+        const node = UPGRADE_TREE.find((n) => n.id === id);
+        return node && this.upgrades.canPurchase(node, Infinity) ? this.upgrades.getNodeCost(node) : 0;
+      },
       /** Standing defenses a save of this map would refund: must be empty on a fresh map */
       misfitTowers: () => this.serializeActiveTowers().filter((t) => !this.savedTowerFits(t)).map((t) => [t.type, t.col, t.row]),
       /** What the prop workbench shows (`?bench=freight`, then `deployToMap('bench')`) */
@@ -2306,7 +2313,7 @@ export class XenocryptEngine {
       routePref: this.pathfinder.chooseRoute(x, z, spec.radius, spec.flying, species === 'matriarch' || Math.random() < 0.45),
       lateralBias: (Math.random() - 0.5) * TILE_SIZE * 0.42,
       meleeCooldown: 0.4,
-      stall: { time: 0, detour: 0, side: 1, tries: 0 },
+      stall: { time: 0, detour: 0, side: 1, tries: 0, x, z, still: 0, way: null },
       ai: createAlienAIState(species, this.nextEntityId - 1),
       recoilPitch: 0,
       recoilPitchVel: 0,
@@ -7088,6 +7095,16 @@ export class XenocryptEngine {
   private watchProgress(a: AlienEntity, dx: number, dz: number, wanted: number, moved: number, dt: number): void {
     const s = a.stall;
     if (wanted < a.speed * dt * 0.2) return;
+    s.still += dt;
+    if (Math.hypot(a.pos.x - s.x, a.pos.z - s.z) > 2.2) {
+      s.x = a.pos.x;
+      s.z = a.pos.z;
+      s.still = 0;
+    } else if (s.still > XenocryptEngine.STUCK_SECONDS) {
+      // A wave that never ends is worse than an alien that brushes through the corner of a cupboard
+      s.still = 0;
+      if (Math.hypot(a.pos.x - this.playerPos.x, a.pos.z - this.playerPos.z) > 6) s.way = this.pathfinder.openSpotNear(a.pos.x, a.pos.z, a.radius, a.flying);
+    }
     if (moved > wanted * 0.4) {
       if (s.detour <= 0) s.time = Math.max(-3, s.time - dt);
       if (s.time <= -3) s.tries = 0;
@@ -7889,9 +7906,21 @@ export class XenocryptEngine {
         if (a.stall.detour > 0) [dx, dz] = this.detourOf(a, dx, dz, dt);
         const fromX = a.pos.x;
         const fromZ = a.pos.z;
+        const way = a.stall.way;
+        if (way) {
+          const left = Math.hypot(way[0] - fromX, way[1] - fromZ);
+          const go = Math.min(left, a.speed * speedMult * dt);
+          dx = (way[0] - fromX) / (left || 1);
+          dz = (way[1] - fromZ) / (left || 1);
+          a.pos.x += dx * go;
+          a.pos.z += dz * go;
+          if (left - go < 0.1) a.stall.way = null;
+        }
         const nx = a.pos.x + dx * a.speed * speedMult * aiSpeedMult * corpseSpeedMult * dt + a.vel.x * dt;
         const nz = a.pos.z + dz * a.speed * speedMult * aiSpeedMult * corpseSpeedMult * dt + a.vel.z * dt;
-        if (a.flying) {
+        if (way) {
+          // On its way out of a corner it could not leave
+        } else if (a.flying) {
           const resolved = this.pathfinder.resolveAirCollisions(nx, nz, physR);
           a.pos.x = resolved.x;
           a.pos.z = resolved.z;

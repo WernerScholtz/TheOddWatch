@@ -2398,6 +2398,34 @@ export class DungeonPathfinder {
     return this.clearance[idx] >= req;
   }
 
+  /** Open floor within a few metres from which an alien of this size gets on, rather nearer to the core than further */
+  public openSpotNear(x: number, z: number, radius: number, flying: boolean): [number, number] | null {
+    const walker: Walker = flying ? 'air' : getAlienSizeTier(radius);
+    const toCore = this.distanceToCore(walker);
+    const { blocked, clearance } = this.navGrid(walker);
+    const req = clearanceOf(walker);
+    const [c0, r0] = this.worldToNav(x, z);
+    const y = this.deckY(x, z);
+    const reach = Math.ceil(7 / this.navCell);
+    let best: [number, number] | null = null;
+    let least = Infinity;
+    for (let r = Math.max(0, r0 - reach); r <= Math.min(this.navRows - 1, r0 + reach); r++) {
+      for (let c = Math.max(0, c0 - reach); c <= Math.min(this.navCols - 1, c0 + reach); c++) {
+        const idx = r * this.navCols + c;
+        if (blocked[idx] || clearance[idx] < req || toCore[idx] >= UNREACHED) continue;
+        if (!flying && (this.towerOwner[idx] >= 0 || Math.abs(this.cellY[idx] - y) > 0.7)) continue;
+        const d = Math.hypot(this.safeX[idx] - x, this.safeZ[idx] - z);
+        if (d < 2 || d > 7) continue;
+        const cost = d + toCore[idx] * this.navCell * 0.6;
+        if (cost < least) {
+          least = cost;
+          best = [this.safeX[idx], this.safeZ[idx]];
+        }
+      }
+    }
+    return best;
+  }
+
   public sampleAirSafe(x: number, z: number): boolean {
     if (this.isArchitecture(x, z, true)) return false;
     const [nc, nr] = this.worldToNav(x, z);

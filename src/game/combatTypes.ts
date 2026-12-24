@@ -92,7 +92,17 @@ export interface AlienEntity {
   lateralBias: number;
   meleeCooldown: number;
   /** Held up by furniture: how long already (below zero: how long not), seconds left of the way round, which side, how often tried */
-  stall: { time: number; detour: number; side: number; tries: number };
+  stall: {
+    time: number;
+    detour: number;
+    side: number;
+    tries: number;
+    /** Where it was when it last got anywhere, seconds since, and the open floor it goes to straight if nothing else helps */
+    x: number;
+    z: number;
+    still: number;
+    way: [number, number] | null;
+  };
   ai: AlienAIState;
   // Momentum-driven hit reaction spring (local torso pitch/roll/offset + vertical bounce)
   recoilPitch: number;

@@ -18,7 +18,7 @@
   const E = X.engine;
   const opt = { maps: null, warp: 10, walk: true, fight: true, waves: 99, ...(window.__autoplayOptions ?? {}) };
   const STEP = 1 / 30;
-  const DPS = 150;
+  const DPS = 90;
   const STUCK_AFTER = 10;
   const out = (window.__autoplay = { done: false, now: '', maps: {}, errors: [] });
   addEventListener('error', (e) => out.errors.push(String(e.message)));
@@ -157,34 +157,65 @@
     return { built, misses };
   }
 
+  /** Upgrades, the cheapest open one first, then better traps */
+  const NODES = () => { const T = E.upgrades; return Object.keys(T.ranks); };
+  function improve(budget) {
+    let left = Math.min(budget, E.scrap);
+    for (let i = 0; i < 80; i++) {
+      const before = E.scrap;
+      let done = false;
+      const open = NODES().map((id) => [id, X.upgradeCost(id)]).filter(([, c]) => c > 0 && c <= left).sort((p, q) => p[1] - q[1]);
+      if (open.length > 0) done = E.purchaseUpgrade(open[0][0]);
+      if (!done) break;
+      left -= before - E.scrap;
+    }
+    for (const tw of E.towers) {
+      if (left < 150 || tw.tier >= E.mods.maxTowerTier) continue;
+      const before = E.scrap;
+      const aimed = E.getAimedTower;
+      E.getAimedTower = () => tw;
+      E.upgradeAimedTower();
+      E.getAimedTower = aimed;
+      left -= before - E.scrap;
+    }
+  }
+
   async function fight(id, trails) {
     await fresh(id);
-    const res = { waves: [] };
+    const res = { waves: [], lost: 0 };
     const index = E.activeSector.index;
-    E.scrap = 2200 + index * 700;
+    // What the sectors before this one would have paid for
+    E.upgrades.reset();
+    E.scrap = index * 5200;
+    improve(E.scrap);
+    E.scrap = 2200 + index * 500;
     const count = { n: 0 };
     const waves = Math.min(opt.waves, E.activeSector.waves.length);
     for (let n = 1; n <= waves; n++) {
       out.now = `${id} fight wave ${n}`;
       if (E.mode !== 'play') break;
-      const bought = shop(trails, count, 24);
+      const bought = shop(trails, count, 18);
+      if (count.n >= 18 || n > 1) improve(E.scrap - 300);
       if (n === 1) res.misses = bought.misses;
-      const hp0 = E.coreHp;
       X.sendWave(n);
-      let t = 0, lost = false;
+      let t = 0, harm = 0;
+      const full = E.coreMaxHp;
       perStep = (dt) => {
         t += dt;
         E.playerHp = E.playerMaxHp;
-        if (E.gameOver || E.coreHp <= 0) lost = true;
-        if (lost) { E.gameOver = false; E.coreHp = E.coreMaxHp; }
+        E.gameOver = false;
+        harm += Math.max(0, full - E.coreHp);
+        E.coreHp = full;
         const [cx, cz] = core();
         let best = null, near = 60;
         for (const a of E.aliens) if (!a.dead) { const d = Math.hypot(a.pos.x - cx, a.pos.z - cz); if (d < near) { near = d; best = a; } }
-        if (best) E.damageAlien(best, DPS * dt, false, false, 'player');
+        if (best) E.damageAlien(best, DPS * (1 + index * 0.25) * dt, false, false, 'player');
       };
       await until(() => (!E.waveActive && t > 2) || t > 700 || E.mode !== 'play');
       perStep = null;
-      res.waves.push(`${n}: ${Math.round(t)} s, core ${Math.round(hp0)} > ${lost ? 'LOST' : Math.round(E.coreHp)} of ${E.coreMaxHp}, scrap ${E.scrap}, traps ${E.towers.length}`);
+      const share = Math.round((100 * harm) / full);
+      res.lost += share;
+      res.waves.push(`${n}: ${Math.round(t)} s, core lost ${share}%, scrap ${E.scrap}, traps ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, upgrades ${E.upgrades.getTotalRanks()}`);
       if (t > 700) X.killAllAliensDebug();
     }
     res.misfits = X.misfitTowers();
