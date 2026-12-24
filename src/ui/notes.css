@@ -1,0 +1,440 @@
+/* ============ CREW NOTES ============
+   Things people left behind, so none of this looks like the interface: paper, plastic, crayon and tape. */
+.nt {
+  --ink: #26304a;
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='640'%3E%3Cfilter id='c' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.009 .013' numOctaves='4' seed='11'/%3E%3CfeDiffuseLighting lighting-color='%23fff' surfaceScale='5' diffuseConstant='1.05'%3E%3CfeDistantLight azimuth='235' elevation='62'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55 .8' numOctaves='3' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .14 0 0 0 .34 -.1'/%3E%3C/filter%3E%3Crect width='520' height='640' filter='url(%23c)'/%3E%3Crect width='520' height='640' filter='url(%23f)'/%3E%3C/svg%3E");
+  position: relative;
+  width: 440px;
+  color: var(--ink);
+  font: 500 19px/1.4 var(--font-ui);
+  text-shadow: none;
+  transform: rotate(var(--tilt, -1deg));
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45)) drop-shadow(0 14px 22px rgba(0, 0, 0, 0.5));
+}
+.nt h3 {
+  margin-bottom: 10px;
+  font-size: 1.32em;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.nt time {
+  opacity: 0.72;
+}
+.nt p + p {
+  margin-top: 0.6em;
+}
+.nt footer {
+  margin-top: 12px;
+  font-size: 1.12em;
+  text-align: right;
+}
+/* A few people, a few hands */
+.hand-1 { --hand: 'Bradley Hand', 'Segoe Print', 'Ink Free', cursive; --weight: 700; }
+.hand-2 { --hand: 'Noteworthy', 'Ink Free', 'Segoe Print', cursive; --weight: 400; --ink: #2b2b33; }
+.hand-3 { --hand: 'Marker Felt', 'Segoe Print', 'Ink Free', cursive; --weight: 400; --ink: #1f3f63; }
+.hand-child { --hand: 'Chalkboard SE', 'Comic Sans MS', 'Comic Neue', cursive; --weight: 400; --ink: #2f5fae; }
+
+/* ---------- Letter ---------- */
+.nt-paper {
+  font: var(--weight) 20px/1.36 var(--hand);
+}
+.nt-paper .nt-sheet {
+  position: relative;
+  padding: 34px 34px 26px 38px;
+  background:
+    linear-gradient(180deg, transparent 33.1%, rgba(255, 255, 255, 0.75) 33.35%, rgba(96, 72, 34, 0.32) 33.6%, rgba(96, 72, 34, 0.08) 34.6%, transparent 38%),
+    linear-gradient(180deg, transparent 66.1%, rgba(96, 72, 34, 0.26) 66.4%, rgba(255, 255, 255, 0.6) 66.7%, transparent 68%),
+    linear-gradient(90deg, transparent 49.7%, rgba(255, 255, 255, 0.55) 49.85%, rgba(96, 72, 34, 0.22) 50.05%, transparent 51.4%),
+    linear-gradient(100deg, rgba(120, 88, 40, 0.16), transparent 12%, transparent 86%, rgba(120, 88, 40, 0.2)),
+    var(--fibre),
+    #efe4c9;
+  background-blend-mode: normal, normal, normal, multiply, multiply, normal;
+}
+.nt-paper time {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 0.86em;
+  text-align: right;
+}
+.nt-paper h3 {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 5px;
+}
+/* Where somebody put a mug down */
+.nt-cup {
+  position: absolute;
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 52% 49%, rgba(118, 70, 22, 0.08) 0 50%, rgba(118, 70, 22, 0.13) 56%, rgba(104, 58, 14, 0.42) 63%, rgba(118, 70, 22, 0.1) 65%, transparent 68%);
+  mask: conic-gradient(from 40deg, #000 0 62%, rgba(0, 0, 0, 0.25) 74%, rgba(0, 0, 0, 0.55) 90%, #000);
+  mix-blend-mode: multiply;
+}
+
+/* ---------- Sticky ---------- */
+.nt-sticky {
+  --ink: #23242e;
+  width: 330px;
+  font: var(--weight) 25px/1.3 var(--hand);
+}
+.nt-sticky .nt-sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: 320px;
+  padding: 44px 28px 24px 30px;
+  border-radius: 1px 2px 64px 3px / 1px 2px 14px 3px;
+  background:
+    radial-gradient(130% 60% at 100% 100%, rgba(255, 250, 190, 0.85), rgba(150, 112, 0, 0.2) 26%, transparent 40%),
+    linear-gradient(180deg, rgba(140, 104, 0, 0.26), rgba(140, 104, 0, 0.1) 11%, transparent 15%),
+    var(--fibre),
+    linear-gradient(170deg, #f5d850, #f9e67c 60%, #f2d552);
+  background-blend-mode: normal, multiply, soft-light, normal;
+}
+.nt-sticky .nt-body {
+  flex: 1;
+}
+.nt-sticky time {
+  font-size: 0.7em;
+}
+
+/* ---------- Child's drawing ---------- */
+.nt-drawing {
+  width: 460px;
+  font: var(--weight) 22px/1.42 var(--hand);
+}
+.nt-drawing .nt-sheet {
+  padding: 26px 24px 20px;
+  background:
+    linear-gradient(90deg, transparent 49.7%, rgba(255, 255, 255, 0.7) 49.9%, rgba(70, 70, 90, 0.2) 50.1%, transparent 51.2%),
+    repeating-linear-gradient(0deg, rgba(76, 132, 200, 0.32) 0 1px, transparent 1px 20px),
+    repeating-linear-gradient(90deg, rgba(76, 132, 200, 0.32) 0 1px, transparent 1px 20px),
+    var(--fibre),
+    #f6f4ec;
+  background-blend-mode: normal, normal, normal, multiply, normal;
+}
+.nt-crayon {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+}
+.nt-drawing .nt-body span {
+  display: inline-block;
+}
+.nt-drawing footer {
+  margin-top: 6px;
+  color: #c0392b;
+  font-size: 1em;
+}
+
+/* ---------- Printout, tractor holes and all ---------- */
+.nt-printout {
+  --ink: #3b423c;
+  --row: 24px;
+  width: 480px;
+  font: 500 16px/var(--row) Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  letter-spacing: -0.02em;
+}
+.nt-printout .nt-sheet {
+  padding: 24px 46px;
+  background:
+    linear-gradient(90deg, transparent 31px, rgba(70, 80, 70, 0.4) 31px 32px, transparent 32px calc(100% - 32px), rgba(70, 80, 70, 0.4) calc(100% - 32px) calc(100% - 31px), transparent calc(100% - 31px)),
+    linear-gradient(90deg, #f1f0e6 31px, transparent 31px calc(100% - 31px), #f1f0e6 calc(100% - 31px)),
+    repeating-linear-gradient(180deg, transparent 0 48px, rgba(120, 178, 122, 0.3) 48px 96px),
+    var(--fibre),
+    #f1f0e6;
+  background-blend-mode: normal, multiply, normal, multiply, normal;
+  /* Holes for the tractor. `fitNote` rounds the page up to whole rows, so none is cut in half */
+  mask:
+    radial-gradient(circle 5.500px at 16px 12px, transparent 97%, #000) 0 0 / 50% 24px repeat-y,
+    radial-gradient(circle 5.500px at calc(100% - 16px) 12px, transparent 97%, #000) 100% 0 / 50% 24px repeat-y;
+}
+.nt-printout h3 {
+  margin: 0;
+  font-size: 1.12em;
+  line-height: var(--row);
+}
+.nt-printout .nt-meta {
+  margin-bottom: var(--row);
+  padding-bottom: 0;
+  opacity: 0.8;
+}
+.nt-printout .nt-body {
+  line-height: 1.5;
+}
+.nt-printout p + p {
+  margin-top: var(--row);
+}
+
+/* ---------- Datapad ---------- */
+.nt-datapad {
+  --lit: #ffbd6b;
+  --deep: #1b1004;
+  width: 452px;
+  color: var(--lit);
+  font: 500 18px/1.42 var(--font-ui);
+}
+.nt-datapad.green {
+  --lit: #8effb8;
+  --deep: #04170d;
+}
+.nt-shell {
+  position: relative;
+  padding: 26px 26px 14px;
+  border-radius: 26px;
+  background: linear-gradient(160deg, #454c4f, #2a2f31 22%, #1f2325 80%, #15181a);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.28), inset 0 -3px 5px rgba(0, 0, 0, 0.6), inset 0 0 0 5px rgba(12, 14, 15, 0.45);
+}
+/* Screws */
+.nt-shell > i {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: linear-gradient(48deg, transparent 43%, #121516 43% 57%, transparent 57%), radial-gradient(circle at 40% 32%, #8c9599, #454c50);
+}
+.nt-shell > i:nth-child(1) { left: 12px; top: 12px; }
+.nt-shell > i:nth-child(2) { right: 12px; top: 12px; transform: rotate(38deg); }
+.nt-shell > i:nth-child(3) { left: 12px; bottom: 12px; transform: rotate(71deg); }
+.nt-shell > i:nth-child(4) { right: 12px; bottom: 12px; transform: rotate(-20deg); }
+.nt-datapad .nt-sheet {
+  position: relative;
+  overflow: hidden;
+  padding: 16px 20px 20px;
+  border-radius: 9px;
+  background:
+    linear-gradient(118deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03) 30%, transparent 30.5%),
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.2) 0 1px, transparent 1px 3px),
+    radial-gradient(120% 100% at 50% 40%, color-mix(in srgb, var(--lit) 15%, var(--deep)), var(--deep));
+  box-shadow: inset 0 0 0 2px #0a0c0d, inset 0 3px 14px rgba(0, 0, 0, 0.75);
+  text-shadow: 0 0 9px color-mix(in srgb, var(--lit) 45%, transparent);
+}
+.nt-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 0.86em;
+}
+.nt-datapad .nt-meta {
+  margin-bottom: 12px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid color-mix(in srgb, var(--lit) 40%, transparent);
+}
+.nt-keys {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 12px;
+}
+.nt-keys b {
+  width: 46px;
+  height: 11px;
+  border-radius: 4px;
+  background: linear-gradient(#4d5559, #2c3235);
+  box-shadow: 0 2px 0 #101314, inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.nt-keys b:nth-child(2) {
+  background: linear-gradient(#c98a3f, #8d5a20);
+}
+
+/* ---------- Tape ---------- */
+.nt-recording {
+  --ink: #2f2c28;
+  width: 440px;
+}
+.nt-tape {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 380px;
+  margin: 0 auto;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.45));
+}
+.nt-tape-title {
+  position: absolute;
+  z-index: 2;
+  left: 62px;
+  top: 19px;
+  width: 316px;
+  overflow: hidden;
+  color: #26304a;
+  font: var(--weight) 23px/1.25 var(--hand);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nt-reel {
+  animation: nt-reel 5s linear infinite;
+}
+@keyframes nt-reel {
+  to { transform: rotate(360deg); }
+}
+.nt-recording .nt-sheet {
+  margin-top: -34px;
+  padding: 50px 28px 22px;
+  background: var(--fibre), #ece7d8;
+  background-blend-mode: multiply, normal;
+  font-size: 18px;
+}
+.nt-recording .nt-meta {
+  margin-bottom: 9px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(47, 44, 40, 0.35);
+}
+.nt-recording .nt-body p + p {
+  margin-top: 0.36em;
+}
+.nt-recording .nt-body b {
+  margin-right: 3px;
+  color: #9a4316;
+}
+.nt-aside {
+  color: #6b655b;
+  font-style: italic;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nt-reel { animation: none; }
+}
+
+/* ---------- In play: held at the left, well clear of the crosshair ---------- */
+.ph-note {
+  position: absolute;
+  left: 34px;
+  top: 124px;
+  bottom: 236px;
+  width: 484px;
+  pointer-events: none;
+}
+.ph-note .nt {
+  transform-origin: 20% 100%;
+  animation: nt-lift 0.26s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+@keyframes nt-lift {
+  from { opacity: 0; transform: translate(-60px, 50px) rotate(-9deg); }
+}
+.ph-note-key {
+  display: inline-block;
+  margin: 14px 0 0 6px;
+  padding: 5px 12px 6px;
+  background: var(--ink);
+  color: #eef0ec;
+}
+/* The sheet takes the place of the buttons, and the radio moves under the minimap */
+.ph.reading .ph-tools { visibility: hidden; }
+.ph.reading .ph-radio { left: auto; right: 24px; top: 320px; bottom: auto; }
+
+/* ---------- The box they are kept in: notes tab of the deck menu ---------- */
+.ns {
+  display: grid;
+  grid-template-columns: 1fr 500px;
+  gap: 44px;
+  height: 100%;
+}
+.ns-list {
+  overflow-y: auto;
+  min-height: 0;
+  padding: 4px 14px 24px 4px;
+}
+.ns-list section + section {
+  margin-top: 30px;
+}
+.ns-list h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 14px;
+  font: 700 29px/1 var(--font-display);
+}
+.ns-list h3 small {
+  color: var(--dim);
+  font: 500 17px var(--font-ui);
+}
+.ns-list h3 .all {
+  color: var(--green);
+}
+.ns-slips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+  gap: 18px;
+  list-style: none;
+}
+.menu .ns-slip {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 100%;
+  height: 116px;
+  padding: 14px 14px 10px;
+  border-radius: 2px;
+  color: #26304a;
+  text-align: left;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.5), 0 8px 14px rgba(0, 0, 0, 0.35);
+  transition: transform 0.14s ease-out, filter 0.14s ease-out;
+}
+/* Laid out by hand: neat, not straight */
+.ns-slips li:nth-child(3n + 1) .ns-slip { transform: rotate(-1.1deg); }
+.ns-slips li:nth-child(3n + 2) .ns-slip { transform: rotate(0.7deg); }
+.ns-slips li:nth-child(4n + 3) .ns-slip { transform: rotate(-0.4deg); }
+.menu button.ns-slip:hover {
+  filter: brightness(1.08);
+  transform: translateY(-4px);
+}
+.menu button.ns-slip[aria-pressed='true'] {
+  outline: 3px solid var(--amber);
+  outline-offset: 3px;
+}
+.ns-slip b {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.ns-slip span {
+  font-size: 15px;
+  opacity: 0.75;
+}
+.menu .ns-paper { background: linear-gradient(180deg, transparent 49.5%, rgba(255, 255, 255, 0.6) 50%, rgba(96, 72, 34, 0.25) 50.8%, transparent 53%), #e8dcc0; }
+.menu .ns-sticky { border-radius: 1px 1px 30px 2px / 1px 1px 8px 2px; background: linear-gradient(180deg, rgba(140, 104, 0, 0.24), transparent 15%), #f6db5c; }
+.menu .ns-drawing { background: repeating-linear-gradient(0deg, rgba(76, 132, 200, 0.28) 0 1px, transparent 1px 14px), repeating-linear-gradient(90deg, rgba(76, 132, 200, 0.28) 0 1px, transparent 1px 14px), #f3f1e8; }
+.menu .ns-printout { padding-left: 28px; background: radial-gradient(circle 3.500px at 13px 9px, #14181a 90%, transparent) 0 0 / 26px 18px repeat-y, repeating-linear-gradient(180deg, #eeeee2 0 18px, #d9e7d3 18px 36px); }
+.menu .ns-datapad { border-radius: 10px; border: 7px solid #30373a; padding: 9px 11px 6px; color: #ffbd6b; background: radial-gradient(120% 100% at 50% 40%, #3b2509, #1b1004); }
+.menu .ns-datapad.green { color: #8effb8; background: radial-gradient(120% 100% at 50% 40%, #0d3220, #04170d); }
+.menu .ns-recording { border-radius: 7px; color: #26304a; border: 9px solid #333a3d; padding: 9px 11px 6px; background: linear-gradient(180deg, transparent 80%, #cf6a32 80% 89%, #e2a23a 89%), #ece2c8; }
+.menu .ns-recording span { padding-bottom: 16px; }
+.menu .ns-blank {
+  justify-content: flex-end;
+  color: var(--dim);
+  background: rgba(238, 240, 236, 0.035);
+  box-shadow: inset 0 0 0 1px rgba(238, 240, 236, 0.17);
+}
+.ns-none {
+  color: var(--dim);
+}
+.ns-read {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ns-slot {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 0 0 16px;
+}
+.ns-slot .nt {
+  animation: nt-lift 0.26s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.ns-where {
+  padding: 22px 0 0 6px;
+  color: var(--dim);
+}
+.ns-empty {
+  margin: auto 20px;
+}
+.ns-empty h2 {
+  margin-bottom: 12px;
+  font-size: 34px;
+}
+.ns-empty p {
+  color: #c9cec8;
+  font-size: 19px;
+  line-height: 1.45;
+}

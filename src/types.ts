@@ -199,6 +199,15 @@ export interface PropPromptInfo {
   worldPos: [number, number, number];
 }
 
+export interface InteractPrompt {
+  kind: 'sentry' | 'prop' | 'note';
+  /** What the key does, as a sentence */
+  label: string;
+  /** False while a prop is running or recharging; `wait` then says for how long */
+  ready: boolean;
+  wait?: string;
+}
+
 export interface BuildPlacementPreview {
   valid: boolean;
   mount: MountKind;
@@ -376,7 +385,10 @@ export interface HudSnapshot {
   /** What the coming (or current) wave brings, biggest threat last */
   nextWave: { title: string; entries: Array<{ species: AlienSpeciesId; count: number }>; gates: number[] } | null;
   /** A sentry in reach that could use a fresh magazine */
-  rearmReady: boolean;
+  /** The one thing the interact key would act on now */
+  interact: InteractPrompt | null;
+  /** The note in Patch's hand */
+  openNote: { map: MapId; id: string } | null;
   /** Wave the player can go back to after losing the core */
   retryWave: number | null;
   sentries: Array<{ id: number; tier: number; ammo: number; max: number; reload: number; firing: boolean }>;
@@ -472,7 +484,6 @@ export interface HudSnapshot {
   unlockedWings?: WingId[];
   cryoWingUnlocked?: boolean;
   activeRadio?: RadioMessage | null;
-  nearbyProp?: PropPromptInfo | null;
   patchMood?: PatchMood;
   shutterClosed?: boolean;
   // Campaign / 8-sector ship staging telemetry

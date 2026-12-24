@@ -610,6 +610,37 @@ const RECIPES = {
       },
       2
     ),
+
+  // A sheet picked up: it buckles in a few places, each a run of tiny snaps, and the hand slides over it
+  paper: (sr: number, rng: Rng): Take =>
+    close(sr, rng, 0.62, (t) => {
+      hiss(t, { at: 0, lo: 1800, hi: 7500, attack: 0.05, hold: 0.09, decay: 0.05, level: 0.16 });
+      for (const [from, to, n, level] of [[0.02, 0.13, 26, 0.5], [0.17, 0.25, 14, 0.75], [0.31, 0.46, 18, 0.35]]) {
+        for (let i = 0; i < n; i++) {
+          const lo = between(rng, 1100, 3600);
+          burst(t, { at: between(rng, from, to), lo, hi: lo * between(rng, 2, 3.4), decay: between(rng, 0.0008, 0.0045), level: level * between(rng, 0.25, 1) });
+        }
+      }
+      burst(t, { at: 0.18, lo: 420, hi: 1900, decay: 0.012, level: 0.28 });
+    }),
+
+  // The one stiff button on a rugged datapad, down and up
+  datapad: (sr: number, rng: Rng): Take =>
+    close(sr, rng, 0.24, (t) => {
+      burst(t, { lo: 1900, hi: 9000, decay: 0.0016, level: 1 });
+      struck(t, { lo: 1300, hi: 5200, modes: 6, decay: 0.009, level: 0.5 });
+      burst(t, { at: 0.085, lo: 2600, hi: 10000, decay: 0.0012, level: 0.5 });
+      struck(t, { at: 0.085, lo: 1900, hi: 6400, modes: 5, decay: 0.006, level: 0.24 });
+    }),
+
+  // Play pressed on an old recorder: lid, key, and the tape taking up its slack
+  cassette: (sr: number, rng: Rng): Take =>
+    close(sr, rng, 0.8, (t) => {
+      clack(t, 0, 0.4, 1.3);
+      clack(t, 0.16, 0.9, 1.7);
+      hiss(t, { at: 0.2, lo: 700, hi: 5200, attack: 0.08, hold: 0.22, decay: 0.05, level: 0.05 });
+      for (let i = 0; i < 5; i++) burst(t, { at: 0.24 + i * 0.075 + between(rng, 0, 0.008), lo: 900, hi: 3800, decay: 0.003, level: 0.1 });
+    }),
 } satisfies Record<string, (sr: number, rng: Rng) => Take>;
 
 export type SoundName = keyof typeof RECIPES;

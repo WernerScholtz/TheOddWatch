@@ -22,12 +22,15 @@ import { sectorGates } from '../game/spawnGates';
 import { type HiveBreaches, buildHiveBreaches } from './hiveBreach';
 import { buildSectorDressing } from './sectorDressing';
 import { buildSectorLamps } from './sectorLamps';
+import { type NoteSpot, noteSpots } from './noteSpots';
 
 export interface SectorDungeonVisuals extends DungeonVisuals {
   sector: SectorDef;
   spaceExterior: SpaceExteriorSystem;
   /** Wall points that leak steam */
   steamVents: Array<{ x: number; y: number; z: number; nx: number; nz: number }>;
+  /** Where the crew's notes lie; the texts are in game/notes */
+  notes: NoteSpot[];
   /** Alert level (0 calm .. 1 red alert) and whether aliens are still on their way through the breaches (0..1) */
   setAlert: (alert: number, activity: number) => void;
   /** The gates the aliens come through: their state, and everything solid about them */
@@ -793,6 +796,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     sector,
     spaceExterior,
     steamVents: dressing.vents,
+    notes: noteSpots(sector, terrain),
     setAlert: (alert, activity) => {
       alertLevel = alert;
       breachActivity = activity;

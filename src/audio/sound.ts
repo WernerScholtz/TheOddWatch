@@ -1,3 +1,4 @@
+import type { NoteKind } from '../game/notes';
 import type { WeaponId } from '../types';
 import type { SoundName } from './gunfire';
 import { MusicEngine, type MusicScene, type MusicStinger } from './music';
@@ -1585,6 +1586,14 @@ export class SoundEngine {
     if (!out) return;
     this.oscAt(out.in, 0, 720, 520, 0.045, 'sine', 0.075, 0.002);
     this.noiseAt(out.in, 'pink', 0, 0.025, 3200, 1800, 2.2, 'bandpass', 0.045, 0.001);
+  }
+
+  /** Patch picks up something to read, or puts it back */
+  public playNote(kind: NoteKind, open: boolean): void {
+    if (!this.canPlay('note', 60, true)) return;
+    const [name, gain, rate]: [SoundName, number, number] =
+      kind === 'datapad' ? ['datapad', 0.24, 1] : kind === 'recording' ? ['cassette', 0.34, 1] : ['paper', 0.3, kind === 'sticky' ? 1.22 : kind === 'printout' ? 0.86 : 1];
+    this.playTake(name, this.getSpatial(undefined, 0.04), open ? gain : gain * 0.6, { rate: open ? rate : rate * 1.12, ui: true });
   }
 
   public playDroneHatch(pos?: AudioPos): void {

@@ -1,5 +1,6 @@
 import type { HudSnapshot, MapSummaryHud, SectorId, SectorSummaryHud } from '../types';
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from '../game/data';
+import { foundOn, notesOf } from '../game/notes';
 import { DIFFICULTIES, DIFFICULTY_MAP } from '../game/difficulty';
 import { renderPatchPortrait, renderSolarisPortrait } from './portraits';
 import { iconImg } from './playHud';
@@ -112,6 +113,7 @@ export function deckPlanMarkup(snap: HudSnapshot, all: SectorSummaryHud[], sel: 
   const facts = [
     sel.maps.length > 1 ? '' : `${sel.waveCount} waves`,
     sel.maps.length > 1 || sel.savedTowers === 0 ? '' : `${defenses(sel.savedTowers)} still standing`,
+    notesOf(sel.mapId).length > 0 ? `${foundOn(sel.mapId)} of ${notesOf(sel.mapId).length} crew notes found` : '',
     map && map.endlessBest > 0 ? `endless record wave ${map.endlessBest}` : '',
   ].filter(Boolean);
   return `

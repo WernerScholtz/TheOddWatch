@@ -11,6 +11,7 @@ import type {
   ComputedModifiers,
   GameMode,
   HudSnapshot,
+  InteractPrompt,
   MinimapSnapshot,
   DefenseMark,
   MountKind,
@@ -22,6 +23,7 @@ import type {
   TowerType,
   WeaponId,
   WingId,
+  PropPromptInfo,
 } from '../types';
 import { defenseGroup, drawDefenseOverlay, isBarricadeDamaged } from '../ui/defenseMarks';
 import { drawAlienMark, drawCoreMark, drawGateMark, drawPatchMark, gatesInOrder } from '../ui/mapMarks';
@@ -52,6 +54,9 @@ import {
   type SectorDef,
 } from './sectors';
 import { MAPS, MAP_MAP, mapsOf, placeName } from './maps';
+import { type CrewNote, type NoteKind, findNote, isFound, markFound } from './notes';
+import { CrewNotes } from '../entities/crewNotes';
+import type { NoteSpot } from '../world/noteSpots';
 import { UpgradeState } from './upgrades';
 import {
   RadioQueueController,
@@ -180,6 +185,13 @@ const CRUSHER_MAX_DROP = 13;
 /** How close to the core's middle the vortex takes an alien: the edge of the dais, before it can walk into the machine */
 const CORE_REACH = 5.2;
 
+/** Metres from which Patch can read a note */
+const NOTE_REACH = 2.4;
+
+type InteractTarget = { kind: 'sentry'; tower: TowerEntity } | { kind: 'prop'; prop: PropPromptInfo } | { kind: 'note'; note: CrewNote; spot: NoteSpot };
+/** One name per thing, to tell whether the target changed */
+const interactId = (t: InteractTarget | null): string => (!t ? '' : t.kind === 'sentry' ? `s${t.tower.id}` : t.kind === 'prop' ? `p${t.prop.id}` : `n${t.spot.id}`);
+
 const OVERLAY_FONT = "'DIN Condensed', 'Bahnschrift Condensed', 'Bahnschrift', 'Arial Narrow', sans-serif";
 
 export class XenocryptEngine {
@@ -287,6 +299,12 @@ export class XenocryptEngine {
   private keyCaptureActive = false;
   private intentionalPointerUnlock = false;
   private lastPauseToggleTime = 0;
+  private readonly crewNotes = new CrewNotes();
+  /** What the interact key would act on, worked out every frame */
+  private interactTarget: InteractTarget | null = null;
+  /** The note in Patch's hand, and where it was picked up */
+  private openNote: { note: CrewNote; spot: NoteSpot } | null = null;
+  private noteClosedAt = -Infinity;
   public settings: GameSettings = loadSettings();
   private onHudUpdate: (snap: HudSnapshot) => void;
   private rafId = 0;
@@ -363,6 +381,8 @@ export class XenocryptEngine {
   private acidProjMatCache = new Map<GooEffectKind, THREE.MeshPhysicalMaterial>();
   private tmpOverlayProj = new THREE.Vector3();
   private tmpMove = new THREE.Vector3();
+  private tmpInteract = new THREE.Vector3();
+  private tmpInteractDir = new THREE.Vector3();
   private tmpFwd = new THREE.Vector3();
   private tmpRight = new THREE.Vector3();
   private tmpCenterNdc = new THREE.Vector2(0, 0);
@@ -640,6 +660,8 @@ export class XenocryptEngine {
     this.scene.add(this.playerRig.root);
 
     this.gameplayGroup.name = 'GameplayEntities';
+    this.gameplayGroup.add(this.crewNotes.group);
+    this.crewNotes.place(this.activeSector.mapId, this.sectorDungeon.notes);
     this.scene.add(this.gameplayGroup);
     this.scene.add(this.laserSights.group, this.casings.mesh);
     this.launchTraps = this.createLaunchTraps();
@@ -888,6 +910,28 @@ export class XenocryptEngine {
       /** Straight to one map, retired or not; it also becomes the chosen map of its sector */
       deployToMap: (id: MapId) => this.deployToMap(id),
       listMaps: () => MAPS.map((m) => `${m.mapId} (${m.id}): ${m.mapName}, ${m.cols} x ${m.rows}, ${m.waves.length} waves${m.retired ? ', retired' : ''}`),
+      /** Every note of this map: where it lies, and whether Patch can stand near enough to read it */
+      notes: () =>
+        this.crewNotes.spots.map((n) => {
+          const [col, row] = this.sWorldToGrid(n.x, n.z);
+          return { id: n.id, title: findNote(this.activeSector.mapId, n.id)?.title, tile: [col, row], y: +n.y.toFixed(2), reachable: this.noteStand(n) !== null, found: isFound(this.activeSector.mapId, n.id) };
+        }),
+      /** Puts Patch in front of a note, facing it; `open` also reads it */
+      gotoNote: (id: string, open = false) => {
+        const spot = this.crewNotes.spots.find((n) => n.id === id);
+        const at = spot && this.noteStand(spot);
+        const note = findNote(this.activeSector.mapId, id);
+        if (!spot || !at || !note) return false;
+        this.camYaw = Math.atan2(at.x - spot.x, at.z - spot.z);
+        this.playerYaw = this.camYaw + Math.PI;
+        this.camPitch = spot.nx === undefined ? 0.3 : 0.1;
+        // The camera looks past Patch's shoulder, so one step to the left puts the note under the crosshair
+        const left = at.clone().add(new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw)).multiplyScalar(0.8));
+        this.playerPos.copy(this.terrain.isWalkable(left.x, left.z) ? left.setY(this.terrain.heightAt(left.x, left.z)) : at);
+        this.snapCameraNextFrame = true;
+        if (open) this.readNote(note, spot);
+        return true;
+      },
       openStagingMenu: () => this.openStagingMenu(),
       setShowcaseUnlockAllSectors: (u: boolean) => this.setShowcaseUnlockAllSectors(u),
       saveGame: () => this.saveGame(),
@@ -1548,6 +1592,9 @@ export class XenocryptEngine {
     this.sectorDungeon = buildSectorDungeon(this.tex, nextSector);
     this.dungeon = this.sectorDungeon;
     this.gateKey = '';
+    this.openNote = null;
+    this.interactTarget = null;
+    this.crewNotes.place(nextSector.mapId, this.sectorDungeon.notes);
     this.applySectorMood();
     this.scene.add(this.dungeon.group);
 
@@ -3385,14 +3432,131 @@ export class XenocryptEngine {
     this.cargoDropPrevBottomY = currBottomY;
   }
 
-  private tryInteractNearestProp(): void {
-    const nearest = this.shipProps.getNearestProp(this.playerPos.x, this.playerPos.z, 5.6, ['airlock', 'atrium', 'cryo']);
-    if (!nearest) return;
-    if (!nearest.ready) {
-      this.sound.playError();
+  /**
+   * Picks what the interact key acts on: of everything in reach, the thing nearest the crosshair. The prompt
+   * names it, so a press never does anything else. Props that are still recharging only show without a rival.
+   */
+  private updateInteractTarget(): void {
+    const held = interactId(this.interactTarget);
+    this.interactTarget = null;
+    if (this.gameOver || this.victory || this.playerDownTimer > 0) return;
+    const p = this.playerPos;
+    let bestScore = Infinity;
+    const offer = (target: InteractTarget, x: number, y: number, z: number, handicap = 0): void => {
+      const to = this.tmpInteract.set(x, y, z);
+      // The large map has no crosshair of Patch's own: there it is simply the nearest
+      const off = this.tacticalCam ? Math.hypot(x - p.x, z - p.z) * 0.1 : to.sub(this.camera.position).angleTo(this.camera.getWorldDirection(this.tmpInteractDir));
+      // Two things side by side must not take turns while the crosshair rests between them
+      const score = off + handicap - (interactId(target) === held ? 0.05 : 0);
+      if (score >= bestScore) return;
+      bestScore = score;
+      this.interactTarget = target;
+    };
+
+    for (const tw of this.towers) {
+      if (tw.type !== 'sentry' || (tw.reloadTimer <= 0 && tw.ammo > tw.ammoMax * 0.85)) continue;
+      if (Math.hypot(tw.pos.x - p.x, tw.pos.z - p.z) < 4.2 && Math.abs(tw.pos.y - p.y) < 2.5) offer({ kind: 'sentry', tower: tw }, tw.pos.x, tw.pos.y + 1.2, tw.pos.z);
+    }
+
+    const prop = this.shipProps.getNearestProp(p.x, p.z, 5.6, ['airlock', 'atrium', 'cryo']);
+    if (prop) offer({ kind: 'prop', prop }, prop.worldPos[0], prop.worldPos[1] - 0.7, prop.worldPos[2], prop.ready ? 0 : 10);
+
+    if (this.tacticalCam) return;
+    const look = this.camera.getWorldDirection(this.tmpInteractDir);
+    const ahead = Math.hypot(look.x, look.z) || 1;
+    for (const spot of this.crewNotes.spots) {
+      const dx = spot.x - p.x;
+      const dz = spot.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > NOTE_REACH || Math.abs(spot.y - p.y) > 2.6) continue;
+      // Underfoot counts as looked at; anything else has to be in front of Patch
+      if (d > 0.8 && (dx * look.x + dz * look.z) / (d * ahead) < 0.35) continue;
+      const out = 0.4;
+      if (!this.terrain.hasLineOfSight(p.x, p.y + 1.2, p.z, spot.x + (spot.nx ?? 0) * out, spot.y + 0.3, spot.z + (spot.nz ?? 0) * out)) continue;
+      const note = findNote(this.activeSector.mapId, spot.id);
+      if (note) offer({ kind: 'note', note, spot }, spot.x, spot.y, spot.z);
+    }
+  }
+
+  /** A spot on the deck from which a note can be read, or null: then it is out of the player's reach */
+  private noteStand(spot: NoteSpot): THREE.Vector3 | null {
+    const from = spot.nx === undefined ? 0 : Math.atan2(spot.nx, spot.nz ?? 0);
+    let best: THREE.Vector3 | null = null;
+    let room = 0;
+    for (let i = 0; i < 12; i++) {
+      const a = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6);
+      const [sx, sz] = [Math.sin(a), Math.cos(a)];
+      const x = spot.x + sx * 1.8;
+      const z = spot.z + sz * 1.8;
+      if (!this.terrain.isWalkable(x, z)) continue;
+      const y = this.terrain.heightAt(x, z);
+      if (Math.abs(spot.y - y) > 2.6 || !this.terrain.hasLineOfSight(x, y + 1.2, z, spot.x + sx * 0.4, spot.y + 0.3, spot.z + sz * 0.4)) continue;
+      // Of all sides, the one with most room behind for the camera; for a note on a wall, straight in front if that has enough
+      const behind = Math.min(6, this.terrain.raycast(x, y + 1.6, z, sx, 0, sz, 6)?.dist ?? 6);
+      if (behind > room + 0.01) {
+        room = behind;
+        best = new THREE.Vector3(x, y, z);
+      }
+      if (room >= 5.9) break;
+    }
+    return best;
+  }
+
+  private interactPrompt(): InteractPrompt | null {
+    const t = this.interactTarget;
+    if (!t || this.openNote || this.mode !== 'play') return null;
+    if (t.kind === 'sentry') return { kind: 'sentry', label: "Swap the sentry's magazine", ready: true };
+    if (t.kind === 'note') return { kind: 'note', label: `Read: ${t.note.title}`, ready: true };
+    const { label, ready, activeRemaining, cooldownRemaining } = t.prop;
+    return {
+      kind: 'prop',
+      label: label.charAt(0).toUpperCase() + label.slice(1).toLowerCase(),
+      ready,
+      wait: activeRemaining > 0.05 ? `running, ${Math.ceil(activeRemaining)} s` : `ready in ${Math.ceil(cooldownRemaining)} s`,
+    };
+  }
+
+  private interact(): void {
+    if (this.openNote) {
+      this.closeNote();
       return;
     }
-    this.triggerPropById(nearest.id);
+    this.updateInteractTarget();
+    const t = this.interactTarget;
+    if (!t) return;
+    if (t.kind === 'sentry') this.rearmSentry(t.tower);
+    else if (t.kind === 'note') this.readNote(t.note, t.spot);
+    else if (t.prop.ready) this.triggerPropById(t.prop.id);
+    else this.sound.playError();
+  }
+
+  private readNote(note: CrewNote, spot: NoteSpot): void {
+    this.openNote = { note, spot };
+    markFound(this.activeSector.mapId, note.id);
+    this.sound.playNote(note.kind, true);
+    this.emitHud();
+  }
+
+  /** For the notes tab, where nothing is picked up in the world */
+  public playNoteSound(kind: NoteKind): void {
+    this.sound.unlock();
+    this.sound.playNote(kind, true);
+  }
+
+  private closeNote(): void {
+    if (!this.openNote) return;
+    this.sound.playNote(this.openNote.note.kind, false);
+    this.openNote = null;
+    this.noteClosedAt = performance.now();
+    this.emitHud();
+  }
+
+  /** The game goes on while Patch reads, so the note drops as soon as he is busy with something else */
+  private updateOpenNote(): void {
+    if (!this.openNote) return;
+    const { spot } = this.openNote;
+    const away = Math.hypot(spot.x - this.playerPos.x, spot.z - this.playerPos.z) > NOTE_REACH + 1.2;
+    if (away || this.mode !== 'play' || this.tacticalCam || this.playerDownTimer > 0 || this.gameOver || this.victory || this.director.active) this.closeNote();
   }
 
   public isWeaponUnlocked(id: WeaponId): boolean {
@@ -4081,7 +4245,10 @@ export class XenocryptEngine {
       !this.tacticalCam &&
       document.hasFocus()
     ) {
-      this.pauseGame();
+      // Escape puts a note back first. The browser frees the pointer on the same press, before or after telling us of the key
+      if (this.openNote) this.closeNote();
+      else if (performance.now() - this.noteClosedAt > 400) this.pauseGame();
+      else this.emitHud();
       return;
     }
     this.emitHud();
@@ -4108,6 +4275,10 @@ export class XenocryptEngine {
     if (e.code === 'Escape') {
       e.preventDefault();
       if (performance.now() - this.lastPauseToggleTime < 120) return;
+      if (this.openNote && !this.paused) {
+        this.closeNote();
+        return;
+      }
       if (this.paused) {
         this.resumeGame();
       } else if (this.mode === 'play' && !this.gameOver && !this.victory) {
@@ -4161,9 +4332,7 @@ export class XenocryptEngine {
     if (e.code === kb.tacticalCam) this.toggleTacticalCam();
     if (e.code === kb.lockAim) this.requestPointerLock();
     if (e.code === kb.upgrade && !e.repeat) this.upgradeAimedTower();
-    if (e.code === kb.interact) {
-      if (!this.tryRearmSentry()) this.tryInteractNearestProp();
-    }
+    if (e.code === kb.interact && !e.repeat) this.interact();
     // Never sells outright: the player aims first, then clicks
     if (e.code === kb.salvage && !e.repeat) this.toggleRemoveMode();
     if (e.code === kb.jump && !e.repeat) {
@@ -4806,6 +4975,7 @@ export class XenocryptEngine {
       }
       this.updateTitleCamera();
     } else if (this.mode === 'play' && this.director.active) {
+      this.interactTarget = null;
       this.holdPlayer(dt);
       this.director.update(dt, this.camera);
       this.dungeon.raftersGroup.visible = this.camera.position.y < this.activeSector.ceilingHeight - 0.8;
@@ -4814,7 +4984,10 @@ export class XenocryptEngine {
       this.updateBuildGhost();
       this.updateAimedTower();
       this.updateGameplayCamera(dt);
+      this.updateInteractTarget();
     }
+    this.updateOpenNote();
+    if (this.mode === 'play') this.crewNotes.update(dt, this.elapsed, this.camera.position, !this.openNote && this.interactTarget?.kind === 'note' ? this.interactTarget.spot.id : null);
 
     this.camera.updateMatrixWorld();
     const ce = this.camera.matrixWorld.elements;
@@ -6767,28 +6940,10 @@ export class XenocryptEngine {
   }
 
   /** Hand-loading a magazine next to the gun is much faster than the automatic feed */
-  private sentryInReach(): TowerEntity | null {
-    const p = this.playerPos;
-    let best: TowerEntity | null = null;
-    let bestD = 4.2;
-    for (const tw of this.towers) {
-      if (tw.type !== 'sentry' || (tw.reloadTimer <= 0 && tw.ammo > tw.ammoMax * 0.85)) continue;
-      const d = Math.hypot(tw.pos.x - p.x, tw.pos.z - p.z);
-      if (d < bestD && Math.abs(tw.pos.y - p.y) < 2.5) {
-        best = tw;
-        bestD = d;
-      }
-    }
-    return best;
-  }
-
-  private tryRearmSentry(): boolean {
-    const best = this.sentryInReach();
-    if (!best) return false;
-    this.finishSentryReload(best);
-    this.spawnShockwave(best.pos.x, best.pos.y + 0.2, best.pos.z, 2.2, '#ffd166', 0.3);
-    this.floatingTexts.push({ worldPos: best.pos.clone().setY(best.pos.y + 2.8), text: 'RELOADED', color: '#8dffb0', life: 0, maxLife: 0.9, crit: true });
-    return true;
+  private rearmSentry(tw: TowerEntity): void {
+    this.finishSentryReload(tw);
+    this.spawnShockwave(tw.pos.x, tw.pos.y + 0.2, tw.pos.z, 2.2, '#ffd166', 0.3);
+    this.floatingTexts.push({ worldPos: tw.pos.clone().setY(tw.pos.y + 2.8), text: 'RELOADED', color: '#8dffb0', life: 0, maxLife: 0.9, crit: true });
   }
 
   private ejectCasing(tw: TowerEntity): void {
@@ -10253,10 +10408,6 @@ export class XenocryptEngine {
 
     const boss = this.aliens.find((a) => !a.dead && a.species === 'matriarch');
     const storyActInfo = getStoryActForWave(this.wave, this.cryoWingUnlocked);
-    const nearbyProp =
-      this.mode === 'play'
-        ? this.shipProps.getNearestProp(this.playerPos.x, this.playerPos.z, 5.6, ['airlock', 'atrium', 'cryo'])
-        : null;
     return {
       mode: this.mode,
       wave: this.activeSectorWave,
@@ -10339,7 +10490,8 @@ export class XenocryptEngine {
       grenadeReady: 1 - this.grenadeCooldown / XenocryptEngine.GRENADE_COOLDOWN,
       playerDown: this.playerDownTimer,
       nextWave: this.describeWave(),
-      rearmReady: this.mode === 'play' && this.sentryInReach() !== null,
+      interact: this.interactPrompt(),
+      openNote: this.openNote && { map: this.activeSector.mapId, id: this.openNote.note.id },
       retryWave: this.waveCheckpoint?.activeSectorWave ?? null,
       sentries: this.towers
         .filter((t) => t.type === 'sentry')
@@ -10352,7 +10504,6 @@ export class XenocryptEngine {
       unlockedWings: Array.from(this.unlockedWings),
       cryoWingUnlocked: this.cryoWingUnlocked,
       activeRadio: this.radio.getCurrent(),
-      nearbyProp,
       patchMood: this.patchMood,
       shutterClosed: this.shutterActiveTimer > 0,
       sectorId: this.pendingRun?.activeSectorId ?? this.activeSector.id,

@@ -540,17 +540,19 @@
 }
 .dp-kit {
   display: flex;
-  gap: 26px;
+  flex-wrap: wrap;
+  gap: 0 26px;
 }
 .dp-foes,
 .dp-gear {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 5px;
   list-style: none;
 }
 .dp-foes li,
 .dp-gear li {
-  width: 64px;
+  width: 62px;
   font-size: 14px;
   line-height: 1.15;
   text-align: center;
@@ -588,7 +590,7 @@
   align-items: center;
   gap: 10px 12px;
   margin-top: auto;
-  padding-top: 14px;
+  padding-top: 9px;
 }
 .dp-go p,
 .dp-go small {

@@ -2,6 +2,8 @@ import { CinemaHud } from './cinemaHud';
 import { labMarkup, nodeDetailMarkup, pauseMarkup, upgradeTreeMarkup } from './menus';
 import { settingsMarkup, type SettingsTab, type SettingsView } from './settingsMarkup';
 import { deckPlanMarkup, difficultyName, titleMarkup } from './deckPlan';
+import { fitNote } from './noteSheet';
+import { noteByKey, notesSignature, notesTabLabel, notesTabMarkup } from './notesTab';
 import { hudZoom } from '../game/overview';
 import { PlayHud } from './playHud';
 import { SectorPlans } from './sectorPlans';
@@ -39,6 +41,8 @@ interface CampaignEngineHooks {
   dismissRadio?: () => void;
 }
 
+type StagingTab = 'briefing' | 'upgrades' | 'notes' | 'settings';
+
 const FPS_STORAGE_KEY = 'oddwatch.showFps';
 
 export class HudRenderer {
@@ -60,7 +64,9 @@ export class HudRenderer {
   private pauseTab: 'root' | 'settings' = 'root';
   private settingsTab: SettingsTab = 'sound';
   private treeNode = 'ars_base';
-  private stagingTab: 'briefing' | 'upgrades' | 'settings' = 'briefing';
+  private stagingTab: StagingTab = 'briefing';
+  /** The found note being read in the notes tab */
+  private noteOpen: string | null = null;
   private stagingSelectedSector: SectorId | null = null;
   private prevClearReportSig = '';
   private rebindingAction: KeyBindAction | null = null;
@@ -302,6 +308,8 @@ export class HudRenderer {
         snap.mode,
         snap.runActive,
         this.stagingTab,
+        this.noteOpen,
+        notesSignature(),
         selectedId,
         this.settingsTab,
         this.rebindingAction,
@@ -425,6 +433,8 @@ export class HudRenderer {
       tabContentHtml = deckPlanMarkup(snap, summaries, selected);
     } else if (tabId === 'upgrades') {
       tabContentHtml = upgradeTreeMarkup(snap, this.engine.upgrades, this.treeNode);
+    } else if (tabId === 'notes') {
+      tabContentHtml = notesTabMarkup(this.noteOpen);
     } else {
       tabContentHtml = settingsMarkup(snap, this.settingsView());
     }
@@ -438,9 +448,9 @@ export class HudRenderer {
       <button type="button" class="mbtn" data-act="exit-title">Main menu</button>
     `;
 
-    const tab = (id: typeof this.stagingTab, label: string): string =>
+    const tab = (id: StagingTab, label: string): string =>
       `<button type="button" role="tab" aria-selected="${tabId === id}" class="${tabId === id ? 'on' : ''}" data-staging-tab="${id}">${label}</button>`;
-    const tabsHtml = tab('briefing', 'Deck plan') + tab('upgrades', `Upgrades ${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks}`) + tab('settings', 'Settings');
+    const tabsHtml = tab('briefing', 'Deck plan') + tab('upgrades', `Upgrades ${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks}`) + tab('notes', notesTabLabel()) + tab('settings', 'Settings');
 
     // Keep the existing overlay root mounted across clicks/updates so the fade animation
     // and backdrop-filter never disappear & reappear (flicker).
@@ -457,6 +467,7 @@ export class HudRenderer {
         const scrollSelectors = [
           '.dp-map',
           '.dp-brief',
+          '.ns-list',
           '.st-body',
         ];
         const savedScroll = scrollSelectors.map((sel) => mainEl.querySelector<HTMLElement>(sel)?.scrollTop ?? 0);
@@ -505,7 +516,7 @@ export class HudRenderer {
         e.stopPropagation();
         this.engine.playUiClick();
         if (this.rebindingAction) this.cancelRebind();
-        this.stagingTab = el.dataset.stagingTab as 'briefing' | 'upgrades' | 'settings';
+        this.stagingTab = el.dataset.stagingTab as StagingTab;
         if (this.currentSnap?.mode === 'upgrades') this.engine.setMode('staging');
         this.forceRerender();
       };
@@ -527,6 +538,19 @@ export class HudRenderer {
       el.onpointerenter = show;
       el.onfocus = show;
     });
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-note]').forEach((el) => {
+      el.onclick = () => {
+        const note = noteByKey(el.dataset.note ?? null);
+        if (!note) return;
+        this.engine.playNoteSound(note.kind);
+        this.noteOpen = el.dataset.note ?? null;
+        this.forceRerender();
+        this.contentEl.querySelector<HTMLElement>(`[data-note="${this.noteOpen}"]`)?.focus({ preventScroll: true });
+      };
+    });
+    const slot = this.contentEl.querySelector<HTMLElement>('.ns-slot');
+    if (slot) fitNote(slot, 64);
 
     this.contentEl.querySelectorAll<HTMLElement>('[data-map]').forEach((el) => {
       el.onclick = (e) => {

@@ -78,7 +78,7 @@ export const KEY_BIND_LIST: KeyBindMeta[] = [
   { action: 'jump', label: 'Jump / double jump', group: 'Movement' },
   { action: 'dash', label: 'Thruster dash', group: 'Movement' },
   { action: 'grenade', label: 'Throw grenade (or right mouse)', group: 'Combat & Build' },
-  { action: 'interact', label: 'Rearm sentry / use prop', group: 'Combat & Build' },
+  { action: 'interact', label: 'Rearm sentry / use prop / read note', group: 'Combat & Build' },
   { action: 'upgrade', label: 'Upgrade defense', group: 'Combat & Build' },
   { action: 'salvage', label: 'Sell defense', group: 'Combat & Build' },
   { action: 'rotate', label: 'Rotate defense', group: 'Combat & Build' },
