@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { keepPicture } from './album';
 import { FILMS, type FilmName } from '../graphics/films';
 import { type FrameName, drawFrame } from '../ui/photoFrames';
 import { PhotoView } from '../ui/photoView';
@@ -215,6 +216,7 @@ export class PhotoMode {
     const g = out.getContext('2d')!;
     g.drawImage(canvas, 0, 0);
     this.host.draw(1);
+    keepPicture(out, this.look.caption);
     drawFrame(g, out.width, out.height, this.look.frame, this.look.caption);
     const blob = await new Promise<Blob | null>((done) => out.toBlob(done, 'image/png'));
     if (!blob) return;

@@ -105,6 +105,7 @@ Everything on the deck was nailed to it. Now 30 to 45 things per map are not: `s
 
 - `P`, or "Take a photo" in the pause menu. Move with the walking keys, `Q` and `E` for down and up, drag to look, click what should be sharp, hold `T` to let time run at a quarter, `H` hides the controls, `Enter` takes it. It stays within 17 m of the player and out of the furniture (`FlightSpace`).
 - Six films, four frames with a caption, whoever is on shift can look into the lens (Patch smiles).
+- The last five pictures hang on a line over Patch's charging nook on fifteen maps, developed by the time the next map is built. Until there are any, his own first tries hang there.
 - If the slow time brings the end of a wave, a defeat or a cutscene, the camera is put away by itself.
 
 ## Commands

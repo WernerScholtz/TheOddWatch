@@ -4,6 +4,7 @@ import './ui/menus.css';
 import './ui/notes.css';
 import './ui/cinema.css';
 import './ui/photo.css';
+import { openAlbum } from './game/album';
 import { XenocryptEngine } from './game/engine';
 import { HudRenderer } from './ui/hud';
 
@@ -14,6 +15,8 @@ const hudRoot = document.getElementById('hud-root') as HTMLElement;
 const overlayCanvas = document.createElement('canvas');
 overlayCanvas.id = 'overlay-canvas';
 app.insertBefore(overlayCanvas, hudRoot);
+
+await openAlbum();
 
 let hud: HudRenderer | null = null;
 const engine = new XenocryptEngine(canvas, overlayCanvas, (snap) => {

@@ -77,7 +77,7 @@ Not sure about: whether they are in the way when you build. They never block a t
 
 Maps with a street or a garden have birds: Eddo's racing pigeons, two hundred years later. They go up when a wave starts and come down when it is over, which turns out to be a nice way to notice that it is over. Stand still for six seconds. Mice live under the furniture, other things live under it at the hive's.
 
-Press `P` for the souvenir camera. Everything stops, and you can walk round the scene, choose a film and a paper frame, make Patch smile and save the picture. The maps have a lot in them that nobody sees during a wave, and this is the way to look at it. Hold `T` to let time run on slowly until the alien is where you want it.
+Press `P` for the souvenir camera. Everything stops, and you can walk round the scene, choose a film and a paper frame, make Patch smile and save the picture. The maps have a lot in them that nobody sees during a wave, and this is the way to look at it. Hold `T` to let time run on slowly until the alien is where you want it. The file goes to your downloads, and Patch hangs a small print of the last five over his charging nook, on whatever map you play next.
 
 ## For somebody who has never played
 

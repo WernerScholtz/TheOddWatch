@@ -1,3 +1,4 @@
+import { pictureAt } from '../../game/album';
 import { M, TINT } from '../stage/matter';
 import { type V3, prop } from '../stage/model';
 import { FONT, paper, tape, text } from '../stage/prints';
@@ -12,6 +13,104 @@ const DARK_IRON = M.steel(0x363b40, { rough: 0.48, wear: 0.6 });
 const WARM_WOOD = M.wood(0x7c5838, { wear: 0.55 });
 const OAK = M.wood(0x9a784c, { wear: 0.5 });
 const CARD = M.paper(0x9e7d52, { rough: 0.88, wear: 0.45 });
+
+// ------------------------------------------------------------------ pictures on a line
+
+/** What hangs there until somebody takes better ones: Patch had the camera first */
+const FIRST_TRIES: Array<[string, (g: CanvasRenderingContext2D, w: number, h: number, rnd: () => number) => void]> = [
+  ['Thumb', (g, w, h) => {
+    g.fillStyle = '#5d7480';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#d0a02c';
+    g.beginPath();
+    g.ellipse(w * 0.62, h * 0.72, w * 0.34, h * 0.62, -0.5, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'rgba(255,240,190,0.4)';
+    g.beginPath();
+    g.ellipse(w * 0.5, h * 0.42, w * 0.08, h * 0.16, -0.5, 0, Math.PI * 2);
+    g.fill();
+  }],
+  ['Solaris (shy)', (g, w, h) => {
+    g.fillStyle = '#151d22';
+    g.fillRect(0, 0, w, h);
+    const s = g.createRadialGradient(w * 0.95, h * 0.45, 4, w * 0.95, h * 0.45, h * 0.6);
+    s.addColorStop(0, '#d8fff4');
+    s.addColorStop(0.3, '#56cdb8');
+    s.addColorStop(1, 'rgba(40,120,120,0)');
+    g.fillStyle = s;
+    g.fillRect(0, 0, w, h);
+  }],
+  ['Me, and a wall', (g, w, h) => {
+    g.fillStyle = '#8c7a5e';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(40,30,20,0.25)';
+    for (let i = 1; i < 5; i++) g.fillRect(0, (h * i) / 5, w, 3);
+    drawPatch(g, w * 0.04, h * 1.1, h * 1.15, { smile: true });
+  }],
+  ['Mop, resting', (g, w, h, rnd) => {
+    g.fillStyle = '#6c7f78';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#4d5c58';
+    g.fillRect(0, h * 0.78, w, h);
+    g.strokeStyle = '#a57c48';
+    g.lineWidth = 9;
+    g.beginPath();
+    g.moveTo(w * 0.62, 0);
+    g.lineTo(w * 0.42, h * 0.62);
+    g.stroke();
+    g.strokeStyle = '#d8d2c0';
+    g.lineWidth = 7;
+    for (let i = 0; i < 13; i++) {
+      g.beginPath();
+      g.moveTo(w * 0.42, h * 0.6);
+      g.quadraticCurveTo(w * (0.2 + i * 0.035), h * 0.7, w * (0.16 + i * 0.043), h * (0.84 + rnd() * 0.08));
+      g.stroke();
+    }
+  }],
+  ['Floor. Good floor', (g, w, h) => {
+    g.fillStyle = '#c0b18c';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#67503c';
+    for (let y = 0; y < 6; y++) for (let x = 0; x < 8; x++) if ((x + y) % 2) g.fillRect((x * w) / 8, (y * h) / 6, w / 8, h / 6);
+    const s = g.createLinearGradient(0, 0, w, h);
+    s.addColorStop(0.3, 'rgba(255,255,255,0)');
+    s.addColorStop(0.45, 'rgba(255,255,255,0.55)');
+    s.addColorStop(0.6, 'rgba(255,255,255,0)');
+    g.fillStyle = s;
+    g.fillRect(0, 0, w, h);
+  }],
+];
+
+/** Five pictures drying on a line, 2.1 m wide: the last ones from the souvenir camera, as far as there are any */
+export const pictureLine = prop((m) => {
+  const n = FIRST_TRIES.length;
+  const at = (k: number): V3 => [(k - 0.5) * 2.1, -0.34 * k * (1 - k), 0.05 + 0.05 * Math.sin(k * Math.PI)];
+  m.tube(Array.from({ length: 13 }, (_, i) => at(i / 12)), 0.004, M.cloth(0xc9bfa4), { sides: 5 });
+  for (const s of [-1, 1]) m.cyl(0.012, 0.05, DARK_IRON, { at: [s * 1.05, 0, 0], rot: [90, 0, 0], sides: 8 });
+  for (let i = 0; i < n; i++) {
+    const [x, y, z] = at((i + 0.5) / n);
+    const roll = [-3, 2, -1.5, 4, -2][i];
+    const pic = sharedPrint(`souvenir-${i}`, 300, 256, (g, w, h, rnd) => {
+      paper(g, w, h, rnd, '#e6e1d2', 0.15);
+      const own = pictureAt(i);
+      const [pw, ph] = [w - 28, h - 58];
+      g.save();
+      g.translate(14, 14);
+      g.beginPath();
+      g.rect(0, 0, pw, ph);
+      g.clip();
+      if (own) {
+        const k = Math.max(pw / own.image.width, ph / own.image.height);
+        g.drawImage(own.image, (pw - own.image.width * k) / 2, (ph - own.image.height * k) / 2, own.image.width * k, own.image.height * k);
+      } else FIRST_TRIES[i][1](g, pw, ph, rnd);
+      g.restore();
+      pen(g, own ? own.caption : FIRST_TRIES[i][0], w / 2, h - 16, 21, INK, rnd, { align: 'center', maxW: w - 24 });
+    });
+    m.box(0.37, 0.316, 0.0016, M.paper(0xe0dac8), { at: [x, y - 0.16, z + 0.004], rot: [0, 0, roll], bevel: 0, mid: true });
+    m.print(pic, 0.37, 0.316, { at: [x, y - 0.16, z + 0.0065], rot: [0, 0, roll] });
+    for (const s of [-1, 1]) m.box(0.014, 0.06, 0.022, WARM_WOOD, { at: [x + s * 0.13, y - 0.03, z + 0.002], bevel: 0.002 });
+  }
+});
 
 // ------------------------------------------------------------------ hero: charging nook
 
@@ -118,6 +217,7 @@ export const chargingNook = prop((m) => {
     }
   }
   m.tube(wire, 0.003, M.rubber(0x282b2e), { sides: 5 });
+  m.add(pictureLine(), { at: [0, 2.52, 0.02] });
   m.light([0, 1.85, 0.45], 0xffcf88, 1.0, 4.4);
   m.solid(w, 1.5, 0.96, [0, 0, 0.48]);
 });

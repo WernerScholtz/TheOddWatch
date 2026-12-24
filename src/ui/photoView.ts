@@ -143,7 +143,7 @@ export class PhotoView {
   print(url: string, name: string): void {
     const fig = this.q('.ph-print');
     fig.querySelector('img')!.src = url;
-    fig.querySelector('figcaption')!.textContent = `Saved as ${name}`;
+    fig.querySelector('figcaption')!.textContent = `Saved as ${name}. Patch will hang one up.`;
     this.replay(fig, 'on');
   }
 
