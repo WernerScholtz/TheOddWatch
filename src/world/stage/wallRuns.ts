@@ -177,6 +177,8 @@ export function frameOnWall(terrain: SectorTerrain, runs: WallRun[], x: number, 
   let run: WallRun | null = null;
   let at = 0;
   for (const r of runs) {
+    // Slivers of a few centimetres, where outlines all but touch
+    if (r.length < 0.3) continue;
     for (const seg of r.chain.segments) {
       const { a, b, face } = seg;
       const dx = b.x - a.x;

@@ -12,7 +12,8 @@ const ring = (r: number): Pt[] => [[CX - r, 9], [CX - r, CY], ...arcPoints(CX, C
 function layout() {
   const L = new LayoutBuilder();
   L.pit('abyss', -12, union(circle(CX, CY, 15), rect(CX - 15, 8, CX + 15, CY)));
-  L.floor('plaza', 0, path(ring(17), 6));
+  // Reaches a little under the upper tier, so that no hairline of wall is left between them
+  L.floor('plaza', 0, path(ring(17.15), 6.3));
   L.floor('cryo', 2.4, path(ring(23), 6));
   L.floor('hive', 2.4, ellipse(16, 8.4, 7.2, 5));
   L.floor('hive', 0, path([[19, 13], [19, 18]], 6));

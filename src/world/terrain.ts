@@ -777,6 +777,8 @@ export class SectorTerrain {
         const mz = (z0 + z1) / 2 + nz * eps;
         const other = this.layerIndexAt(mx, mz);
         const otherTread = this.treadAt(other, mx, mz);
+        // Where an outline runs just past a grid line, a sliver of the same ground lies between; it brings its own face
+        if (other !== p.layer && (x0 === x1 || z0 === z1) && this.layerIndexAt(mx - nx * (eps - 0.004), mz - nz * (eps - 0.004)) === p.layer) continue;
         const otherRoof = this.roofIndexAt(mx, mz);
 
         // Tunnel mouths: the roof slab shows its edge

@@ -50,26 +50,37 @@ export const openingAt = (o: Opening, x: number, z: number, nx: number, nz: numb
 
 /** Joins loose wall faces into long runs with smooth normals and a running length */
 export function buildChains(faces: TerrainFace[], windowFor: (f: TerrainFace) => WindowWallSpan | null): Chain[] {
-  const key = (x: number, z: number) => `${Math.round(x * 50)},${Math.round(z * 50)}`;
-  const byStart = new Map<string, number[]>();
-  const byEnd = new Map<string, number[]>();
+  // Ends meet within a few centimetres: slivers thinner than that leave no face of their own
+  const GRID = 0.08;
+  const slot = (v: number) => Math.round(v / GRID);
+  const key = (i: number, j: number) => i * 100003 + j;
+  const byStart = new Map<number, number[]>();
+  const byEnd = new Map<number, number[]>();
+  const used = new Uint8Array(faces.length);
   faces.forEach((f, i) => {
-    for (const [map, k] of [[byStart, key(f.x0, f.z0)], [byEnd, key(f.x1, f.z1)]] as const) {
+    for (const [map, k] of [[byStart, key(slot(f.x0), slot(f.z0))], [byEnd, key(slot(f.x1), slot(f.z1))]] as const) {
       const list = map.get(k);
       if (list) list.push(i);
       else map.set(k, [i]);
     }
   });
-  const used = new Uint8Array(faces.length);
-  const follow = (from: Map<string, number[]>, k: string, f: TerrainFace): number => {
+  const follow = (from: Map<number, number[]>, x: number, z: number, f: TerrainFace): number => {
     let best = -1;
-    let bestDot = -0.3;
-    for (const i of from.get(k) ?? []) {
-      if (used[i]) continue;
-      const d = faces[i].nx * f.nx + faces[i].nz * f.nz;
-      if (d > bestDot) {
-        bestDot = d;
-        best = i;
+    let bestScore = -Infinity;
+    for (let i = slot(x) - 1; i <= slot(x) + 1; i++) {
+      for (let j = slot(z) - 1; j <= slot(z) + 1; j++) {
+        for (const n of from.get(key(i, j)) ?? []) {
+          if (used[n]) continue;
+          const g = faces[n];
+          const gap = from === byStart ? Math.hypot(g.x0 - x, g.z0 - z) : Math.hypot(g.x1 - x, g.z1 - z);
+          const dot = g.nx * f.nx + g.nz * f.nz;
+          if (gap > GRID || dot < -0.3) continue;
+          const score = dot - gap * 25;
+          if (score > bestScore) {
+            bestScore = score;
+            best = n;
+          }
+        }
       }
     }
     return best;
@@ -81,23 +92,33 @@ export function buildChains(faces: TerrainFace[], windowFor: (f: TerrainFace) =>
     used[seed] = 1;
     const run = [seed];
     for (let f = faces[seed]; ; ) {
-      const n = follow(byStart, key(f.x1, f.z1), f);
+      const n = follow(byStart, f.x1, f.z1, f);
       if (n < 0) break;
       used[n] = 1;
       run.push(n);
       f = faces[n];
     }
     for (let f = faces[seed]; ; ) {
-      const p = follow(byEnd, key(f.x0, f.z0), f);
+      const p = follow(byEnd, f.x0, f.z0, f);
       if (p < 0) break;
       used[p] = 1;
       run.unshift(p);
       f = faces[p];
     }
 
+    const [from, to] = [faces[run[0]], faces[run[run.length - 1]]];
+    const closed = run.length > 3 && Math.hypot(from.x0 - to.x1, from.z0 - to.z1) < GRID;
+    if (closed) {
+      // A loop begins at its sharpest corner, so that no smooth stretch of wall is cut in two
+      const dots = run.map((fi, i) => {
+        const p = faces[run[(i + run.length - 1) % run.length]];
+        return faces[fi].nx * p.nx + faces[fi].nz * p.nz;
+      });
+      const start = dots.indexOf(Math.min(...dots));
+      run.push(...run.splice(0, start));
+    }
     const first = faces[run[0]];
     const last = faces[run[run.length - 1]];
-    const closed = run.length > 3 && key(first.x0, first.z0) === key(last.x1, last.z1);
     const joint = (a: TerrainFace | null, b: TerrainFace | null, own: TerrainFace): [number, number] => {
       if (!a || !b || a.nx * b.nx + a.nz * b.nz < SMOOTH_DOT) return [own.nx, own.nz];
       const x = a.nx + b.nx;
