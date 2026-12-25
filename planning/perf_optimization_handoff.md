@@ -1,5 +1,7 @@
 # XENOCRYPT: 60+ FPS Performance Optimization Summary & Next-Agent Handoff
 
+> History. How it works now is in [performance.md](performance.md).
+
 **Branch**: `perf/optimize-fps-60plus` (branched off `main` at `809b557`)
 **Primary Perf Commit**: `fbe5351`: *"Optimize rendering pipeline to 120-235 FPS QHD (72-123 FPS 4K Retina) without visual or gameplay loss"*
 **Status**: **Phase 1 & Phase 2 Complete & Verified**. All 9 Phase 2 opportunities plus 5 additional zero-compromise optimizations have been implemented and verified with zero visual/gameplay degradation and zero console/runtime errors. Draw calls dropped **-44% to -50%** in heavy 25-tower + multi-species + particle-burst combat (`2,106` → `1,168` in 3rd-person, `2,506` → `1,248–1,349` in tactical overview), **-93% to -95%** in Specimen Lab (`581–588` → `29–40`), geometries dropped **-45%** (`938` → `522`) with zero growth on tower placement/upgrades/bursts, and True 4K Retina (`3840×2160` Ultra) now runs cleanly end-to-end without OOM/crash.
