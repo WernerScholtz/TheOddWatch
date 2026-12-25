@@ -55,6 +55,7 @@ import { samples as boarding } from './boarding';
 import { samples as inlays } from './inlays';
 import { samples as mending } from './mending';
 import { samples as hillWorks } from './hillWorks';
+import { samples as hillTown } from './hillTown';
 
 /** What a prop file shows on the workbench: single props by name, or a small scene. `width` in metres for scenes. */
 export type Samples = Record<string, Model | { width: number; build: (s: Spot) => void }>;
@@ -119,6 +120,7 @@ export const LIBRARIES: Record<string, Library> = {
   inlays: { samples: inlays },
   mending: { samples: mending },
   'hill-works': { samples: hillWorks },
+  'hill-town': { samples: hillTown },
   'walls-berths': { samples: berths.samples },
   'walls-burrow': { samples: burrow.samples, walls: burrow.walls },
   markings: { samples: markings },

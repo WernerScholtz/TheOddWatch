@@ -66,7 +66,7 @@ export function lantern(m: Model, at: V3, r: number, color: number, shape = 0, o
 }
 
 /** Light for the grid from a lantern of radius `r` hanging at `at` */
-const shine = (m: Model, at: V3, r: number, k = 1): Model => m.lantern([at[0], at[1] - r * 1.4, at[2]], (3.2 + r * 9) * k, 5.5 + r * 17);
+const shine = (m: Model, at: V3, r: number, k = 1): Model => m.lantern([at[0], at[1] - r * 1.4, at[2]], (1.3 + r * 3.8) * k, 5 + r * 14);
 
 /** Wooden post with a bent arm and a lantern of its own, 3.3 m */
 export const lanternPole = prop((m, h: number = 3.3, seed: number = 1, two: boolean = false) => {
@@ -115,7 +115,7 @@ export const standingLantern = prop((m, seed: number = 1) => {
   const r = 0.17 + rnd() * 0.08;
   m.box(r * 2, 0.05, r * 2, TIMBER_DARK, { bevel: 0.01 });
   lantern(m, [0, 0.05 + r * 2.9, 0], r, pick(PAPERS, rnd()), 3, { drop: 0, tassel: false });
-  m.lantern([0, 0.5, 0], 2.6, 6);
+  m.lantern([0, 0.5, 0], 1.4, 5);
 });
 
 // ================================================================== the great doors
@@ -434,7 +434,11 @@ export const parapet = prop((m, l: number = 3, seed: number = 0, rail: boolean =
   }
   m.box(l, 0.12, 0.56, STONE, { at: [0, 0.58, 0], bevel: 0.03 });
   if (rail) {
-    for (let i = 0; i <= Math.round(l / 1.5); i++) m.tube([[-l / 2 + 0.06 + (i * (l - 0.12)) / Math.round(l / 1.5), 0.68, 0], [-l / 2 + 0.06 + (i * (l - 0.12)) / Math.round(l / 1.5), 1.16, 0]], 0.024, IRON, { sides: 6 });
+    const n = Math.max(1, Math.round(l / 1.5));
+    for (let i = 0; i <= n; i++) {
+      const x = (i / n - 0.5) * (l - 0.12);
+      m.tube([[x, 0.68, 0], [x, 1.16, 0]], 0.024, IRON, { sides: 6 });
+    }
     m.tube([[-l / 2, 1.16, 0], [l / 2, 1.16, 0]], 0.032, IRON, { sides: 7 }).tube([[-l / 2, 0.93, 0], [l / 2, 0.93, 0]], 0.014, IRON, { sides: 5 });
   }
 });
@@ -448,7 +452,7 @@ export const parapetPost = prop((m, lit: boolean = false, seed: number = 1) => {
     lantern(m, [0, 2.36, 0], 0.32, pick(PAPERS, dice(seed)()), 2, { drop: 0.1, tassel: false });
     for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) m.tube([[x * 0.27, 1.38, z * 0.27], [x * 0.27, 2.34, z * 0.27]], 0.022, TIMBER_DARK, { sides: 4 });
     m.lathe([[0.5, 0], [0.46, 0.05], [0.24, 0.17], [0.07, 0.3], [0.05, 0.4], [0, 0.42]], M.ceramic(0x23403e, { rough: 0.32 }), { at: [0, 2.32, 0], sides: 4, crease: 10, rot: [0, 45, 0] });
-    m.lantern([0, 1.9, 0], 6.5, 13);
+    m.lantern([0, 1.9, 0], 2.6, 10);
   }
 });
 
@@ -512,7 +516,7 @@ export const sluiceWheel = prop((m) => {
   m.box(1.02, 0.56, 0.05, TIMBER_DARK, { at: [-1.06, 1.42, 0.06], bevel: 0.01 }).print(sluiceSign, 0.96, 0.503, { at: [-1.06, 1.7, 0.09] });
   m.tube([[-1.06, 2.7, 0], [-1.06, 3.05, 0.05], [-1.06, 3.1, 0.4]], 0.02, IRON, { sides: 5, corner: 0.12 });
   lantern(m, [-1.06, 3.1, 0.4], 0.24, PAPERS[2], 0);
-  m.lantern([-1.06, 2.6, 0.5], 5, 9);
+  m.lantern([-1.06, 2.6, 0.5], 2.6, 8);
   m.solid(1.9, 1.9, 1.3).solid(0.3, 2.6, 0.3, [-1.06, 0, 0]);
 });
 

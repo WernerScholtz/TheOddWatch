@@ -43,11 +43,42 @@ const mid = ([a, b]: Pt[], k: number): Pt => [a[0] + (b[0] - a[0]) * k, a[1] + (
 export const HEART: Pt[] = [[25.4, 42], rim(V, 150, -4.2), rim(U, 206, -3.1), [T.c, T.r]];
 const CAUSEWAY = curve([[26.4, 42], [31.4, 42.9], [36.8, 42]]);
 const TO_TOWN: Pt[] = [HEART[0], ...CAUSEWAY.slice(3), rim(V, 172, 0.4), rim(V, 168, -3), HEART[1]];
-const TO_TERRACE: Pt[] = [HEART[1], rim(V, 139, -3.6), rim(U, 131, 5), rim(U, 131, -2.2), rim(U, 142, -3.1), ...along(U, -3.1, 152, 200), HEART[2]];
+const TO_TERRACE: Pt[] = [HEART[1], rim(V, 145, -2.3), rim(V, 138, -1.7), rim(V, 131.5, -2.6), rim(U, 131, 1.6), rim(U, 131, -2.2), rim(U, 142, -3.1), ...along(U, -3.1, 152, 200), HEART[2]];
 const TO_SQUARE: Pt[] = [HEART[2], ...along(U, -3.1, 200, 122), rim(U, 110, -2.4), rim(T, 98, 5.6), rim(T, 98, -0.8), HEART[3]];
 /** The old aqueducts, from their towers on the far shore to the upper town */
 export const NORTH_AQUEDUCT = curve([[86.4, 11.2], [82.4, 15.4], [77, 20.4], rim(U, 300, -0.6)]);
 export const SOUTH_AQUEDUCT = curve([[96.6, 65.6], [89, 62.6], [79.4, 57], rim(U, 58, -0.4)]);
+/** Houses built into the hill, along the edge of a terrace: `off` and `width` in tiles, `over` metres above its street */
+export interface HouseRow {
+  t: Terrace;
+  from: number;
+  to: number;
+  over: number;
+  off: number;
+  width: number;
+}
+const houses = (t: Terrace, from: number, to: number, over: number, off = 0.7, width = 1.4): HouseRow => ({ t, from, to, over, off, width });
+export const HOUSES: HouseRow[] = [
+  houses(U, 70, 86, 1.05),
+  houses(U, 86, 99, 3.4),
+  houses(U, 99, 117, 1.05),
+  houses(U, 146, 160, 3.9),
+  houses(U, 160, 177, 1.05),
+  houses(U, 192, 214, 1.05),
+  houses(U, 214, 230, 3.6),
+  houses(U, 320, 338, 4.2),
+  houses(U, 344, 364, 1.05),
+  houses(T, 24, 44, 1.05, 0.6, 1.2),
+  houses(T, 52, 72, 1.05, 0.6, 1.2),
+  houses(T, 126, 152, 1.05, 0.6, 1.2),
+  houses(T, 166, 200, 4.6, 0.3, 1.8),
+  houses(T, 200, 234, 3.7, 0.3, 1.8),
+  houses(T, 316, 338, 4.2, 0.3, 1.8),
+];
+/** Blocks in the streets of the lower town, with an alley behind them and the promenade in front */
+export const BLOCKS: HouseRow[] = [houses(V, 97, 117, 5.8, -3.6, 2.2), houses(V, 192, 212, 4.6, -3.7, 2.2)];
+/** Towers of the gate at the head of the causeway */
+export const TOWERS: Pt[] = [rim(V, 181.6, -0.4), rim(V, 162.4, -0.4)];
 /** Where the causeway breaks */
 export const BREAK: Pt[] = [[29.4, 42.8], [35.6, 42.3]];
 
@@ -117,7 +148,7 @@ function layout(act: 0 | 1 | 2 | 3 | 4): SectorLayout {
   L.stairs('sanctum', U.y - STEP, U.y, along(U, -3, 67, 74), 6);
   L.stairs('sanctum', U.y - STEP, U.y, along(U, -3, 15, 8), 6);
   L.stairs('sanctum', U.y, U.y - STEP, [rim(U, 58, 0.1), rim(U, 58, -2.2)], 4);
-  const market = flight(U, 131, 4.7, 0.8);
+  const market = flight(U, 131, 4.2, 0.8);
   const garden = flight(U, 33, 4.4, 0.9);
   const north = along(U, 1.5, 274, 248);
   if (drowned) {
@@ -138,32 +169,16 @@ function layout(act: 0 | 1 | 2 | 3 | 4): SectorLayout {
   L.stairs('bridge', U.y, T.y, along(T, 1.4, 256, 294), 2.8);
   L.floor('sanctum', T.y, row(T, 1.4, 2.82, 294, 305));
 
-  // Houses built into the hill. The low ones end in a parapet of the street above, the others are a storey higher.
-  const built = (t: Terrace, a0: number, a1: number, over: number, off = 0.7, width = 1.4): void => void L.solid(row(t, off, width, a0, a1), t.y + over);
-  built(U, 70, 86, 1.05);
-  built(U, 86, 99, 3.4);
-  built(U, 99, 117, 1.05);
-  built(U, 146, 160, 3.9);
-  built(U, 160, 177, 1.05);
-  built(U, 192, 214, 1.05);
-  built(U, 214, 230, 3.6);
-  built(U, 320, 338, 4.2);
-  built(U, 344, 364, 1.05);
-  built(T, 24, 44, 1.05, 0.6, 1.2);
-  built(T, 52, 72, 1.05, 0.6, 1.2);
-  built(T, 126, 152, 1.05, 0.6, 1.2);
-  built(T, 166, 200, 4.6, 0.3, 1.8);
-  built(T, 200, 234, 3.7, 0.3, 1.8);
-  built(T, 316, 338, 4.2, 0.3, 1.8);
+  // The low ones end in a parapet of the street above, the others are a storey higher
+  for (const h of HOUSES) L.solid(row(h.t, h.off, h.width, h.from, h.to), h.t.y + h.over);
   // Blocks of houses in the streets of the lower town, with an alley behind them and the promenade in front
-  L.solid(row(V, -3.6, 2.2, 97, 117), V.y + 5.8);
-  L.solid(row(V, -3.7, 2.2, 192, 212), V.y + 4.6);
+  for (const h of BLOCKS) L.solid(row(h.t, h.off, h.width, h.from, h.to), h.t.y + h.over);
   if (!drowned) {
     L.solid(row(V, -2.6, 1.1, 32, 50), V.y - 0.1);
     L.solid(row(V, -2.6, 1.1, 2, 18), V.y - 0.1);
   }
   // Towers of the gate at the head of the causeway
-  for (const a of [181.6, 162.4]) L.solid(circle(...rim(V, a, -0.4), 1.5), V.y + 9);
+  for (const p of TOWERS) L.solid(circle(...p, 1.5), V.y + 9);
 
   if (act <= 1) {
     // In the hall: a tram that never left, the kiosk, and the pillars of the roof
@@ -222,7 +237,7 @@ const siege: SiegePlan = {
       from: 3,
       layout: layout(2),
       heart: HEART[1],
-      start: rim(V, 141, -3),
+      start: rim(V, 160, -3.2),
       startYaw: FACING.east,
       lanes: [
         { name: 'north way round', points: along(V, -2, 262, 172), width: 4 },

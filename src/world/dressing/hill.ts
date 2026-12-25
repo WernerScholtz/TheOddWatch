@@ -1,11 +1,37 @@
-import { BREAK, GATES, HEART, T, U, V, rim } from '../../game/maps/hill';
+import { BLOCKS, BREAK, GATES, HOUSES, type HouseRow, NORTH_AQUEDUCT, SOUTH_AQUEDUCT, T, TOWERS, U, V, rim } from '../../game/maps/hill';
 import { gateYaw } from '../../game/siege/ground';
-import { causewaySpan, gateFrame, gateLeaf, heartWagon, lanternPole, sluiceWheel, wagonWheel } from '../props/hillWorks';
-import type { Stage } from '../stage/stage';
+import type { Pt } from '../terrainShapes';
+import { aqueductBay, farHouse, greatLantern, houseRoof, towerCap } from '../props/hillTown';
+import { causewaySpan, gateFrame, gateLeaf, heartWagon, lanternDrop, lanternLine, parapet, parapetPost, sluiceWheel, wagonWheel } from '../props/hillWorks';
+import { ledges } from '../stage/ledges';
+import type { Stage, WallBay } from '../stage/stage';
+import { cabinWalls } from '../walls/streetCabins';
+import { freightWalls } from '../walls/freight';
+import { greenhouseWalls } from '../walls/greenhouse';
 import { STYLED } from '../walls/kit';
+import { type MetroPaint, metroWalls } from '../walls/metro';
+import { officerWalls } from '../walls/officer';
+import { type HousePaint, streetWalls } from '../walls/street';
 import type { Dressing } from './dressing';
 
 const RAD = Math.PI / 180;
+const TILE = 3.2;
+
+/** Column and row of a point in metres */
+const tile = (stage: Stage, x: number, z: number): Pt => [x / TILE + (stage.map.cols - 1) / 2, z / TILE + (stage.map.rows - 1) / 2];
+/** Which way a point lies from the middle of the hill, 0 = east, 90 = south, up to 360 */
+const bearing = ([c, r]: Pt): number => (Math.atan2(r - U.r, c - U.c) / RAD + 360) % 360;
+const off = ([a, b]: Pt, [c, d]: Pt): number => Math.hypot(a - c, b - d);
+
+/** Lime, oxblood and dark green: the lower town was painted once, by a committee */
+const TOWN: HousePaint[] = [
+  { kind: 'boards', wall: 0x6a2a20, trim: 0xb0a080, door: 0x1f3f3c, foot: 0x4a443a, cloth: 0x8a3a28 },
+  { kind: 'brick', wall: 0x7a5a44, trim: 0x3a2a20, door: 0x5e1c16, foot: 0x4a443a, cloth: 0xa8905c },
+  { kind: 'boards', wall: 0x24443f, trim: 0xb09a68, door: 0x6a2a20, foot: 0x4a443a, cloth: 0xb0a080 },
+  { kind: 'brick', wall: 0x8a7a5c, trim: 0x5e1c16, door: 0x24374c, foot: 0x4a443a, cloth: 0x2c5a5a },
+  { kind: 'boards', wall: 0x96804e, trim: 0x4a2a1c, door: 0x24443f, foot: 0x4a443a, cloth: 0x8a3a28 },
+];
+const TERMINUS: MetroPaint = { name: 'Lakeside', tile: 0x9a9680, dado: 0x1d4646, course: 0x8a5a24, enamel: '#1d4646' };
 
 /** What the siege moves about: the great doors, the piece of the causeway that falls, and the wagon of the heart */
 function works(stage: Stage): void {
@@ -29,13 +55,104 @@ function works(stage: Stage): void {
   }
   stage.puppet('wagon', heartWagon(), [0, -50, 0]);
   for (let i = 0; i < 4; i++) stage.puppet(`wheel_${i}`, wagonWheel(), [0, -50, 0]);
+  stage.spot(...rim(U, 113.5, -0.9), 180).put(sluiceWheel(), 0, 0);
+}
+
+/** Stone and iron along everything one could fall over, open where a bridge starts, now or later */
+function railings(stage: Stage): void {
+  const open: Array<[Pt, number]> = [[BREAK[0], 3.2], [BREAK[1], 3.2], [NORTH_AQUEDUCT[NORTH_AQUEDUCT.length - 1], 2.4], [SOUTH_AQUEDUCT[SOUTH_AQUEDUCT.length - 1], 2.4]];
+  for (const l of ledges(stage.terrain, 3, 1.1)) {
+    const at = tile(stage, l.x, l.z);
+    if (open.some(([p, r]) => off(p, at) < r && Math.abs(l.rise) < 0.5)) continue;
+    const s = stage.spotAt(l.x - l.nx * 0.24, l.z - l.nz * 0.24, Math.atan2(-l.nx, -l.nz) / RAD);
+    const roll = Math.atan2(-l.rise, l.w) / RAD;
+    s.put(parapet(Math.round((l.w / Math.cos(roll * RAD) + 0.04) * 20) / 20, l.index % 5), 0, 0, 0, { abs: l.y, roll: -roll, solid: false });
+    if (Math.abs(l.rise) < 0.3 && l.index % 3 === 0) stage.spotAt(l.x - l.nx * 0.24, l.z - l.nz * 0.24, Math.atan2(-l.nx, -l.nz) / RAD).put(parapetPost(l.index % 6 === 0, l.index), l.w / 2, 0, 0, { abs: l.y, solid: false });
+  }
+}
+
+/** Roofs over the rows of houses, and what hangs from them */
+function roofs(stage: Stage): void {
+  const lay = (h: HouseRow, seed: number): void => {
+    const y = h.t.y + h.over;
+    const middle = (h.from + h.to) / 2;
+    const [c0, r0] = rim(h.t, middle, h.off);
+    const R = Math.hypot(c0 - h.t.c, r0 - h.t.r) * TILE;
+    const n = Math.max(1, Math.round(((h.to - h.from) * RAD * R) / 3.3));
+    const step = (h.to - h.from) / n;
+    for (let i = 0; i < n; i++) {
+      const a = h.from + (i + 0.5) * step;
+      const p = rim(h.t, a, h.off);
+      const wide = (d: number): number => (step * RAD * (Math.hypot(p[0] - h.t.c, p[1] - h.t.r) * TILE + d)) * 1.02;
+      const s = stage.spot(...p, 90 - a);
+      if (h.over > 2) {
+        const d = h.width * TILE;
+        s.put(houseRoof(wide(d / 2 + 0.6), wide(-d / 2 - 0.6), d, seed * 7 + i, [0, 1, 0, 2, 3, 1][(i + seed) % 6], seed), 0, 0, 0, { abs: y + 0.12, solid: false });
+      }
+    }
+  };
+  HOUSES.forEach(lay);
+  BLOCKS.forEach((b, i) => lay(b, i + 20));
+  TOWERS.forEach((p, i) => stage.spot(...p, i * 40).put(towerCap(4.8, i + 1), 0, 0, 0, { abs: V.y + 9, solid: false }));
+  stage.spot(...rim(T, 183, 0.3), 90 - 183).put(greatLantern(), 0, 0, 0, { abs: T.y + 4.6, solid: false });
+}
+
+/** The aqueducts, bay by bay */
+function aqueducts(stage: Stage): void {
+  for (const line of [NORTH_AQUEDUCT, SOUTH_AQUEDUCT]) {
+    const pts = line.map((p) => stage.spot(...p).world(0, 0, 0));
+    const run = [0];
+    for (let i = 1; i < pts.length; i++) run.push(run[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+    const total = run[run.length - 1];
+    const at = (s: number): [number, number] => {
+      let i = 1;
+      while (i < pts.length - 1 && run[i] < s) i++;
+      const u = (s - run[i - 1]) / (run[i] - run[i - 1]);
+      return [pts[i - 1].x + (pts[i].x - pts[i - 1].x) * u, pts[i - 1].z + (pts[i].z - pts[i - 1].z) * u];
+    };
+    const n = Math.round(total / 8.4);
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [at((total * i) / n), at((total * (i + 1)) / n)];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const foot = i === 0 ? 0 : U.y - (stage.terrain.isWalkable(...a) ? stage.terrain.heightAt(...a) : -6);
+      stage.spotAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.atan2(b[0] - a[0], b[1] - a[1]) / RAD).put(aqueductBay(l + 0.1, 13, Math.max(4.6, foot), i), 0, 0, 0, { abs: U.y, solid: false });
+    }
+  }
+}
+
+/** The town on the other side of the water: three rows of houses up to the glass, dark until everybody comes home */
+function farTown(stage: Stage): void {
+  const rnd = stage.rnd;
+  for (const [k, tiers] of [[1.0, 8], [1.07, 10.5], [1.14, 13]] as const) {
+    for (let a = 0; a < 360; a += 5.2 / k) {
+      const deg = a + rnd() * 1.6;
+      const p: Pt = [54 + Math.cos(deg * RAD) * 46.4 * k, 42 + Math.sin(deg * RAD) * 35.2 * k];
+      const [x, z] = [(p[0] - (stage.map.cols - 1) / 2) * TILE, (p[1] - (stage.map.rows - 1) / 2) * TILE];
+      if (p[0] < 24 || Math.hypot(p[0] - 54, (p[1] - 42) * 1.3) > 53.5) continue;
+      if (stage.terrain.isWalkable(x, z) || k === 1 && [0, 1, 2, 3, 4, 5].some((q) => stage.terrain.isWalkable(x + Math.cos(q) * 5, z + Math.sin(q) * 5))) continue;
+      const yaw = Math.atan2(U.c - p[0], U.r - p[1]) / RAD;
+      const floors = 1 + Math.floor(rnd() * 2.6);
+      stage.spotAt(x, z, yaw + rnd() * 14 - 7).put(farHouse(Math.round(8 + rnd() * 6) / 2, floors, Math.floor(rnd() * 9)), 0, 0, 0, { abs: tiers - 0.4, solid: false });
+    }
+  }
 }
 
 /** Lantern hill */
 export const hill: Dressing = {
   without: [...STYLED, 'machines', 'worklights', 'ceiling ribs', 'ceiling'],
   lanterns: 0xffa04a,
-  pits: { lake: { deep: 0x04121c, shallow: 0x1c4a58, dusk: 0x4a6a8a, night: 0x0a1220, windows: { from: 8, to: 42, far: [170, 130] } } },
+  decks: {
+    plaza: { name: 'cobbles', colors: [0x5e584c, 0x6e6250, 0x26241f] },
+    sanctum: { name: 'paving', colors: [0x7a705c, 0x3a352c] },
+    smelter: { name: 'hex', colors: [0x8a8470, 0x1d4646, 0x8a5a24, 0x2a2a26] },
+    hive: { name: 'moss' },
+    cryo: { name: 'marble', colors: [0x6a6a64, 0x3a3e40, 0x2a2e30, 0x9a7a3a] },
+    bridge: { name: 'cobbles', colors: [0x6a6456, 0x5a5244, 0x24221e], scale: 1.3 },
+  },
+  edges: { face: { name: 'firebrick', colors: [0x6e6656, 0x565044, 0x2e2b25], scale: 2.6 }, cap: 0x8a8068, nosing: 0x7a6a4a, glow: 0.05 },
+  wall: { name: 'plaster', colors: [0x3a3c40, 0x2c2e32] },
+  pits: { rails: false, water: { deep: 0x04121c, bright: 0x1c4a58, glow: 0x0a1a22, flow: 0.1 }, lake: { deep: 0x04121c, shallow: 0x1c4a58, dusk: 0x4a6a8a, night: 0x0a1220, windows: { from: 8, to: 42, far: [170, 130] } } },
+  dust: 0.3,
   mood: {
     hemiSky: 0x5a74a8, hemiGround: 0x1a1e2c, hemi: 0.4,
     keyColor: 0xa8c4f0, key: 0.6, rimColor: 0xff9a50, rim: 0.2,
@@ -45,12 +162,33 @@ export const hill: Dressing = {
     grade: { shadows: 0x081226, highlights: 0xffe6c4, saturation: 1.08, contrast: 1.12, exposure: 1 },
   },
   dress(stage: Stage) {
+    const where = (b: WallBay): { at: Pt; way: number; shore: boolean; hill: number } => {
+      const at = tile(stage, b.x, b.z);
+      return { at, way: bearing(at), shore: at[0] < 23 && b.baseY < 1, hill: off(at, [U.c, U.r]) };
+    };
+    const low = (b: WallBay): boolean => b.topY < 30;
+    metroWalls(stage, { where: (b) => low(b) && where(b).shore, paint: TERMINUS });
+    const town = (b: WallBay): boolean => low(b) && !where(b).shore && b.footed && where(b).hill < 24;
+    const east = (b: WallBay): boolean => where(b).way < 62 || where(b).way > 318;
+    const north = (b: WallBay): boolean => where(b).way > 236 && where(b).way <= 318;
+    const square = (b: WallBay): boolean => b.baseY > T.y - 1;
+    streetWalls(stage, { where: (b) => town(b) && !square(b) && !east(b) && !north(b), houses: TOWN, galleries: 0.4, lamps: [4, 8] });
+    greenhouseWalls(stage, { where: (b) => town(b) && !square(b) && east(b) });
+    freightWalls(stage, { where: (b) => town(b) && !square(b) && north(b) && b.baseY < V.y + 1, words: ['LAKE FERRY', 'CARP'], catwalks: false });
+    cabinWalls(stage, { where: (b) => town(b) && !square(b) && north(b) && b.baseY > V.y + 1 });
+    officerWalls(stage, { where: (b) => town(b) && square(b) });
     works(stage);
-    stage.spot(...rim(U, 113.5, -0.9), 180).put(sluiceWheel(), 0, 0);
-    for (const [t, n] of [[V, 30], [U, 20], [T, 10]] as const) for (let i = 0; i < n; i++) {
-      const [c, r] = rim(t, (i * 360) / n, -0.16);
-      stage.spot(c, r, -((i * 360) / n) - 90).put(lanternPole(3.3, i % 7), 0, 0);
+    railings(stage);
+    roofs(stage);
+    aqueducts(stage);
+    farTown(stage);
+    void lanternDrop;
+    // Lines over the streets
+    for (let a = 6; a < 360; a += 15) {
+      const [p, q] = [rim(V, a, -0.3), rim(U, a + 3, 1.2)].map((k) => stage.spot(...k).world(0, 0, 0));
+      if ([82, 172, 131, 33].some((g) => Math.abs(a - g) < 8)) continue;
+      const len = Math.hypot(p.x - q.x, p.z - q.z);
+      stage.spotAt((p.x + q.x) / 2, (p.z + q.z) / 2, -Math.atan2(q.z - p.z, q.x - p.x) / RAD).put(lanternLine(Math.round(len * 2) / 2, 1.5, a % 11, 0.55, 1.35), 0, 0, 0, { abs: V.y + 6.2, solid: false });
     }
-    void HEART;
   },
 };

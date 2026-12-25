@@ -1,0 +1,249 @@
+import { type Matter, M } from '../stage/matter';
+import { type Model, type V3, prop } from '../stage/model';
+import { AXIS, boltRing, brass, helix, ring, strut } from './industryKit';
+import { PAPERS, lantern } from './hillWorks';
+import { blend, dice, knob, lacquer, pick } from './streetKit';
+import type { Samples } from './library';
+
+/** Lantern hill, the town: roofs, the houses on the far shore, the old aqueducts, and the lantern one can see from everywhere. */
+
+type V2 = [number, number];
+const RAD = Math.PI / 180;
+
+const STONE = M.stone(0x837a68, { rough: 0.8 });
+const STONE_DARK = M.stone(0x5c564a, { rough: 0.85 });
+const STONE_PALE = M.stone(0xa09680, { rough: 0.75 });
+const IRON = M.cast(0x24282b, { wear: 0.55 });
+const BRASS = brass(0.5);
+const BRIGHT = M.polished(0xb08a3c, { rough: 0.28, wear: 0.4 });
+const TIMBER = M.wood(0x3a2618, { wear: 0.6 });
+/** Glazed tiles: most roofs of the hill are green, some were done again in what was left */
+export const TILES = [0x23403e, 0x23403e, 0x2c4a3a, 0x4a2a22, 0x2a3a4c, 0x23403e] as const;
+
+/**
+ * Half a tiled roof as one skin: from the ridge at the origin down to the eave, `run` metres along Z and `down` metres
+ * lower, `w` wide. It hangs in a curve and turns up at the eave.
+ */
+function slope(m: Model, w0: number, w1: number, run: number, down: number, tile: Matter, at: V3, back: boolean): void {
+  const cols = Math.max(4, Math.round(Math.max(w0, w1) / 0.34));
+  const s = back ? -1 : 1;
+  m.surface(
+    cols * 4,
+    7,
+    (u, q) => {
+      const v = Math.min(1, Math.max(0, q));
+      const x = (u - 0.5) * (w0 + (w1 - w0) * v) * s;
+      const bump = Math.abs(Math.sin(u * cols * Math.PI)) ** 0.6 * 0.075;
+      const course = ((v * 7) % 1) * 0.02;
+      const k = v < 0.86 ? 0 : (v - 0.86) / 0.14;
+      return [at[0] + x, at[1] - down * (1 - (1 - v) ** 1.5) + bump - course + k * k * 0.16, at[2] + s * v * run];
+    },
+    tile,
+    { size: [Math.max(w0, w1), run] }
+  );
+}
+
+/**
+ * Roof over one bay of a row of houses, `w` wide along X and `d` deep, its eaves at y = 0. `front` and `back` are the widths
+ * at the two eaves, since rows on the hill are curved. `kind`: 0 plain, 1 a dormer with somebody's light, 2 a chimney,
+ * 3 a lantern on a mast.
+ */
+export const houseRoof = prop((m, front: number, back: number, d: number, seed: number = 1, kind: number = 0, tile: number = 0) => {
+  const rnd = dice(seed);
+  const w = (front + back) / 2;
+  const h = 1.15 + d * 0.13;
+  const mat = M.ceramic(blend(TILES[tile % TILES.length], 0x0c1412, rnd() * 0.25), { rough: 0.34, wear: 0.5 });
+  const over = 0.62;
+  slope(m, w, front, d / 2 + over, h + 0.18, mat, [0, h, 0], false);
+  slope(m, w, back, d / 2 + over, h + 0.18, mat, [0, h, 0], true);
+  // Undersides, so that nobody looks through it from the street below
+  for (const s of [-1, 1]) {
+    const e = s > 0 ? front : back;
+    m.surface(1, 2, (u, v) => [(0.5 - u) * (w + (e - w) * v) * s, h - 0.12 - (h + 0.16) * (1 - Math.max(0, 1 - v) ** 1.5), s * v * (d / 2 + over - 0.04)], TIMBER);
+    m.box(e, 0.15, 0.07, lacquer(0x5e1c16, 0.6), { at: [0, -0.2, s * (d / 2 + over - 0.02)], bevel: 0.02 });
+    for (let i = 0; i < 4; i++) m.box(0.09, 0.12, 0.62, TIMBER, { at: [((i + 0.5) / 4 - 0.5) * e, -0.2, s * (d / 2 + over * 0.45)], rot: [s * 6, 0, 0], bevel: 0.012 });
+  }
+  m.box(w + 0.04, 0.2, 0.26, mat, { at: [0, h + 0.02, 0], bevel: 0.05 }).cyl(0.13, w + 0.04, mat, { at: [-w / 2 - 0.02, h + 0.24, 0], rot: AXIS.x, sides: 9 });
+  if (kind === 1) {
+    const z = d * 0.27;
+    m.box(1.02, 1.02, d * 0.36, M.wood(0x6a4a30, { wear: 0.6 }), { at: [0, h - 1.1, z], bevel: 0.03 });
+    m.box(0.56, 0.6, 0.04, M.glow(pick(PAPERS, rnd()), 0.9, 'lantern'), { at: [0, h - 0.86, z + d * 0.18], bevel: 0 });
+    for (const x of [-0.29, 0, 0.29]) m.box(0.045, 0.66, 0.06, TIMBER, { at: [x, h - 0.89, z + d * 0.18 + 0.01], bevel: 0 });
+    for (const y of [-0.89, -0.59, -0.27]) m.box(0.64, 0.05, 0.07, TIMBER, { at: [0, h + y, z + d * 0.18 + 0.01], bevel: 0 });
+    for (const s of [-1, 1]) m.box(0.86, 0.07, d * 0.42, mat, { at: [s * 0.32, h + 0.02, z + 0.06], rot: [0, 0, s * -34], bevel: 0.02 });
+  } else if (kind === 2) {
+    const x = (rnd() - 0.5) * w * 0.4;
+    m.box(0.62, 1.7, 0.5, M.stone(0x5a3a30, { rough: 0.85 }), { at: [x, h - 0.75, -d * 0.16], bevel: 0.02 }).box(0.76, 0.12, 0.64, STONE_DARK, { at: [x, h + 0.9, -d * 0.16], bevel: 0.03 });
+    for (const s of [-1, 1]) m.lathe([[0.1, 0], [0.12, 0.04], [0.085, 0.32], [0.1, 0.36], [0.07, 0.36]], M.stone(0x7a4430), { at: [x + s * 0.16, h + 1.02, -d * 0.16], sides: 10 });
+  } else if (kind === 3) {
+    m.tube([[0, h, 0], [0, h + 2.4, 0]], 0.04, IRON, { sides: 6 }).tube([[0, h + 2.1, 0], [0, h + 2.3, 0.5]], 0.02, IRON, { sides: 5 });
+    lantern(m, [0, h + 2.3, 0.48], 0.3, pick(PAPERS, rnd()), 0, { drop: 0.1 });
+    m.lantern([0, h + 1.7, 0.5], 2.2, 8);
+  }
+});
+
+/** A house on the far shore, seen from the hill: `w` by `d`, `floors` high, a light behind every window that is not asleep */
+export const farHouse = prop((m, w: number = 5, floors: number = 2, seed: number = 1) => {
+  const rnd = dice(seed);
+  const d = 4.4;
+  const h = floors * 2.9 + 0.5;
+  const wall = pick([0x4a4034, 0x3a2a26, 0x34403e, 0x54483a, 0x2f3a44, 0x4c3a2c], rnd());
+  m.box(w, h, d, M.stone(wall, { rough: 0.9 }), { bevel: 0.05 });
+  const n = Math.max(2, Math.round(w / 1.5));
+  for (let f = 0; f < floors; f++) {
+    m.box(w + 0.12, 0.13, d + 0.12, TIMBER, { at: [0, f * 2.9 + 0.36, 0], bevel: 0.02 });
+    for (let i = 0; i < n; i++) {
+      const x = ((i + 0.5) / n - 0.5) * (w - 0.4);
+      const y = f * 2.9 + 1.25;
+      const lit = rnd() < 0.72;
+      m.box(0.82, 1.3, 0.06, TIMBER, { at: [x, y - 0.06, d / 2 + 0.01], bevel: 0 });
+      m.box(0.62, 1.12, 0.05, lit ? M.glow(pick(PAPERS, rnd()), 0.62 + rnd() * 0.4, 'lantern') : M.gloss(0x141c22, { rough: 0.2 }), { at: [x, y, d / 2 + 0.035], bevel: 0 });
+      m.box(0.05, 1.12, 0.06, TIMBER, { at: [x, y, d / 2 + 0.05], bevel: 0 }).box(0.62, 0.05, 0.06, TIMBER, { at: [x, y + 0.6, d / 2 + 0.05], bevel: 0 });
+    }
+  }
+  if (rnd() < 0.5) {
+    const y = 2.9 * Math.min(1, floors - 1) + 0.42;
+    m.box(w * 0.6, 0.1, 0.9, TIMBER, { at: [0, y, d / 2 + 0.42], bevel: 0.02 }).box(w * 0.6, 0.07, 0.07, lacquer(0x5e1c16), { at: [0, y + 0.92, d / 2 + 0.84], bevel: 0 });
+    for (let i = 0; i <= 5; i++) m.box(0.05, 0.9, 0.05, lacquer(0x5e1c16), { at: [(i / 5 - 0.5) * w * 0.58, y + 0.05, d / 2 + 0.84], bevel: 0 });
+  }
+  const k = Math.floor(rnd() * 5);
+  m.add(houseRoof(w + 0.7, w + 0.7, d, seed + 3, k === 0 ? 3 : k < 3 ? 2 : 0, Math.floor(rnd() * 6)), { at: [0, h + 0.18, 0] });
+  // A lantern by the door
+  const x = (rnd() - 0.5) * w * 0.7;
+  m.tube([[x, 2.5, d / 2], [x, 2.62, d / 2 + 0.5]], 0.02, IRON, { sides: 4 });
+  lantern(m, [x, 2.6, d / 2 + 0.5], 0.26, pick(PAPERS, rnd()), 0, { drop: 0.1, tassel: false });
+  m.lantern([x, 2.2, d / 2 + 0.9], 2.6 + floors * 0.5, 10);
+});
+
+/** Cap of a round tower `r` wide: battlements that were never needed, a pointed roof over them, and a light in it */
+export const towerCap = prop((m, r: number = 4.8, seed: number = 1) => {
+  m.lathe([[r + 0.05, -0.9], [r + 0.3, -0.7], [r + 0.42, -0.3], [r + 0.42, 0], [r - 0.35, 0], [r - 0.35, -0.2]], STONE_PALE, { sides: 40, crease: 30 });
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * 360;
+    const [x, z] = [Math.sin(a * RAD) * (r + 0.06), Math.cos(a * RAD) * (r + 0.06)];
+    m.box(1.15, 0.85, 0.6, STONE_PALE, { at: [x, 0, z], rot: [0, a, 0], bevel: 0.06 });
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + 0.2;
+    const [x, z] = [Math.sin(a) * (r - 1), Math.cos(a) * (r - 1)];
+    m.box(0.24, 2.7, 0.24, lacquer(0x5e1c16, 0.5), { at: [x, 0, z], rot: [0, (a / RAD), 0], bevel: 0.03 });
+  }
+  const tile = M.ceramic(0x23403e, { rough: 0.32, wear: 0.5 });
+  const R = r + 0.55;
+  m.surface(72, 12, (u, v) => {
+    const a = u * Math.PI * 2;
+    const q = Math.min(1, Math.max(0, 1 - v));
+    const rr = 0.12 + (R - 0.12) * q ** 0.8 * (1 + 0.06 * Math.max(0, q - 0.86) * 7);
+    const bump = Math.abs(Math.sin(u * 36 * Math.PI)) ** 0.6 * 0.07 * q;
+    return [Math.sin(a) * rr, 2.62 + (1 - q) ** 1.5 * r * 1.02 + bump + (q > 0.86 ? ((q - 0.86) / 0.14) ** 2 * 0.24 : 0), Math.cos(a) * rr];
+  }, tile, { closeU: true });
+  m.surface(36, 1, (u, v) => [Math.sin(-u * Math.PI * 2) * (0.1 + (R - 0.15) * (1 - v)), 2.55 + v * r * 0.7, Math.cos(u * Math.PI * 2) * (0.1 + (R - 0.15) * (1 - v))], TIMBER, { closeU: true });
+  const top = 2.62 + r * 1.02;
+  m.lathe([[0.16, -0.2], [0.24, 0], [0.12, 0.16], [0.28, 0.42], [0.12, 0.7], [0.04, 0.8], [0.02, 1.9], [0, 1.95]], BRIGHT, { at: [0, top, 0], sides: 14 });
+  lantern(m, [0, 2.7, 0], 0.95, pick(PAPERS, dice(seed)()), 2, { drop: 0.1, power: 1 });
+  m.lantern([0, 1.4, 0], 7, 20);
+});
+
+/** One bay of an aqueduct, `l` metres along Z and `w` across: a trough of stone on an arch, walked on at y = 0; `pier` metres of leg under its near end */
+export const aqueductBay = prop((m, l: number, w: number, pier: number, seed: number = 1) => {
+  const rnd = dice(seed);
+  // Crown of the arch, both faces and the soffit
+  const rise = Math.min(3.4, pier * 0.5);
+  const half = l / 2 - 0.9;
+  const deckLow = -1.1;
+  const arch: V2[] = [[-l / 2, deckLow], [l / 2, deckLow], [l / 2, deckLow - rise - 1]];
+  arch.push([half, deckLow - rise - 1]);
+  for (let i = 0; i <= 12; i++) {
+    const a = (i / 12) * Math.PI;
+    arch.push([Math.cos(a) * half, deckLow - rise - 0.9 + Math.sin(a) * rise + 0.3]);
+  }
+  arch.push([-half, deckLow - rise - 1], [-l / 2, deckLow - rise - 1]);
+  for (const s of [-1, 1]) {
+    m.plate(arch, 0.5, STONE_PALE, { at: [s * (w / 2 - 0.25) - 0.25, 0, 0], rot: [0, 90, 0], bevel: 0.05 });
+    m.box(0.3, 0.42, l, STONE, { at: [s * (w / 2 + 0.05), deckLow - 0.1, 0], bevel: 0.05 });
+    // Voussoirs, a little proud of the face
+    for (let i = 0; i < 9; i++) {
+      const a = ((i + 0.5) / 9) * Math.PI;
+      m.box(0.12, 0.72, 0.62, i % 2 ? STONE : STONE_DARK, { at: [s * (w / 2 + 0.05), deckLow - rise - 0.6 + Math.sin(a) * (rise + 0.32), Math.cos(a) * (half + 0.32)], rot: [90 - a / RAD, 0, 0], mid: true, bevel: 0.03 });
+    }
+  }
+  m.surface(1, 12, (u, v) => {
+    const a = v * Math.PI;
+    return [(u - 0.5) * (w - 0.4), deckLow - rise - 0.6 + Math.sin(a) * rise, Math.cos(a) * half];
+  }, STONE_DARK, { leaf: true });
+  // Pier down into the water, wider at its foot, green where the lake was
+  const y0 = deckLow - rise - 1;
+  const deep = pier + y0;
+  if (deep > 0.4) {
+    m.box(w + 0.1, deep, 1.8, STONE_PALE, { at: [0, -pier, -l / 2], bevel: 0.06 });
+    m.box(w + 0.5, 0.36, 2.2, STONE, { at: [0, y0 - 0.2, -l / 2], bevel: 0.06 });
+    m.box(w + 0.8, Math.min(2.2, deep * 0.4), 2.6, STONE_DARK, { at: [0, -pier, -l / 2], bevel: 0.12 });
+    m.box(w + 0.3, Math.min(5, deep * 0.7), 2, M.stone(0x2e342a, { rough: 0.6 }), { at: [0, -pier, -l / 2], bevel: 0.08 });
+  }
+  // Something drips from it, and something grows on it
+  for (let i = 0; i < 3; i++) {
+    const s = rnd() < 0.5 ? -1 : 1;
+    const z = (rnd() - 0.5) * l * 0.8;
+    const len = 0.8 + rnd() * 1.6;
+    m.sheet(0.5 + rnd() * 0.6, len, M.leaf(pick([0x2f4a2a, 0x3c5630, 0x284026], rnd())), { at: [s * (w / 2 + 0.2), deckLow - len * 0.5 + 0.2, z], rot: [0, 90, 0] });
+  }
+});
+
+/**
+ * The great lantern on the square: four legs of iron, a stair round a brass pipe, and nine metres of paper and frame as
+ * high as a house. Foot at y = 0, front towards +Z.
+ */
+export const greatLantern = prop((m, lit: boolean = false) => {
+  const red = lacquer(0x5e1c16, 0.5);
+  const legs = 6;
+  for (const s of [0, 1, 2, 3]) {
+    const a = (45 + s * 90) * RAD;
+    const [x, z] = [Math.sin(a) * 2.3, Math.cos(a) * 2.3];
+    m.box(0.7, 0.3, 0.7, STONE_DARK, { at: [x, 0, z], bevel: 0.05 });
+    strut(m, [x, 0.2, z], [x * 0.66, legs, z * 0.66], 0.3, red);
+    const b = a + Math.PI / 2;
+    const [x1, z1] = [Math.sin(b) * 2.3, Math.cos(b) * 2.3];
+    for (const [y, k] of [[1.7, 0.905], [3.8, 0.785]] as const) strut(m, [x * k, y, z * k], [x1 * k, y, z1 * k], 0.13, IRON);
+    strut(m, [x * 0.99, 0.4, z * 0.99], [x1 * 0.785, 3.8, z1 * 0.785], 0.07, IRON);
+    strut(m, [x1 * 0.99, 0.4, z1 * 0.99], [x * 0.785, 3.8, z * 0.785], 0.07, IRON);
+  }
+  m.cyl(0.24, legs, BRASS, { sides: 14 });
+  helix(m, 0.72, 0.035, 3, legs - 0.4, IRON, { at: [0, 0.2, 0] });
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * 3 * Math.PI * 2;
+    m.box(0.66, 0.04, 0.26, IRON, { at: [Math.cos(a) * 0.5, 0.2 + (i / 30) * (legs - 0.4), Math.sin(a) * 0.5], rot: [0, -a / RAD, 0], bevel: 0 });
+  }
+  // Gallery
+  m.lathe([[0.3, 0], [2.3, 0], [2.36, 0.08], [2.3, 0.2], [0.3, 0.2]], TIMBER, { at: [0, legs, 0], sides: 24 });
+  ring(m, 2.25, 0.035, BRIGHT, { at: [0, legs + 1.1, 0], sides: 30 });
+  for (let i = 0; i < 16; i++) m.tube([[Math.sin((i / 8) * Math.PI) * 2.25, legs + 0.2, Math.cos((i / 8) * Math.PI) * 2.25], [Math.sin((i / 8) * Math.PI) * 2.25, legs + 1.1, Math.cos((i / 8) * Math.PI) * 2.25]], 0.02, IRON, { sides: 5 });
+  // The lantern itself: ribs outside, paper inside
+  const y0 = legs + 0.5;
+  const H = 7.4;
+  const at = (u: number): number => 0.95 + Math.sin(Math.min(1, Math.max(0, u)) * Math.PI) ** 0.62 * 1.15;
+  const profile: V2[] = [];
+  const n = 22;
+  for (let i = 0; i <= n; i++) profile.push([at(i / n) * (i % 2 ? 1.012 : 0.975), y0 + (i / n) * H]);
+  m.lathe(profile, lit ? M.glow(0xffb45a, 2.1, 'battery') : M.paper(0xb89a68, { glow: 0, rough: 0.8 }), { sides: 28, crease: 24 });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    m.tube(Array.from({ length: 11 }, (_, k): V3 => [Math.sin(a) * (at(k / 10) + 0.05), y0 + (k / 10) * H, Math.cos(a) * (at(k / 10) + 0.05)]), 0.03, TIMBER, { sides: 4, segments: 14 });
+  }
+  for (const u of [0.02, 0.33, 0.67, 0.98]) ring(m, at(u) + 0.07, 0.05, BRASS, { at: [0, y0 + u * H, 0], sides: 30 });
+  const cap = y0 + H;
+  m.lathe([[1.9, 0], [1.94, 0.06], [1.5, 0.32], [0.9, 0.62], [0.42, 1.06], [0.3, 1.5], [0, 1.52]], M.ceramic(0x23403e, { rough: 0.3, wear: 0.4 }), { at: [0, cap, 0], sides: 28 });
+  boltRing(m, [0, cap + 0.02, 0], 1.7, 20, 0.05, 'y');
+  m.lathe([[0.18, 0], [0.3, 0.2], [0.18, 0.44], [0.06, 0.56], [0.03, 1.7], [0, 1.72]], BRIGHT, { at: [0, cap + 1.45, 0], sides: 14 });
+  knob(m, 0.16, BRIGHT, [0, y0 - 0.14, 0], 12);
+});
+
+export const samples = (): Samples => ({
+  roofs: { width: 14, build: (s) => void [0, 1, 2, 3].forEach((k) => s.put(houseRoof(3.4, 3, 4.5, k + 1, k, k), -5.1 + k * 3.3, 0, 0, { y: 2.4 })) },
+  'far house': farHouse(5, 2, 2),
+  'far house, tall': farHouse(6, 3, 5),
+  'tower cap': { width: 13, build: (s) => void s.put(towerCap(4.8), 0, 0, 0, { y: 1.4 }) },
+  aqueduct: { width: 12, build: (s) => void s.put(aqueductBay(8, 5, 9), 0, 0, 60, { y: 9 }).put(aqueductBay(8, 5, 9, 2), 8 * Math.sin(60 * RAD), 8 * Math.cos(60 * RAD), 60, { y: 9 }) },
+  'great lantern': { width: 10, build: (s) => void s.put(greatLantern(false), 0, 0) },
+  'great lantern, lit': { width: 10, build: (s) => void s.put(greatLantern(true), 0, 0) },
+});
+
