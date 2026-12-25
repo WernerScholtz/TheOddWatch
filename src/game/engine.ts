@@ -1070,7 +1070,8 @@ export class XenocryptEngine {
         this.camPitch = spot.nx === undefined ? 0.3 : 0.1;
         // The camera looks past Patch's shoulder, so one step to the left puts the note under the crosshair
         const left = at.clone().add(new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw)).multiplyScalar(0.8));
-        this.playerPos.copy(this.terrain.isWalkable(left.x, left.z) ? left.setY(this.terrain.heightAt(left.x, left.z)) : at);
+        const free = this.terrain.isWalkable(left.x, left.z) && this.terrain.hasLineOfSight(left.x, at.y + 1.2, left.z, spot.x + (spot.nx ?? 0) * 0.4, spot.y + 0.3, spot.z + (spot.nz ?? 0) * 0.4);
+        this.playerPos.copy(free ? left.setY(this.terrain.heightAt(left.x, left.z)) : at);
         this.snapCameraNextFrame = true;
         if (open) this.readNote(note, spot);
         return true;
@@ -4249,7 +4250,7 @@ export class XenocryptEngine {
       const z = spot.z + sz * 1.8;
       if (!this.terrain.isWalkable(x, z)) continue;
       const y = this.terrain.heightAt(x, z);
-      if (Math.abs(spot.y - y) > 2.6 || !this.terrain.hasLineOfSight(x, y + 1.2, z, spot.x + sx * 0.4, spot.y + 0.3, spot.z + sz * 0.4)) continue;
+      if (Math.abs(spot.y - y) > 2.6 || !this.terrain.hasLineOfSight(x, y + 1.2, z, spot.x + (spot.nx ?? 0) * 0.4, spot.y + 0.3, spot.z + (spot.nz ?? 0) * 0.4)) continue;
       // Of all sides, the one with most room behind for the camera; for a note on a wall, straight in front if that has enough
       const behind = Math.min(6, this.terrain.raycast(x, y + 1.6, z, sx, 0, sz, 6)?.dist ?? 6);
       if (behind > room + 0.01) {

@@ -294,7 +294,6 @@ export const hill: MapSpec = {
   id: 'hill',
   sector: 'atrium',
   name: 'Lantern hill',
-  retired: true,
   blurb: 'A town on a hill in a lake, and a siege in four acts. Nobody can hold the shore. Take the heart up the hill.',
   cols: 108,
   rows: 84,

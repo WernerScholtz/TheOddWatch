@@ -108,7 +108,7 @@ function promenade(stage: Stage): void {
     s.put(lanternTable(2), 0, 0).put(lanternCrate(true, 1), 2.9, -0.1, 8).put(lanternCrate(false, 2), 3.1, -1.1, -4);
     s.put(lanternCrate(false, 3), -3.1, -0.5, 6).put(lanternCrate(true, 4), -3, -0.5, 14, { y: 0.69 });
     s.put(label('SPARES. I MAKE THEM ON SUNDAYS. PATCH', 0.44, 1), 3.05, 0.42, 0, { y: 0.4, solid: false });
-    s.note('hill_one_each', 0.5, 0.2, { y: 0.86 });
+    s.note('hill_one_each', 0.2, 0.38, { y: 0.86 });
   });
   // Under the arcade: a counter for something hot
   shoreAt(stage, 53, -2.5, (s) => {
