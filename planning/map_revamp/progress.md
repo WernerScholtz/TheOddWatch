@@ -160,7 +160,7 @@ Eleven short scenes, 30 to 62 s, one per new map and one in the atrium. The note
 
 ## Waves on the new maps
 
-The ways are up to twice as long as on the originals, so a defense had twice as long to shoot and nothing came near the core after the second sector. `LONG_WAY` in `src/game/maps/spec.ts` makes the aliens tougher and pays less, per sector, and leaves the originals alone.
+The ways are up to twice as long as on the originals, so a defense had twice as long to shoot and nothing came near the core after the second sector. `LONG_WAY` in `src/game/maps/spec.ts` sends more of them at once, makes them tougher and pays less for each, per sector, and leaves the originals alone.
 
 ## Commands
 

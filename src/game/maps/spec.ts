@@ -34,28 +34,34 @@ export const spoke = (cx: number, cy: number, deg: number, r0: number, r1: numbe
 /** Which way Patch looks when he arrives */
 export const FACING = { north: 0, west: Math.PI / 2, south: Math.PI, east: -Math.PI / 2 } as const;
 
-/** Measured with `tools/play/autoplay.js`, campaign: what gets close to the core, and what is left over to spend */
-const LONG_WAY: Partial<Record<SectorId, { tough: number; pay: number }>> = {
-  cryo: { tough: 1.15, pay: 1 },
-  smelter: { tough: 1.35, pay: 0.95 },
-  hydroponics: { tough: 1.8, pay: 0.9 },
-  commons: { tough: 1.6, pay: 0.8 },
-  bridge: { tough: 1.85, pay: 0.7 },
-  xenocrypt: { tough: 1.85, pay: 0.65 },
+/**
+ * The ways on these maps are longer, so a defense has more time for everybody who comes along. `tough`: hit points,
+ * `crowd`: how many more come in the same time, `pay`: scrap for each. Measured with `tools/play/autoplay.js`,
+ * campaign: what gets close to the core, and what is left over to spend. A crowd does more than hit points, because a
+ * pit does not ask for them.
+ */
+const LONG_WAY: Partial<Record<SectorId, { tough: number; crowd: number; pay: number }>> = {
+  cryo: { tough: 1.15, crowd: 1, pay: 1 },
+  smelter: { tough: 1.25, crowd: 1.15, pay: 0.83 },
+  hydroponics: { tough: 1.5, crowd: 1.3, pay: 0.7 },
+  commons: { tough: 1.45, crowd: 1.2, pay: 0.67 },
+  bridge: { tough: 1.55, crowd: 1.3, pay: 0.54 },
+  xenocrypt: { tough: 1.6, crowd: 1.2, pay: 0.54 },
 };
+/** One or two of a kind are an event of their own, and stay one */
+const more = (e: SectorWaveEntry, crowd: number): SectorWaveEntry => (e.count < 3 ? e : { ...e, count: Math.round(e.count * crowd), interval: e.interval / crowd });
 
 /**
- * The waves of one map, as well paid as the same wave of its sector (`bounty` changes the pay) and as tough times
- * `tough`: the ways on these maps are longer, so a defense has more time for everybody who comes along. Send
- * something new every 10 to 15 seconds for as long as the slowest alien walks: `check_routes.ts --waves` shows it.
+ * The waves of one map, as tough and as well paid as the same wave of its sector (`bounty` changes the pay), times what
+ * `LONG_WAY` says. Send something new every 10 to 15 seconds for as long as the slowest alien walks: `check_routes.ts --waves` shows it.
  */
 export function ownWaves(sector: SectorId, waves: Array<{ title: string; bounty?: number; entries: SectorWaveEntry[] }>): WaveSpec[] {
-  const { tough, pay } = LONG_WAY[sector] ?? { tough: 1, pay: 1 };
+  const { tough, crowd, pay } = LONG_WAY[sector] ?? { tough: 1, crowd: 1, pay: 1 };
   const like = SECTOR_MAP[sector].waves;
   return waves.map((w, i) => {
     const { hpScale, speedScale, bountyScale = 1 } = like[Math.min(i, like.length - 1)];
     const gates = [...new Set(w.entries.flatMap((e) => e.gates ?? [1]))].sort((a, b) => a - b);
-    return { title: w.title, hpScale: (hpScale ?? 1) * tough, speedScale, bountyScale: bountyScale * (w.bounty ?? 1) * pay, gates, entries: w.entries };
+    return { title: w.title, hpScale: (hpScale ?? 1) * tough, speedScale, bountyScale: bountyScale * (w.bounty ?? 1) * pay, gates, entries: w.entries.map((e) => more(e, crowd)) };
   });
 }
 
