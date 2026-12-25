@@ -555,6 +555,7 @@ export class SalvageDroneRig {
   private readonly washMat = createInstancedSoftLight({ top: 0.42, foot: 0.3, tail: 1.8, flicker: 0.2, speed: 31 });
   private readonly beamMat = createInstancedSoftLight({ top: 0.14, foot: 1.25, tail: 1.3, flicker: 0.1, speed: 2.6 });
   private readonly poolTex = createSoftLightPoolTexture();
+  private posed = false;
 
   private readonly hullGlow: THREE.InstancedBufferAttribute;
   private readonly farGlow: THREE.InstancedBufferAttribute;
@@ -666,19 +667,21 @@ export class SalvageDroneRig {
     }));
   }
 
-  /** Compiles the shaders and uploads the textures ahead of the first flight */
-  public warmup(renderer: THREE.WebGLRenderer, camera: THREE.Camera, scene: THREE.Scene): void {
-    this.eye.setFromMatrixPosition(camera.matrixWorld);
-    renderer.initTexture(this.poolTex);
-    this.m.makeScale(0, 0, 0);
-    this.m.setPosition(0, -100, 0);
+  /** One of everything in the middle of the map, for `Rehearsal`. Nothing if any are out: then all of it has been seen */
+  public pose(): void {
+    if (this.meshes.some((im) => im.count > 0)) return;
+    this.posed = true;
+    this.m.makeTranslation(0, 1, 0);
     for (const im of this.meshes) {
       im.setMatrixAt(0, this.m);
       im.instanceMatrix.needsUpdate = true;
       im.count = 1;
     }
-    renderer.compile(this.group, camera, scene);
-    for (const im of this.meshes) im.count = 0;
+  }
+
+  public unpose(): void {
+    if (this.posed) for (const im of this.meshes) im.count = 0;
+    this.posed = false;
   }
 
   public clear(): void {

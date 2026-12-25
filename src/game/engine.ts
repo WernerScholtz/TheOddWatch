@@ -155,6 +155,7 @@ import type { DungeonVisuals } from '../world/dungeon';
 import { hitBy, markHit, scoreKill, streakAt, type ComboAward } from './combos';
 import { ORDERS, ORDER_MAP, type OrderId, PLAIN, isOrder, isStamped, rulesOf, stamp } from './orders';
 import { PATCHES, type PatchDef, type PatchId, Sewing, sewnCount } from './patchwork';
+import { Rehearsal, type Act, type Mood } from '../graphics/rehearsal';
 import { ShaderKeep } from '../graphics/shaderKeep';
 import { Director, mendedScene, recordingScene, mendingNight, guestEnding, nurseryEnding, shoreEnding, tourArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
 import { ExteriorSet } from '../world/exteriorSet';
@@ -983,8 +984,6 @@ export class XenocryptEngine {
     this.setupComposer();
     this.applySettingsToEngine(undefined, false);
     this.handleResize();
-    // Pre-compile instanced cleanup drone shaders & floor-pool texture against active graphics settings
-    this.cleanupSwarm.warmup(this.renderer, this.camera, this.scene);
     this.lightPool.captureLights(this.dungeon.group, { excludeRoot: this.lab.group });
     this.chartFlightSpace();
     const existingSave = loadSaveGame();
@@ -997,11 +996,13 @@ export class XenocryptEngine {
     this.compileBackdrop();
     this.bindEvents();
     photographArsenal(this.tex);
-    void this.warmCrew().then(() => {
-      // Their pictures on the deck plan, taken now so that opening it does not stop for them
-      if (this.mode === 'title') photographCrew();
-      this.warmLab();
-    });
+    void this.rehearseFight()
+      .then(() => this.warmCrew())
+      .then(() => {
+        // Their pictures on the deck plan, taken now so that opening it does not stop for them
+        if (this.mode === 'title') photographCrew();
+        this.warmLab();
+      });
 
     (window as unknown as Record<string, unknown>).__XENOCRYPT = {
       engine: this,
@@ -1833,6 +1834,8 @@ export class XenocryptEngine {
       this.chartFlightSpace();
       if (nextSector.siege) this.layOutSiege(opts?.wave ?? 1);
       else this.pathfinder.configureForSector(nextSector);
+      // Also what is not to be seen yet, such as the cracks in a core that has been hurt
+      this.compileBackdrop();
     }
     nextSector = this.activeSector;
 
@@ -3195,6 +3198,7 @@ export class XenocryptEngine {
   }
 
   public resumeGame(): void {
+    this.outOfSight.rest();
     if (!this.paused) return;
     this.paused = false;
     this.keyCaptureActive = false;
@@ -3526,7 +3530,7 @@ export class XenocryptEngine {
     }
   }
 
-  /** Has the driver compile what the title camera has yet to pan past, so it never stops a menu */
+  /** Has the driver compile what nobody has looked at yet, so that it does not stop a menu or a fight when they do */
   private compileBackdrop(): void {
     // Shaders differ between the screen and the composer's target
     this.renderer.setRenderTarget(this.composer?.renderTarget1 ?? null);
@@ -3616,7 +3620,6 @@ export class XenocryptEngine {
       const species = this.mode === 'title' || this.mode === 'staging' || this.mode === 'upgrades' ? waiting.shift() : undefined;
       if (!species) {
         target.dispose();
-        this.warmFight();
         return;
       }
       insideLab(() => this.lab.withOnly(species, () => this.renderer.render(this.scene, cam)));
@@ -3634,92 +3637,71 @@ export class XenocryptEngine {
   }
 
   /**
-   * Aliens bring shaders into a fight that nothing on the title uses: the ghosts that fade, the arms of a dead squid.
-   * One species at a time, compiled in the background and then drawn once off screen, so the first of its kind does
-   * not stop the game for a moment.
+   * Everything a fight may bring that nothing on the title uses: aliens of every kind, the ghosts that fade, sparks and
+   * goo, defenses, salvage drones. Without this the first of each stops the game for a moment.
    */
-  private warmFight(): void {
-    const waiting = [...ALIEN_SPECIES_ORDER];
-    const target = sceneTarget(16);
-    const cam = new THREE.PerspectiveCamera(60, 1, 0.25, 200);
-    const next = (): void => {
-      const species = waiting.shift();
-      if (!species) {
-        if (this.mode === 'title' || this.mode === 'staging') this.rehearseEffects(target, cam);
-        target.dispose();
-        return;
-      }
-      const group = new THREE.Group();
-      const rigs = ([null, 'volatile', 'ghost', 'alpha'] as const).flatMap((strain) =>
-        [false, true].map((dead) => {
-          const rig = createAlienRig(species, this.tex);
-          if (strain) styleStrain(rig, strain);
-          if (dead) {
-            triggerAlienDeathPose(rig, 0, 1);
-            updateAlienRigAnimation(rig, 0, 'die', 0, false, 1 / 60);
-          }
-          group.add(rig.root);
-          return rig;
-        })
-      );
-      this.renderer.setRenderTarget(this.composer?.renderTarget1 ?? null);
-      const ready = this.renderer.compileAsync(group, this.camera, this.scene);
-      this.renderer.setRenderTarget(null);
-      void ready.then(() => {
-        this.shaderKeep.hold();
-        if (this.mode === 'title' || this.mode === 'staging') {
-          // In the middle of the map, where the shadow of the key light falls, and nothing else in the picture
-          const others = this.scene.children.filter((o) => o.visible && !(o as THREE.Light).isLight);
-          for (const o of others) o.visible = false;
-          rigs.forEach((r, i) => r.root.position.set((i - rigs.length / 2) * 5, 0, 0));
-          cam.position.set(0, 9, 26);
-          cam.lookAt(0, 1, 0);
-          this.scene.add(group);
-          this.renderer.setRenderTarget(target);
-          this.renderer.render(this.scene, cam);
-          this.renderer.setRenderTarget(null);
-          this.scene.remove(group);
-          for (const o of others) o.visible = true;
-        }
-        for (const r of rigs) disposeAlienRig(r);
-        window.setTimeout(next, 120);
-      });
-    };
-    next();
+  private rehearseFight(): Promise<void> {
+    const mood = (): Mood => (this.mode === 'title' || this.menuCoversScene() ? 'free' : this.waveActive || this.director.active ? 'busy' : 'calm');
+    const rehearsal = new Rehearsal(this.renderer, this.scene, () => this.composer?.renderTarget1 ?? null, mood);
+    const aliens = ([null, 'volatile', 'ghost', 'alpha'] as const).flatMap((strain) =>
+      ALIEN_SPECIES_ORDER.flatMap((species) => [false, true].map((dead) => this.alienAct(species, strain, dead)))
+    );
+    const defenses = TOWERS.flatMap(({ type }) =>
+      ([1, 2, 3] as const).map((tier): Act => ({ set: () => createTowerRig(type, tier, this.tex, type === 'sentry' ? this.mods.sentryBarrelCount : 1).root }))
+    );
+    const plain = ALIEN_SPECIES_ORDER.length * 2;
+    return rehearsal.run([this.effectsAct(), ...aliens.slice(0, plain), this.cleanupSwarm.act(), ...defenses, ...aliens.slice(plain)]);
   }
 
-  /** Sparks, rings, marks on the deck: one of each, drawn once where nobody looks. They burn out by themselves. */
-  private rehearseEffects(target: THREE.WebGLRenderTarget, cam: THREE.PerspectiveCamera): void {
-    const [x, z] = this.getActiveCoreWorldCenter();
-    const at = new THREE.Vector3(x + 7, this.groundY(x, z) + 1, z);
-    const down = new THREE.Vector3(0, -1, 0);
-    for (const kind of ['laser', 'plasma', 'cryo', 'flame', 'saw', 'arc', 'acid', 'singularity', 'shotgun'] as const) this.spawnDirectHitFX(kind, at, down, '#ffffff');
-    this.spawnShockwave(at.x, at.y, at.z, 1, '#ffffff', 0.2);
-    this.spawnBeamLine(at, at.clone().add(down), '#ffffff', 0.05, 0.1);
-    this.spawnLightningBolt(at, at.clone().add(down), '#ffffff');
-    this.hits.hit({ point: at, normal: down.clone().negate(), distance: 0, stuff: 'soil', color: new THREE.Color(0x40301c) }, 1, '#ffffff');
-    this.spawnDecal(at.x, at.z, '#40301c', 0.4);
-    const goo = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), this.getAcidProjMat('damage'));
-    goo.position.copy(at);
-    const pool = new THREE.Mesh(createGooSplatterGeometry(1, 0.4), createGooFlowMaterial('damage', 1));
-    pool.position.copy(at);
-    pool.receiveShadow = true;
-    const shot = createShot('slug');
-    shot.position.copy(at);
-    this.gameplayGroup.add(goo, pool, shot);
-    const others = this.scene.children.filter((o) => o.visible && o !== this.gameplayGroup && !(o as THREE.Light).isLight && !(o as THREE.Points).isPoints && !(o as THREE.Sprite).isSprite);
-    for (const o of others) o.visible = false;
-    cam.position.copy(at).add(new THREE.Vector3(0, 5, 6));
-    cam.lookAt(at);
-    cam.updateMatrixWorld();
-    this.renderer.setRenderTarget(target);
-    this.renderer.render(this.scene, cam);
-    this.renderer.setRenderTarget(null);
-    this.gameplayGroup.remove(goo, pool, shot);
-    goo.geometry.dispose();
-    pool.geometry.dispose();
-    pool.material.dispose();
-    for (const o of others) o.visible = true;
+  private alienAct(species: AlienSpeciesId, strain: AlienStrain | null, dead: boolean): Act {
+    let rig: ReturnType<typeof createAlienRig> | null = null;
+    return {
+      set: () => {
+        rig = createAlienRig(species, this.tex);
+        if (strain) styleStrain(rig, strain);
+        if (dead) {
+          triggerAlienDeathPose(rig, 0, 1);
+          updateAlienRigAnimation(rig, 0, 'die', 0, false, 1 / 60);
+        }
+        return rig.root;
+      },
+      strike: () => rig && disposeAlienRig(rig),
+      soon: () => !strain && waveDef(this.activeSector, this.activeSectorWave).entries.some((e) => e.species === species),
+    };
+  }
+
+  /** Sparks, rings, marks on the deck: one of each, far below where nobody looks. They burn out by themselves, and what is drawn are copies. */
+  private effectsAct(): Act {
+    return {
+      soon: () => true,
+      set: () => {
+        const [x, z] = this.getActiveCoreWorldCenter();
+        const before = new Set<THREE.Object3D>();
+        this.gameplayGroup.traverse((o) => before.add(o));
+        const at = new THREE.Vector3(x + 7, this.groundY(x, z) - 60, z);
+        const down = new THREE.Vector3(0, -1, 0);
+        for (const kind of ['laser', 'plasma', 'cryo', 'flame', 'saw', 'arc', 'acid', 'singularity', 'shotgun'] as const) this.spawnDirectHitFX(kind, at, down, '#ffffff');
+        this.spawnShockwave(at.x, at.y, at.z, 1, '#ffffff', 0.2);
+        this.spawnBeamLine(at, at.clone().add(down), '#ffffff', 0.05, 0.1);
+        this.spawnLightningBolt(at, at.clone().add(down), '#ffffff');
+        this.hits.hit({ point: at, normal: down.clone().negate(), distance: 0, stuff: 'soil', color: new THREE.Color(0x40301c) }, 1, '#ffffff');
+        this.spawnDecal(at.x, at.z, '#40301c', 0.4);
+        const goo = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), this.getAcidProjMat('damage'));
+        const pool = new THREE.Mesh(createGooSplatterGeometry(1, 0.4), createGooFlowMaterial('damage', 1));
+        pool.receiveShadow = true;
+        const all = new THREE.Group();
+        all.add(goo, pool, createShot('slug'), new AmmoCounter().root);
+        this.gameplayGroup.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.material || (before.has(o) && !(o as THREE.InstancedMesh).isInstancedMesh)) return;
+          const copy = m.clone(false);
+          copy.position.set(0, 0, 0);
+          if ((copy as THREE.InstancedMesh).isInstancedMesh) (copy as THREE.InstancedMesh).count = 1;
+          all.add(copy);
+        });
+        return all;
+      },
+    };
   }
 
   public setMode(newMode: GameMode): void {
@@ -3745,6 +3727,7 @@ export class XenocryptEngine {
       this.exitPointerLockSafely();
     }
     this.dressScene((newMode === 'lab') !== (prevMode === 'lab'));
+    this.outOfSight.rest();
     this.sound.setSceneMix(newMode);
     if (newMode === 'play') {
       this.leftMouseDown = false;

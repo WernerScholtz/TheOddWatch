@@ -62,6 +62,7 @@ export class OutOfSight {
   private readonly looks: Look[] = [];
   private readonly waiting: Look[] = [];
   private timer = 0;
+  private quiet = 0;
   private readonly bytes = new Uint8Array(W * H * 4);
   /** Metres to the farthest dot of each tile, and of each block */
   private readonly dist = new Float32Array(W * H);
@@ -206,6 +207,11 @@ export class OutOfSight {
     renderer.setRenderTarget(before);
   }
 
+  /** The browser has a lot to draw itself, such as an interface that has just come back: asks nothing of it for a moment */
+  rest(): void {
+    this.quiet = performance.now() + 350;
+  }
+
   /** Nothing of what was seen so far holds any more */
   forget(): void {
     this.drop();
@@ -229,6 +235,10 @@ export class OutOfSight {
     const { gl, waiting } = this;
     if (waiting.length === 0) return;
     const ready = waiting[waiting.length - 1];
+    if (performance.now() < this.quiet) {
+      this.timer = window.setTimeout(this.collect, 50);
+      return;
+    }
     if (gl.getSyncParameter(ready.sync!, gl.SYNC_STATUS) !== gl.SIGNALED) {
       this.timer = window.setTimeout(this.collect, 2);
       return;

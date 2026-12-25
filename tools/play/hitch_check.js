@@ -48,16 +48,21 @@ window.__hitchRun = (async () => {
   };
   requestAnimationFrame(tick);
   const act = async (name, f, ms = 700) => {
+    window.__act = name;
     E.playerHp = E.playerMaxHp; E.coreHp = E.coreMaxHp; E.gameOver = false;
     await wait(250);
     worst = 0;
     why = [];
+    const had = new Set(E.renderer.info.programs);
     until = performance.now() + ms;
     const t = performance.now();
     try { f(); } catch (e) { list.push([name, -1, 0, String(e).slice(0, 80)]); return; }
     const own = performance.now() - t;
     await wait(ms);
-    list.push([name, worst, own, why.slice(0, 5).join(', ')]);
+    // Shaders nobody had warmed up: with the name of the material, or a few of its uniforms if it has none
+    const std = /^(diffuse|opacity|map|mapTransform|uv|projectionMatrix|modelViewMatrix|normalMatrix|viewMatrix|modelMatrix|cameraPosition|isOrthographic|logDepthBufFC|fog.*|toneMapping.*|uSl.*|.*[Ll]ight.*|emissive.*|roughness.*|metalness.*|env.*|receiveShadow|directional.*|point.*|spot.*|normal.*|clearcoat.*|specular.*|ior|bump.*|morph.*|instance.*|ltc.*)$/;
+    const fresh = E.renderer.info.programs.filter((p) => !had.has(p)).map((p) => `${p.name}(${[...(p.getUniforms?.()?.seq ?? [])].map((u) => u.id).filter((u) => !std.test(u)).slice(0, 3)})`);
+    list.push([name, worst, own, why.slice(0, 4).join(', '), fresh.join(' ')]);
   };
   const near = (r) => [E.playerPos.x + r, E.playerPos.z + 3];
   await act('nothing', () => {});
@@ -108,6 +113,7 @@ window.__hitchRun = (async () => {
   await act('camera away', () => { E.photo?.close(); }, 700);
   await act('last wave', () => X.sendWave(E.activeSector.waves.length), 4000);
   await act('core hurt', () => { E.coreHp = E.coreMaxHp * 0.2; }, 1500);
+  const cold = list.filter((l) => l[4]).map(([n, , , , fresh]) => `${n}: ${fresh}`);
   list.sort((a, b) => b[1] - a[1]);
-  return list.map(([n, w, own, err]) => `${w.toFixed(0).padStart(5)} ms  (${own.toFixed(0)} in the call)  ${n}${err ? '  ' + err : ''}`).slice(0, 34).join('\n');
+  return [...list.map(([n, w, own, err]) => `${w.toFixed(0).padStart(5)} ms  (${own.toFixed(0)} in the call)  ${n}${err ? '  ' + err : ''}`).slice(0, 30), 'Shaders that came late:', ...cold].join('\n');
 })();

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AlienSpeciesId, WalkingId } from '../types';
+import type { Act } from '../graphics/rehearsal';
 import type { DroneHatchHandle } from '../world/dungeon';
 import { DRONE_RADIUS, type FlightContact, type FlightLoad, type FlightSpace, type FlightTower } from '../world/flightSpace';
 import { type AlienVisualRig, type RagdollWorld, type SlungAlien, alienGripPoint, slingAlien, stepSlungAlien } from './aliens';
@@ -206,9 +207,10 @@ export class CleanupDroneSwarm {
     }
   }
 
-  /** Compiles the drone shaders during startup, so deploying the swarm at wave end causes no stall */
-  public warmup(renderer: THREE.WebGLRenderer, camera: THREE.Camera, scene: THREE.Scene): void {
-    this.rig.warmup(renderer, camera, scene);
+  /** Nobody has seen a drone before the first one comes out, and by then it is too late to compile it */
+  public act(): Act {
+    const { rig } = this;
+    return { set: () => rig.group, enter: () => rig.pose(), leave: () => rig.unpose(), soon: () => true };
   }
 
   /** Off the ship there are no doorways. Its drones stay docked, and get one with the next map that has any (`setHatches`) */
