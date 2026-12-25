@@ -117,7 +117,7 @@ Next to Endless, on every map you have held, there is a new button: Odd orders. 
 
 ## A quilt
 
-There is a new page next to the notes: a quilt with thirty squares. On each is a chalk pattern of a patch, and doing what it asks for sews it on: ten skittles, a wave without a single defense, a wave without firing a shot, a pigeon on your head. They stay when you start a new game, and the quilt lies over Patch's cushion in his charging nook with what you have so far. Tell me which ones are too easy, too dull or missing: one is a line of text and a small drawing.
+There is a new page next to the notes: a quilt with thirty-six squares. On each is a chalk pattern of a patch, and doing what it asks for sews it on: ten skittles, a wave without a single defense, a wave without firing a shot, a pigeon on your head. They stay when you start a new game, and the quilt lies over Patch's cushion in his charging nook with what you have so far. Tell me which ones are too easy, too dull or missing: one is a line of text and a small drawing.
 
 ## With a controller
 

@@ -2,8 +2,8 @@ import { PATCHES, type PatchId, isSewn } from '../game/patchwork';
 import { MOTIFS } from './patchMotifs';
 import { chalk, sew } from './embroidery';
 
-/** Six squares by five, cut from what the First Watch left in the laundry */
-export const QUILT = { cols: 6, rows: 5 } as const;
+/** Six squares by six, cut from what the First Watch left in the laundry */
+export const QUILT = { cols: 6, rows: 6 } as const;
 
 const kept = new Map<string, HTMLCanvasElement>();
 

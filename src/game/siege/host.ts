@@ -4,6 +4,7 @@ import type { AlienSpeciesId } from '../../types';
 import type { AlienEntity } from '../combatTypes';
 import type { CharacterId } from '../characters/roster';
 import type { Cutscene } from '../cinematics';
+import type { PatchId } from '../patchwork';
 import type { MissionHost } from '../missions/host';
 import type { SiegeDef, TownGate } from './types';
 
@@ -28,6 +29,8 @@ export interface SiegeHost extends Omit<MissionHost, 'stage' | 'spawn' | 'mortar
   who(): CharacterId;
   /** The big repair of this map is done: every lantern burns until the first of them comes */
   mended(): boolean;
+  /** Something for the quilt */
+  sew(patch: PatchId): void;
   /** The map is held for good after this wave: not so in endless play */
   ends(): boolean;
   pay(scrap: number): void;

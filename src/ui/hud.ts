@@ -9,7 +9,7 @@ import { crewMarkup } from './crewView';
 import { deckPlanMarkup, difficultyName, titleMarkup } from './deckPlan';
 import { fitNote } from './noteSheet';
 import { noteByKey, notesSignature, notesTabLabel, notesTabMarkup } from './notesTab';
-import { mountPatches, patchCard, quiltMarkup, quiltSignature, quiltTabLabel } from './quiltPage';
+import { type Known, mountPatches, patchCard, quiltMarkup, quiltSignature, quiltTabLabel } from './quiltPage';
 import type { PatchId } from '../game/patchwork';
 import { type OrderId, isOrder } from '../game/orders';
 import { firstOrder, ordersMarkup } from './ordersView';
@@ -175,9 +175,9 @@ export class HudRenderer {
     this.forceRerender();
   }
 
-  /** Whether chapter two may be talked about */
-  private ashore(snap: HudSnapshot): boolean {
-    return Boolean(snap.showcaseAllSectorsUnlocked || snap.unlockedSectors?.some(isMission));
+  /** Which sectors may be talked about */
+  private known(snap: HudSnapshot): Known {
+    return (id) => Boolean(snap.showcaseAllSectorsUnlocked || snap.unlockedSectors?.includes(id));
   }
 
   private forceRerender(): void {
@@ -480,7 +480,7 @@ export class HudRenderer {
     } else if (tabId === 'notes') {
       tabContentHtml = notesTabMarkup(this.noteOpen);
     } else if (tabId === 'quilt') {
-      tabContentHtml = quiltMarkup(this.patchPick, this.ashore(snap));
+      tabContentHtml = quiltMarkup(this.patchPick, this.known(snap));
     } else {
       tabContentHtml = settingsMarkup(snap, this.settingsView());
     }
@@ -619,7 +619,7 @@ export class HudRenderer {
         if (id === this.patchPick || !card || !this.currentSnap) return;
         this.patchPick = id;
         this.contentEl.querySelectorAll('[data-pick-patch]').forEach((f) => f.setAttribute('aria-pressed', String(f === el)));
-        card.innerHTML = patchCard(id, this.ashore(this.currentSnap));
+        card.innerHTML = patchCard(id, this.known(this.currentSnap));
         mountPatches(card);
       };
       el.onpointerenter = el.onfocus = el.onclick = show;

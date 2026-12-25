@@ -667,6 +667,7 @@ export class Heron {
     const arm = this.armOf(a);
     if (!arm) return 'spared';
     arm.hurt();
+    this.host.sew('heron');
     const { x, y, z } = a.pos;
     this.host.burst(x, y + 0.5, z, 30, '#7fd8f0', 10);
     this.host.stain(x, z, '#16323c', 2.4);

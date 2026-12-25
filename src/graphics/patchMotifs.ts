@@ -300,6 +300,81 @@ export const MOTIFS: Record<PatchId, Embroidery> = {
       n.at(0, 20, 0, 0.92, bucket).dot('black', 0, 0, 34, 7).at(0, 40, 0, 1, (m) => m.poly('cream', -20, -9, 20, -9, 20, 9, -20, 9).line('brown', 4, 'M-13 0 H13'));
     },
   },
+  odd_jobs: {
+    cut: 'round',
+    cloth: 'yellow',
+    rim: 'teal',
+    draw(n) {
+      n.at(0, 6, -6, 1, (m) => {
+        m.poly('brown', -43, -52, 43, -52, 43, 56, -43, 56).poly('cream', -34, -40, 34, -40, 34, 47, -34, 47).path('grey', 'M-18 -56 C-18 -70 18 -70 18 -56 V-42 H-18 Z');
+        for (let i = 0; i < 3; i++) m.line('navy', 4.5, `M-2 ${-22 + i * 25} H26`);
+        m.line('green', 7, 'M-26 -24 L-20 -16 L-9 -32 M-26 1 L-20 9 L-9 -7');
+        // Done as well, only upside down
+        m.line('red', 7, 'M-26 25 L-15 41 L-9 33');
+      });
+    },
+  },
+  mender: {
+    cut: 'hex',
+    cloth: 'sky',
+    rim: 'red',
+    draw(n) {
+      n.line('white', 11, 'M36 -14 C68 -20 66 26 30 24').path('white', 'M-46 -32 L42 -32 C42 14 28 46 -2 46 C-32 46 -46 14 -46 -32 Z').dot('brown', -2, -32, 43, 9);
+      n.line('black', 4, 'M-22 -22 L-10 -4 L-24 10 L-8 28 L-14 44');
+      n.at(-14, 10, -24, 1, (m) => m.line('pink', 15, 'M-20 0 H20').dot('red', 0, 0, 4.5)).at(17, 4, 66, 1, (m) => m.line('pink', 13, 'M-15 0 H15'));
+      n.line('white', 5, 'M-20 -50 C-28 -60 -12 -64 -20 -76 M6 -50 C-2 -60 14 -64 6 -76');
+    },
+  },
+  matinee: {
+    cut: 'shield',
+    cloth: 'black',
+    rim: 'grey',
+    draw(n) {
+      n.poly('yellow', 34, -2, 100, -34, 100, 48, 34, 14);
+      for (const [x, y, r] of [[-34, -34, 22], [10, -38, 26]]) {
+        n.dot('grey', x, y, r).dot('red', x, y, r * 0.72);
+        for (let i = 0; i < 3; i++) n.at(x, y, i * 120 + r, 1, (m) => m.dot('black', 0, -r * 0.42, r * 0.17));
+      }
+      n.poly('sky', -46, -10, 24, -10, 24, 28, -46, 28).poly('grey', 24, -3, 38, -8, 38, 24, 24, 18).dot('orange', -28, 9, 6).line('navy', 5, 'M-12 2 H12 M-12 14 H12').line('grey', 7, 'M-10 28 L-30 64 M-8 28 L12 64');
+    },
+  },
+  removal: {
+    cut: 'square',
+    cloth: 'violet',
+    rim: 'yellow',
+    draw(n) {
+      n.path('moss', 'M-100 66 L100 24 V100 H-100 Z');
+      n.at(-2, 12, -12, 1, (m) => {
+        m.line('brown', 7, 'M44 12 L74 4').dot('yellow', 0, -22, 27, 31).dot('orange', 0, -18, 15, 19).dot('white', 0, -14, 7, 10);
+        m.line('red', 5, 'M-25 -22 V6 M25 -22 V6 M-13 -52 C-8 -30 -8 -10 -13 6 M13 -52 C8 -30 8 -10 13 6').poly('red', -16, -58, 16, -58, 11, -48, -11, -48);
+        m.poly('brown', -50, 6, 48, 6, 42, 24, -44, 24);
+        for (const x of [-26, 26]) m.dot('black', x, 32, 18).dot('yellow', x, 32, 11).dot('black', x, 32, 4);
+      });
+    },
+  },
+  heron: {
+    cut: 'oval',
+    cloth: 'teal',
+    rim: 'navy',
+    draw(n) {
+      n.path('navy', 'M-100 40 C-60 34 -30 46 0 40 C40 34 60 46 100 40 V100 H-100 Z').line('black', 5, 'M-12 22 V48 M6 22 V48');
+      n.path('grey', 'M-52 22 C-44 -14 -6 -22 22 -6 C24 14 8 30 -14 30 C-30 30 -42 28 -52 22 Z').line('white', 10, 'M14 0 C38 -4 6 -30 26 -46').dot('white', 30, -48, 13, 11).poly('orange', 38, -54, 76, -40, 38, -42);
+      // Fast asleep, in a cap
+      n.line('black', 3.5, 'M27 -48 C30 -44 34 -44 37 -48').path('red', 'M16 -50 C20 -70 40 -68 42 -56 Z').line('red', 7, 'M24 -62 C12 -68 4 -60 2 -52').dot('white', 1, -48, 6);
+      n.line('sky', 4, 'M-64 54 H-34 M-24 60 H8 M22 53 H52');
+    },
+  },
+  lanterns: {
+    cut: 'round',
+    cloth: 'navy',
+    rim: 'orange',
+    draw(n) {
+      n.path('black', 'M-100 100 V60 H-56 V40 H-34 V22 H32 V38 H54 V58 H100 V100 Z');
+      for (const [x, y] of [[-44, 52], [-14, 36], [14, 36], [42, 50], [-28, 68], [2, 58], [28, 70]]) n.dot('orange', x, y, 5);
+      n.line('brown', 5, 'M0 -78 V-62').dot('yellow', 0, -28, 36, 32).line('red', 4.5, 'M-24 -50 C-30 -34 -30 -20 -24 -6 M0 -60 V4 M24 -50 C30 -34 30 -20 24 -6').poly('red', -18, -64, 18, -64, 15, -54, -15, -54).poly('red', -15, -2, 15, -2, 12, 8, -12, 8);
+      for (const [x, y, r] of [[-58, -28, 8], [56, -18, 7], [-48, 6, 6], [48, -52, 6]]) n.dot('orange', x, y, r, r * 1.2);
+    },
+  },
   excuse: {
     cut: 'warning',
     cloth: 'teal',

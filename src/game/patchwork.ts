@@ -1,4 +1,4 @@
-import type { MapId } from '../types';
+import type { MapId, SectorId } from '../types';
 import type { CharacterId } from './characters/roster';
 
 /**
@@ -10,7 +10,8 @@ export type PatchId =
   | 'by_hand' | 'pockets' | 'wet_floor' | 'sender' | 'crushed_ice' | 'skeet'
   | 'housekeeping' | 'deep_clean' | 'mothers_day' | 'thousand' | 'strike' | 'shelf'
   | 'goal' | 'company' | 'cheese' | 'nosy' | 'drawer' | 'table'
-  | 'fair' | 'top' | 'biscuit' | 'harp' | 'lights_out' | 'excuse';
+  | 'fair' | 'top' | 'biscuit' | 'harp' | 'lights_out' | 'excuse'
+  | 'odd_jobs' | 'mender' | 'matinee' | 'removal' | 'heron' | 'lanterns';
 
 export interface PatchDef {
   id: PatchId;
@@ -21,8 +22,8 @@ export interface PatchDef {
   tale: string;
   /** How many of it. Without: once is enough */
   goal?: number;
-  /** From places the player may not have heard of: a question mark until chapter two is open */
-  ashore?: boolean;
+  /** From places the player may not have heard of: a question mark until this sector is open */
+  from?: SectorId;
 }
 
 /** In the order in which they lie on the quilt, six to a row */
@@ -57,10 +58,17 @@ export const PATCHES: PatchDef[] = [
 
   { id: 'full_round', name: 'The full round', how: 'Hold every map of the ship.', tale: 'Eddo walked it for a bet once. It took him two days, and he was on time everywhere.', goal: 19 },
   { id: 'drawer', name: 'The whole drawer', how: 'Read everything the crew left on the ship.', tale: 'Sixty-four people wrote things down so that somebody would find them. Somebody did.' },
-  { id: 'excuse', name: 'Excuse me', how: 'Talk Auntie into going home without the bucket.', tale: 'She has an apron, too. Patch thinks that they would get on.', ashore: true },
-  { id: 'biscuit', name: 'Biscuit', how: 'Get a very old heart going again.', tale: 'Cut from the same sheet as the sticker on his own chest. There was exactly one left.', ashore: true },
-  { id: 'harp', name: 'In tune', how: 'Tune the harps on the shore.', tale: 'Walks-After looked at it for a long time, and then asked for the needle.', ashore: true },
-  { id: 'lights_out', name: 'Lights out', how: 'Bring somebody home.', tale: 'The bucket has been washed. It stands where it always stood. It has a lot of room in it.', ashore: true },
+  { id: 'excuse', name: 'Excuse me', how: 'Talk Auntie into going home without the bucket.', tale: 'She has an apron, too. Patch thinks that they would get on.', from: 'guest' },
+  { id: 'biscuit', name: 'Biscuit', how: 'Get a very old heart going again.', tale: 'Cut from the same sheet as the sticker on his own chest. There was exactly one left.', from: 'guest' },
+  { id: 'harp', name: 'In tune', how: 'Tune the harps on the shore.', tale: 'Walks-After looked at it for a long time, and then asked for the needle.', from: 'guest' },
+  { id: 'lights_out', name: 'Lights out', how: 'Bring somebody home.', tale: 'The bucket has been washed. It stands where it always stood. It has a lot of room in it.', from: 'guest' },
+
+  { id: 'odd_jobs', name: 'Odd jobs', how: 'Carry out all nine odd orders.', tale: 'Signed, stamped and done, every one of them. Nobody can remember having ordered any of it.', goal: 9 },
+  { id: 'mender', name: 'Good as new', how: 'Mend ten things that have been broken for two hundred years.', tale: 'Oona never handed this one out. Nothing was ever as good as new, she said. It was better.', goal: 10 },
+  { id: 'matinee', name: 'Matinee', how: 'Watch everything the grey cameras filmed.', tale: 'The company wanted to know what people did all day. It could have come and asked. There was cake.', goal: 11 },
+  { id: 'removal', name: 'House move', how: 'Take the heart to its next place three times, without a scratch on it.', tale: 'When Eddo changed cabins, sixty people carried something each. It was the cabin next door.', goal: 3, from: 'atrium' },
+  { id: 'heron', name: 'No herons aboard', how: 'Hurt an arm of the Heron until it takes it back.', tale: 'The computer said that there were none. Inge had lost four carp by then, and drew it anyway.', from: 'atrium' },
+  { id: 'lanterns', name: 'Every lantern', how: 'Light the big lantern on top of Lantern hill.', tale: 'Two hundred years of candles in one evening. Solaris has written it down under heating.', from: 'atrium' },
 ];
 
 export const PATCH_MAP = Object.fromEntries(PATCHES.map((p) => [p.id, p])) as Record<PatchId, PatchDef>;

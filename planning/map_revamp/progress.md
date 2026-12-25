@@ -128,7 +128,7 @@ Everything on the deck was nailed to it. Now 30 to 45 things per map are not: `s
 
 ## The quilt
 
-- Thirty patches (`src/game/patchwork.ts`), drawn as flat shapes and sewn by `src/graphics/embroidery.ts` in about 4 ms each. Story: Inge Halloran drew a pattern for everything worth a patch and the First Watch never got round to most of them.
+- Thirty patches at first, thirty-six now (`src/game/patchwork.ts`): the sixth row is about the odd orders, the big repairs, the grey cameras and Lantern hill. `from` hides a patch until its sector is open. Drawn as flat shapes and sewn by `src/graphics/embroidery.ts` in about 4 ms each. Story: Inge Halloran drew a pattern for everything worth a patch and the First Watch never got round to most of them.
 - Some are there to make people play differently: a wave without a single defense, a wave without a shot, five different things on one alien, a sector with each of the four.
 - To look at all of them at once: `import('/src/graphics/embroidery.ts')` in a `tools/shoot.mjs` script, `sew(MOTIFS[id])` for each.
 - On the way: a fall into a pit was counted as the last hit of whoever threw (`hitKey`), so a plain fall paid as "Skeet shot" and two-part falls paid nothing. Its key is `pit` now.

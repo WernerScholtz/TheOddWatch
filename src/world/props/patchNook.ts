@@ -147,9 +147,9 @@ export const chargingNook = prop((m) => {
   // Soft cushion right under the charger (where he sits to charge)
   m.box(0.96, 0.14, 0.82, M.cloth(0x465c70, { rough: 0.92 }), { at: [-0.26, 0, 0.54], bevel: 0.055 });
   // The quilt, with whatever has been sewn on it so far. New patches lie here from the next map on
-  const quilt = sharedPrint('patch-quilt', 576, 480, (g, pw, ph) => drawQuilt(g, pw, ph));
-  m.box(1.02, 0.05, 0.86, M.cloth(0x7c2f2a, { rough: 0.94 }), { at: [-0.22, 0.13, 0.6], rot: [0, 6, 0], bevel: 0.022 });
-  m.print(quilt, 0.98, 0.817, { at: [-0.22, 0.1825, 0.6], rot: [-90, 0, 6], tint: 0xa8a29c });
+  const quilt = sharedPrint('patch-quilt', 576, 576, (g, pw, ph) => drawQuilt(g, pw, ph));
+  m.box(0.98, 0.05, 0.94, M.cloth(0x7c2f2a, { rough: 0.94 }), { at: [-0.22, 0.13, 0.6], rot: [0, 6, 0], bevel: 0.022 });
+  m.print(quilt, 0.9, 0.9, { at: [-0.22, 0.1825, 0.6], rot: [-90, 0, 6], tint: 0xa8a29c });
   // Little throw pillow with a stitched stripe
   m.box(0.36, 0.14, 0.28, M.cloth(0xb88f44), { at: [-0.54, 0.15, 0.3], rot: [-18, 16, 0], bevel: 0.045 });
 

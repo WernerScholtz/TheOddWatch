@@ -151,7 +151,7 @@ import {
 } from './combatTypes';
 import type { DungeonVisuals } from '../world/dungeon';
 import { hitBy, markHit, scoreKill, streakAt, type ComboAward } from './combos';
-import { ORDER_MAP, type OrderId, PLAIN, isOrder, isStamped, rulesOf, stamp } from './orders';
+import { ORDERS, ORDER_MAP, type OrderId, PLAIN, isOrder, isStamped, rulesOf, stamp } from './orders';
 import { PATCHES, type PatchDef, type PatchId, Sewing, sewnCount } from './patchwork';
 import { ShaderKeep } from '../graphics/shaderKeep';
 import { Director, mendedScene, recordingScene, mendingNight, guestEnding, nurseryEnding, shoreEnding, tourArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
@@ -2006,6 +2006,7 @@ export class XenocryptEngine {
       who: () => this.shift.who,
       mended: () => isMended(this.activeSector.mapId),
       ends: () => !this.endless,
+      sew: (patch) => this.sewing.add(patch),
       cheapen: (share) => {
         this.activeWaveBountyScale *= share;
       },
@@ -4312,6 +4313,7 @@ export class XenocryptEngine {
     const { read, all } = readAboard();
     this.sewing.reach('nosy', read);
     if (read >= all) this.sewing.reach('drawer', 1);
+    this.sewing.reach('matinee', RECORDED.filter((id) => isFound(id, REEL_NOTE)).length);
   }
 
   /** For the notes tab, where nothing is picked up in the world */
@@ -7841,6 +7843,7 @@ export class XenocryptEngine {
     this.scrap += pay;
     this.sectorScrapEarned += pay;
     stamp(id, sector.mapId);
+    this.countHeld();
     const corePct = Math.round((this.coreHp / Math.max(1, this.coreMaxHp)) * 100);
     this.lastClearReport = {
       sectorId: sector.id,
@@ -9872,6 +9875,7 @@ export class XenocryptEngine {
       rem -= absorbed;
     }
     this.coreHp = Math.max(0, this.coreHp - rem);
+    if (rem > 0) this.siege?.scratched();
     this.coreDamageFlash = 1.0;
     this.coreBreachTimer = 2.5;
     this.damageFlash = 0.6;
@@ -10460,6 +10464,9 @@ export class XenocryptEngine {
 
   /** Sectors, maps and people, as they stand in this run */
   private countHeld(): void {
+    this.countReading();
+    this.sewing.reach('mender', MENDS.length - 1 - mendsLeft());
+    this.sewing.reach('odd_jobs', ORDERS.filter((o) => SECTORS.some((s) => mapsOf(s.id).some((m) => isStamped(o.id, m.mapId)))).length);
     this.sewing.reach('decks', SECTORS.filter((s) => this.clearedSectors.has(s.id)).length);
     this.sewing.reach('full_round', SECTORS.reduce((n, s) => n + mapsOf(s.id).filter((m) => this.bestGrade.has(m.mapId)).length, 0));
     this.sewing.reach('table', CHARACTERS.filter((c) => c.joinsAfter === null || this.clearedSectors.has(c.joinsAfter)).length);

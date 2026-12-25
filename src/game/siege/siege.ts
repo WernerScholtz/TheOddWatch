@@ -100,6 +100,8 @@ export class Siege {
   private level: { from: number; to: number; t: number; seconds: number } | null = null;
   private light: { x: number; z: number; r: number; to: number; speed: number } | null = null;
   private lost = 0;
+  /** Nothing has touched the heart since it left */
+  private spotless = false;
   private readonly v = new THREE.Vector3();
   private readonly q = new THREE.Quaternion();
   private readonly mid: [number, number];
@@ -340,6 +342,7 @@ export class Siege {
       if (this.t > 1 && Math.floor(this.t * 1.6) !== Math.floor((this.t - dt) * 1.6)) this.steam(0.5 + this.t / this.steaming);
       if (this.t < this.steaming) return;
       this.enter('roll');
+      this.spotless = true;
       wagon.roll(this.plan.road!.map((p) => this.at(p)));
       host.sound.playAirlockVent();
       host.say('siege_roll');
@@ -411,8 +414,14 @@ export class Siege {
     return this.host.aliens().filter((a) => !a.dead);
   }
 
+  /** The heart has been hurt */
+  scratched(): void {
+    this.spotless = false;
+  }
+
   private cut(): void {
     this.enter('cut');
+    if (this.spotless) this.host.sew('removal');
     this.lost = this.crowd().length;
     [() => this.bridge(), () => this.flood(), () => this.lanterns()][this.act]();
   }
@@ -588,6 +597,7 @@ export class Siege {
         this.light = { x: lx, z: lz, r: 4, to: this.plan.lit[0] * host.sector.tileSize + 40, speed: 30 };
         sectorLight.uSlFront.value.set(lx, lz, 4, 99);
         host.sound.playCineSting('power', true);
+        host.sew('lanterns');
         host.ring(lx, this.def.heron.light, lz, 30, '#ffd9a0', 1.2);
         this.aim(lamp, eyes);
       }],
