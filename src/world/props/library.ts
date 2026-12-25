@@ -3,6 +3,7 @@ import { samples as loft } from './loft';
 import { samples as loose } from './looseKinds';
 import type { Model } from '../stage/model';
 import type { Spot, Stage } from '../stage/stage';
+import type { Steps } from '../steps';
 import { openSamples } from '../dressing/openSamples';
 import * as berths from '../walls/berths';
 import * as burrow from '../walls/burrow';
@@ -77,7 +78,7 @@ export type Samples = Record<string, Model | { width: number; build: (s: Spot) =
 export interface Library {
   samples?: () => Samples;
   /** Dresses the walls of the bench hall */
-  walls?: (stage: Stage) => void;
+  walls?: (stage: Stage) => void | Steps;
   /** Metres in a row on the bench: less for small things, so that the camera comes closer */
   row?: number;
 }

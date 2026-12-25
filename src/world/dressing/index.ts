@@ -4,6 +4,7 @@ import { sectorGates } from '../../game/spawnGates';
 import type { MapId } from '../../types';
 import { Stage } from '../stage/stage';
 import { type FittedRoom, WallRun, fitRooms } from '../stage/wallRuns';
+import { type Steps, atOnce, inSteps } from '../steps';
 import { type SectorTerrain, getSectorTerrain } from '../terrain';
 import { buildChains } from '../wallChains';
 import { sectorGridToWorld } from '../../game/sectors';
@@ -56,14 +57,18 @@ export function moodOf(map: SectorDef): SectorMood {
 }
 
 /** Furnishes a map and tells the terrain what now stands in the way. Null for maps without a dressing. */
-export function dressMap(map: SectorDef, terrain: SectorTerrain, runs: WallRun[], rooms: FittedRoom[]): Stage | null {
+export function* dressMap(map: SectorDef, terrain: SectorTerrain, runs: WallRun[], rooms: FittedRoom[]): Steps<Stage | null> {
   const dressing = dressingOf(map);
   if (!dressing) {
     terrain.setObstacles([]);
     return null;
   }
   const stage = new Stage(map, terrain, runs, rooms, sectorGates(map));
-  dressing.dress(stage);
+  const scenes = dressing.dress(stage);
+  for (let s = scenes?.next(); scenes && s && !s.done; s = scenes.next()) {
+    if (inSteps(s.value)) yield* s.value;
+    yield;
+  }
   layJob(stage);
   firstSteps(stage);
   for (const p of map.props) {
@@ -75,7 +80,8 @@ export function dressMap(map: SectorDef, terrain: SectorTerrain, runs: WallRun[]
     s.actor(loadOf(map.id), 0, 0, 0, (o) => void (o.position.y = hangingLoad.y - hangingLoad.rest), { abs: y, over: true });
   }
   const open = OPEN_FLOORS[map.mapId];
-  if (open) furnishFloor(stage, open, sectorGates(map));
+  if (open) yield* furnishFloor(stage, open, sectorGates(map));
+  yield;
   scatterLoose(stage, sectorGates(map));
   settleLife(stage, sectorGates(map));
   terrain.setObstacles(stage.obstacles);
@@ -98,5 +104,5 @@ export function dressBlind(map: SectorDef): Stage | null {
   const faces = terrain.faces.filter((f) => f.kind === 'hull' || f.kind === 'bulkhead');
   const runs = buildChains(faces, () => null).map((c) => new WallRun(terrain, c));
   const rooms = fitRooms(terrain, runs, dressingOf(map)?.rooms ?? [], (c, r) => sectorGridToWorld(map, c, r));
-  return dressMap(map, terrain, runs, rooms);
+  return atOnce(dressMap(map, terrain, runs, rooms));
 }

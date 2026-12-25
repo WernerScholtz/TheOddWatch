@@ -231,17 +231,18 @@ export const bridge: Dressing = {
     env: { top: 0x7a9890, side: 0x5a6258, floor: 0x182422, intensity: 0.5 },
     grade: { shadows: 0x081814, highlights: 0xffecd0, saturation: 1.06, contrast: 1.14, exposure: 1 },
   },
-  dress(stage) {
-    officerWalls(stage, { palettes: PAINT, lamps: [2, 4], galleries: 0.2 });
-    rooms(stage);
-    theatre(stage);
-    tiers(stage);
-    corridor(stage);
-    office(stage);
-    ductCeiling(stage, { level: 'roofs', paint: 0x33423e, duct: 0x6a7a74, pipes: [0x5a6a64, 0xa07f38], glow: 0xffd8a8, tubes: true });
+  *dress(stage) {
+    yield officerWalls(stage, { palettes: PAINT, lamps: [2, 4], galleries: 0.2 });
+    yield rooms(stage);
+    yield theatre(stage);
+    yield tiers(stage);
+    yield corridor(stage);
+    yield office(stage);
+    yield ductCeiling(stage, { level: 'roofs', paint: 0x33423e, duct: 0x6a7a74, pipes: [0x5a6a64, 0xa07f38], glow: 0xffd8a8, tubes: true });
     const over = vaultCeiling(stage, { field: 0x223230, frame: 0x3a4a46, brass: 0xa07f38, stars: false, glow: 0xffd2a0 });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
-    alongWalls(stage, THINGS, { every: [1, 2], z: 0.3 });
+    yield;
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
+    yield alongWalls(stage, THINGS, { every: [1, 2], z: 0.3 });
   },
 };

@@ -161,7 +161,7 @@ export const cradle: Dressing = {
   edges: { face: { name: 'flesh', colors: [0x8a5440, 0x40222a, 0xc08c64] }, cap: 0x9a6a48, nosing: 0xc8a070, glow: 0.06 },
   pits: { rails: false, goo: { deep: 0x8a4208, bright: 0xf0a030, glow: 0x9a5210, flow: 0.07 } },
   dust: 0,
-  dress(stage) {
+  *dress(stage) {
     const body = new Body(stage, {
       skin: M.flesh(0xb0744e, { rough: 0.32 }),
       bone: M.stone(0xc8a880, { rough: 0.5, wear: 0.2 }),
@@ -176,15 +176,15 @@ export const cradle: Dressing = {
       warm: 0xffb880,
       drips: 0.8,
     });
-    body.walls();
-    body.ceiling();
-    body.yokes();
-    shelves(stage);
-    gallery(stage);
-    alcoves(stage);
-    hall(stage);
-    shaft(stage, body);
-    school(stage);
+    yield body.walls();
+    yield body.ceiling();
+    yield body.yokes();
+    yield shelves(stage);
+    yield gallery(stage);
+    yield alcoves(stage);
+    yield hall(stage);
+    yield shaft(stage, body);
+    yield school(stage);
     const [sc, sr] = turnAt(190);
     stage.spot(sc - 1, sr + 2.2, 40, (s) => s.put(wetFloorSign(0), 0, 0).put(mopAndBucket(0), 1.2, 0.3, 30).note('cradle_crane', 2.3, 0.6, { y: 0.04 }));
     stage.spot(...turnAt(239, 1.4), 60, (s) => s.note('cradle_blanket', 0, 0, { y: 0.04 }));

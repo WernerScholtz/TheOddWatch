@@ -308,23 +308,23 @@ export const hourglass: Dressing = {
     env: { top: 0x8a9ec0, side: 0x6a5a50, floor: 0x1c1e24, intensity: 0.44 },
     grade: { shadows: 0x0a1424, highlights: 0xffe8cc, saturation: 1.06, contrast: 1.1, exposure: 1 },
   },
-  dress(stage) {
+  *dress(stage) {
     const col = (b: { x: number }): number => b.x / 3.2 + stage.map.cols / 2;
     const row = (b: { z: number }): number => b.z / 3.2 + stage.map.rows / 2;
     const duct = (b: { x: number; z: number }): boolean => col(b) > 35.6 && col(b) < 57.6 && (row(b) < 12.4 || row(b) > 34);
     const west = (b: { x: number; z: number }): boolean => col(b) < 42.4 && !duct(b);
-    metroWalls(stage, { where: west, paint: WINTER });
-    freightWalls(stage, { where: duct, words: [] });
-    streetWalls(stage, { where: (b) => !west(b) && !duct(b), houses: HOUSES, galleries: 0.35, lamps: [3, 5] });
-    for (const wish of SHOPFRONTS) openShop(stage, wish);
-    upstairsWindows(stage, UPSTAIRS, 0.3);
-    winterHall(stage);
-    luggage(stage);
-    landmarks(stage);
-    neck(stage);
-    market(stage);
-    colours(stage);
-    trouble(stage);
+    yield metroWalls(stage, { where: west, paint: WINTER });
+    yield freightWalls(stage, { where: duct, words: [] });
+    yield streetWalls(stage, { where: (b) => !west(b) && !duct(b), houses: HOUSES, galleries: 0.35, lamps: [3, 5] });
+    for (const wish of SHOPFRONTS) yield openShop(stage, wish);
+    yield upstairsWindows(stage, UPSTAIRS, 0.3);
+    yield winterHall(stage);
+    yield luggage(stage);
+    yield landmarks(stage);
+    yield neck(stage);
+    yield market(stage);
+    yield colours(stage);
+    yield trouble(stage);
     for (const [c, r] of [[17.4, 10.6], [30.4, 11.4], [11.6, 19], [11.8, 27.4], [18.6, 37.4], [31, 34.4]] as const) stage.put(lanternPost(3.8, 0x24465a), c, r);
     for (const [c, r, yaw] of [[44, 5.4, 90], [51, 5.6, 90], [44, 40.6, 90], [51, 40.4, 90]] as const) stage.spot(c, r, yaw).put(spanLamp(11, 0.4), 0, 0, 0, { y: 4.6, solid: false, over: true });
     stage.wall(41, 25.2, 1, (w) => w.put(companyCamera(), 0, 0.3, 0, { y: 4.2, solid: false }));
@@ -332,11 +332,12 @@ export const hourglass: Dressing = {
     stage.wall(22, 40.4, 1.6, (w) => w.put(dutyChart(), 0, 0.3, 0, { y: 1.5, solid: false }).note('hourglass_luggage', 1, 0.32, { wall: true, y: 1.5 }));
     stage.spot(60, 23).put(paperLitter(1.6, 5, 'tickets'), 0, 0);
     const under = (x: number, z: number): boolean => duct({ x, z });
-    ductCeiling(stage, { where: under, level: 'roofs' });
+    yield ductCeiling(stage, { where: under, level: 'roofs' });
     const over = skyCeiling(stage, { mood: 'night' });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
-    alongWalls(stage, WINTER_THINGS, { every: [1, 2], z: 0.26, where: west });
-    alongWalls(stage, MARKET_THINGS, { every: [1, 3], z: 0.3, where: (b) => col(b) > 42.4 && !duct(b) });
+    yield;
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
+    yield alongWalls(stage, WINTER_THINGS, { every: [1, 2], z: 0.26, where: west });
+    yield alongWalls(stage, MARKET_THINGS, { every: [1, 3], z: 0.3, where: (b) => col(b) > 42.4 && !duct(b) });
   },
 };

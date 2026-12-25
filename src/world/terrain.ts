@@ -1,4 +1,5 @@
 import type { SectorDef } from '../game/sectors';
+import type { Steps } from './steps';
 import type { TerrainLayer, TerrainRoof } from './terrainShapes';
 
 /** Partition cells per tile edge (0.8 m cells) */
@@ -1045,7 +1046,7 @@ const grounds = new WeakMap<SectorDef, SectorTerrain>();
  * one of them. Whoever holds on to it has the new ground at once.
  */
 export function layGround(all: SectorDef[], which: SectorDef): SectorTerrain {
-  const live = getSectorTerrain(all[0]);
+  const live = cache.get(all[0]) ?? new SectorTerrain(all[0], true);
   let ground = grounds.get(which);
   if (!ground) grounds.set(which, (ground = new SectorTerrain(which)));
   ground.step(Infinity);
@@ -1059,6 +1060,17 @@ export function readyGround(which: SectorDef, ms: number): SectorTerrain | null 
   let ground = grounds.get(which);
   if (!ground) grounds.set(which, (ground = new SectorTerrain(which, true)));
   return ground.step(ms) ? ground : null;
+}
+
+/** The terrain of a map, a little at a time; `getSectorTerrain` has it from then on */
+export function* layOut(sector: SectorDef): Steps<SectorTerrain> {
+  let t = cache.get(sector);
+  if (!t) {
+    t = new SectorTerrain(sector, true);
+    while (!t.step(4)) yield;
+    cache.set(sector, t);
+  }
+  return t;
 }
 
 /** Built on first use and kept: layouts change only from one act of a siege to the next */

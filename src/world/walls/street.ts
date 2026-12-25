@@ -1,6 +1,7 @@
 import { M, type Matter, TINT } from '../stage/matter';
 import { type Model, type V3, prop } from '../stage/model';
 import type { Stage, WallBay } from '../stage/stage';
+import type { Steps } from '../steps';
 import type { Samples } from '../props/library';
 import {
   type Bay, type Joint, type LampState, PROFILE, type Rect, archHole, around, bars, bulb, bush, cableRun, cover, cutThrough, dealer, fielded, fill, front, isClear, joints, lampState, leaves, louvre, lying, minus, moulding, nowAndThen, pane,
@@ -944,7 +945,7 @@ export interface StreetOptions {
 }
 
 /** House fronts on every wall, with doors, shops, galleries, roofs and the ship above them */
-export function streetWalls(stage: Stage, opts: StreetOptions = {}): void {
+export function* streetWalls(stage: Stage, opts: StreetOptions = {}): Steps {
   const rnd = stage.rnd;
   const paints = opts.houses ?? HOUSES;
   const ground = dealer(rnd, GROUND_FRONTS, 6);
@@ -969,7 +970,7 @@ export function streetWalls(stage: Stage, opts: StreetOptions = {}): void {
       house.bays.push(b);
       left--;
     }
-    for (const h of houses) raise(h);
+    for (const h of houses) yield raise(h);
     line.joints.forEach((j) => joint(j, houses));
   }
 

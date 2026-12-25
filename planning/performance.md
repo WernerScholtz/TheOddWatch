@@ -28,6 +28,31 @@ Going back to the game from a pause took up to 107 ms and takes about 20.
 The first alien, defense or drone of a kind after a new version stopped the game for 60 to 280 ms, now nearly always for
 less than 40, if the title was open for eight or nine seconds (after two seconds some of it is still to come).
 
+## Deploying
+
+"Deploy" used to stand still for 3 to 7 seconds. From the click to steady pictures, in milliseconds, 2560 x 1440:
+
+| Map | Before | Clicked at once | After 4 s on the deck plan |
+|---|---:|---:|---:|
+| Long dock | 4217 | 2533 | 181 |
+| The coil | 5029 | 2848 | 251 |
+| Casting line | 3300 | 2382 | 350 |
+| Three domes | 7021 | 4086 | 1417 (after 8 s: 229) |
+| Corner of Main | 5214 | 3388 | 335 |
+| Hourglass | 4284 | 2963 | 216 |
+| Crew quarters | 3954 | 2707 | 265 |
+| Window well | 3086 | 2646 | 280 |
+| The burrows | 4172 | 4164 | 493 |
+| Broken deck | 2760 | 3018 | 194 |
+| Lantern hill | 7040 | 6275 | 3300 (after 8 s: 602) |
+
+- **`src/world/buildAhead.ts`** builds the chosen map while the player looks at the deck plan: 30 ms of every picture while
+  nobody touches anything, 9 ms while somebody does. Deploying earlier waits for the rest only. One map at a time.
+- **`bakeShade`** looks no further than the nearest thing that hides the light, and not at all where nothing stands high
+  enough. The result is the same to the last bit.
+- What is left of it: single steps of up to 0.3 s in the first seconds on the deck plan (a glass roof, a maze), during
+  which a button lights up late. Split the scene with `yield` if one gets longer.
+
 ## What does it
 
 - **`src/graphics/outOfSight.ts`** leaves out what stands behind walls. The depth of every picture is shrunk to 160 x 96
@@ -63,6 +88,8 @@ call it.
 | Which single action stops the game? | `tools/play/hitch_check.js` |
 | And after a new version, without any shader kept? | the same with `--before tools/play/cold_shaders.js` |
 | Which function takes the time? | `shoot.mjs --profile`, with a build made by `npx vite build --minify false` |
+| How long does "Deploy" take? | `tools/play/deploy_times.js` |
+| Is a map built ahead the same as one built at once? | `tools/play/ahead_check.js` |
 | Is anything left out that can be seen? | `tools/play/hidden_check.js` |
 
 Compare against an old version by keeping its `dist` and serving it on another port, and measure both in turn: the card

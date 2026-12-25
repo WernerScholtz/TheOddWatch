@@ -192,21 +192,22 @@ export const smelter: Dressing = {
     env: { top: 0x6a8c8c, side: 0x5c5040, floor: 0x34200f, intensity: 0.55 },
     grade: { shadows: 0x0c1616, highlights: 0xfff0d4, saturation: 1.06, contrast: 1.13, exposure: 1.02 },
   },
-  dress(stage) {
+  *dress(stage) {
     const { cols, rows } = stage.map;
     const pier = (b: { x: number; z: number }): boolean => Math.hypot(b.x / 3.2 + cols / 2 - YARD[0], b.z / 3.2 + rows / 2 - YARD[1]) < 2.8;
-    freightWalls(stage, { where: (b) => !pier(b), looks: LOOKS, words: ['ENGINE HOUSE', 'TURBINE ONE', 'MIND BERTHA', 'STEAM'] });
-    rooms(stage);
-    upstairsWindows(stage, UP, 0.34);
-    wheel(stage);
-    yard(stage);
-    roof(stage);
-    works(stage);
-    lamps(stage);
-    ductCeiling(stage, { level: 'roofs', paint: 0x2c4840, duct: 0x8a8268, pipes: [0x5a2e22, 0xa8823c], glow: 0xffd8a8, tubes: true });
+    yield freightWalls(stage, { where: (b) => !pier(b), looks: LOOKS, words: ['ENGINE HOUSE', 'TURBINE ONE', 'MIND BERTHA', 'STEAM'] });
+    yield rooms(stage);
+    yield upstairsWindows(stage, UP, 0.34);
+    yield wheel(stage);
+    yield yard(stage);
+    yield roof(stage);
+    yield works(stage);
+    yield lamps(stage);
+    yield ductCeiling(stage, { level: 'roofs', paint: 0x2c4840, duct: 0x8a8268, pipes: [0x5a2e22, 0xa8823c], glow: 0xffd8a8, tubes: true });
     const over = trussCeiling(stage, { paint: 0x33443e, roof: 0x2a2e2a, glow: 0xffd090, rooflights: 0.04, hoists: 3, signs: ['Turbines', 'Engine house', 'Mind Bertha'], foundry: true });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
-    alongWalls(stage, THINGS, { every: [1, 2], z: 0.3, where: (b) => !pier(b) });
+    yield;
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
+    yield alongWalls(stage, THINGS, { every: [1, 2], z: 0.3, where: (b) => !pier(b) });
   },
 };

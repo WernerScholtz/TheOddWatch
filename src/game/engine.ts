@@ -124,7 +124,7 @@ import {
   signedDistToOBB,
   type ThreatSource,
 } from '../world/pathfinding';
-import { MAX_STEP_UP, getSectorTerrain, layGround, readyGround, type Obstacle, type SectorTerrain, type TerrainHit } from '../world/terrain';
+import { MAX_STEP_UP, getSectorTerrain, layGround, layOut, readyGround, type Obstacle, type SectorTerrain, type TerrainHit } from '../world/terrain';
 import {
   applyAlienRallyBuff,
   createAlienAIState,
@@ -181,7 +181,9 @@ import type { PatchGround } from '../entities/patchGait';
 import { moodOf } from '../world/dressing';
 import { MOBILE_AT } from './maps/nest';
 import { benchRows } from '../world/dressing/bench';
-import { buildSectorDungeon, type SectorDungeonVisuals } from '../world/sectorDungeon';
+import { raiseSectorDungeon, type SectorDungeonVisuals } from '../world/sectorDungeon';
+import { BuildAhead, type RaisedMap } from '../world/buildAhead';
+import type { Steps } from '../world/steps';
 import type { BreachSite } from '../world/hiveBreach';
 import { gateExit, gateForSpawn, gateSpawnPoint, gateStatuses, gatesForWave, sectorGates, waveDef, type GateStatus, type SpawnGate } from './spawnGates';
 import type { ShipPropsSystem } from '../world/props';
@@ -251,6 +253,9 @@ const MAX_WALL_RELIEF = 0.5;
 
 /** The grounds of a map of several acts: the one it is built on, then one for each act */
 const groundsOf = (s: SiegeDef): SectorDef[] => [s.built, ...s.acts.map((a) => a.sector)];
+
+/** Maps with a film that looks at the ship from outside */
+const seenFromOutside = (map: SectorDef): boolean => Boolean(map.isFinale || (map.mission && map.id !== 'shore'));
 
 /** The ground a map is built on */
 const groundOf = (map: SectorDef): SectorTerrain => (map.siege ? layGround(groundsOf(map.siege), map.siege.built) : getSectorTerrain(map));
@@ -1941,10 +1946,50 @@ export class XenocryptEngine {
     return `${map.mapId} ${isMended(map.mapId)} ${this.gains.levers}`;
   }
 
+  /** The map that is chosen on the deck plan */
+  private expected: SectorDef | null = null;
+  private readonly ahead = new BuildAhead((map) => this.layOutAndRaise(map));
+
+  /** The deck plan says which sector the player is about to go to */
+  public expectSector(id: SectorId): void {
+    this.expected = this.isSectorUnlocked(id) ? this.mapFor(id) : null;
+  }
+
+  /** Behind the deck plan the chosen map is built little by little, see `BuildAhead` */
+  private buildAhead(): void {
+    if (this.mode === 'play' || this.mode === 'title') return this.ahead.drop();
+    const map = this.expected;
+    if (this.mode !== 'staging' || !map) return;
+    const key = this.buildKey(map);
+    // It stands already, or it is the siege that stands: all its acts share one ground, which somebody may go back to
+    if ((this.titleWorldReady && this.builtAs === key) || (map.siege && map.siege === this.activeSector.siege)) return;
+    this.ahead.goOn(map, key);
+  }
+
+  /** The ground of a map and all that stands on it, without touching the map that is there now */
+  private *layOutAndRaise(map: SectorDef): Steps<RaisedMap> {
+    if (map.siege) {
+      // Also the ground of the first act, which is laid as soon as somebody goes there
+      for (const which of [map.siege.built, map.siege.acts[0].sector]) while (!readyGround(which, 4)) yield;
+    } else yield* layOut(map);
+    const ground = groundOf(map);
+    const before = ground.listObstacles();
+    try {
+      const dungeon = yield* raiseSectorDungeon(this.tex, map);
+      if (seenFromOutside(map)) this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
+      return { dungeon, furniture: ground.listObstacles() };
+    } finally {
+      // Perhaps it is this map that stands, with doors shut in it, and it is played on after all
+      ground.setObstacles(before);
+    }
+  }
+
   /** Builds a map with everything that belongs to it for good. This is what takes seconds. */
   private raiseMap(map: SectorDef): void {
-    this.terrain = groundOf(map);
-    this.sectorDungeon = buildSectorDungeon(this.tex, map);
+    const { dungeon, furniture } = this.ahead.take(map, this.buildKey(map));
+    this.sectorDungeon = dungeon;
+    this.terrain = getSectorTerrain(map);
+    this.terrain.setObstacles(furniture);
     this.dungeon = this.sectorDungeon;
     this.sound.setHums(this.sectorDungeon.hums);
     this.applySectorMood();
@@ -1956,7 +2001,7 @@ export class XenocryptEngine {
       this.siegeFurniture = this.terrain.listObstacles();
       this.pathfinder.forgetFloors();
     }
-    if (map.isFinale || (map.mission && map.id !== 'shore')) {
+    if (seenFromOutside(map)) {
       // The end is seen from outside. Built now, while everybody is waiting anyway
       this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
       if (map.mission) {
@@ -6653,6 +6698,7 @@ export class XenocryptEngine {
     this.drawOverlay2D();
     this.perfOverlayMs = performance.now() - tAfterRender;
     this.tickHudEmit(dt);
+    this.buildAhead();
   };
 
   /** The deck plan, upgrades and settings panel is over the scene */

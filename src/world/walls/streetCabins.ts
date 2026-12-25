@@ -3,6 +3,7 @@ import { M, type Matter, TINT } from '../stage/matter';
 import { type Model, type V3, prop, roundRect } from '../stage/model';
 import { FONT, print, scuff, text } from '../stage/prints';
 import type { Stage, WallBay } from '../stage/stage';
+import type { Steps } from '../steps';
 import {
   type Bay, type Joint, type LampState, PROFILE, type Rect, archHole, around, bush, cableRun, cover, cutThrough, dealer, fielded, fill, front, isClear, lampState, minus, moulding, nowAndThen, pane,
   rectHole, scar, shipAbove, slab, snap, studs, survey, wallPipe, wreck,
@@ -482,7 +483,7 @@ export interface CabinOptions {
 }
 
 /** Corridors of the crew quarters: cabin doors on two floors between papered walls */
-export function cabinWalls(stage: Stage, opts: CabinOptions = {}): void {
+export function* cabinWalls(stage: Stage, opts: CabinOptions = {}): Steps {
   const rnd = stage.rnd;
   const paints = opts.paints ?? CABINS;
   const walls = dealer(rnd, CABIN_WALLS, 5);
@@ -508,7 +509,7 @@ export function cabinWalls(stage: Stage, opts: CabinOptions = {}): void {
       look.push(paints[last]);
       deck.push(up);
     }
-    line.bays.forEach((b, i) => {
+    const raise = (b: Bay, i: number): void => {
       const p = look[i];
       const skin = paperOf(p);
       if (b.h < 3) {
@@ -553,7 +554,8 @@ export function cabinWalls(stage: Stage, opts: CabinOptions = {}): void {
         for (const r of around(b, end, b.h, 0.5)) fill(b, (w, q) => shipAbove(w, q, 0x2e3438, 1 + Math.floor(rnd() * 5)), r.y0, r.y1, { x0: r.x0, x1: r.x1, step: 1 });
         if (b.h - end > 1.2 && isClear(b, end, end + 0.9)) fill(b, (w) => cableRun(w, 1 + Math.floor(rnd() * 5)), end + 0.2, end + 0.7, { step: 0.5 });
       }
-    });
+    };
+    for (const [i, b] of line.bays.entries()) yield raise(b, i);
     line.joints.forEach((j) => post(j, look, line.bays));
   }
 

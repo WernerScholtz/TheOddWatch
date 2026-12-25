@@ -158,18 +158,19 @@ export const xenocrypt: Dressing = {
     env: { top: 0x7a84a0, side: 0x4a4050, floor: 0x1a1420, intensity: 0.5 },
     grade: { shadows: 0x100c1a, highlights: 0xfff0dc, saturation: 1.06, contrast: 1.15, exposure: 1.04 },
   },
-  dress(stage) {
+  *dress(stage) {
     const dug = (b: WallBay): boolean => b.hive < 17;
-    companyWalls(stage, { where: (b) => !dug(b), tone: 0x757b82, upper: 0x4c525a, loose: 0.08 });
-    burrowWalls(stage, { where: dug, remains: 0.35 });
-    rooms(stage);
-    egg(stage);
-    terrace(stage);
-    hive(stage);
+    yield companyWalls(stage, { where: (b) => !dug(b), tone: 0x757b82, upper: 0x4c525a, loose: 0.08 });
+    yield burrowWalls(stage, { where: dug, remains: 0.35 });
+    yield rooms(stage);
+    yield egg(stage);
+    yield terrace(stage);
+    yield hive(stage);
     const over = slabCeiling(stage, { tone: 0x4a5058, glow: 0xd8e0ff, accent: 0xa890d8, stains: 0.2 });
-    burrowGrowth(stage, { where: (b) => !dug(b), reach: 34 });
-    resinCeiling(stage, { over, lamps: true, glow: 0xffa850, reach: 26 });
-    alongWalls(stage, WHITE_THINGS, { every: [2, 4], z: 0.2, where: (b) => !dug(b) });
-    alongWalls(stage, BURROW_THINGS, { every: [1, 3], z: 0.5, hive: 7, where: dug });
+    yield;
+    yield burrowGrowth(stage, { where: (b) => !dug(b), reach: 34 });
+    yield resinCeiling(stage, { over, lamps: true, glow: 0xffa850, reach: 26 });
+    yield alongWalls(stage, WHITE_THINGS, { every: [2, 4], z: 0.2, where: (b) => !dug(b) });
+    yield alongWalls(stage, BURROW_THINGS, { every: [1, 3], z: 0.5, hive: 7, where: dug });
   },
 };

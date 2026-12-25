@@ -8,6 +8,7 @@ import type { LooseKind } from '../props/looseKinds';
 import { type AirBody, Balloon } from '../balloons';
 import { Rain, type RainPlace } from '../rain';
 import { Snow, type SnowPlace } from '../snow';
+import type { Steps } from '../steps';
 import type { Obstacle, SectorTerrain } from '../terrain';
 import type { LifePlan, LifeSet } from './lifeSet';
 import type { LooseItem, LooseSet, PlannedGame } from './looseSet';
@@ -482,6 +483,11 @@ export class Stage {
 
   /** Calls `style` for every bay of every wall, in order along each run */
   eachWall(style: (bay: WallBay, spot: WallSpot) => void, bayWidth = 3.2): void {
+    for (const [bay, spot] of this.bays(bayWidth)) style(bay, spot);
+  }
+
+  /** The same one after the other, for work in steps */
+  *bays(bayWidth = 3.2): Generator<[WallBay, WallSpot]> {
     const [cc, cr] = this.map.coreTiles[0];
     const [cx, cz] = sectorGridToWorld(this.map, cc, cr);
     for (const run of this.runs) {
@@ -489,7 +495,7 @@ export class Stage {
         const hive = Math.min(...this.breaches.map((g) => Math.hypot(g.x - b.x, g.z - b.z)));
         const roofed = this.terrain.ceilingAt(b.x + b.nx * 0.6, b.z + b.nz * 0.6) < this.terrain.ceilingY;
         const bay: WallBay = { ...b, run, hive, core: Math.hypot(b.x - cx, b.z - cz), roofed };
-        style(bay, new WallSpot(this, bay));
+        yield [bay, new WallSpot(this, bay)];
       }
     }
   }
@@ -663,11 +669,11 @@ export class Stage {
   }
 
   /** Merges everything into chunks, shades corners, and draws the prints */
-  finish(noise: THREE.Texture, dust: number, track: { geo: (g: THREE.BufferGeometry) => void; mat: (m: THREE.Material) => void; tex: (t: THREE.Texture) => void }): FinishedStage {
+  *finish(noise: THREE.Texture, dust: number, track: { geo: (g: THREE.BufferGeometry) => void; mat: (m: THREE.Material) => void; tex: (t: THREE.Texture) => void }): Steps<FinishedStage> {
     const chunks = [...this.chunks.values()];
-    const deckShade = bakeShade(this.terrain, this.fittedRooms, chunks.filter((c) => !c.over && (c.batch === 'solid' || c.batch === 'leaf')).map((c) => c.data));
+    const deckShade = yield* bakeShade(this.terrain, this.fittedRooms, chunks.filter((c) => !c.over && (c.batch === 'solid' || c.batch === 'leaf')).map((c) => c.data));
     track.tex(deckShade);
-    const atlas = buildAtlas(this.prints);
+    const atlas = yield* buildAtlas(this.prints);
     track.tex(atlas.texture);
     const mats = createStageMaterials(noise, atlas.texture, dust);
     for (const b of BATCHES) track.mat(mats[b]);
@@ -694,6 +700,7 @@ export class Stage {
     };
     const still: FinishedStage['still'] = [];
     for (const c of chunks) {
+      yield;
       const levels = c.batch === 'solid' ? largeFirst(c.data) : null;
       const leaves = c.batch === 'leaf' ? lastingFirst(c.data) : null;
       const o = mesh(c.batch, c.data);
@@ -708,6 +715,7 @@ export class Stage {
     this.chunks.clear();
     const actorGeo = new Map<Model, Array<[BatchName, THREE.Mesh]>>();
     for (const a of this.pendingActors) {
+      yield;
       let made = actorGeo.get(a.model);
       if (!made) {
         const slots = a.model.prints.map((p) => this.prints.indexOf(p));

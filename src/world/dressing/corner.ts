@@ -471,30 +471,31 @@ export const corner: Dressing = {
     env: { top: 0x7a8cc0, side: 0x7a5648, floor: 0x1a1a22, intensity: 0.42 },
     grade: { shadows: 0x0a1028, highlights: 0xffe4c4, saturation: 1.07, contrast: 1.12, exposure: 1 },
   },
-  dress(stage) {
+  *dress(stage) {
     // The hall round the metro is a station, everything else is a street
     const station = (b: { x: number; z: number }): boolean => Math.hypot(b.x / 3.2 + 40 - 34, b.z / 3.2 + 37.5 - 42) < 7.4;
-    streetWalls(stage, { galleries: 0.3, lamps: [3, 5], where: (b) => !station(b) });
-    metroWalls(stage, { where: station });
-    for (const wish of SHOPFRONTS) openShop(stage, wish);
-    upstairsWindows(stage, UPSTAIRS, 0.3);
-    roads(stage);
-    mainStreet(stage);
-    square(stage);
-    stationStreet(stage);
-    metro(stage);
-    alleys(stage);
-    trouble(stage);
-    overhead(stage);
-    parade(stage);
+    yield streetWalls(stage, { galleries: 0.3, lamps: [3, 5], where: (b) => !station(b) });
+    yield metroWalls(stage, { where: station });
+    for (const wish of SHOPFRONTS) yield openShop(stage, wish);
+    yield upstairsWindows(stage, UPSTAIRS, 0.3);
+    yield roads(stage);
+    yield mainStreet(stage);
+    yield square(stage);
+    yield stationStreet(stage);
+    yield metro(stage);
+    yield alleys(stage);
+    yield trouble(stage);
+    yield overhead(stage);
+    yield parade(stage);
     stage.wall(57.4, 24.4, 1, (w) => w.put(companyCamera(), 0, 0.3, 0, { y: 4.2, solid: false }).put(lullabySpeaker('small'), 1.6, 0.3, 0, { y: 4, solid: false }));
     stage.wall(24, 18.2, 1.2, (w) => w.put(pimDrawing(1), 0, 0.3, 0, { y: 1.5, solid: false }).note('corner_saturday', 0, 0.3, { wall: true, y: 1.6 }));
     stage.wall(57.6, 32.6, 1.2, (w) => w.put(louMenuBoard(2), 0, 0.3, 0, { y: 1.5, solid: false }));
     stage.spot(55.6, 19.8).put(bootPrints(5), 0, 0, 40, { solid: false });
     stage.spot(61.6, 9.6).put(dinerBooth(), -1.6, -3.2, 0);
     const over = skyCeiling(stage, { mood: 'night' });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
-    alongWalls(stage, PAVEMENT, { every: [1, 3], z: 0.3 });
+    yield;
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
+    yield alongWalls(stage, PAVEMENT, { every: [1, 3], z: 0.3 });
   },
 };

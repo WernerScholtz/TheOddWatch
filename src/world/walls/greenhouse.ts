@@ -3,6 +3,7 @@ import type { Samples } from '../props/library';
 import { M, type Matter } from '../stage/matter';
 import { type Model, type V3, prop } from '../stage/model';
 import type { Stage, WallBay } from '../stage/stage';
+import type { Steps } from '../steps';
 import {
   type Bay, type Joint, type LampState, PROFILE, type Rect, archHole, around, bars, bulb, bush, cableRun, cover, cutThrough, dealer, fielded, fill, front, isClear, joints, lampState, leaves, lying, minus, moulding, nowAndThen, pane,
   rectHole, rowOf, scar, slab, snap, spread, streaks, studs, survey, valve, wallPipe, wreck,
@@ -744,7 +745,7 @@ export interface GreenhouseOptions {
 }
 
 /** Victorian riveted cast-iron conservatory wall style for Hydroponics and Three Domes */
-export function greenhouseWalls(stage: Stage, opts: GreenhouseOptions = {}): void {
+export function* greenhouseWalls(stage: Stage, opts: GreenhouseOptions = {}): Steps {
   const rnd = stage.rnd;
   const palettes = opts.palettes ?? GREENHOUSE_PALETTES;
   const main = dealer(rnd, MAIN_MODULES, 6);
@@ -764,7 +765,7 @@ export function greenhouseWalls(stage: Stage, opts: GreenhouseOptions = {}): voi
       pals.push(cur);
     }
 
-    line.bays.forEach((b, i) => {
+    const raise = (b: Bay, i: number): void => {
       const p = pals[i];
       const v = Math.floor(rnd() * 12);
       if (b.h < 3) {
@@ -818,7 +819,8 @@ export function greenhouseWalls(stage: Stage, opts: GreenhouseOptions = {}): voi
       const ch = Math.min(0.55, b.h - y1);
       if (ch > 0.14) for (const r of around(b, y1, y1 + ch)) fill(b, (w, q) => greenCrown(w, q, p), r.y0, r.y1, { x0: r.x0, x1: r.x1, step: 0.05 });
       above(b, y1 + ch, p, v);
-    });
+    };
+    for (const [i, b] of line.bays.entries()) yield raise(b, i);
 
     line.joints.forEach((j) => joint(j, pals, line.bays));
   }

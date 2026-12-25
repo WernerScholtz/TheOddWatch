@@ -194,7 +194,7 @@ export const gullet: Dressing = {
   edges: { face: { name: 'flesh', colors: [0x6a2c38, 0x2a1a34, 0xa06a60] }, cap: 0x7c4048, nosing: 0xa07868, glow: 0.05 },
   pits: { rails: false, goo: { deep: 0x2a2008, bright: 0xc4a83c, glow: 0x5a4a14, flow: 0.3 } },
   dust: 0,
-  dress(stage) {
+  *dress(stage) {
     const body = new Body(stage, {
       skin: M.flesh(0x9c4650, { rough: 0.22 }),
       bone: GUEST.bone,
@@ -206,22 +206,22 @@ export const gullet: Dressing = {
       warm: 0xffb48c,
       reach: 10,
     });
-    body.walls();
-    body.ceiling();
-    body.arches([[17, 9.8], [23, 8], [30, 6.8], [36, 9.4], [41, 14], [46, 14.4]], 8.4, 0.5);
-    body.arches([[13.6, 24], [18, 26.6], [25, 24.6], [31, 20.4]], 8, 0.4);
-    body.arches([[60, 23], [57.4, 28], [55, 32]], 7, 0.5);
-    body.arches([[34, 42.6], [30, 41.7], [26.6, 41]], 6, 0.36);
-    body.arches([[39, 54.4], [33, 57.4], [27, 56.4], [22, 53.8]], 7, 0.36);
-    body.yokes();
-    arrival(stage);
-    teeth(stage);
-    swallowed(stage);
-    post(stage);
-    kept(stage);
-    terminus(stage);
-    caught(stage);
-    heart(stage, body);
+    yield body.walls();
+    yield body.ceiling();
+    yield body.arches([[17, 9.8], [23, 8], [30, 6.8], [36, 9.4], [41, 14], [46, 14.4]], 8.4, 0.5);
+    yield body.arches([[13.6, 24], [18, 26.6], [25, 24.6], [31, 20.4]], 8, 0.4);
+    yield body.arches([[60, 23], [57.4, 28], [55, 32]], 7, 0.5);
+    yield body.arches([[34, 42.6], [30, 41.7], [26.6, 41]], 6, 0.36);
+    yield body.arches([[39, 54.4], [33, 57.4], [27, 56.4], [22, 53.8]], 7, 0.36);
+    yield body.yokes();
+    yield arrival(stage);
+    yield teeth(stage);
+    yield swallowed(stage);
+    yield post(stage);
+    yield kept(stage);
+    yield terminus(stage);
+    yield caught(stage);
+    yield heart(stage, body);
     const [ux, uz] = sectorGridToWorld(stage.map, 21, 8.8);
     stage.spotAt(ux, uz).actor(uvula(3.4), 0, 0, 0, (o, t) => void o.rotation.set(Math.sin(t * 0.7) * 0.05, 0, Math.sin(t * 0.9 + 1) * 0.06), { abs: body.roof(ux, uz) + 0.3, over: true });
     // It breathes through these
@@ -238,7 +238,7 @@ export const gullet: Dressing = {
     // The lake gives a light of its own
     for (const [c, r] of [[42, 45], [46, 51], [56, 41], [59, 47], [50, 40]] as const) stage.spot(c, r).light(0, -1.6, 0, 0xd0b050, 2.4, 11).hum('drip', 0, 0, 0.8);
     stage.wall(24.4, 27.6, 3, (w) => w.put(bunting(4, 'Welcome aboard'), 0, 0.7, 0, { y: 3.4, solid: false }));
-    alongWalls(stage, FLOOR, { every: [2, 4], z: 0, where: (b) => b.topY - b.baseY > 5 });
+    yield alongWalls(stage, FLOOR, { every: [2, 4], z: 0, where: (b) => b.topY - b.baseY > 5 });
     for (const [c, r] of [[12, 11], [41, 14], [63, 15], [50, 34], [16, 52]] as const) stage.spot(c, r).hum('hive', 0, 0, 0.5, 4);
   },
 };

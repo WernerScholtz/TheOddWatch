@@ -410,19 +410,20 @@ export const dock: Dressing = {
     env: { top: 0x6a90b0, side: 0x4c5058, floor: 0x1a1e22, intensity: 0.55 },
     grade: { shadows: 0x081626, highlights: 0xfff0d8, saturation: 1.06, contrast: 1.12, exposure: 1.02 },
   },
-  dress(stage) {
-    freightWalls(stage, { looks: LOOKS, words: ['LONG DOCK', 'BAY TWO', 'STAND CLEAR', 'BAY THREE'] });
-    rooms(stage);
-    upstairsWindows(stage, UP, 0.34);
-    crane(stage);
-    bays(stage);
-    embarked(stage);
-    berth(stage);
-    ends(stage);
-    lamps(stage);
+  *dress(stage) {
+    yield freightWalls(stage, { looks: LOOKS, words: ['LONG DOCK', 'BAY TWO', 'STAND CLEAR', 'BAY THREE'] });
+    yield rooms(stage);
+    yield upstairsWindows(stage, UP, 0.34);
+    yield crane(stage);
+    yield bays(stage);
+    yield embarked(stage);
+    yield berth(stage);
+    yield ends(stage);
+    yield lamps(stage);
     const over = trussCeiling(stage, { paint: 0x3a464c, roof: 0x222c32, glow: 0xffb060, rooflights: 0.05, hoists: 3, signs: ['Bay one', 'Bay two', 'Bay three'] });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
-    alongWalls(stage, THINGS, { every: [1, 2], z: 0.3 });
+    yield;
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
+    yield alongWalls(stage, THINGS, { every: [1, 2], z: 0.3 });
   },
 };

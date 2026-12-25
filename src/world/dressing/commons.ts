@@ -225,24 +225,25 @@ export const commons: Dressing = {
     env: { top: 0x8a80a8, side: 0x8a6048, floor: 0x241c1c, intensity: 0.48 },
     grade: { shadows: 0x160f1e, highlights: 0xffe6c0, saturation: 1.09, contrast: 1.18, exposure: 0.96 },
   },
-  dress(stage) {
+  *dress(stage) {
     const col = (b: { x: number }): number => b.x / 3.2 + stage.map.cols / 2;
     const row = (b: { z: number }): number => b.z / 3.2 + stage.map.rows / 2;
     const below = (b: { x: number; z: number }): boolean => row(b) > 41 && col(b) > 24.4 && col(b) < 51.4;
-    metroWalls(stage, { where: below, paint: TUNNEL });
-    streetWalls(stage, { where: (b) => !below(b), houses: HOUSES, galleries: 0.3, lamps: [3, 5] });
-    for (const wish of SHOPS) openShop(stage, wish);
-    upstairsWindows(stage, UP, 0.3);
-    concert(stage);
-    square(stage);
-    promenade(stage);
-    steps(stage);
-    tramway(stage);
-    alleys(stage);
-    ductCeiling(stage, { level: 'roofs', paint: 0x5a5444, duct: 0x8a7a5a, pipes: [0x6a2428, 0x2c3a34], glow: 0xffd8a0, tubes: true });
+    yield metroWalls(stage, { where: below, paint: TUNNEL });
+    yield streetWalls(stage, { where: (b) => !below(b), houses: HOUSES, galleries: 0.3, lamps: [3, 5] });
+    for (const wish of SHOPS) yield openShop(stage, wish);
+    yield upstairsWindows(stage, UP, 0.3);
+    yield concert(stage);
+    yield square(stage);
+    yield promenade(stage);
+    yield steps(stage);
+    yield tramway(stage);
+    yield alleys(stage);
+    yield ductCeiling(stage, { level: 'roofs', paint: 0x5a5444, duct: 0x8a7a5a, pipes: [0x6a2428, 0x2c3a34], glow: 0xffd8a0, tubes: true });
     const over = skyCeiling(stage, { mood: 'evening' });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
-    alongWalls(stage, PAVEMENT, { every: [1, 3], z: 0.3 });
+    yield;
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
+    yield alongWalls(stage, PAVEMENT, { every: [1, 3], z: 0.3 });
   },
 };

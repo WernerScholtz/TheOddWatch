@@ -288,21 +288,22 @@ export const switchback: Dressing = {
     env: { top: 0x5a6c84, side: 0x5c4030, floor: 0x3a1c10, intensity: 0.5 },
     grade: { shadows: 0x0e1018, highlights: 0xffecd0, saturation: 1.06, contrast: 1.14, exposure: 1.02 },
   },
-  dress(stage) {
+  *dress(stage) {
     const { cols, rows } = stage.map;
     const pier = (b: { x: number; z: number }): boolean => PIERS.some(([[c, r]]) => Math.hypot(b.x / 3.2 + cols / 2 - c, b.z / 3.2 + rows / 2 - r) < 2.4);
-    freightWalls(stage, { where: (b) => !pier(b), looks: LOOKS, words: ['CASTING LINE', 'NO WATER', 'HOT', 'LADLE THREE'] });
-    rooms(stage);
-    upstairsWindows(stage, UP, 0.34);
-    pour(stage);
-    line(stage);
-    coolingLine(stage);
-    glow(stage);
-    works(stage);
-    lamps(stage);
+    yield freightWalls(stage, { where: (b) => !pier(b), looks: LOOKS, words: ['CASTING LINE', 'NO WATER', 'HOT', 'LADLE THREE'] });
+    yield rooms(stage);
+    yield upstairsWindows(stage, UP, 0.34);
+    yield pour(stage);
+    yield line(stage);
+    yield coolingLine(stage);
+    yield glow(stage);
+    yield works(stage);
+    yield lamps(stage);
     const over = trussCeiling(stage, { paint: 0x2e2a28, roof: 0x221e1e, glow: 0xffb060, rooflights: 0.02, hoists: 3, signs: ['Ladle three', 'Casting line', 'Mind the metal'], foundry: true });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
-    alongWalls(stage, THINGS, { every: [1, 2], z: 0.3, where: (b) => !pier(b) });
+    yield;
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
+    yield alongWalls(stage, THINGS, { every: [1, 2], z: 0.3, where: (b) => !pier(b) });
   },
 };

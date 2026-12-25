@@ -322,26 +322,28 @@ export const nest: Dressing = {
     env: { top: 0x8a94a8, side: 0x4a4048, floor: 0x1a1418, intensity: 0.5 },
     grade: { shadows: 0x120e18, highlights: 0xfff2e0, saturation: 1.04, contrast: 1.14, exposure: 1.04 },
   },
-  dress(stage) {
+  *dress(stage) {
     const { cols, rows } = stage.map;
     const inWhite = (x: number, z: number, k = 1.14): boolean => WHITE.some(([c, r, rx, ry]) => ((x / 3.2 + cols / 2 - c) / rx) ** 2 + ((z / 3.2 + rows / 2 - r) / ry) ** 2 < k * k);
     const mine = (b: WallBay): boolean => inWhite(b.x, b.z);
-    companyWalls(stage, { where: mine, loose: 0.14 });
-    burrowWalls(stage, { where: (b) => !mine(b), remains: 0.3 });
-    rooms(stage);
-    egg(stage);
-    nursery(stage);
-    company(stage);
-    burrows(stage);
-    nightLights(stage);
+    yield companyWalls(stage, { where: mine, loose: 0.14 });
+    yield burrowWalls(stage, { where: (b) => !mine(b), remains: 0.3 });
+    yield rooms(stage);
+    yield egg(stage);
+    yield nursery(stage);
+    yield company(stage);
+    yield burrows(stage);
+    yield nightLights(stage);
     stage.spot(45, 27, 0).put(speakerCluster(), 0, 0, 0, { abs: 12, solid: false, over: true });
     const over = slabCeiling(stage, { where: (x, z) => inWhite(x, z), tone: 0x6e7478, glow: 0xeaf2ff, accent: 0xa890d8, stains: 0.2 });
-    burrowGrowth(stage, { where: mine, reach: 46 });
+    yield;
+    yield burrowGrowth(stage, { where: mine, reach: 46 });
     const tile = (x: number, z: number): [number, number] => [x / 3.2 + cols / 2 - 0.5, z / 3.2 + rows / 2 - 0.5];
     const lid = resinCeiling(stage, { over, reach: Infinity, lamps: true, glow: 0xffa850, glowAt: (x, z) => (underSky(...tile(x, z), 1.06) ? 0 : undefined), where: (x, z) => !inWhite(x, z, 1.02) });
-    skies(stage, lid);
-    mobile(stage, lid);
-    alongWalls(stage, WHITE_THINGS, { every: [2, 4], z: 0.2, where: mine });
-    alongWalls(stage, BURROW_THINGS, { every: [1, 3], z: 0.5, hive: 7, where: (b) => !mine(b) });
+    yield;
+    yield skies(stage, lid);
+    yield mobile(stage, lid);
+    yield alongWalls(stage, WHITE_THINGS, { every: [2, 4], z: 0.2, where: mine });
+    yield alongWalls(stage, BURROW_THINGS, { every: [1, 3], z: 0.5, hive: 7, where: (b) => !mine(b) });
   },
 };

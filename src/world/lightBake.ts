@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { SectorDef } from '../game/sectors';
 import type { FittedRoom } from './stage/wallRuns';
+import type { Steps } from './steps';
 import type { SectorTerrain } from './terrain';
 
 export interface BakedLight {
@@ -44,7 +45,7 @@ const FINE = 2;
  * soft shadows, so a lit room really shines out through its doorway. For every lamp and column of air one walk
  * across the height map finds the lowest and highest point that still sees the lamp, which serves all layers at once.
  */
-export function bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: FittedRoom[], lights: BakedLight[], lanterns = false): LightField {
+export function* bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: FittedRoom[], lights: BakedLight[], lanterns = false): Steps<LightField> {
   const w = sector.cols * RES;
   const h = sector.rows * RES;
   const step = sector.tileSize / RES;
@@ -138,7 +139,9 @@ export function bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fit
 
   let data = new Float32Array(w * h * n * 4);
   const plane = w * h;
-  for (const l of lights) {
+  yield;
+  for (const [i, l] of lights.entries()) {
+    if (i % 32 === 31) yield;
     const c0 = Math.max(0, Math.floor((l.x - l.reach + terrain.halfW) / step));
     const c1 = Math.min(w - 1, Math.ceil((l.x + l.reach + terrain.halfW) / step));
     const r0 = Math.max(0, Math.floor((l.z - l.reach + terrain.halfD) / step));
@@ -206,11 +209,13 @@ export function bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fit
     }
   }
 
+  yield;
   bounce(data, open, w, h, n, lanterns ? 4 : 3);
 
   // Soften the shadows once, then bleed light into the walls so that vertical faces pick it up
   const lit = new Uint8Array(open);
   for (let pass = 0; pass < 4; pass++) {
+    yield;
     const src = data;
     data = new Float32Array(src.length);
     const before = new Uint8Array(lit);
@@ -241,6 +246,7 @@ export function bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fit
     }
   }
 
+  yield;
   const half = new Uint16Array(data.length);
   for (let i = 0; i < data.length; i++) half[i] = data[i] === 0 ? 0 : THREE.DataUtils.toHalfFloat(Math.min(60, data[i]));
   const texture = new THREE.Data3DTexture(half, w, h, n);
@@ -250,6 +256,7 @@ export function bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fit
   texture.minFilter = THREE.LinearFilter;
   texture.unpackAlignment = 1;
   texture.needsUpdate = true;
+  yield;
   return { texture, way: directions(data, w, h, n, step), range: new THREE.Vector2(y0 - LAYER / 2, 1 / (n * LAYER)) };
 }
 

@@ -31,6 +31,7 @@ import { buildSectorDressing } from './sectorDressing';
 import { buildSectorLamps } from './sectorLamps';
 import type { ReelPlace, StageHum } from './stage/stage';
 import type { FittedRoom } from './stage/wallRuns';
+import { type Steps, atOnce } from './steps';
 import { type NoteSpot, noteSpots } from './noteSpots';
 
 export interface SectorDungeonVisuals extends DungeonVisuals {
@@ -126,7 +127,13 @@ function composeMat(
   return m;
 }
 
-export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): SectorDungeonVisuals {
+export const buildSectorDungeon = (tex: TextureLibrary, sector: SectorDef): SectorDungeonVisuals => atOnce(raiseSectorDungeon(tex, sector));
+
+/**
+ * The same in steps. Until it is taken into use it changes nothing that the map which still stands could notice, so
+ * keep it that way: light, fog and sound are bound by the engine afterwards.
+ */
+export function* raiseSectorDungeon(tex: TextureLibrary, sector: SectorDef): Steps<SectorDungeonVisuals> {
   const group = new THREE.Group();
   group.name = `SectorDungeon_${sector.id}`;
   const raftersGroup = new THREE.Group();
@@ -271,9 +278,9 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   };
 
   const track = { geo: trackGeo, mat: trackMat, tex: (t: THREE.Texture) => disposablesTex.push(t) };
-  for (const [zone, look] of Object.entries(own?.decks ?? {})) applySurface(zoneMats[zone], look, T, track.tex);
-  if (own?.wall) applySurface(wallMat, own.wall, WALL_UV, track.tex);
-  if (own?.ceiling) applySurface(ceilingPanelMat, own.ceiling, T, track.tex);
+  for (const [zone, look] of Object.entries(own?.decks ?? {})) yield applySurface(zoneMats[zone], look, T, track.tex);
+  if (own?.wall) yield applySurface(wallMat, own.wall, WALL_UV, track.tex);
+  if (own?.ceiling) yield applySurface(ceilingPanelMat, own.ceiling, T, track.tex);
 
   const laneGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: pal.lightSecondary }));
   const windowGlassMat = trackMat(
@@ -311,7 +318,8 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       for (const rad of [28, 25]) bayKeepOut.push({ x: Math.cos(a) * rad * T, z: Math.sin(a) * rad * T, r: 7 });
     }
   }
-  const architecture = buildSectorArchitecture(
+  yield;
+  const architecture = yield* buildSectorArchitecture(
     tex,
     sector,
     terrain,
@@ -336,7 +344,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   ceilingSurfaces.push(...architecture.roofSurfaces);
 
   // Furniture, wall modules and everything that tells a story; from here on the terrain knows what stands where
-  const stage = dressMap(sector, terrain, architecture.runs, architecture.rooms);
+  const stage = yield* dressMap(sector, terrain, architecture.runs, architecture.rooms);
 
   const decor = buildSectorDecor(
     tex,
@@ -637,6 +645,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   const mood = moodOf(sector);
   const breachSites = sectorGates(sector).map((g) => ({ ...g, glow: 0xff6a24 }));
   for (const g of breachSites) portals.push({ x: g.x, y: g.y + 3.6, z: g.z, radius: 4.2 });
+  yield;
   const breaches = buildHiveBreaches(
     tex,
     terrain,
@@ -649,6 +658,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   for (const p of breaches.posts) propColliders.push({ shape: 'circle', x: p.x, z: p.z, halfW: p.r, halfD: p.r, radius: p.r });
   group.add(breaches.group);
 
+  yield;
   // ================== MONUMENTAL AEGIS CORE DAIS ==================
   let sumCx = 0;
   let sumCz = 0;
@@ -717,7 +727,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   };
 
   // ================== LAMPS & EVERYDAY SHIP CLUTTER ==================
-  const lamps = buildSectorLamps(sector, terrain, mood, architecture.wallAnchors, tex.particleSoft, steelFrameMat, { lights: stage?.lights ?? [], rooms: architecture.rooms, without, goo: own?.pits?.goo?.bright, lanterns: own?.lanterns }, track);
+  const lamps = yield* buildSectorLamps(sector, terrain, mood, architecture.wallAnchors, tex.particleSoft, steelFrameMat, { lights: stage?.lights ?? [], rooms: architecture.rooms, without, goo: own?.pits?.goo?.bright, lanterns: own?.lanterns }, track);
   group.add(lamps.group);
   raftersGroup.add(lamps.overhead);
   const clutter = stage ? null : buildSectorDressing(tex, sector, terrain, architecture.wallBays, breachSites, track);
@@ -725,7 +735,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     group.add(clutter.group);
     raftersGroup.add(clutter.overhead);
   }
-  const props = stage?.finish(tex.noise, own?.dust ?? 0.6, track) ?? null;
+  const props = stage ? yield* stage.finish(tex.noise, own?.dust ?? 0.6, track) : null;
   clearShelves();
   if (stage && props) {
     group.add(stage.group);
@@ -739,6 +749,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   const lake = own?.pits?.lake ? createLake(terrain.halfW, terrain.halfD, lakeAt, own.pits.lake, track) : null;
   if (lake) group.add(lake.mesh);
 
+  yield;
   // ================== DRONE HANGAR BAYS ==================
   const droneBays = buildDroneBays(architecture.droneBays, tex.noise, track);
   group.add(droneBays.group);

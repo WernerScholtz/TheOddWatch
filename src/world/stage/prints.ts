@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { seededRandom } from '../kit';
+import type { Steps } from '../steps';
 
 /** Something drawn on a canvas: a poster, a label, a screen, a stain. Drawn once per map into a shared atlas. */
 export interface PrintRef {
@@ -48,7 +49,7 @@ export interface PrintAtlas {
 }
 
 /** Packs and draws all prints of one map, tallest first */
-export function buildAtlas(refs: PrintRef[]): PrintAtlas {
+export function* buildAtlas(refs: PrintRef[]): Steps<PrintAtlas> {
   const sorted = [...refs].sort((a, b) => b.h - a.h || b.w - a.w);
   const at = new Map<PrintRef, [number, number]>();
   const WIDTH = widthFor(refs.reduce((n, p) => n + (p.w + PAD) * (p.h + PAD), 0));
@@ -71,7 +72,8 @@ export function buildAtlas(refs: PrintRef[]): PrintAtlas {
   canvas.width = WIDTH;
   canvas.height = height;
   const g = canvas.getContext('2d')!;
-  sorted.forEach((p, i) => {
+  for (const [i, p] of sorted.entries()) {
+    if (i % 16 === 15) yield;
     const [px, py] = at.get(p)!;
     g.save();
     g.beginPath();
@@ -81,7 +83,7 @@ export function buildAtlas(refs: PrintRef[]): PrintAtlas {
     g.textBaseline = 'alphabetic';
     p.draw(g, p.w, p.h, seededRandom(i * 131 + p.key.length * 17 + 3));
     g.restore();
-  });
+  }
   const texture = new THREE.CanvasTexture(canvas);
   // Premultiplied, so mipmaps do not pull black into soft edges; the stage shader undoes it
   texture.colorSpace = THREE.NoColorSpace;

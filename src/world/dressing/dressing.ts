@@ -58,5 +58,10 @@ export interface Dressing {
   lanterns?: number;
   /** 0 = somebody still dusts, 1 = nobody has for two hundred years. Default 0.6. */
   dust?: number;
-  dress: (stage: Stage) => void;
+  /**
+   * Puts it all there. Written as steps (`*dress`) it rests after every scene, so that the map can be built behind the
+   * deck plan (`buildAhead.ts`). Write `yield` before each of them: the large ones, such as the walls, come in steps of
+   * their own and are only begun by it.
+   */
+  dress: (stage: Stage) => void | Generator<unknown, void>;
 }

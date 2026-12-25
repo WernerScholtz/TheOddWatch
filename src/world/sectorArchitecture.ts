@@ -5,6 +5,7 @@ import type { EdgeLook, PitLook } from './dressing/dressing';
 import { applySurface } from '../graphics/surfaces';
 import { applyDeckWear, applyWallWear, setDeckTime } from '../graphics/surfaceWear';
 import { type SectorDef, type WindowWallSpan, sectorGridToWorld } from '../game/sectors';
+import type { Steps } from './steps';
 import type { SectorTerrain, TerrainFace, TerrainPoly } from './terrain';
 import { PIT_LOOK, type PitFill } from './terrainShapes';
 import { bakeDeckTraffic } from './deckTraffic';
@@ -293,7 +294,7 @@ function pitMaterial(fill: PitFill, look: LiquidLook): THREE.ShaderMaterial {
   });
 }
 
-export function buildSectorArchitecture(
+export function* buildSectorArchitecture(
   tex: TextureLibrary,
   sector: SectorDef,
   terrain: SectorTerrain,
@@ -303,7 +304,7 @@ export function buildSectorArchitecture(
   /** What this map's dressing wants from its walls */
   wish: { rooms: RoomWish[]; without: ReadonlySet<ShipPart>; dust: number; edges?: EdgeLook; pits?: PitLook },
   track: { geo: (g: THREE.BufferGeometry) => void; mat: (m: THREE.Material) => void; tex: (t: THREE.Texture) => void }
-): SectorArchitecture {
+): Steps<SectorArchitecture> {
   const group = new THREE.Group();
   group.name = `SectorArchitecture_${sector.id}`;
   const T = sector.tileSize;
@@ -314,6 +315,7 @@ export function buildSectorArchitecture(
   };
 
   const occlusion = bakeOcclusion(terrain, sector);
+  yield;
   track.tex(occlusion);
   const deckSize = new THREE.Vector2(terrain.halfW * 2, terrain.halfD * 2);
   for (const [zone, m] of Object.entries(mats.zones)) {
@@ -362,7 +364,7 @@ export function buildSectorArchitecture(
     return fill === 'abyss' && wish.pits?.window ? { ...PIT_LOOK.abyss, glow: wish.pits.window.glow ?? 0x0c1a2c } : PIT_LOOK[fill];
   };
   const rails = wish.pits?.rails !== false;
-  if (edges) applySurface(cliffMat, edges.face, WALL_UV, track.tex);
+  if (edges) yield applySurface(cliffMat, edges.face, WALL_UV, track.tex);
   const seepMat = keep(
     new THREE.MeshBasicMaterial({
       vertexColors: true,
@@ -453,6 +455,7 @@ export function buildSectorArchitecture(
     b.build(m, group, false);
   }
 
+  yield;
   // ================== WALLS, LEDGES, STAIR RISERS & PIT RIMS ==================
   const windowFor = (f: TerrainFace): WindowWallSpan | null => {
     if (f.kind !== 'hull') return null;
@@ -784,6 +787,7 @@ export function buildSectorArchitecture(
   instanced(mats.steel, ribs);
   instanced(mats.darkIron, posts);
 
+  yield;
   // ================== MACHINERY ON TOP OF THE BULKHEADS ==================
   const machines: THREE.Matrix4[] = [];
   let seed = sector.index * 977 + 13;

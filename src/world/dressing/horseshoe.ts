@@ -338,23 +338,24 @@ export const horseshoe: Dressing = {
     env: { top: 0x7a8ab0, side: 0x6a5a48, floor: 0x1a2438, intensity: 0.5 },
     grade: { shadows: 0x0c1428, highlights: 0xffe8c8, saturation: 1.08, contrast: 1.12, exposure: 1 },
   },
-  dress(stage) {
-    officerWalls(stage, { lamps: [1, 3] });
-    rooms(stage);
-    galaxy(stage);
-    brass(stage);
-    chart(stage);
-    namesakes(stage);
-    newSky(stage);
-    lower(stage);
-    islands(stage);
-    catwalk(stage);
-    upper(stage);
-    salon(stage);
-    trouble(stage);
+  *dress(stage) {
+    yield officerWalls(stage, { lamps: [1, 3] });
+    yield rooms(stage);
+    yield galaxy(stage);
+    yield brass(stage);
+    yield chart(stage);
+    yield namesakes(stage);
+    yield newSky(stage);
+    yield lower(stage);
+    yield islands(stage);
+    yield catwalk(stage);
+    yield upper(stage);
+    yield salon(stage);
+    yield trouble(stage);
     const over = vaultCeiling(stage, { field: 0x22304a, frame: 0x54381f, brass: 0xa8843c, glow: 0xffcf90 });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
-    alongWalls(stage, THINGS, { every: [2, 3], z: 0.3 });
+    yield;
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
+    yield alongWalls(stage, THINGS, { every: [2, 3], z: 0.3 });
   },
 };

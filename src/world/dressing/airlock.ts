@@ -223,20 +223,21 @@ export const airlock: Dressing = {
     env: { top: 0x7a98b0, side: 0x605c50, floor: 0x1e2226, intensity: 0.55 },
     grade: { shadows: 0x10161c, highlights: 0xfff0d8, saturation: 1.08, contrast: 1.13, exposure: 1.02 },
   },
-  dress(stage) {
-    freightWalls(stage, { looks: LOOKS, words: ['WELCOME ABOARD', 'MAIN LOCK', 'ONE WAY', 'MIND THE STEP'] });
-    rooms(stage);
-    upstairsWindows(stage, UP, 0.34);
-    hall(stage);
-    terrace(stage);
-    gallery(stage);
-    quay(stage);
-    freight(stage);
-    lamps(stage);
-    ductCeiling(stage, { level: 'roofs', paint: 0x3a4a56, duct: 0x8a8876, pipes: [0x9a4f24, 0x5a6a74], glow: 0xffd8a8, tubes: true });
+  *dress(stage) {
+    yield freightWalls(stage, { looks: LOOKS, words: ['WELCOME ABOARD', 'MAIN LOCK', 'ONE WAY', 'MIND THE STEP'] });
+    yield rooms(stage);
+    yield upstairsWindows(stage, UP, 0.34);
+    yield hall(stage);
+    yield terrace(stage);
+    yield gallery(stage);
+    yield quay(stage);
+    yield freight(stage);
+    yield lamps(stage);
+    yield ductCeiling(stage, { level: 'roofs', paint: 0x3a4a56, duct: 0x8a8876, pipes: [0x9a4f24, 0x5a6a74], glow: 0xffd8a8, tubes: true });
     const over = trussCeiling(stage, { paint: 0x46525a, roof: 0x3c444a, glow: 0xffcf98, rooflights: 0.05, hoists: 2, signs: ['Cabins', 'Main lock', 'Please wait'] });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
-    alongWalls(stage, THINGS, { every: [1, 2], z: 0.3 });
+    yield;
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
+    yield alongWalls(stage, THINGS, { every: [1, 2], z: 0.3 });
   },
 };

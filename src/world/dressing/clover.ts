@@ -420,27 +420,28 @@ export const clover: Dressing = {
     env: { top: 0xd8b48a, side: 0x7a6a4a, floor: 0x28301e, intensity: 0.5 },
     grade: { shadows: 0x14200f, highlights: 0xffe6b8, saturation: 1.12, contrast: 1.14, exposure: 1 },
   },
-  dress(stage) {
+  *dress(stage) {
     // The low walls of the maze are hedges and the pillar in the hub is a tree
     const near = (b: { x: number; z: number }, c: XY, r: number): boolean => Math.hypot(b.x / 3.2 + stage.map.cols / 2 - c[0], b.z / 3.2 + stage.map.rows / 2 - c[1]) < r;
-    greenhouseWalls(stage, { where: (b) => !near(b, FIG, 2.4) && !(near(b, MAZE, 9.4) && !near(b, MAZE, 2)) });
-    rooms(stage);
-    pondDome(stage);
-    hillDome(stage);
-    mazeDome(stage);
-    hub(stage);
-    stem(stage);
-    rootChamber(stage);
-    trouble(stage);
+    yield greenhouseWalls(stage, { where: (b) => !near(b, FIG, 2.4) && !(near(b, MAZE, 9.4) && !near(b, MAZE, 2)) });
+    yield rooms(stage);
+    yield pondDome(stage);
+    yield hillDome(stage);
+    yield mazeDome(stage);
+    yield hub(stage);
+    yield stem(stage);
+    yield rootChamber(stage);
+    yield trouble(stage);
     // Along the garden walks from dome to dome
     for (const [c, r, yaw] of [[13.6, 25, 0], [15.6, 20.8, 40], [20, 18, 70], [49, 11, 90], [54.6, 12.4, 120], [58.6, 16, 140]] as const) {
       stage.spot(c, r, yaw, (s) => s.put(glasshouseArch(8, 5.2), 0, 0, 0, { solid: false, over: true }).put(gardenLanterns(6), 0, 1.4, 0, { y: 1.6, solid: false, over: true }));
     }
     for (const [c, r, y, len] of [[16, 30.4, 11, 2.6], [25, 40, 11, 2.6], [8, 41, 11, 2.6], [42, 16, 11, 2.6], [28, 17, 11, 2.6], [58, 33, 11, 2.6], [72, 29, 11, 2.6], [65, 38, 11, 2.6], [36, 68, 9, 2.4], [45, 66, 9, 2.4]] as const) stage.spot(c, r, (c * 37) % 180).put(growLamp(len, 1), 0, 0, 0, { y, solid: false, over: true }).cable([[0, y - 0.1, 0], [0, y + 9, 0]], 0.02).hum('neon', 0, 0, 0.3, 4);
-    if (stage.mended) rain(stage);
+    if (stage.mended) yield rain(stage);
     const over = glassRoof(stage, { iron: 0x2a4a3c, dusk: [0xffb070, 0x5a6a90], sun: [-1, -0.4], broken: 0.12, vines: true });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
-    alongWalls(stage, THINGS, { every: [1, 2], z: 0.3 });
+    yield;
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
+    yield alongWalls(stage, THINGS, { every: [1, 2], z: 0.3 });
   },
 };

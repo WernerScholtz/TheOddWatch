@@ -333,6 +333,7 @@ export class HudRenderer {
       }
       const summaries = this.getSectorSummaries(snap);
       const selectedId = this.resolveStagingSector(snap, summaries);
+      this.engine.expectSector(selectedId);
       const kbSig = Object.values(snap.settings.keyboard).join(',');
       const stagingKey = JSON.stringify([
         snap.mode,

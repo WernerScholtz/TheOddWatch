@@ -431,25 +431,26 @@ export const nautilus: Dressing = {
     env: { top: 0x7fa4b8, side: 0x42606e, floor: 0x141e26, intensity: 0.44 },
     grade: { shadows: 0x081a26, highlights: 0xfff0dc, saturation: 1.02, contrast: 1.12, exposure: 1 },
   },
-  dress(stage) {
+  *dress(stage) {
     const row = (b: { baseY: number }): BerthLook => (b.baseY > 3.6 ? TOP : b.baseY > 1.2 ? MIDDLE : DEEP);
-    berthWalls(stage, { look: stage.mended ? (b) => ({ ...row(b), lit: true }) : row });
-    rooms(stage);
-    niches(stage);
+    yield berthWalls(stage, { look: stage.mended ? (b) => ({ ...row(b), lit: true }) : row });
+    yield rooms(stage);
+    yield niches(stage);
     stage.spot(...at(21.5, 205), inward(205) + 180, (s) => s.put(frostDoor(12.6), 0, 0));
-    rail(stage);
-    islands(stage);
-    lake(stage);
-    heart(stage);
-    dreams(stage);
-    trouble(stage);
+    yield rail(stage);
+    yield islands(stage);
+    yield lake(stage);
+    yield heart(stage);
+    yield dreams(stage);
+    yield trouble(stage);
     stage.spot(...coil(490, 2.4), inward(490), (s) => patchWasHere(s, 0, 0, 1));
-    theScarf(stage);
+    yield theScarf(stage);
     const over = ductCeiling(stage, { level: 'hall', paint: 0x26313a, duct: 0x8398a4, pipes: [0x9fb2bc, 0x5f7480, 0xb0c0c8], glow: 0xcfeaf6 });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
-    alongWalls(stage, WARM_THINGS, { every: [2, 4], z: 0.44, where: (b) => b.baseY > 3.6 });
-    alongWalls(stage, COOL_THINGS, { every: [2, 4], z: 0.44, where: (b) => b.baseY > 1.2 && b.baseY < 3.6 });
-    alongWalls(stage, COLD_THINGS, { every: [1, 2], z: 0.44, where: (b) => b.baseY <= 1.2 });
+    yield;
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
+    yield alongWalls(stage, WARM_THINGS, { every: [2, 4], z: 0.44, where: (b) => b.baseY > 3.6 });
+    yield alongWalls(stage, COOL_THINGS, { every: [2, 4], z: 0.44, where: (b) => b.baseY > 1.2 && b.baseY < 3.6 });
+    yield alongWalls(stage, COLD_THINGS, { every: [1, 2], z: 0.44, where: (b) => b.baseY <= 1.2 });
   },
 };

@@ -1,6 +1,7 @@
 import type { Stage, WallBay } from '../stage/stage';
 import { M } from '../stage/matter';
 import { type Model, prop } from '../stage/model';
+import type { Steps } from '../steps';
 import { BERTH, type Sleep, berths, podAloft, podBody } from '../props/cryo';
 import { coldRiser } from '../props/cryoDeck';
 import type { Samples } from '../props/library';
@@ -134,7 +135,7 @@ export interface BerthOptions {
   close?: (bay: WallBay) => boolean;
 }
 
-export function berthWalls(stage: Stage, opts: BerthOptions): void {
+export function* berthWalls(stage: Stage, opts: BerthOptions): Steps {
   const rnd = stage.rnd;
   const share = opts.share ?? 0.7;
   const main = clinicMain(rnd);
@@ -149,7 +150,7 @@ export function berthWalls(stage: Stage, opts: BerthOptions): void {
         ward = !ward && rnd() < (1 - share) * 1.6;
         run = ward ? 1 + Math.floor(rnd() * 2) : 3 + Math.floor(rnd() * 4);
       }
-      bay(b, ward, k++);
+      yield bay(b, ward, k++);
     }
     line.joints.forEach((j) => joint(j));
   }

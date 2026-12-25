@@ -277,20 +277,21 @@ export const islands: Dressing = {
     env: { top: 0xc09a80, side: 0x5a4a60, floor: 0x1a1630, intensity: 0.6 },
     grade: { shadows: 0x141026, highlights: 0xffecd0, saturation: 1.08, contrast: 1.12, exposure: 1.03 },
   },
-  dress(stage) {
-    companyWalls(stage, { tone: 0x4a5a3c, upper: 0x7a8c94, bands: [0x5a6a50, 0x6a7a70, 0x8a8078, 0x9a7a78, 0xa87a70, 0xb4806c, 0xbe8a6c], loose: 0.07, looseFrom: 16 });
-    panorama(stage, { sun: [7, 35], sign: [68, 12], mill: [43, 2], ...(stage.mended ? { done: [19, 49.6] } : { bare: [[14, 47], [24, 51]] }) });
-    edges(stage);
-    house(stage);
-    garden(stage);
-    parlour(stage);
-    doors(stage);
-    home(stage);
-    lamps(stage);
-    street(stage);
-    drifting(stage);
+  *dress(stage) {
+    yield companyWalls(stage, { tone: 0x4a5a3c, upper: 0x7a8c94, bands: [0x5a6a50, 0x6a7a70, 0x8a8078, 0x9a7a78, 0xa87a70, 0xb4806c, 0xbe8a6c], loose: 0.07, looseFrom: 16 });
+    yield panorama(stage, { sun: [7, 35], sign: [68, 12], mill: [43, 2], ...(stage.mended ? { done: [19, 49.6] } : { bare: [[14, 47], [24, 51]] }) });
+    yield edges(stage);
+    yield house(stage);
+    yield garden(stage);
+    yield parlour(stage);
+    yield doors(stage);
+    yield home(stage);
+    yield lamps(stage);
+    yield street(stage);
+    yield drifting(stage);
     const over = skyCeiling(stage, { mood: 'evening', fall: 0.5, faults: 0.34, rooftops: false });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
+    yield;
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
   },
 };

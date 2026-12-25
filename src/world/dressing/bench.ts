@@ -1,6 +1,7 @@
 import { M } from '../stage/matter';
 import { Model } from '../stage/model';
 import { LIBRARIES } from '../props/library';
+import { atOnce, inSteps } from '../steps';
 import type { Dressing } from './dressing';
 
 export interface BenchRow {
@@ -31,7 +32,8 @@ export function benchDressing(name: string): Dressing {
       benchRows.length = 0;
       const lamp = new Model().box(1.6, 0.08, 0.3, M.glow(0xfff0dc, 3)).light([0, -0.3, 0], 0xfff0dc, 5.2, 15, [0, -1, 0]);
       for (let c = 6; c < 56; c += 5.5) for (let r = 6; r < 37; r += 5) stage.put(lamp, c, r, 0, { y: 7.5, solid: false });
-      lib?.walls?.(stage);
+      const walls = lib?.walls?.(stage);
+      if (inSteps(walls)) atOnce(walls);
       let slot = 0;
       let x = 0;
       let row: Array<{ name: string; x: number; height: number }> = [];

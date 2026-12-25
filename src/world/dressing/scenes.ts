@@ -12,6 +12,7 @@ import { M } from '../stage/matter';
 import { Model } from '../stage/model';
 import type { RoomSpot, Spot, Stage, WallBay, WallSpot } from '../stage/stage';
 import type { RoomWish } from '../stage/wallRuns';
+import type { Steps } from '../steps';
 import { sectorGridToWorld } from '../../game/sectors';
 
 /** Small scenes and helpers that several maps use. One map's own scenes stay in its own file. */
@@ -57,7 +58,7 @@ export type WallThing = (w: Spot, x: number, seed: number) => void;
  * between the doors, never the same twice within six. Stays clear of breaches, rooms, stairs, room props, the
  * player's start and whatever stands there already, so call it last. `z` is the depth of the wall style.
  */
-export function alongWalls(stage: Stage, things: WallThing[], opts: { every?: [number, number]; where?: (b: WallBay) => boolean; z?: number; hive?: number } = {}): void {
+export function* alongWalls(stage: Stage, things: WallThing[], opts: { every?: [number, number]; where?: (b: WallBay) => boolean; z?: number; hive?: number } = {}): Steps {
   const rnd = stage.rnd;
   const [min, max] = opts.every ?? [1, 3];
   const { map, terrain } = stage;
@@ -65,22 +66,23 @@ export function alongWalls(stage: Stage, things: WallThing[], opts: { every?: [n
   const recent: number[] = [];
   let wait = 1;
   let n = 0;
-  stage.eachWall((b, w) => {
-    if (--wait > 0) return;
-    if (!b.footed || Math.abs(b.slope) > 0.02 || b.hive < (opts.hive ?? 9) || b.w < 2 || b.taken.some(([y0]) => y0 < b.baseY + 2.2)) return;
-    if (opts.where && !opts.where(b)) return;
+  for (const [b, w] of stage.bays()) {
+    if (--wait > 0) continue;
+    if (!b.footed || Math.abs(b.slope) > 0.02 || b.hive < (opts.hive ?? 9) || b.w < 2 || b.taken.some(([y0]) => y0 < b.baseY + 2.2)) continue;
+    if (opts.where && !opts.where(b)) continue;
     // Near the edge of the bay, where the styles have posts and not doors
     const x = (b.w / 2 - 0.62) * (rnd() < 0.5 ? -1 : 1);
     const p = w.world(x, 0, 0.8);
-    if (!terrain.isWalkable(p.x, p.z) || keep.some(([kx, kz]) => Math.hypot(kx - p.x, kz - p.z) < 3)) return;
-    if (stage.obstacles.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 0.95 + Math.min(1.6, Math.max(o.halfW, o.halfD)))) return;
+    if (!terrain.isWalkable(p.x, p.z) || keep.some(([kx, kz]) => Math.hypot(kx - p.x, kz - p.z) < 3)) continue;
+    if (stage.obstacles.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 0.95 + Math.min(1.6, Math.max(o.halfW, o.halfD)))) continue;
     let k = Math.floor(rnd() * things.length);
     for (let t = 0; t < 12 && recent.includes(k); t++) k = Math.floor(rnd() * things.length);
     recent.push(k);
     if (recent.length > Math.min(6, things.length - 1)) recent.shift();
     things[k](w.spot(x, opts.z ?? 0.26, (rnd() - 0.5) * 8), 0, n++);
     wait = min + Math.floor(rnd() * (max - min + 1));
-  });
+    yield;
+  }
 }
 
 /** Helpers for putting things on the three walls of a room behind the wall */

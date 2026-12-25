@@ -405,26 +405,27 @@ export const hydroponics: Dressing = {
     env: { top: 0xb8a0c0, side: 0x6a5a6a, floor: 0x2a3020, intensity: 0.45 },
     grade: { shadows: 0x1a1424, highlights: 0xffe8d0, saturation: 1.12, contrast: 1.14, exposure: 1 },
   },
-  dress(stage) {
+  *dress(stage) {
     // The pillar in the middle is a pumpkin
     const wall = (b: { x: number; z: number }): boolean => Math.hypot(b.x / 3.2 + stage.map.cols / 2 - HILL[0], b.z / 3.2 + stage.map.rows / 2 - HILL[1]) > 3;
-    greenhouseWalls(stage, { palettes: PAINT, lamps: [1, 3], where: wall });
-    rooms(stage);
-    hill(stage);
-    beds(stage);
-    floor(stage);
-    racks(stage);
-    packing(stage);
-    glades(stage);
-    tunnels(stage);
-    yard(stage);
-    water(stage);
-    trouble(stage);
+    yield greenhouseWalls(stage, { palettes: PAINT, lamps: [1, 3], where: wall });
+    yield rooms(stage);
+    yield hill(stage);
+    yield beds(stage);
+    yield floor(stage);
+    yield racks(stage);
+    yield packing(stage);
+    yield glades(stage);
+    yield tunnels(stage);
+    yield yard(stage);
+    yield water(stage);
+    yield trouble(stage);
     const over = trussCeiling(stage, { gap: 9, paint: 0x8f9284, roof: 0x4a5248, glow: 0xf0c0e0, rooflights: 0.07, hoists: 0, signs: ['Rack 1', 'Rack 2', 'Rack 3, sulking', 'Rack 4', 'Salad', 'More salad'] });
-    ductCeiling(stage, { level: 'roofs', paint: 0x5a6258, duct: 0x8a8f80, pipes: [0x5f7f8c, 0x9c623a, 0x6f8274], glow: 0xffe0c8, tubes: true, where: (_x, z) => z > 0 });
-    ductCeiling(stage, { level: 'roofs', paint: 0x3a4640, duct: 0x6f7a70, pipes: [0x5f7f8c, 0x9c623a, 0x6f8274], glow: 0x7fb8b8, tubes: false, where: (_x, z) => z < 0 });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
-    alongWalls(stage, THINGS, { every: [1, 2], z: 0.3, where: wall });
+    yield;
+    yield ductCeiling(stage, { level: 'roofs', paint: 0x5a6258, duct: 0x8a8f80, pipes: [0x5f7f8c, 0x9c623a, 0x6f8274], glow: 0xffe0c8, tubes: true, where: (_x, z) => z > 0 });
+    yield ductCeiling(stage, { level: 'roofs', paint: 0x3a4640, duct: 0x6f7a70, pipes: [0x5f7f8c, 0x9c623a, 0x6f8274], glow: 0x7fb8b8, tubes: false, where: (_x, z) => z < 0 });
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
+    yield alongWalls(stage, THINGS, { every: [1, 2], z: 0.3, where: wall });
   },
 };

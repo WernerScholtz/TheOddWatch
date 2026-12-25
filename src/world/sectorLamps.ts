@@ -8,6 +8,7 @@ import { type BakedLight, bakeLights } from './lightBake';
 import type { ShipPart, WallAnchor } from './sectorArchitecture';
 import type { StageLight } from './stage/stage';
 import type { FittedRoom } from './stage/wallRuns';
+import type { Steps } from './steps';
 import type { SectorTerrain } from './terrain';
 
 export interface SectorLamps {
@@ -25,7 +26,7 @@ const closeUp = (strength: number, dist: number, reach: number, core: number): n
   (strength * (1 + (dist / core) ** 2)) / Math.max(0.05, 1 - (dist / reach) ** 2) ** 2;
 
 /** Hangs, bolts and bakes every lamp in a sector. The glow in the air below them is `AirPass`, not geometry. */
-export function buildSectorLamps(
+export function* buildSectorLamps(
   sector: SectorDef,
   terrain: SectorTerrain,
   mood: SectorMood,
@@ -35,7 +36,7 @@ export function buildSectorLamps(
   /** What the dressing brought: its own lamps, rooms behind the walls, and which of the ship's lamps it does without */
   own: { lights: StageLight[]; rooms: FittedRoom[]; without: ReadonlySet<ShipPart>; goo?: number; lanterns?: number },
   track: { geo: (g: THREE.BufferGeometry) => void; mat: (m: THREE.Material) => void; tex: (t: THREE.Texture) => void }
-): SectorLamps {
+): Steps<SectorLamps> {
   const group = new THREE.Group();
   group.name = `SectorLamps_${sector.id}`;
   const overhead = new THREE.Group();
@@ -147,7 +148,7 @@ export function buildSectorLamps(
   }
   for (const l of own.lights) lights.push({ ...l, color: new THREE.Color(l.color), core: l.core ?? l.reach * 0.3, alarm: l.lantern });
 
-  const field = bakeLights(sector, terrain, own.rooms, lights, own.lanterns !== undefined);
+  const field = yield* bakeLights(sector, terrain, own.rooms, lights, own.lanterns !== undefined);
   track.tex(field.texture);
   track.tex(field.way);
 

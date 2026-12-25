@@ -179,34 +179,34 @@ export const hill: Dressing = {
     env: { top: 0x6a80b0, side: 0x3a4258, floor: 0x12141c, intensity: 0.4 },
     grade: { shadows: 0x081226, highlights: 0xffe6c4, saturation: 1.08, contrast: 1.12, exposure: 1 },
   },
-  dress(stage: Stage) {
+  *dress(stage: Stage) {
     const where = (b: WallBay): { at: Pt; way: number; shore: boolean; hill: number } => {
       const at = tile(stage, b.x, b.z);
       return { at, way: bearing(at), shore: at[0] < 23 && b.baseY < 1, hill: off(at, [U.c, U.r]) };
     };
     const low = (b: WallBay): boolean => b.topY < 30;
-    metroWalls(stage, { where: (b) => low(b) && where(b).shore, paint: TERMINUS });
+    yield metroWalls(stage, { where: (b) => low(b) && where(b).shore, paint: TERMINUS });
     const town = (b: WallBay): boolean => low(b) && !where(b).shore && b.footed && where(b).hill < 24;
     const east = (b: WallBay): boolean => where(b).way < 62 || where(b).way > 318;
     const north = (b: WallBay): boolean => where(b).way > 236 && where(b).way <= 318;
     const square = (b: WallBay): boolean => b.baseY > T.y - 1;
-    streetWalls(stage, { where: (b) => town(b) && !square(b) && !east(b) && !north(b), houses: TOWN, galleries: 0.4, lamps: [4, 8] });
-    greenhouseWalls(stage, { where: (b) => town(b) && !square(b) && east(b) });
-    freightWalls(stage, { where: (b) => town(b) && !square(b) && north(b) && b.baseY < V.y + 1, words: ['LAKE FERRY', 'CARP'], catwalks: false });
-    cabinWalls(stage, { where: (b) => town(b) && !square(b) && north(b) && b.baseY > V.y + 1 });
-    officerWalls(stage, { where: (b) => town(b) && square(b) });
+    yield streetWalls(stage, { where: (b) => town(b) && !square(b) && !east(b) && !north(b), houses: TOWN, galleries: 0.4, lamps: [4, 8] });
+    yield greenhouseWalls(stage, { where: (b) => town(b) && !square(b) && east(b) });
+    yield freightWalls(stage, { where: (b) => town(b) && !square(b) && north(b) && b.baseY < V.y + 1, words: ['LAKE FERRY', 'CARP'], catwalks: false });
+    yield cabinWalls(stage, { where: (b) => town(b) && !square(b) && north(b) && b.baseY > V.y + 1 });
+    yield officerWalls(stage, { where: (b) => town(b) && square(b) });
     // Round the landings on the other shore, up to the first roofs
     const landing = (b: WallBay, from: number, to: number): boolean => low(b) && b.footed && b.baseY < 1 && !where(b).shore && where(b).hill >= 24 && (from < to ? where(b).way >= from && where(b).way < to : where(b).way >= from || where(b).way < to);
-    freightWalls(stage, { where: (b) => landing(b, 236, 318), words: ['LAKE FERRY', 'CARP', 'PAPER'], catwalks: false });
-    greenhouseWalls(stage, { where: (b) => landing(b, 318, 50) });
-    officerWalls(stage, { where: (b) => landing(b, 50, 140), galleries: 0 });
-    quays(stage, (b) => low(b) && !b.footed && where(b).hill >= 24);
-    works(stage);
-    railings(stage);
-    roofs(stage);
-    aqueducts(stage);
-    farTown(stage);
-    quarters(stage);
+    yield freightWalls(stage, { where: (b) => landing(b, 236, 318), words: ['LAKE FERRY', 'CARP', 'PAPER'], catwalks: false });
+    yield greenhouseWalls(stage, { where: (b) => landing(b, 318, 50) });
+    yield officerWalls(stage, { where: (b) => landing(b, 50, 140), galleries: 0 });
+    yield quays(stage, (b) => low(b) && !b.footed && where(b).hill >= 24);
+    yield works(stage);
+    yield railings(stage);
+    yield roofs(stage);
+    yield aqueducts(stage);
+    yield farTown(stage);
+    yield* quarters(stage);
     // Lines over the streets
     for (let a = 6; a < 360; a += 15) {
       const [p, q] = [rim(V, a, -0.3), rim(U, a + 3, 1.2)].map((k) => stage.spot(...k).world(0, 0, 0));

@@ -2,6 +2,7 @@ import { BLOCKS, HEART, HOUSES, T, type Terrace, U, V, reach, rim } from '../../
 import { type Pt, curve } from '../terrainShapes';
 import type { Model } from '../stage/model';
 import type { Spot, Stage, WallBay } from '../stage/stage';
+import type { Steps } from '../steps';
 import { bandstand, barCounter, coffeeMachine, departures, fountain, marketStall, shopBoard, ticketMachine, tram, tramStop, turnstiles } from '../props/shops';
 import { advertColumn, flowerTower, kiosk } from '../props/plaza';
 import { bicycle, cafeChair, cafeChairStack, cafeTable, deliveryTrike, fingerPost, globeLamp, lanternPost, litterBin, newsStand, parasol, parkBench, pavementBoard, phoneBooth, planter, platformBench, postBox, pram, swanLamp } from '../props/streetFurniture';
@@ -397,17 +398,17 @@ function party(stage: Stage): void {
   for (const [r, o] of [[37.6, -2.7], [46.6, -2.7], [49.6, 2.6], [55.6, 2.5], [59, -2.4]] as const) shoreAt(stage, r, o, (s) => s.put(balloons(5 + (Math.round(r) % 3), Math.round(r)), 0, 0, 0, { solid: false }));
 }
 
-export function quarters(stage: Stage): void {
-  terminus(stage);
-  promenade(stage);
-  fleet(stage);
-  yard(stage);
-  quay(stage);
-  gardenShore(stage);
-  lowerTown(stage);
-  gardens(stage);
-  upperTown(stage);
-  square(stage);
-  vault(stage);
-  if (stage.mended) party(stage);
+export function* quarters(stage: Stage): Steps {
+  yield terminus(stage);
+  yield promenade(stage);
+  yield fleet(stage);
+  yield yard(stage);
+  yield quay(stage);
+  yield gardenShore(stage);
+  yield lowerTown(stage);
+  yield gardens(stage);
+  yield upperTown(stage);
+  yield square(stage);
+  yield vault(stage);
+  if (stage.mended) yield party(stage);
 }

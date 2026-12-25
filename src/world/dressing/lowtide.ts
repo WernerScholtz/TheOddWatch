@@ -151,14 +151,14 @@ export const lowtide: Dressing = {
   pits: { rails: false, sea: true, water: { deep: 0x02181e, bright: 0x5fe8d8, glow: 0x2aa89c, flow: 0.4 } },
   exterior: shoreExterior(land, [[24, 48, 7, 9], [40, 52, 5, 5], [61, 48, 6, 13], [88, 52, 9, 16], [62, 8, 6, 12], [30, 56, 9, 14], [70, 58, 7, 7], [25, 21.2, 3.2, 8], [47.4, 33.4, 3.2, 6.5], [73.4, 19.6, 3.2, 9], [83, 20.4, 3.2, 7.6]]),
   dust: 0,
-  dress(stage) {
-    landing(stage);
-    hunters(stage);
-    queens(stage);
-    people(stage);
-    tideline(stage);
-    harbour(stage);
-    farOut(stage);
+  *dress(stage) {
+    yield landing(stage);
+    yield hunters(stage);
+    yield queens(stage);
+    yield people(stage);
+    yield tideline(stage);
+    yield harbour(stage);
+    yield farOut(stage);
     for (const [i, [c, r, size, yaw]] of SHELLS.entries()) stage.spot(c, r, yaw).put(conch(size, i), 0, 0);
     stage.spot(78, 10.3, 0).put(greatHarp(25), 0, 0);
     stage.spot(78, 10.3, 0).actor(greatHarp(25, true), 0, 0, 0, (o) => void (o.visible = missionMood.done), { over: true });

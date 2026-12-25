@@ -354,23 +354,24 @@ export const cryo: Dressing = {
     env: { top: 0xa8c0c4, side: 0x6a6e60, floor: 0x20282a, intensity: 0.48 },
     grade: { shadows: 0x0a2028, highlights: 0xfff0d8, saturation: 1.02, contrast: 1.1, exposure: 1 },
   },
-  dress(stage) {
-    clinicWalls(stage, { lamps: [2, 3] });
-    for (const wish of SHOPS) openShop(stage, wish);
-    rooms(stage);
-    wards(stage);
-    downstairs(stage);
-    winterGarden(stage);
-    core(stage);
-    lobbies(stage);
+  *dress(stage) {
+    yield clinicWalls(stage, { lamps: [2, 3] });
+    for (const wish of SHOPS) yield openShop(stage, wish);
+    yield rooms(stage);
+    yield wards(stage);
+    yield downstairs(stage);
+    yield winterGarden(stage);
+    yield core(stage);
+    yield lobbies(stage);
     // Somebody very small once threw it from the wards, over the garden
     stage.spot(...at(12.9, 252), 40).put(paperRocket(0xc8b070), 0, 0, 0, { y: 7.44, solid: false });
     for (const d of [22, 36]) stage.spot(...at(15.2, d + 180), 0).put(nitrogenTank(3), 0, 0);
-    ductCeiling(stage, { level: 'roofs', paint: 0x3a4a4c, duct: 0x8a9a9c, pipes: [0x9fb2bc, 0x7f9a8c, 0xb08a4a], glow: 0xd8f0f0, tubes: true });
+    yield ductCeiling(stage, { level: 'roofs', paint: 0x3a4a4c, duct: 0x8a9a9c, pipes: [0x9fb2bc, 0x7f9a8c, 0xb08a4a], glow: 0xd8f0f0, tubes: true });
     const over = vaultCeiling(stage, { field: 0x4a6a68, frame: 0x8f8a74, brass: 0xa8843c, glow: 0xffd8a0 });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
-    alongWalls(stage, UP_THINGS, { every: [2, 4], z: 0.28, where: (b) => b.baseY > -1 });
-    alongWalls(stage, DOWN_THINGS, { every: [1, 3], z: 0.28, where: (b) => b.baseY < -1.8 });
+    yield;
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
+    yield alongWalls(stage, UP_THINGS, { every: [2, 4], z: 0.28, where: (b) => b.baseY > -1 });
+    yield alongWalls(stage, DOWN_THINGS, { every: [1, 3], z: 0.28, where: (b) => b.baseY < -1.8 });
   },
 };

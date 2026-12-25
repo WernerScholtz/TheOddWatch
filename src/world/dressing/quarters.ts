@@ -871,26 +871,27 @@ export const quarters: Dressing = {
     env: { top: 0x8a9cc0, side: 0x7a5a44, floor: 0x1c1a22, intensity: 0.42 },
     grade: { shadows: 0x0c1226, highlights: 0xffe6c8, saturation: 1.04, contrast: 1.1, exposure: 1 },
   },
-  dress(stage) {
+  *dress(stage) {
     const side = (b: { x: number; z: number }): CabinPaint[] => {
       const col = b.x / 3.2 + 23;
       return col < 15 ? WORKERS : col > 31 ? OFFICERS : FAMILY;
     };
-    for (const paints of [FAMILY, WORKERS, OFFICERS]) cabinWalls(stage, { paints, where: (b) => side(b) === paints, galleries: 0.35, lamps: [3, 5], doors: [2, 5] });
-    northStreet(stage);
-    southStreet(stage);
-    westLane(stage);
-    eastLane(stage);
-    musterHall(stage);
-    lobbies(stage);
-    breakfastRailway(stage);
-    islands(stage);
-    deadEnds(stage);
-    upstairsWindows(stage, UPSTAIRS);
+    for (const paints of [FAMILY, WORKERS, OFFICERS]) yield cabinWalls(stage, { paints, where: (b) => side(b) === paints, galleries: 0.35, lamps: [3, 5], doors: [2, 5] });
+    yield northStreet(stage);
+    yield southStreet(stage);
+    yield westLane(stage);
+    yield eastLane(stage);
+    yield musterHall(stage);
+    yield lobbies(stage);
+    yield breakfastRailway(stage);
+    yield islands(stage);
+    yield deadEnds(stage);
+    yield upstairsWindows(stage, UPSTAIRS);
     stage.wall(29.8, 11.2, 1.2, (w) => w.put(lullabySpeaker('small'), 0, 0.3, 0, { y: 3, solid: false }));
     const over = skyCeiling(stage, { mood: 'dusk', fall: 0.35 });
-    burrowGrowth(stage);
-    resinCeiling(stage, { over });
-    alongWalls(stage, HALLWAY, { every: [1, 2] });
+    yield;
+    yield burrowGrowth(stage);
+    yield resinCeiling(stage, { over });
+    yield alongWalls(stage, HALLWAY, { every: [1, 2] });
   },
 };

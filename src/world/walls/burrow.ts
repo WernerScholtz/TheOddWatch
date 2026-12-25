@@ -5,6 +5,7 @@ import { blob, clamp, dice, fbm, hang, mark, mix, noise, smooth, strand, taper, 
 import { M, TINT } from '../stage/matter';
 import { Model, type V3, prop } from '../stage/model';
 import type { Stage, WallBay } from '../stage/stage';
+import type { Steps } from '../steps';
 import { openingAt } from '../wallChains';
 import { type SkinPoint, laySkin, resinTone, wallPose } from './burrowSkin';
 import { type Piece, type Walk, walkWalls } from './kit2walk';
@@ -683,14 +684,15 @@ export function burrowGrowth(stage: Stage, opts: GrowthOptions = {}): void {
 }
 
 /** Wall of a tunnel that the hive dug: resin from deck to roof, and here and there what it dug through */
-export function burrowWalls(stage: Stage, opts: BurrowWallOptions = {}): void {
+export function* burrowWalls(stage: Stage, opts: BurrowWallOptions = {}): Steps {
   const density = opts.density ?? 1;
   const remains = opts.remains ?? 0.3;
   const under = new Under(stage);
   const strength: Strength = (x, y, z) => 0.95 + (density - 1) * 0.8 + (fbm(x * 0.2 + 5, y * 0.2, z * 0.2) - 0.5) * 0.9;
-  walkWalls(stage, opts.where).forEach((walk, wi) => {
+  for (const [wi, walk] of walkWalls(stage, opts.where).entries()) {
     const cuts = cutsOf(walk);
-    spansOf(walk).forEach((span, si) => {
+    for (const [si, span] of spansOf(walk).entries()) {
+      yield;
       const seed = wi * 5 + si + 1;
       let rind = new Rind(stage, span, under, cuts, strength, seed);
       const late: Array<() => void> = [];
@@ -713,10 +715,12 @@ export function burrowWalls(stage: Stage, opts: BurrowWallOptions = {}): void {
       furnish(rind, opts, late);
       rind = settle(stage, rind, under, cuts, strength);
       rind.lay();
+      yield;
       rind.ropes(opts.detail ?? 1);
+      yield;
       late.forEach((f) => f());
-    });
-  });
+    }
+  }
 }
 
 export const samples = (): Samples => ({
@@ -728,4 +732,4 @@ export const samples = (): Samples => ({
   'torn frame': tornFrame(),
 });
 
-export const walls = (stage: Stage): void => burrowWalls(stage);
+export const walls = (stage: Stage): Steps => burrowWalls(stage);

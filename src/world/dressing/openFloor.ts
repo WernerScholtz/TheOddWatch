@@ -1,5 +1,6 @@
 import { type SectorDef, sectorGridToWorld } from '../../game/sectors';
 import type { Spot, Stage } from '../stage/stage';
+import type { Steps } from '../steps';
 import { LABELS_ON_RING, ringDecade, ringLabel, ringNumber } from '../props/yearRing';
 
 /**
@@ -101,7 +102,7 @@ const inView = (dx: number, dz: number, yaw: number): [number, number] => {
 
 const toCore = (x: number, z: number, cx: number, cz: number): number => (Math.atan2(cx - x, cz - z) * 180) / Math.PI;
 
-export function furnishFloor(stage: Stage, floor: OpenFloor, gates: Array<{ x: number; z: number }>): void {
+export function* furnishFloor(stage: Stage, floor: OpenFloor, gates: Array<{ x: number; z: number }>): Steps {
   const { map, terrain, rnd } = stage;
   const [cc, cr] = map.coreTiles[0];
   const [cx, cz] = sectorGridToWorld(map, cc, cr);
@@ -133,6 +134,7 @@ export function furnishFloor(stage: Stage, floor: OpenFloor, gates: Array<{ x: n
       if (free >= LANE) spots.push({ x, z, free });
     }
   }
+  yield;
   const stand = (island: Island, n: number, s: { x: number; z: number }): void => {
     const { x, z } = s;
     const yaw = toCore(x, z, cx, cz) + (island.yaw ?? (rnd() - 0.5) * 50);
@@ -140,7 +142,7 @@ export function furnishFloor(stage: Stage, floor: OpenFloor, gates: Array<{ x: n
     for (const q of spots) q.free = Math.min(q.free, Math.hypot(q.x - x, q.z - z) - island.r);
   };
   const [px, pz] = sectorGridToWorld(map, ...map.playerSpawnTile);
-  (floor.start ?? []).forEach((island, n) => {
+  for (const [n, island] of (floor.start ?? []).entries()) {
     const side = n % 2 ? 1 : -1;
     let best: (typeof spots)[number] | null = null;
     let least = 7;
@@ -153,9 +155,9 @@ export function furnishFloor(stage: Stage, floor: OpenFloor, gates: Array<{ x: n
       const cost = Math.abs(far - 8 - island.r) * 0.6 + Math.abs(off - 28) / 9;
       if (cost < least && level(stage, s.x, s.z, island.r + 0.6)) [least, best] = [cost, s];
     }
-    if (best) stand(island, n + 2, best);
-  });
-  floor.islands.forEach((island, n) => {
+    if (best) yield stand(island, n + 2, best);
+  }
+  for (const [n, island] of floor.islands.entries()) {
     const need = island.r + LANE;
     let best: (typeof spots)[number] | null = null;
     let most = 0;
@@ -167,8 +169,8 @@ export function furnishFloor(stage: Stage, floor: OpenFloor, gates: Array<{ x: n
       most = worth;
       best = s;
     }
-    if (best) stand(island, n, best);
-  });
+    if (best) yield stand(island, n, best);
+  }
 
   // Flat things: near nothing that lies there already
   terrain.setObstacles(stage.obstacles);
@@ -179,6 +181,7 @@ export function furnishFloor(stage: Stage, floor: OpenFloor, gates: Array<{ x: n
   let n = 0;
   const tries = Math.round((terrain.halfW * terrain.halfD * 4) / (every * every)) * 7;
   for (let i = 0; i < tries; i++) {
+    if (i % 256 === 255) yield;
     const x = (rnd() * 2 - 1) * terrain.halfW;
     const z = (rnd() * 2 - 1) * terrain.halfD;
     if (!terrain.isWalkable(x, z) || lying.some((p) => Math.hypot(p.x - x, p.z - z) < p.r)) continue;
