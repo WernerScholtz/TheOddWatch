@@ -13,9 +13,11 @@ import { companyCamera, umbrellaStand, forgottenCamera } from '../props/office';
 import { broom, label, longDuster, sweptHeap, wetFloorSign } from '../props/patch';
 import { almostRightRepair } from '../props/patchNook';
 import { crewMug, doubleBass, drumKit, eddoTrumpet, guitar, louMenuBoard, paperRocket, personalBit, pimDrawing } from '../props/people';
-import { flowers } from '../props/plantCrops';
-import { topiary, tree } from '../props/plantTrees';
-import { noticeBoard, posterCase, posterRow } from '../props/posters';
+import { flowers, roseBush } from '../props/plantCrops';
+import { admiralGnome, birdBath } from '../props/garden';
+import { boxHedge, topiary, tree } from '../props/plantTrees';
+import { ivy } from '../props/plantWild';
+import { noticeBoard, pastedOver, posterCase, posterRow } from '../props/posters';
 import { ropeBarrier } from '../props/quarters';
 import { scrapAnimal } from '../props/scrapAnimals';
 import { bandstand, cinemaFront, departures, dinerBooth, fountain, marketStall, popcornCart, ticketMachine, tram, tramStop, turnstiles } from '../props/shops';
@@ -87,15 +89,65 @@ const ROOMS: RoomWish[] = [
 const treeTub = prop((m) => {
   m.lathe([[0.62, 0], [0.7, 0.04], [0.74, 0.42], [0.8, 0.46], [0.8, 0.54], [0.68, 0.54], [0.66, 0.46], [0, 0.46]], M.stone(0x6f6a5e, { wear: 0.5 }), { sides: 26 }).cyl(0.66, 0.02, M.soil(0x33261a), { at: [0, 0.46, 0], sides: 20, bevel: 0 }).solid(1.4, 0.54, 1.4);
 });
-/** Grass and low bushes on top of the walled islands, seen from the arcade */
-const islandTop = prop((m, l: number, w: number, seed: number) => {
-  m.surface(20, 6, (u, v) => {
-    const x = (u - 0.5) * l;
-    const z = (0.5 - v) * w * Math.min(1, 1.15 - Math.abs(u - 0.5) * 0.7);
-    return [x, 0.16 + Math.sin(u * 9 + seed) * 0.05 + Math.sin(v * 7 + seed) * 0.05 - (Math.abs(v - 0.5) > 0.4 || Math.abs(u - 0.5) > 0.45 ? 0.16 : 0), z];
-  }, M.cloth(0x3f5228, { rough: 1 }));
-  for (let i = 0; i < 9; i++) m.add(flowers((['daisy', 'marigold', 'lavender'] as const)[(i + seed) % 3], 14, 0.36, undefined, i % 3), { at: [(i / 8 - 0.5) * l * 0.82, 0.12, (i % 2 ? 1 : -1) * w * 0.27], rot: [0, i * 40, 0] });
+/** Half the straight part of a walled island in the road, and the radius of its round ends */
+const [ISLE_L, ISLE_R] = [8, 3.84];
+/** Point on the outline of an island, `inset` in from the wall; `t` runs once round it. Returns the yaw of the outside too. */
+function onIsle(t: number, inset: number): { x: number; z: number; yaw: number } {
+  const r = ISLE_R - inset;
+  const whole = ISLE_L * 4 + Math.PI * 2 * r;
+  let s = (((t % 1) + 1) % 1) * whole;
+  if (s < ISLE_L * 2) return { x: -ISLE_L + s, z: r, yaw: 0 };
+  s -= ISLE_L * 2;
+  if (s < Math.PI * r) return { x: ISLE_L + Math.sin(s / r) * r, z: Math.cos(s / r) * r, yaw: (s / r) * 57.2958 };
+  s -= Math.PI * r;
+  if (s < ISLE_L * 2) return { x: ISLE_L - s, z: -r, yaw: 180 };
+  s -= ISLE_L * 2;
+  return { x: -ISLE_L - Math.sin(s / r) * r, z: -Math.cos(s / r) * r, yaw: 180 + (s / r) * 57.2958 };
+}
+/** The garden on top of a walled island in the road. One looks at it at the height of one's eyes: hedge first, flowers behind. */
+const isleGarden = prop((m, seed: number) => {
+  const N = 64;
+  m.surface(N, 5, (u, v) => {
+    const p = onIsle(-u, 0.12 + (1 - v) * (ISLE_R - 0.2));
+    return [p.x, [0.42, 0.38, 0.32, 0.24, 0.12, 0.02][Math.round(v * 5)] + Math.sin(p.x * 1.7 + seed) * 0.04 * (1 - v), p.z];
+  }, M.cloth(0x3f5228, { rough: 1 }), { closeU: true });
+  const kinds = ['lavender', 'daisy', 'marigold', 'tulip', 'poppy'] as const;
+  for (let i = 0; i < 26; i++) {
+    const p = onIsle((i + 0.5) / 26, 0.62);
+    if ((i * 5 + seed) % 13 !== 0) m.add(boxHedge(1.75, 0.52, (i % 4) + 1), { at: [p.x, 0.04, p.z], rot: [0, p.yaw, 0] });
+    const q = onIsle((i + 0.1) / 26, 1.35);
+    m.add(flowers(kinds[(i * 2 + seed) % 5], 13, 0.8, undefined, i % 3), { at: [q.x, 0.26, q.z], rot: [0, i * 40, 0], scale: 1.25 });
+    if (i % 3 === seed % 3) {
+      const b = onIsle((i + 0.8) / 26, 2.1);
+      m.add(roseBush(0.9, [0xb0475a, 0xc8a04a, 0xc8b8a8][i % 3], i % 3), { at: [b.x, 0.3, b.z], rot: [0, i * 70, 0] });
+    }
+  }
 });
+
+/** Garden on top, ivy and posters down its sides, and the Admiral's gnomes, who have been moved here for safety */
+function isle(s: Spot, seed: number): Spot {
+  s.put(isleGarden(seed), 0, 0, 0, { y: 1.72, solid: false });
+  for (const [i, t] of [0.03, 0.12, 0.2, 0.3, 0.42, 0.52, 0.6, 0.69, 0.82, 0.93].entries()) {
+    const p = onIsle(t + seed * 0.017, -0.24);
+    const h = 0.8 + ((i * 7) % 4) * 0.2;
+    s.put(ivy(1.5 + (i % 3) * 0.5, h, (i % 4) + 1, true), p.x, p.z, p.yaw, { y: 1.95 - h, solid: false });
+  }
+  for (const [i, t] of [0.075, 0.25, 0.36, 0.565, 0.75].entries()) {
+    const p = onIsle(t + seed * 0.017, -0.27);
+    s.put(pastedOver(i % 2 ? ['skating', 'band night'] : ['film laundry', 'vote rourke'], i + seed), p.x, p.z, p.yaw, { y: 0.35, scale: 0.8, solid: false });
+  }
+  // Fairy lights in swags all the way round, and what they do to the road
+  const n = 15;
+  for (let i = 0; i < n; i++) {
+    const p = onIsle((i + 0.5) / n, -0.34);
+    const [a, b] = [onIsle(i / n, -0.34), onIsle((i + 1) / n, -0.34)];
+    s.put(bulbString(Math.round(Math.hypot(a.x - b.x, a.z - b.z) * 10) / 10, 0.28, i % 3), (a.x + b.x) / 2, (a.z + b.z) / 2, p.yaw, { y: 1.62, solid: false });
+    if (i % 2 === 0) { const q = onIsle((i + 0.5) / n, -1); s.light(q.x, 1.3, q.z, 0xffc070, 1.5, 5); }
+  }
+  if (seed === 1) s.put(birdBath(), 5.6, 0.6, 0, { y: 2.05, solid: false }).put(admiralGnome(1), 4.9, 1.3, 40, { y: 2.05, solid: false }).put(admiralGnome(0), 6.4, 1.2, -30, { y: 2.05, solid: false });
+  else s.put(admiralGnome(0), 6.8, 0, 90, { y: 2.05, scale: 1.3, solid: false }).put(admiralGnome(2), 6, 1, 70, { y: 2.05, solid: false }).put(admiralGnome(1), 6, -1, 110, { y: 2.05, solid: false }).put(birdBath(), -6, 0.3, 0, { y: 2.05, solid: false });
+  return s;
+}
 
 /** A cafe table with its chairs pushed in, and one that is not */
 function table(s: Spot, x: number, z: number, look: number, opts: { out?: number; color?: number; shade?: boolean; things?: 'cup' | 'plates' | 'flowers' } = {}): void {
@@ -181,7 +233,7 @@ function mainStreet(stage: Stage): void {
   stage.spot(15.6, 11.5, -90, (s) => s.put(postBox(), 0, 0.2).put(fingerPost(['Cinema', 'Tram', 'Lou\'s', 'Lost and found']), 1.3, 0.4, 30).put(litterBin(0x35503f, true), -1, 0.3));
   // Low island: a hedge with a bench on each side
   for (const [c, r, k] of [[35.4, 13.65, 1], [36.8, 13.75, 2], [38.2, 13.85, 3], [39.6, 13.95, 4]] as const) stage.spot(c, r, -5, (s) => (k % 2 ? s.put(tree(4.2, 'gold', k), 0, 0, k * 40, { y: 1.55, solid: false }) : s.put(topiary('mop'), 0, 0, 0, { y: 1.6, solid: false })));
-  stage.spot(37.5, 13.8, -4.5, (s) => s.put(islandTop(17.6, 6.4, 1), 0, 0, 0, { y: 1.72, solid: false }).light(-5, 4.6, 0, 0xffc27c, 1.6, 8).light(4, 4.6, 0, 0xffc27c, 1.6, 8));
+  stage.spot(37.5, 13.8, -4.5, (s) => isle(s, 1).light(-5, 4.6, 0, 0xffc27c, 1.6, 8).light(4, 4.6, 0, 0xffc27c, 1.6, 8));
   stage.spot(41.4, 14, 90, (s) => s.put(parkBench(1.7, 0x6b4a2c, 6), 0, 0.3).put(crewMug('Tomas', false), 0.4, 0.3, 20, { y: 0.48, solid: false }));
   // Arcade: tables under the lights, one chair pulled out
   stage.spot(29.6, 5.9, 0, (s) => {
@@ -253,7 +305,7 @@ function stationStreet(stage: Stage): void {
     s.put(label('WISHES: 4,112. ALL COUNTED. PATCH', 0.6, 1), 0, 2.3, 0, { y: 0.32, solid: false });
   });
   for (const [c, r, k] of [[63.3, 34.7, 2], [63.3, 36, 5], [63.2, 37.3, 3], [63.2, 38.5, 6]] as const) stage.spot(c, r, 90, (s) => (k > 4 ? s.put(topiary('mop'), 0, 0, 0, { y: 1.6, solid: false }) : s.put(tree(3.9, 'blossom', k), 0, 0, k * 50, { y: 1.55, solid: false })));
-  stage.spot(63.3, 36.5, 87, (s) => s.put(islandTop(17.6, 6.4, 2), 0, 0, 0, { y: 1.72, solid: false }).light(-4, 4.4, 0, 0xffb87c, 1.6, 8).light(5, 4.4, 0, 0xffb87c, 1.6, 8));
+  stage.spot(63.3, 36.5, 87, (s) => isle(s, 2).light(-4, 4.4, 0, 0xffb87c, 1.6, 8).light(5, 4.4, 0, 0xffb87c, 1.6, 8));
   // Saturday market along the block in the middle
   stage.spot(63.7, 50.6, -93, (s) => s.put(marketStall('fruit'), 0, 0).put(crate(0.6, 0.35, 0.4, 0x7a5a34, 1), 1.7, 0.4, 20));
   stage.spot(64.2, 54.4, -90, (s) => s.put(marketStall('books', 0x3f5a6a), 0, 0).put(crate(0.6, 0.35, 0.4, 0x7a5a34, 2), -1.7, 0.3, -12));

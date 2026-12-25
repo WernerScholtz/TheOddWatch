@@ -206,6 +206,10 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - What went wrong on the way: a big alien pushed against the foot of a wall stood in a cell of the nav grid whose middle lies on the deck above, and tried to walk through the wall for ever. `footing` and `wayBack` in `pathfinding.ts` look after that now, on every map.
 - Tested: saving and loading between waves, in a wave and on the road; losing in a wave, on the road and at the very end; endless (stays on the square); odd orders; the pad; the camera in all four acts.
 
+## Corner of Main, a small thing
+
+- The two walled islands in the road had a green mat on top and blank walls. They are gardens now (`isle` and `isleGarden` in `src/world/dressing/corner.ts`): a hedge, flowers and roses at the height of one's eyes, ivy, posters and fairy lights down the sides, and the Admiral's gnomes.
+
 ## The burrows, second visit
 
 - It was the emptiest of the main maps: white boxes on bare ground, and the egg that the whole sector is about was only to be seen on the old vault map. Everything new is in `src/world/props/underKeel.ts` (`--bench under-keel`), placed in `src/world/dressing/nest.ts`.
