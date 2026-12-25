@@ -17,6 +17,7 @@ export interface BakedLight {
   core?: number;
   /** Direction it shines in; without one it shines all round */
   aim?: [number, number, number];
+  /** An emergency beacon, or on a map with `lanterns` one of those: kept apart, because it is not always on */
   alarm?: boolean;
   /** Light with no single source, such as lava: skips the shadow test */
   soft?: boolean;
@@ -41,7 +42,7 @@ const FINE = 2;
  * soft shadows, so a lit room really shines out through its doorway. For every lamp and column of air one walk
  * across the height map finds the lowest and highest point that still sees the lamp, which serves all layers at once.
  */
-export function bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: FittedRoom[], lights: BakedLight[]): LightField {
+export function bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: FittedRoom[], lights: BakedLight[], lanterns = false): LightField {
   const w = sector.cols * RES;
   const h = sector.rows * RES;
   const step = sector.tileSize / RES;
@@ -109,7 +110,7 @@ export function bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fit
   if (!Number.isFinite(lowest)) lowest = highest = 0;
 
   const y0 = lowest + 0.55;
-  const n = Math.max(5, Math.min(10, Math.ceil((Math.min(highest + 8.5, terrain.ceilingY) - y0) / LAYER) + 1));
+  const n = Math.max(5, Math.min(lanterns ? 14 : 10, Math.ceil((Math.min(highest + 8.5, terrain.ceilingY) - y0) / LAYER) + 1));
   /** Of every column: whether light gets there, and where its air begins and ends */
   const open = new Uint8Array(w * h);
   const floor = new Float32Array(w * h);
@@ -203,7 +204,7 @@ export function bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fit
     }
   }
 
-  bounce(data, open, w, h, n);
+  bounce(data, open, w, h, n, lanterns ? 4 : 3);
 
   // Soften the shadows once, then bleed light into the walls so that vertical faces pick it up
   const lit = new Uint8Array(open);
@@ -254,14 +255,14 @@ export function bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fit
 const BOUNCE = 0.3;
 
 /** Light that falls on the deck comes back, spread wide: it is what shows walls and ceilings no lamp points at */
-function bounce(data: Float32Array, open: Uint8Array, w: number, h: number, n: number): void {
+function bounce(data: Float32Array, open: Uint8Array, w: number, h: number, n: number, C: 3 | 4): void {
   const plane = w * h;
-  let src = new Float32Array(plane * 3);
+  let src = new Float32Array(plane * C);
   let mass = new Float32Array(plane);
   for (let i = 0; i < plane; i++) {
     if (!open[i]) continue;
     mass[i] = 1;
-    for (let q = 0; q < 3; q++) src[i * 3 + q] = data[i * 4 + q];
+    for (let q = 0; q < C; q++) src[i * C + q] = data[i * 4 + q];
   }
   // Two passes of a running box blur each way come close to a soft round spread
   const R = 6;
@@ -269,19 +270,19 @@ function bounce(data: Float32Array, open: Uint8Array, w: number, h: number, n: n
     const out = new Float32Array(src.length);
     const outMass = new Float32Array(mass.length);
     for (let line = 0; line < count; line++) {
-      const sum = [0, 0, 0, 0];
+      const sum = [0, 0, 0, 0, 0];
       for (let k = -R; k < len + R; k++) {
         const add = k + R < len ? at(line, k + R) : -1;
         const drop = k - R - 1 >= 0 ? at(line, k - R - 1) : -1;
         for (const [j, sgn] of [[add, 1], [drop, -1]]) {
           if (j < 0) continue;
-          for (let q = 0; q < 3; q++) sum[q] += src[j * 3 + q] * sgn;
-          sum[3] += mass[j] * sgn;
+          for (let q = 0; q < C; q++) sum[q] += src[j * C + q] * sgn;
+          sum[C] += mass[j] * sgn;
         }
         if (k < 0 || k >= len) continue;
         const i = at(line, k);
-        for (let q = 0; q < 3; q++) out[i * 3 + q] = sum[q] / (R * 2 + 1);
-        outMass[i] = sum[3] / (R * 2 + 1);
+        for (let q = 0; q < C; q++) out[i * C + q] = sum[q] / (R * 2 + 1);
+        outMass[i] = sum[C] / (R * 2 + 1);
       }
     }
     src = out;
@@ -295,6 +296,6 @@ function bounce(data: Float32Array, open: Uint8Array, w: number, h: number, n: n
     if (!open[i] || mass[i] < 1e-4) continue;
     // Halls full of walls lose more of it than open ones
     const k = BOUNCE / Math.max(mass[i], 0.35);
-    for (let l = 0; l < n; l++) for (let q = 0; q < 3; q++) data[(l * plane + i) * 4 + q] += src[i * 3 + q] * k * (1 - (0.45 * l) / n);
+    for (let l = 0; l < n; l++) for (let q = 0; q < C; q++) data[(l * plane + i) * 4 + q] += src[i * C + q] * k * (1 - (0.45 * l) / n);
   }
 }

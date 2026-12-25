@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { injectSectorLight } from '../../graphics/sectorLight';
+import { LANTERNS, injectSectorLight } from '../../graphics/sectorLight';
 import { DETAIL_KINDS, type DetailKind, detailTexture } from './detail';
 
 /**
@@ -20,12 +20,13 @@ export interface Matter {
   opacity: number;
 }
 
-export const GLOW_MODES = ['steady', 'faulty', 'blink', 'pulse', 'screen', 'alarm', 'flame', 'battery', 'chase', 'lullaby'] as const;
+export const GLOW_MODES = ['steady', 'faulty', 'blink', 'pulse', 'screen', 'alarm', 'flame', 'battery', 'chase', 'lullaby', 'lantern'] as const;
 /**
  * steady: on the ship's mains, browns out with them. faulty: a dying tube. blink: on and off. pulse: breathes.
  * screen: scan lines and a slow roll. alarm: only during an alert. flame: candle or pilot light.
  * battery: never browns out. chase: a running row, in the order the parts were placed.
  * lullaby: rocks slowly in six-eight time, strong beat and weak beat, never quite dark (the hive's nests).
+ * lantern: a candle behind paper, dark until somebody has lit the lanterns that far (`uSlFront`).
  */
 export type GlowMode = (typeof GLOW_MODES)[number];
 
@@ -105,6 +106,7 @@ attribute vec4 aFx;
 uniform float uStageTime;
 uniform float uSlPower;
 uniform vec3 uSlAlarm;
+${LANTERNS}
 varying vec4 vTint;
 varying vec3 vSurf;
 varying vec3 vGlow;
@@ -113,7 +115,7 @@ varying float vLow;
 varying float vRough;
 varying float vScan;
 varying vec3 vRawNormal;
-float stageGlow( float mode, float ph ) {
+float stageGlow( float mode, float ph, vec3 at ) {
   float t = uStageTime;
   if ( mode < 0.5 ) return uSlPower;
   if ( mode < 1.5 ) { float g = floor( t * 13.0 + ph * 91.0 ); float n = fract( sin( g * 12.9898 + ph * 78.2 ) * 43758.5 ); float s = sin( t * 0.7 + ph * 40.0 ); return uSlPower * ( s > 0.35 ? ( n > 0.45 ? 1.0 : 0.12 ) : ( n > 0.04 ? 0.92 : 0.3 ) ); }
@@ -124,6 +126,7 @@ float stageGlow( float mode, float ph ) {
   if ( mode < 6.5 ) return 0.78 + 0.13 * sin( t * 9.0 + ph * 30.0 ) + 0.09 * sin( t * 23.7 + ph * 77.0 );
   if ( mode < 7.5 ) return 1.0;
   if ( mode < 8.5 ) return smoothstep( 0.72, 1.0, fract( ph - t * 0.45 ) ) * 0.95 + 0.05;
+  if ( mode > 9.5 ) return ( 0.02 + 0.98 * slLit( at + vec3( 0.0, ph * 1.5 - 0.6, 0.0 ) ) ) * ( 0.84 + 0.1 * sin( t * 7.0 + ph * 60.0 ) + 0.06 * sin( t * 17.0 + ph * 141.0 ) );
   float bar = fract( t * 0.21 - ph * 0.22 ) * 2.0;
   float beat = fract( bar );
   return 0.16 + ( bar < 1.0 ? 0.84 : 0.5 ) * smoothstep( 0.0, 0.34, beat ) * ( 1.0 - smoothstep( 0.34, 1.0, beat ) );
@@ -144,7 +147,7 @@ const VERTEX_MAIN = `
   float glow = aSurf.w * 8.0;
   float mode = floor( aFx.x * 255.0 + 0.5 );
   vScan = mode == 4.0 ? 1.0 : 0.0;
-  vGlow = glow > 0.0 ? vTint.rgb * glow * stageGlow( mode, aFx.y ) : vec3( 0.0 );
+  vGlow = glow > 0.0 ? vTint.rgb * glow * stageGlow( mode, aFx.y, ( modelMatrix * vec4( position, 1.0 ) ).xyz ) : vec3( 0.0 );
   if ( aFx.z > 0.0 ) {
     float w = aFx.z * 0.5;
     vec3 wp = ( modelMatrix * vec4( position, 1.0 ) ).xyz;

@@ -225,6 +225,8 @@ export interface ModelLight {
   reach: number;
   /** Way it shines; without one it shines all round */
   aim?: V3;
+  /** One of the lanterns, which are lit in the course of the map; colour is the same for all of them */
+  lantern?: boolean;
 }
 
 const RAD = Math.PI / 180;
@@ -718,6 +720,12 @@ export class Model {
   /** Light that goes into the baked lamp map, wherever the model is put. Costs nothing at run time. */
   light(at: V3, color: number, strength: number, reach: number, aim?: V3): this {
     this.lights.push({ at, color, strength, reach, aim });
+    return this;
+  }
+
+  /** Light of a lantern: see `lantern` in `GlowMode` */
+  lantern(at: V3, strength: number, reach: number): this {
+    this.lights.push({ at, color: 0xffffff, strength, reach, lantern: true });
     return this;
   }
 

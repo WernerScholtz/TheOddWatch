@@ -33,6 +33,8 @@ export interface StageLight {
   reach: number;
   core?: number;
   aim?: V3;
+  /** Lit in the course of the map, see `ModelLight` */
+  lantern?: boolean;
 }
 
 /** Something flat against a wall: traps mount in front of it, or not at all where it is too deep */
@@ -392,7 +394,9 @@ export class Stage {
 
   private readonly chunks = new Map<string, { batch: BatchName; over: boolean; data: MeshData }>();
   private readonly prints: PrintRef[] = [];
-  private readonly pendingActors: Array<{ model: Model; m: THREE.Matrix4; update: Actor['update']; over: boolean }> = [];
+  private readonly pendingActors: Array<{ model: Model; m: THREE.Matrix4; update: Actor['update']; over: boolean; name?: string }> = [];
+  /** Things the game itself moves about, by name; there once the stage is finished */
+  readonly puppets = new Map<string, THREE.Group>();
   /** Where the others stand when there is a party, and which way they look */
   readonly guests: Array<{ x: number; y: number; z: number; yaw: number }> = [];
   /** The camera nobody ordered, if the map has one */
@@ -487,6 +491,13 @@ export class Stage {
     for (const p of model.prints) this.usePrint(p);
   }
 
+  /** Something the game moves about by itself: it finds it by name in `puppets`, and says where it is in world metres */
+  puppet(name: string, model: Model, at: V3 = [0, 0, 0], yaw = 0): void {
+    const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(...at);
+    this.pendingActors.push({ model, m, update: () => undefined, over: false, name });
+    for (const p of model.prints) this.usePrint(p);
+  }
+
   /**
    * Puts down something that is not screwed to anything: it can be kicked, shot and blown away. World metres; `y` is
    * the height of what it stands on, the deck if left out.
@@ -540,7 +551,7 @@ export class Stage {
     const p = new THREE.Vector3();
     for (const l of model.lights) {
       p.set(...l.at).applyMatrix4(m);
-      this.lights.push({ x: p.x, y: p.y, z: p.z, color: l.color, strength: l.strength, reach: l.reach, aim: l.aim && turned(l.aim, m) });
+      this.lights.push({ x: p.x, y: p.y, z: p.z, color: l.color, strength: l.strength, reach: l.reach, aim: l.aim && turned(l.aim, m), lantern: l.lantern });
     }
   }
 
@@ -713,7 +724,8 @@ export class Stage {
       root.scale.set(1, 1, 1);
       holder.add(root);
       (a.over ? this.overhead : this.group).add(holder);
-      this.actors.push({ object: root, update: a.update });
+      if (a.name) this.puppets.set(a.name, holder);
+      else this.actors.push({ object: root, update: a.update });
     }
     const view: ActorView = { alert: 0, power: 1, patch: null };
     // What moves is drawn as copies, and wants materials of its own: one that serves both is set up anew at every turn

@@ -16,6 +16,7 @@ import { buildAegisCore } from './aegisCore';
 import { WALL_UV, buildSectorArchitecture } from './sectorArchitecture';
 import { buildSectorDecor } from './sectorDecor';
 import { GANTRY_CLEARANCE, findGantrySpans } from './gantries';
+import { type Lake, createLake } from './lake';
 import { getSectorTerrain } from './terrain';
 import { type BayKeepOut, buildDroneBays } from './droneBays';
 import { dressMap, dressingOf, moodOf } from './dressing';
@@ -54,6 +55,12 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   setAlert: (alert: number, activity: number) => void;
   /** The gates the aliens come through: their state, and everything solid about them */
   breaches: HiveBreaches;
+  /** The lake of a map that has one */
+  lake: Lake | null;
+  /** Things the game moves about, by name */
+  puppets: Map<string, THREE.Group>;
+  /** Puts the core somewhere else: its foot, how it is turned, its size, the radius nobody walks through, and whether its beam goes up */
+  moveCore: (at: THREE.Vector3, turn: THREE.Quaternion, size: number, round: number, beam: boolean) => void;
   /** The core flares as an alien is drawn into it. Returns how many pieces of it broke loose. */
   absorbAlien: (weight: number) => number;
   /** The core's colour at its present health */
@@ -142,6 +149,8 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   /** Deck height, or 0 over pits and bulkheads */
   const deckY = (x: number, z: number) => (terrain.isWalkable(x, z) ? terrain.heightAt(x, z) : 0);
   const IS_ATRIUM = sector.id === 'atrium';
+  /** The first atrium, with its vault, its galleries and its chandeliers */
+  const IS_ROTUNDA = sector.mapId === 'atrium';
   const IS_TALL = CEIL_Y >= 24;
   const tileKeepOut = (col: number, row: number, r: number): BayKeepOut => {
     const [x, z] = sectorGridToWorld(sector, col, row);
@@ -288,7 +297,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     ...sector.decor.map((d) => tileKeepOut(d.col, d.row, 6)),
     ...gantrySpans.flatMap((g) => [{ x: g.x0, z: g.z0, r: 5.6 }, { x: g.x1, z: g.z1, r: 5.6 }]),
   ];
-  if (IS_ATRIUM) {
+  if (IS_ROTUNDA) {
     for (let i = 0; i < 12; i++) {
       const a = (i * Math.PI) / 6 + Math.PI / 12;
       for (const rad of [28, 25]) bayKeepOut.push({ x: Math.cos(a) * rad * T, z: Math.sin(a) * rad * T, r: 7 });
@@ -508,7 +517,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
 
   // ================== GRAND STARLIGHT ATRIUM 50m CATHEDRAL EXTRAS ==================
   const chandelierPivots: THREE.Object3D[] = [];
-  if (IS_ATRIUM) {
+  if (IS_ROTUNDA) {
     // Rose vault: ribs springing from the bulkheads and crossing at the great oculus
     const span = 29 * T;
     const ribGeo = trackGeo(new THREE.TorusGeometry(span, 1.05, 10, 64, Math.PI));
@@ -662,7 +671,8 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   coreGroup.add(core.group);
   const hasCore = !without.has('core');
   coreGroup.visible = hasCore;
-  if (hasCore) propColliders.push({ shape: 'circle', x: coreX, z: coreZ, halfW: daisRad * 0.92, halfD: daisRad * 0.92, radius: daisRad * 0.92 });
+  const coreBody: StaticPropCollider = { shape: 'circle', x: coreX, z: coreZ, halfW: daisRad * 0.92, halfD: daisRad * 0.92, radius: daisRad * 0.92 };
+  if (hasCore) propColliders.push(coreBody);
 
   const coreBeamMat = trackMat(
     createSoftBeamMaterial({
@@ -687,9 +697,19 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   const coreLight = core.light;
   coreLight.position.set(coreX, coreY + 8.5, coreZ);
   group.add(coreLight);
+  /** A core on wheels: its foot, which way it is turned, how it tilts, and its size against the one it was built at */
+  const moveCore = (at: THREE.Vector3, turn: THREE.Quaternion, size: number, round: number, beam: boolean): void => {
+    coreGroup.position.copy(at);
+    coreGroup.quaternion.copy(turn);
+    coreGroup.scale.setScalar(size);
+    coreBeam.visible = beam;
+    coreLight.position.set(0, 6.1 * size * (IS_ATRIUM ? 1.4 : 1), 0).applyQuaternion(turn).add(at);
+    [coreBody.x, coreBody.z] = [at.x, at.z];
+    coreBody.radius = coreBody.halfW = coreBody.halfD = round;
+  };
 
   // ================== LAMPS & EVERYDAY SHIP CLUTTER ==================
-  const lamps = buildSectorLamps(sector, terrain, mood, architecture.wallAnchors, tex.particleSoft, steelFrameMat, { lights: stage?.lights ?? [], rooms: architecture.rooms, without, goo: own?.pits?.goo?.bright }, track);
+  const lamps = buildSectorLamps(sector, terrain, mood, architecture.wallAnchors, tex.particleSoft, steelFrameMat, { lights: stage?.lights ?? [], rooms: architecture.rooms, without, goo: own?.pits?.goo?.bright, lanterns: own?.lanterns }, track);
   group.add(lamps.group);
   raftersGroup.add(lamps.overhead);
   const clutter = stage ? null : buildSectorDressing(tex, sector, terrain, architecture.wallBays, breachSites, track);
@@ -706,6 +726,10 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     raftersGroup.add(stage.overhead);
   }
   setDeckShade(Object.values(zoneMats), props?.deckShade ?? null);
+
+  const lakeAt = terrain.layers.find((l) => l.fill === 'water')?.y0 ?? 0;
+  const lake = own?.pits?.lake ? createLake(terrain.halfW, terrain.halfD, lakeAt, own.pits.lake, track) : null;
+  if (lake) group.add(lake.mesh);
 
   // ================== DRONE HANGAR BAYS ==================
   const droneBays = buildDroneBays(architecture.droneBays, tex.noise, track);
@@ -824,6 +848,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     for (const sm of shaftMats) sm.uniforms.uTime.value = t;
     for (const fn of animatedSignatures) fn(t);
     architecture.update(t);
+    lake?.update(t, safeDt);
 
     chandelierPivots.forEach((ch, i) => {
       ch.rotation.y = t * (0.06 + i * 0.015) * (i % 2 === 0 ? 1 : -1);
@@ -887,6 +912,9 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
       breachActivity = activity;
     },
     breaches,
+    lake,
+    puppets: stage?.puppets ?? new Map(),
+    moveCore,
     absorbAlien: core.absorb,
     coreTint: core.tint,
     bindLighting: lamps.bind,

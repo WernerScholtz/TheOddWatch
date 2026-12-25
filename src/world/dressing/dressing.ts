@@ -3,6 +3,7 @@ import type { SectorDef } from '../../game/sectors';
 import type { SurfaceLook } from '../../graphics/surfaces';
 import type { TextureLibrary } from '../../graphics/textures';
 import type { SectorMood } from '../../graphics/sectorMoods';
+import type { LakeLook } from '../lake';
 import type { ShipPart } from '../sectorArchitecture';
 import type { SpaceExteriorSystem } from '../spaceExterior';
 import type { Stage } from '../stage/stage';
@@ -29,6 +30,8 @@ export interface PitLook {
   window?: FloorWindowLook;
   /** The exterior draws the water, inside the map as well as outside, and the banks that run down into it */
   sea?: boolean;
+  /** One dark lake under everything instead, which can rise; see `lake.ts` */
+  lake?: LakeLook;
   /** False for banks one can see are banks. Pits still stop everybody who should be stopped. */
   rails?: boolean;
 }
@@ -51,6 +54,8 @@ export interface Dressing {
   mood?: Partial<SectorMood>;
   /** What is beyond the walls, instead of space: a sky, a sea */
   exterior?: (tex: TextureLibrary, map: SectorDef) => SpaceExteriorSystem;
+  /** Colour of the paper lanterns (linear light), on a map where they are lit in the course of it. The emergency beacons go without. */
+  lanterns?: number;
   /** 0 = somebody still dusts, 1 = nobody has for two hundred years. Default 0.6. */
   dust?: number;
   dress: (stage: Stage) => void;

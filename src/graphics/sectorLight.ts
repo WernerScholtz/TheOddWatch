@@ -9,7 +9,8 @@ import * as THREE from 'three';
  * local gradient into a light direction, so aliens, PATCH and turrets are lit by, and gleam under,
  * the lamps around them at a constant cost.
  *
- * RGB = work lights, A = emergency beacons (only lit during an alert).
+ * RGB = work lights, A = emergency beacons (only lit during an alert), or on a map of lanterns the light of those, as
+ * far as `uSlFront` says they burn.
  *
  * Materials with their own `onBeforeCompile` must call `injectSectorLight(shader)` themselves.
  */
@@ -22,9 +23,19 @@ export const sectorLight = {
   uSlPower: { value: 1 },
   /** Emergency beacon colour, premultiplied by its current pulse */
   uSlAlarm: { value: new THREE.Color(0, 0, 0) },
+  /** Lanterns burn up to this distance (z) from a point (x, y are world x, z), and up to this height (w) */
+  uSlFront: { value: new THREE.Vector4(0, 0, 1e5, 1e5) },
 };
 
 type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string };
+
+/** 0 to 1: whether the lanterns of a place burn yet */
+export const LANTERNS = `
+uniform vec4 uSlFront;
+float slLit( vec3 p ) {
+  return ( 1.0 - smoothstep( uSlFront.w - 0.7, uSlFront.w + 0.7, p.y ) ) * ( 1.0 - smoothstep( uSlFront.z - 5.0, uSlFront.z + 5.0, distance( p.xz, uSlFront.xy ) ) );
+}
+`;
 
 const FRAGMENT_PARS = `
 varying vec3 vSlPos;
@@ -33,9 +44,10 @@ uniform vec2 uSlSize;
 uniform vec2 uSlRange;
 uniform float uSlPower;
 uniform vec3 uSlAlarm;
+${LANTERNS}
 vec3 slSample( vec3 p ) {
   vec4 s = texture( uSlMap, vec3( p.x / uSlSize.x + 0.5, p.z / uSlSize.y + 0.5, ( p.y - uSlRange.x ) * uSlRange.y ) );
-  return s.rgb * uSlPower + s.a * uSlAlarm;
+  return s.rgb * uSlPower + s.a * uSlAlarm * slLit( p );
 }
 float slLevel( vec3 p ) { return dot( slSample( p ), vec3( 0.333 ) ); }
 `;

@@ -449,7 +449,7 @@ export function buildSectorArchitecture(
   for (const [fill, b] of pits) {
     const m = keep(wish.pits?.window && fill === 'abyss' ? floorWindowMaterial(wish.pits.window) : pitMaterial(fill, pitLook(fill)));
     pitMats.push(m);
-    if (fill === 'water' && wish.pits?.sea) m.visible = false;
+    if (fill === 'water' && (wish.pits?.sea || wish.pits?.lake)) m.visible = false;
     b.build(m, group, false);
   }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
-import { sectorLight } from './sectorLight';
+import { LANTERNS, sectorLight } from './sectorLight';
 
 /** Camera facts every depth shader needs: near, far and the slopes of the view */
 const VIEW = `
@@ -63,6 +63,7 @@ export class AirPass extends Pass {
         uniform vec2 uSlSize, uSlRange, uTexel;
         uniform float uSlPower, uTime, uHaze, uShade;
         uniform vec3 uSlAlarm, uEye;
+        ${LANTERNS}
         uniform mat4 uWorld;
         varying vec2 vUv;
         ${VIEW}
@@ -119,7 +120,7 @@ export class AirPass extends Pass {
                 float t = t0 + span * k * k;
                 vec3 q = uEye + way * t;
                 vec4 s = texture( uSlMap, vec3( q.x / uSlSize.x + 0.5, q.z / uSlSize.y + 0.5, ( q.y - uSlRange.x ) * uSlRange.y ) );
-                vec3 c = s.rgb * uSlPower + s.a * uSlAlarm * 0.7;
+                vec3 c = s.rgb * uSlPower + s.a * uSlAlarm * slLit( q ) * 0.7;
                 // Close to a lamp the grid runs to dozens: let it glow, not burn. Dim air stays clear.
                 float lum = dot( c, vec3( 0.333 ) );
                 c *= lum / ( lum + 2.4 ) / ( 1.0 + lum * 0.1 );
