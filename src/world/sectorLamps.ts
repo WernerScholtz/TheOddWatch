@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pictureHeight } from '../graphics/pictureSize';
 import { sectorLight } from '../graphics/sectorLight';
 import type { SectorMood } from '../graphics/sectorMoods';
 import { type SectorDef, sectorGridToWorld } from '../game/sectors';
@@ -203,7 +204,7 @@ export function buildSectorLamps(
   haloPoints.frustumCulled = false;
   haloPoints.renderOrder = 4;
   haloPoints.onBeforeRender = (renderer, _scene, camera) => {
-    haloMat.uniforms.uScale.value = (renderer.domElement.height * 0.5) * (camera as THREE.PerspectiveCamera).projectionMatrix.elements[5];
+    haloMat.uniforms.uScale.value = pictureHeight(renderer) * 0.5 * (camera as THREE.PerspectiveCamera).projectionMatrix.elements[5];
   };
   group.add(haloPoints);
   for (const g of [box, cyl, shade, dome]) g.dispose();

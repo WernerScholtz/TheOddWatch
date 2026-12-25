@@ -35,6 +35,8 @@ export class CinematicPass extends Pass {
     uAir: { value: 0 },
     uAirSize: { value: new THREE.Vector2(1, 1) },
     uClip: { value: new THREE.Vector2(0.25, 1600) },
+    /** Size of the picture that comes in, in dots */
+    uFrom: { value: new THREE.Vector2(1, 1) },
     /** Finished glow of `GlowPass`, and whether there is one this frame */
     tGlow: { value: null as THREE.Texture | null },
     uGlow: { value: 0 },
@@ -52,7 +54,11 @@ export class CinematicPass extends Pass {
   /** Bloom, added here */
   public bloom: GlowPass | null = null;
 
-  private readonly material: THREE.RawShaderMaterial;
+  /** As it is, for a picture smaller than the screen, and for the souvenir camera with its blur */
+  private readonly plain: THREE.RawShaderMaterial;
+  private readonly enlarge: THREE.RawShaderMaterial;
+  private readonly lens: THREE.RawShaderMaterial;
+  private fresh = true;
   private readonly quad: FullScreenQuad;
   private readonly shadowsTo = new THREE.Color(0, 0, 0);
   private readonly highlightsTo = new THREE.Color(1, 1, 1);
@@ -63,8 +69,9 @@ export class CinematicPass extends Pass {
     super();
     // It ends on the screen. A swap would have the composer keep a second picture in full size, with depth and all samples
     this.needsSwap = false;
-    this.material = new THREE.RawShaderMaterial({
+    const make = (defines: Record<string, string>): THREE.RawShaderMaterial => new THREE.RawShaderMaterial({
       uniforms: this.uniforms,
+      defines,
       depthTest: false,
       depthWrite: false,
       vertexShader: `
@@ -112,6 +119,80 @@ export class CinematicPass extends Pass {
           }
           return sum / w;
         }
+        #ifdef ENLARGE
+        // From a smaller picture to a larger one: four times four dots, weighed along the edge that runs through them and
+        // hardly across it (after AMD's EASU). Works on squeezed brightness, or one lamp would outweigh everything.
+        uniform vec2 uFrom;
+        vec3 dotAt( vec2 p ) { vec3 c = texture2D( tDiffuse, p / uFrom ).rgb; return c / ( 1.0 + max( c.r, max( c.g, c.b ) ) ); }
+        float lum( vec3 c ) { return c.g + 0.5 * ( c.r + c.b ); }
+        void slope( inout vec2 dir, inout float len, float w, float a, float b, float c, float d, float e ) {
+          vec2 s = vec2( d - b, e - a );
+          vec2 k = vec2( max( abs( d - c ), abs( c - b ) ), max( abs( e - c ), abs( c - a ) ) );
+          dir += s * w;
+          vec2 l = clamp( abs( s ) / max( k, vec2( 1e-5 ) ), 0.0, 1.0 );
+          len += dot( l * l, vec2( w ) );
+        }
+        void tap( inout vec3 sum, inout float n, vec2 off, vec2 dir, vec2 len, float lob, float clip, vec3 c ) {
+          vec2 v = vec2( dot( off, dir ), dot( off, vec2( - dir.y, dir.x ) ) ) * len;
+          float d2 = min( dot( v, v ), clip );
+          float b = 0.4 * d2 - 1.0;
+          float a = lob * d2 - 1.0;
+          float w = ( 1.5625 * b * b - 0.5625 ) * a * a;
+          sum += c * w;
+          n += w;
+        }
+        vec3 enlarged( vec2 uv ) {
+          vec2 p = uv * uFrom - 0.5;
+          vec2 o = floor( p );
+          p -= o;
+          o += 0.5;
+          vec3 f = dotAt( o ), g = dotAt( o + vec2( 1.0, 0.0 ) ), j = dotAt( o + vec2( 0.0, 1.0 ) ), k = dotAt( o + vec2( 1.0, 1.0 ) );
+          vec3 soft = mix( mix( f, g, p.x ), mix( j, k, p.x ), p.y );
+          vec3 least = min( min( f, g ), min( j, k ) ), most = max( max( f, g ), max( j, k ) );
+          // Nothing to see here: on most of the picture the four dots next to it are as good as twelve
+          vec3 range = most - least;
+          if ( max( range.r, max( range.g, range.b ) ) < 0.012 + 0.03 * most.g ) return soft / max( 1.0 - max( soft.r, max( soft.g, soft.b ) ), 1e-4 );
+          vec3 b = dotAt( o + vec2( 0.0, -1.0 ) ), c = dotAt( o + vec2( 1.0, -1.0 ) );
+          vec3 e = dotAt( o + vec2( -1.0, 0.0 ) ), h = dotAt( o + vec2( 2.0, 0.0 ) );
+          vec3 i = dotAt( o + vec2( -1.0, 1.0 ) ), l = dotAt( o + vec2( 2.0, 1.0 ) );
+          vec3 m = dotAt( o + vec2( 0.0, 2.0 ) ), n = dotAt( o + vec2( 1.0, 2.0 ) );
+          float lb = lum( b ), lc = lum( c ), le = lum( e ), lf = lum( f ), lg = lum( g ), lh = lum( h );
+          float li = lum( i ), lj = lum( j ), lk = lum( k ), ll = lum( l ), lm = lum( m ), ln = lum( n );
+          vec2 dir = vec2( 0.0 );
+          float len = 0.0;
+          slope( dir, len, ( 1.0 - p.x ) * ( 1.0 - p.y ), lb, le, lf, lg, lj );
+          slope( dir, len, p.x * ( 1.0 - p.y ), lc, lf, lg, lh, lk );
+          slope( dir, len, ( 1.0 - p.x ) * p.y, lf, li, lj, lk, lm );
+          slope( dir, len, p.x * p.y, lg, lj, lk, ll, ln );
+          float r = dot( dir, dir );
+          dir = r < 0.00003 ? vec2( 1.0, 0.0 ) : dir * inversesqrt( r );
+          len = 0.25 * len * len;
+          float stretch = 1.0 / max( abs( dir.x ), abs( dir.y ) );
+          vec2 lens2 = vec2( 1.0 + ( stretch - 1.0 ) * len, 1.0 - 0.5 * len );
+          float lob = 0.5 - 0.29 * len;
+          float clip = 1.0 / lob;
+          vec3 sum = vec3( 0.0 );
+          float w = 0.0;
+          tap( sum, w, vec2( 0.0, -1.0 ) - p, dir, lens2, lob, clip, b );
+          tap( sum, w, vec2( 1.0, -1.0 ) - p, dir, lens2, lob, clip, c );
+          tap( sum, w, vec2( -1.0, 1.0 ) - p, dir, lens2, lob, clip, i );
+          tap( sum, w, vec2( 0.0, 1.0 ) - p, dir, lens2, lob, clip, j );
+          tap( sum, w, - p, dir, lens2, lob, clip, f );
+          tap( sum, w, vec2( -1.0, 0.0 ) - p, dir, lens2, lob, clip, e );
+          tap( sum, w, vec2( 1.0, 1.0 ) - p, dir, lens2, lob, clip, k );
+          tap( sum, w, vec2( 2.0, 1.0 ) - p, dir, lens2, lob, clip, l );
+          tap( sum, w, vec2( 2.0, 0.0 ) - p, dir, lens2, lob, clip, h );
+          tap( sum, w, vec2( 1.0, 0.0 ) - p, dir, lens2, lob, clip, g );
+          tap( sum, w, vec2( 1.0, 2.0 ) - p, dir, lens2, lob, clip, n );
+          tap( sum, w, vec2( 0.0, 2.0 ) - p, dir, lens2, lob, clip, m );
+          sum /= w;
+          // A little crisper than it came out, as far as the dots round it allow
+          sum += ( sum - soft ) * 0.6;
+          sum = clamp( sum, least, most );
+          return sum / max( 1.0 - max( sum.r, max( sum.g, sum.b ) ), 1e-4 );
+        }
+        #endif
+        #ifdef LENS
         // A round aperture. Walks outwards in a spiral and lets a neighbour in if its own disc reaches this far
         float disc( float z, float sharp ) { return clamp( abs( z - sharp ) / z * uBlur * 1.7, 0.0, 1.0 ) * 0.021; }
         vec3 lens( vec2 uv ) {
@@ -136,6 +217,7 @@ export class CinematicPass extends Pass {
           }
           return sum / n;
         }
+        #endif
         void main() {
           vec2 uv = vUv;
           if ( uGlitch > 0.001 ) {
@@ -146,8 +228,16 @@ export class CinematicPass extends Pass {
           vec2 c = uv - 0.5;
           float r2 = dot( c, c );
           vec2 shift = c * r2 * ( uAberration * 6.0 + uDanger * 0.012 + uGlitch * 0.05 );
-          vec3 col = vec3( texture2D( tDiffuse, uv + shift ).r, texture2D( tDiffuse, uv ).g, texture2D( tDiffuse, uv - shift ).b );
-          if ( uBlur > 0.001 ) col = lens( uv );
+          #ifdef LENS
+            vec3 col = lens( uv );
+          #else
+            vec3 col = vec3( texture2D( tDiffuse, uv + shift ).r, texture2D( tDiffuse, uv ).g, texture2D( tDiffuse, uv - shift ).b );
+          #endif
+          #ifdef ENLARGE
+            vec3 plain = texture2D( tDiffuse, uv ).rgb;
+            // The fringes at the rim of the lens are as soft as they are
+            col = max( enlarged( uv ) + col - plain, vec3( 0.0 ) );
+          #endif
           if ( uGlow > 0.5 ) col += texture2D( tGlow, uv ).rgb;
           if ( uAir > 0.5 ) {
             vec4 air = airAt( uv );
@@ -180,7 +270,10 @@ export class CinematicPass extends Pass {
         }
       `,
     });
-    this.quad = new FullScreenQuad(this.material);
+    this.plain = make({});
+    this.enlarge = make({ ENLARGE: '' });
+    this.lens = make({ LENS: '' });
+    this.quad = new FullScreenQuad(this.plain);
   }
 
   public setGrade(grade: SectorMood['grade'] | null, instant = false): void {
@@ -231,11 +324,22 @@ export class CinematicPass extends Pass {
     this.uniforms.tGlow.value = glow;
     this.uniforms.toneMappingExposure.value = renderer.toneMappingExposure;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    this.uniforms.uFrom.value.set(readBuffer.width, readBuffer.height);
+    const small = readBuffer.width < renderer.domElement.width - 2;
+    if (this.fresh) {
+      // Compiled while the title comes up, and not when the first of them is wanted
+      this.fresh = false;
+      for (const m of [this.lens, this.enlarge, this.plain]) {
+        this.quad.material = m;
+        this.quad.render(renderer);
+      }
+    }
+    this.quad.material = this.uniforms.uBlur.value > 0.001 ? this.lens : small ? this.enlarge : this.plain;
     this.quad.render(renderer);
   }
 
   public override dispose(): void {
-    this.material.dispose();
+    for (const m of [this.plain, this.enlarge, this.lens]) m.dispose();
     this.quad.dispose();
   }
 }

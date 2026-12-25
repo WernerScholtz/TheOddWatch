@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { TextureLibrary } from '../graphics/textures';
 import { batchStaticMeshes } from '../graphics/staticBatcher';
+import { pictureHeight } from '../graphics/pictureSize';
 import type { PropPromptInfo, WingId } from '../types';
 import {
   INTERACTIVE_PROPS,
@@ -1502,7 +1503,6 @@ export function createShipProps(tex?: TextureLibrary): ShipPropsSystem {
     mistRoot.add(mistLight);
 
     // Shared drawing-buffer scale helper so gl_PointSize matches FOV & HiDPI accurately
-    const tmpDrawSize = new THREE.Vector2();
     const vaporTex = makeColdVaporTexture();
     const frostSprite = tex?.particleSoft ?? vaporTex;
 
@@ -1726,8 +1726,7 @@ export function createShipProps(tex?: TextureLibrary): ShipPropsSystem {
     vaporPoints.visible = false;
     vaporPoints.renderOrder = 2;
     vaporPoints.onBeforeRender = (renderer, _scene, camera) => {
-      renderer.getDrawingBufferSize(tmpDrawSize);
-      vaporUniforms.uScale.value = tmpDrawSize.y * 0.5 * camera.projectionMatrix.elements[5];
+      vaporUniforms.uScale.value = pictureHeight(renderer) * 0.5 * camera.projectionMatrix.elements[5];
     };
     mistRoot.add(vaporPoints);
 
@@ -1784,8 +1783,7 @@ export function createShipProps(tex?: TextureLibrary): ShipPropsSystem {
     frostPoints.visible = false;
     frostPoints.renderOrder = 3;
     frostPoints.onBeforeRender = (renderer, _scene, camera) => {
-      renderer.getDrawingBufferSize(tmpDrawSize);
-      frostUniforms.uScale.value = tmpDrawSize.y * 0.5 * camera.projectionMatrix.elements[5];
+      frostUniforms.uScale.value = pictureHeight(renderer) * 0.5 * camera.projectionMatrix.elements[5];
     };
     mistRoot.add(frostPoints);
 

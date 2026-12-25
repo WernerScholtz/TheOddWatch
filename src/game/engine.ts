@@ -156,6 +156,7 @@ import { hitBy, markHit, scoreKill, streakAt, type ComboAward } from './combos';
 import { ORDERS, ORDER_MAP, type OrderId, PLAIN, isOrder, isStamped, rulesOf, stamp } from './orders';
 import { PATCHES, type PatchDef, type PatchId, Sewing, sewnCount } from './patchwork';
 import { Rehearsal, type Act, type Mood } from '../graphics/rehearsal';
+import { Relief } from '../graphics/relief';
 import { ShaderKeep } from '../graphics/shaderKeep';
 import { Director, mendedScene, recordingScene, mendingNight, guestEnding, nurseryEnding, shoreEnding, tourArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
 import { ExteriorSet } from '../world/exteriorSet';
@@ -683,6 +684,10 @@ export class XenocryptEngine {
   private gameOver = false;
   private readonly shaderKeep: ShaderKeep;
   private readonly pace: FramePace;
+  private readonly relief = new Relief();
+  private lastFrameStart = 0;
+  /** Dots of the picture for each of the page, before it is enlarged to the size of the screen */
+  private pictureRatio = 1;
   private victory = false;
 
   private tmpV1 = new THREE.Vector3();
@@ -1309,7 +1314,7 @@ export class XenocryptEngine {
       // Multisampled HDR target: geometry edges stay clean without a separate AA pass
       const target = sceneTarget(1, new THREE.DepthTexture(1, 1));
       const composer = new EffectComposer(this.renderer, target);
-      composer.setPixelRatio(this.renderer.getPixelRatio());
+      composer.setPixelRatio(1);
       composer.setSize(size.x, size.y);
       this.renderPass = new RenderPass(this.scene, this.camera);
       composer.addPass(this.renderPass);
@@ -3233,6 +3238,9 @@ export class XenocryptEngine {
     /** A spot the lens can be at: not in a wall, not in a cupboard */
     const clear = (p: THREE.Vector3): boolean =>
       !this.isCameraPointBlocked(p.x, p.y, p.z, 0.3) && (!this.flightSpace?.ready || this.flightSpace.sweep(p, p, 0.22));
+    // Every dot there is, whatever the game had to do without
+    const full = renderPixelRatio(this.settings.graphics.resolution, window.devicePixelRatio);
+    this.sizeBuffers(full, full);
     this.photo = new PhotoMode({
       camera: this.camera,
       canvas: this.canvas,
@@ -3242,7 +3250,7 @@ export class XenocryptEngine {
       subject: () => near.copy(this.playerPos).setY(this.playerPos.y + 1.4),
       clear,
       draw: (scale) => {
-        if (scale !== 1 || this.renderer.getPixelRatio() !== this.scenePixelRatio()) this.sizeBuffers(this.scenePixelRatio() * scale);
+        if (this.pictureRatio !== full * scale) this.sizeBuffers(full * scale, full * scale);
         this.renderFrame();
       },
       click: () => this.sound.playUiClick(),
@@ -3250,6 +3258,7 @@ export class XenocryptEngine {
       taken: () => this.sewing.add('cheese'),
       closed: () => {
         this.photo = null;
+        this.sizeBuffers(this.scenePixelRatio());
         this.camYaw = camYaw;
         this.camPitch = camPitch;
         this.playerYaw = playerYaw;
@@ -3471,7 +3480,6 @@ export class XenocryptEngine {
 
     const ratioChanged = !prev || prev.graphics.resolution !== s.graphics.resolution;
     if (ratioChanged) {
-      this.renderer.setPixelRatio(this.scenePixelRatio());
       if (resizeIfNeeded) this.handleResize();
     }
 
@@ -5678,20 +5686,38 @@ export class XenocryptEngine {
     this.overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
 
-  private sizeBuffers(ratio: number): void {
+  /** `ratio` is that of the picture; the screen may show it larger, see `CinematicPass` */
+  private sizeBuffers(ratio: number, screen = this.screenPixelRatio(ratio)): void {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(w, h, false);
+    if (!this.composer) screen = ratio;
+    this.renderer.setPixelRatio(screen);
+    const { width, height } = this.canvas;
+    if (width !== Math.floor(w * screen) || height !== Math.floor(h * screen)) this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
+    this.pictureRatio = ratio;
     if (this.composer) {
-      this.composer.setPixelRatio(ratio);
-      this.composer.setSize(w, h);
+      this.composer.setSize(Math.max(1, Math.floor(w * ratio)), Math.max(1, Math.floor(h * ratio)));
       if (this.bloomPass) {
         this.bloomPass.setSize(Math.max(1, Math.floor(w * 0.5)), Math.max(1, Math.floor(h * 0.5)));
       }
     }
+  }
+
+  /** What the canvas has for a picture of this size: as many dots as the display, unless the picture is much smaller */
+  private screenPixelRatio(ratio: number): number {
+    const all = renderPixelRatio('native', window.devicePixelRatio);
+    return Math.max(ratio, Math.min(all, renderPixelRatio(this.settings.graphics.resolution, window.devicePixelRatio) * 1.5));
+  }
+
+  /** Watches how long pictures take, and has the hall drawn a little smaller while the card cannot do sixty a second */
+  private giveRelief(now: number, busy: boolean): void {
+    const ms = now - this.lastFrameStart;
+    this.lastFrameStart = now;
+    const { graphics } = this.settings;
+    if (this.photo || this.paused || this.menuCoversScene()) return;
+    if (graphics.relief ? this.relief.update(ms, busy) : this.relief.reset()) this.sizeBuffers(this.scenePixelRatio());
   }
 
   private handlePointerLockChange = (): void => {
@@ -6359,9 +6385,11 @@ export class XenocryptEngine {
 
   private loop = (now: number): void => {
     this.rafId = requestAnimationFrame(this.loop);
-    this.pace.catchUp();
+    const busy = this.pace.catchUp();
     const frameStart = performance.now();
     const rawDt = Math.max(0.001, (now - this.lastTime) / 1000);
+    // Smaller pictures are no help when it is the script that takes long
+    this.giveRelief(frameStart, busy && this.perfSimMs + this.perfRenderMs < 11);
     const { photo } = this;
     const dt = Math.min(0.05, rawDt) * (photo?.rolling ? 0.25 : 1);
     this.lastTime = now;
@@ -6596,7 +6624,7 @@ export class XenocryptEngine {
   // The scene and the menu share the GPU: drawn at full size behind a menu, the scene makes hover
   // highlights trail the cursor
   private scenePixelRatio(): number {
-    const chosen = renderPixelRatio(this.settings.graphics.resolution, window.devicePixelRatio);
+    const chosen = renderPixelRatio(this.settings.graphics.resolution, window.devicePixelRatio) * this.relief.scale;
     return this.menuCoversScene() ? Math.min(chosen, XenocryptEngine.MENU_PIXEL_RATIO) : chosen;
   }
 

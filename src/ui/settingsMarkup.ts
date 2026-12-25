@@ -132,6 +132,7 @@ function graphics(snap: HudSnapshot, view: SettingsView): string {
     row('Glow strength', 'How far bright things bleed into the dark.', slider('bloomStrength', 0, 80, 2, g.bloomStrength * 100, pct(g.bloomStrength), !g.bloom), !g.bloom, 'No effect on speed') +
     row('Haze', 'Air that thickens with distance and glows round the lamps.', toggle('data-toggle="fog"', g.fog, 'Haze'), false, 'On is slightly slower') +
     row('Corner shade', 'Soft shadows where things meet the floor and each other.', toggle('data-toggle="cornerShade"', g.cornerShade, 'Corner shade'), false, 'On is slightly slower') +
+    row('Keep it smooth', 'Draws the ship a little less finely for as long as the picture would fall below 60 frames a second.', toggle('data-toggle="relief"', g.relief, 'Keep it smooth'), false, 'Only when needed') +
     row('Frame rate counter', 'Top right corner. F3 does the same.', toggle('data-toggle="showFps"', view.showFps, 'Frame rate counter'), false, 'No effect on speed')
   );
 }

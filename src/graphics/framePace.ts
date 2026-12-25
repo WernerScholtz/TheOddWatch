@@ -17,14 +17,16 @@ export class FramePace {
 
   constructor(private readonly gl: WebGL2RenderingContext) {}
 
-  /** Before a picture is begun */
-  catchUp(): void {
+  /** Before a picture is begun. True if the card was still busy with the last ones */
+  catchUp(): boolean {
     const { gl, hand } = this;
     const now = performance.now();
     while (hand.length > 0 && (now - hand[0].since > LOST || gl.getSyncParameter(hand[0].sync, gl.SYNC_STATUS) === gl.SIGNALED)) gl.deleteSync(hand.shift()!.sync);
     // Any question will do that only the process in front of the card can answer: it takes no new ones while two
     // pictures are under way
-    if (!this.off && hand.length > IN_HAND) gl.getError();
+    if (this.off || hand.length <= IN_HAND) return false;
+    gl.getError();
+    return true;
   }
 
   /** Once a picture has been handed over */

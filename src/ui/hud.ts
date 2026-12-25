@@ -264,6 +264,7 @@ export class HudRenderer {
         snap.settings.graphics.bloom,
         snap.settings.graphics.fog,
         snap.settings.graphics.cornerShade,
+        snap.settings.graphics.relief,
         snap.settings.graphics.showFps,
         snap.settings.gameplay.aimConvergence,
         kbSig,
@@ -373,6 +374,7 @@ export class HudRenderer {
         snap.settings.graphics.bloom,
         snap.settings.graphics.fog,
         snap.settings.graphics.cornerShade,
+        snap.settings.graphics.relief,
         snap.settings.graphics.showFps,
         snap.settings.gameplay.aimConvergence,
         kbSig,
@@ -795,6 +797,8 @@ export class HudRenderer {
           this.engine.updateSettings({ graphics: { fog: !s.graphics.fog } });
         } else if (key === 'cornerShade') {
           this.engine.updateSettings({ graphics: { cornerShade: !s.graphics.cornerShade } });
+        } else if (key === 'relief') {
+          this.engine.updateSettings({ graphics: { relief: !s.graphics.relief } });
         } else if (key === 'showFps') {
           this.setFpsVisible(!this.showFps);
         }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pictureHeight } from '../graphics/pictureSize';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { seededRandom } from './kit';
 
@@ -280,8 +281,7 @@ export class CoreLeaks {
     this.points.frustumCulled = false;
     this.points.visible = false;
     this.points.onBeforeRender = (renderer) => {
-      const target = renderer.getRenderTarget();
-      uniforms.uHeight.value = target ? target.height : renderer.domElement.height;
+      uniforms.uHeight.value = pictureHeight(renderer);
     };
     parent.add(this.points);
   }

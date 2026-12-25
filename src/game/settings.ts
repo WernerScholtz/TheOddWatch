@@ -56,6 +56,8 @@ export interface GraphicsSettings {
   fog: boolean;
   /** Ambient occlusion */
   cornerShade: boolean;
+  /** Draws the hall a little smaller while the graphics card cannot do sixty pictures a second */
+  relief: boolean;
   showFps: boolean;
 }
 
@@ -153,7 +155,7 @@ const HIGH_RESOLUTION: RenderResolution = DENSE_DISPLAY ? 'balanced' : 'native';
 
 export const GRAPHICS_PRESETS: Record<
   Exclude<GraphicsPreset, 'custom'>,
-  Omit<GraphicsSettings, 'preset' | 'showFps' | 'fov' | 'exposure'>
+  Omit<GraphicsSettings, 'preset' | 'showFps' | 'fov' | 'exposure' | 'relief'>
 > = {
   low: {
     resolution: DENSE_DISPLAY ? 'performance' : 'balanced',
@@ -213,6 +215,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     fov: 60,
     fog: true,
     cornerShade: true,
+    relief: true,
     showFps: false,
   },
   gameplay: {
@@ -324,6 +327,7 @@ export function loadSettings(): GameSettings {
       }
       if (typeof g.fog === 'boolean') base.graphics.fog = g.fog;
       if (typeof g.cornerShade === 'boolean') base.graphics.cornerShade = g.cornerShade;
+      if (typeof g.relief === 'boolean') base.graphics.relief = g.relief;
       if (typeof g.showFps === 'boolean') base.graphics.showFps = g.showFps;
     }
 
