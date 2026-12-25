@@ -269,6 +269,18 @@ const littleRocket = prop((m) => {
   for (let i = 0; i < 3; i++) m.plate([[0, 0.018], [-0.03, 0.05], [0.035, 0.018]], 0.003, M.paper(0x9a4a34), { at: [0, 0.02, 0], rot: [i * 120, 0, 0] });
 });
 
+/** How far a blanket stands off the mattress at `x`, `y`: somebody's chest, legs and toes, and the creases between */
+const under = (kid: boolean, top: number, bottom: number, n: number) => (x: number, y: number): number => {
+  const t = (top - y) / (top - bottom);
+  const ax = Math.abs(x);
+  const trunk = 0.105 * Math.sqrt(Math.max(0, 1 - (x / (0.225 * (kid ? 0.85 : 1))) ** 2)) * ramp(0.62, 0.38, t);
+  const legs = 0.085 * bump(ax - 0.075, 0.05) * ramp(0.3, 0.55, t) * (1 - 0.35 * ramp(0.55, 0.9, t));
+  const toes = 0.075 * bump(ax - 0.075, 0.034) * bump(t - 0.93, 0.03);
+  // Creases that run from the hips to the edges
+  const fold = 0.007 * Math.sin(y * 34 + x * 21 + n) * ramp(0.05, 0.25, ax) + 0.004 * Math.sin(y * 71 - x * 33 + n * 2);
+  return 0.035 + Math.max(trunk, legs) + toes + fold * ramp(0, 0.1, t);
+};
+
 /**
  * Somebody asleep under a blanket, on a pillow. `who` picks the person (0 to 8 grown-ups, 9 to 11 children),
  * `fine` the level of detail.
@@ -313,16 +325,7 @@ export const sleeper = prop((m, who: number, fine: boolean) => {
   const top = neckY - 0.17 * k;
   const bottom = kid ? 0.08 : 0.17;
   const [bu, bv] = fine ? [18, 28] : [8, 12];
-  const relief = (x: number, y: number): number => {
-    const t = (top - y) / (top - bottom);
-    const ax = Math.abs(x);
-    const trunk = 0.105 * Math.sqrt(Math.max(0, 1 - (x / (0.225 * (kid ? 0.85 : 1))) ** 2)) * ramp(0.62, 0.38, t);
-    const legs = 0.085 * bump(ax - 0.075, 0.05) * ramp(0.3, 0.55, t) * (1 - 0.35 * ramp(0.55, 0.9, t));
-    const toes = 0.075 * bump(ax - 0.075, 0.034) * bump(t - 0.93, 0.03);
-    // Creases that run from the hips to the edges
-    const fold = 0.007 * Math.sin(y * 34 + x * 21 + n) * ramp(0.05, 0.25, ax) + 0.004 * Math.sin(y * 71 - x * 33 + n * 2);
-    return 0.035 + Math.max(trunk, legs) + toes + fold * ramp(0, 0.1, t);
-  };
+  const relief = under(kid, top, bottom, n);
   const [c1, c2] = p.blanket;
   const f = [0, 8, 16].map((s) => Math.pow(((c2 >> (16 - s)) & 255) / Math.max(8, (c1 >> (16 - s)) & 255), 2.2)) as V3;
   repaint(
@@ -364,4 +367,116 @@ export const sleeper = prop((m, who: number, fine: boolean) => {
     for (const s of [-1, 1]) m.lathe([[0.019, 0], [0.022, 0.002], [0.019, 0.004]], M.polished(0x8a7440, { metal: 0.5 }), { at: [0.02 + s * 0.026, chest, z + 0.016], rot: [86, 0, 0], sides: 12 });
     m.tube([[0.014, chest, z + 0.018], [0.026, chest, z + 0.018]], 0.0018, M.polished(0x8a7440, { metal: 0.5 }), { sides: 4 });
   }
+});
+
+/** Colour factor that turns one paint into another, for `repaint` */
+const toward = (from: number, to: number): V3 => [16, 8, 0].map((b) => Math.pow(((to >> b) & 255) / Math.max(8, (from >> b) & 255), 2.2)) as V3;
+
+/** Height of the hairline at the brow, fullness, and how far it comes down at the nape */
+const CUT: Record<Hair, [line: number, thick: number, down: number]> = {
+  short: [0.062, 0.014, 0.035], long: [0.066, 0.02, 0.12], curls: [0.06, 0.036, 0.05], bald: [0.15, 0.004, 0.03], bun: [0.064, 0.013, 0.035],
+  messy: [0.05, 0.024, 0.035], nightcap: [0.046, 0.022, 0.02], braid: [0.066, 0.016, 0.09], scarf: [0.054, 0.016, 0.09],
+};
+
+/**
+ * The same people for the berths overhead, which nobody can walk up to: the same face, hair, blanket and way of lying
+ * in 400 triangles, or 170 when `far`. `lamp` is how brightly their pod is lit, 1 for full.
+ */
+export const sleeperAloft = prop((m, who: number, far: boolean, lamp: number) => {
+  const n = who % PEOPLE.length;
+  const p = PEOPLE[n];
+  const kid = n >= FIRST_CHILD;
+  const k = kid ? 0.7 : 1;
+  const hk = kid ? 1 : 1.14;
+  const neckY = 1.5 * k;
+  const headY = neckY + 0.128 * hk;
+  const w = kid ? 0.26 : 0.32;
+  const glow = (matter: Matter, power: number): Matter => lit(matter, power * lamp);
+
+  m.surface(far ? 2 : 4, 2, (u, v) => {
+    const [x, y] = [(u - 0.5) * 2, (v - 0.5) * 2];
+    return [x * (kid ? 0.23 : 0.27), headY - 0.02 + y * 0.17, 0.012 + 0.075 * Math.pow(Math.max(0, (1 - x * x) * (1 - y * y)), 0.38)];
+  }, glow(M.paper(0xa3a196, { wear: 0.2 }), 0.2), { size: [0.5, 0.34] });
+
+  // ---- head: far away the hair is only paint and a little bulk on the same egg
+  const [line, thick, down] = CUT[p.style];
+  const cloth = p.style === 'nightcap' ? 0x5a6f86 : p.hair;
+  const edge = (x: number, z: number): number => line - ramp(0.035, -0.03, z) * (line + down) - ramp(0.03, 0.07, Math.abs(x)) * 0.02;
+  const pose = { at: [0, headY, 0.13] as V3, rot: p.lie, scale: hk };
+  const head = new Model();
+  const hair = toward(p.skin, cloth);
+  const beard = toward(p.skin, p.hair);
+  repaint(
+    head,
+    'solid',
+    () => head.surface(far ? 8 : 10, far ? 5 : 8, (u, v) => skull(u, v, (x, y, z) => (far && y > edge(x, z) ? thick : 0)), glow(M.plastic(p.skin, { rough: 0.6, wear: 0 }), 0.34), { closeU: true, size: [0.4, 0.3] }),
+    (x, y, z) => (far && y > edge(x, z) ? hair : p.beard && y < -0.036 && z > -0.02 ? beard : null)
+  );
+  if (!far) {
+    const top = glow(p.style === 'nightcap' || p.style === 'scarf' ? M.cloth(cloth) : M.wood(cloth, { rough: 0.7, wear: 0 }), 0.2);
+    head.surface(9, 4, (u, v) => skull(u, 0.34 + v * 0.66, (x, y, z) => {
+      const c = ramp(edge(x, z) - 0.006, edge(x, z) + 0.016, y);
+      return c * thick - (1 - c) * 0.014;
+    }), top, { closeU: true, size: [0.5, 0.3] });
+    /** Ball of a few facets */
+    const knob = (r: number, at: V3, matter: Matter): Model => head.lathe([[0, -r], [r * 0.85, -r * 0.45], [r * 0.85, r * 0.45], [0, r]], matter, { at, sides: 6, crease: 80 });
+    if (p.style === 'bun') for (const x of kid ? [-0.055, 0.055] : [0.015]) knob(kid ? 0.03 : 0.042, [x, 0.125, -0.005], top);
+    if (p.style === 'nightcap') {
+      head.tube([[0.02, 0.105, 0], [0.09, 0.12, 0.012], [0.125, 0.01, 0.045]], 0.04, top, { r2: 0.014, segments: 3, sides: 5 });
+      knob(0.024, [0.125, -0.02, 0.047], glow(M.cloth(0xa8a498), 0.25));
+    }
+    if (p.style === 'braid' || p.style === 'long') for (const s of p.style === 'long' ? [-1, 1] : [1]) head.tube([[s * 0.072, -0.02, 0], [s * 0.1, -0.13, 0.03], [s * 0.09, -0.27, 0.075]], 0.03, top, { r2: 0.014, segments: 3, sides: 4 });
+    // Closed eyes: two dark strokes that curve down
+    for (const s of [-1, 1]) {
+      head.surface(2, 1, (u, v) => {
+        const dx = (u - 0.5) * 0.032;
+        const y = -0.007 + 22 * dx * dx + v * 0.0055;
+        return [s * 0.03 + dx, y, faceAt(s * 0.03 + dx, y) + 0.004];
+      }, lit(M.plastic(0x1a110c), 0.02), { size: [0.03, 0.005] });
+    }
+  }
+  m.add(head, pose);
+
+  m.surface(far ? 4 : 5, 2, (u, v) => {
+    const a = (u - 0.5) * Math.PI;
+    const t = 1 - v;
+    const half = (0.066 + 0.155 * ramp(0.02, 0.42, t) + 0.012 * t) * (kid ? 0.82 : 1);
+    return [Math.sin(a) * half, neckY + 0.045 - t * 0.3 * k, 0.03 + Math.cos(a) * (0.055 + 0.05 * ramp(0, 0.6, t))];
+  }, glow(M.paper(p.shirt), 0.2), { size: [0.4, 0.3] });
+
+  // ---- blanket, with its pattern in as many rows as there are
+  const top = neckY - 0.17 * k;
+  const bottom = kid ? 0.08 : 0.17;
+  const relief = under(kid, top, bottom, n);
+  const [bu, bv] = far ? [4, 7] : [6, 11];
+  const [c1, c2] = p.blanket;
+  const f = toward(c1, c2);
+  repaint(
+    m,
+    'solid',
+    () => m.surface(bu, bv, (u, v) => {
+      const x = (u - 0.5) * 2 * w;
+      const y = bottom + (top - bottom) * v;
+      return [x, y, 0.01 + relief(x, y) * ramp(w, w - 0.05, Math.abs(x))];
+    }, glow(M.cloth(c1, { wear: 0.4 }), 0.2), { size: [w * 2, top - bottom] }),
+    (x, y) => {
+      const j = Math.round(((y - bottom) / (top - bottom)) * bv);
+      const i = Math.round(((x + w) / (2 * w)) * bu);
+      const on = p.weave === 'stripes' ? j % 2 === 1 : p.weave === 'bands' ? j % 5 === 2 : p.weave === 'patchwork' ? (i + Math.floor(j / 2)) % 2 === 0 : false;
+      return on ? f : null;
+    }
+  );
+  m.surface(bu, 1, (u, v) => {
+    const x = (u - 0.5) * 2 * w;
+    return [x, top - 0.065 + v * 0.085, 0.034 + relief(x, top - 0.02) * ramp(w, w - 0.05, Math.abs(x)) - 0.012 * v];
+  }, glow(M.paper(0xa3a39c), 0.22), { size: [w * 2, 0.1] });
+  if (!far && p.keep === 'rabbit') {
+    // Two ears and a head is all it takes
+    const c = glow(M.cloth(0x9a8a74), 0.2);
+    const y = top - 0.1;
+    const z = 0.05 + relief(0.1, y);
+    m.lathe([[0, -0.05], [0.045, -0.02], [0.04, 0.03], [0, 0.05]], c, { at: [0.1, y, z], sides: 6, crease: 80 });
+    for (const s of [-1, 1]) m.tube([[0.1 + s * 0.018, y + 0.03, z], [0.1 + s * 0.03, y + 0.12, z]], 0.012, c, { sides: 3 });
+  } else if (!far && p.keep === 'book') m.box(0.13, 0.19, 0.03, glow(M.leather(0x6e2a22), 0.15), { at: [-0.05, top - 0.25, 0.03 + relief(-0.05, top - 0.25)], rot: [-6, 0, 11], mid: true, bevel: 0 });
+  else if (!far && p.keep === 'letter') m.box(0.12, 0.085, 0.006, glow(M.paper(0xb8ad92), 0.2), { at: [0.05, top - 0.16, 0.022 + relief(0.05, top - 0.16)], rot: [-4, 0, -9], mid: true, bevel: 0 });
 });

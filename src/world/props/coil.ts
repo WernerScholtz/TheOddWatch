@@ -1,7 +1,7 @@
 import { M } from '../stage/matter';
 import { type V3, prop } from '../stage/model';
 import { FONT, print, text } from '../stage/prints';
-import { farPod } from './cryo';
+import { podAloft } from './cryo';
 import type { Samples } from './library';
 
 /** Things of the sleeping decks that are bigger than a ward: the frost door, the pod rail, and one very long scarf. */
@@ -65,7 +65,7 @@ export const podOnRail = prop((m, who: number, shell: number) => {
   m.box(0.98, 0.12, 0.34, iron, { at: [0, -0.4, 0], bevel: 0.02 });
   for (const x of [-0.5, 0.5]) m.box(0.06, 2.3, 0.2, iron, { at: [x, -2.62, 0], bevel: 0.012 });
   m.box(1.06, 0.1, 0.36, iron, { at: [0, -2.72, 0], bevel: 0.02 });
-  for (const s of [0, 180]) m.add(farPod((who + s / 90) % 6, shell, 'warm'), { at: [0, -2.6, 0], rot: [0, s, 0] });
+  for (const s of [0, 180]) m.add(podAloft(who + s / 90, shell), { at: [0, -2.6, 0], rot: [0, s, 0] });
   m.cyl(0.05, 0.04, M.glow(0xffa838, 1.6, 'pulse'), { at: [0.36, -0.28, 0.08], sides: 9 });
   for (const z of [-1, 1]) m.light([0, -1.2, z], 0xffb871, 0.9, 4.5);
 });

@@ -1,7 +1,7 @@
 import type { Stage, WallBay } from '../stage/stage';
 import { M } from '../stage/matter';
 import { type Model, prop } from '../stage/model';
-import { BERTH, type Sleep, berths, farPod, podBody } from '../props/cryo';
+import { BERTH, type Sleep, berths, podAloft, podBody } from '../props/cryo';
 import { coldRiser } from '../props/cryoDeck';
 import type { Samples } from '../props/library';
 import { cellPrint } from '../props/medicalParts';
@@ -76,8 +76,8 @@ const deck = prop((m, w: number, n: number, shell: number, seed: number, cold: n
       continue;
     }
     if (real) m.add(podBody(k % PEOPLE_COUNT, shell, 'rack'), { at: [x, 0.13, 0.02] });
-    else m.add(farPod(k % 6, shell, sleepOf(k, lit ? 0 : cold), view === 'far'), { at: [x, 0.13, 0.1] });
-    if (lit) m.add(nightLight(k % NIGHT.length, view), { at: [x + (k % 2 ? 0.3 : -0.3), 0.13, view === 'close' ? 0.5 : 0.36] });
+    else m.add(podAloft(k % PEOPLE_COUNT, shell, sleepOf(k, lit ? 0 : cold), view === 'far'), { at: [x, 0.13, 0.02] });
+    if (lit) m.add(nightLight(k % NIGHT.length, view), { at: [x + (k % 2 ? 0.3 : -0.3), 0.13, 0.5] });
     if (view === 'far') continue;
     cellPrint(m, berths, 8, 8, (seed * 13 + i * 29) % 64, 0.17, 0.085, { at: [x + step / 2 - 0.16, 0.06, 0.382] });
     m.box(0.5, 0.012, 0.03, M.glow(0xbfe0ee, 0.8), { at: [x, PITCH - 0.02, 0.34], bevel: 0 });
@@ -240,7 +240,7 @@ export const berthTower = prop((m, rows: number, shell: number, seed: number, li
       const a = i * 45;
       const rad = (a * Math.PI) / 180;
       const k = seed * 5 + i * 7 + j * 11;
-      if (k % 19 !== 4) m.add(farPod(k % 6, shell, sleepOf(k, lit ? 0 : 2)), { at: [Math.sin(rad) * 1.56, y + 0.13, Math.cos(rad) * 1.56], rot: [0, a, 0] });
+      if (k % 19 !== 4) m.add(podAloft(k % PEOPLE_COUNT, shell, sleepOf(k, lit ? 0 : 2)), { at: [Math.sin(rad) * 1.48, y + 0.13, Math.cos(rad) * 1.48], rot: [0, a, 0] });
       if (lit) m.add(nightLight(k % NIGHT.length, 'far'), { at: [Math.sin(rad + 0.16) * 1.96, y + 0.14, Math.cos(rad + 0.16) * 1.96] });
       const b = rad + Math.PI / 8;
       m.box(0.1, PITCH, 0.3, frame, { at: [Math.sin(b) * 1.72, y, Math.cos(b) * 1.72], rot: [0, a + 22.5, 0], bevel: 0.012 });
