@@ -12,6 +12,7 @@ import { bridgeFilm, dawnFilm, floodFilm, headFilm, lanternFilm } from './films'
 import { EYES, Heron } from './heron';
 import { SWING, actOfWave, gateYaw } from './ground';
 import type { SiegeHost } from './host';
+import { FILM_LINES, type FilmLines } from './talk';
 import type { SiegeDef, SiegeHud, TownGate } from './types';
 import { Wagon } from './wagon';
 
@@ -418,7 +419,7 @@ export class Siege {
       [7.4, () => { lake.unrest = 0.35; }],
       [8, () => undefined],
     ];
-    host.film(bridgeFilm(mid.clone(), this.gatePoint('lake')));
+    host.film(bridgeFilm(mid.clone(), this.gatePoint('lake'), this.words));
   }
 
   private flood(): void {
@@ -452,7 +453,7 @@ export class Siege {
       [8.8, () => this.kindle(this.act)],
       [10.4, () => { lake.unrest = 0.3; }],
     ];
-    host.film(floodFilm(this.mid, this.gatePoint('market'), host.player.clone()));
+    host.film(floodFilm(this.mid, this.gatePoint('market'), host.player.clone(), this.words));
   }
 
   private lanterns(): void {
@@ -479,7 +480,7 @@ export class Siege {
       [5.2, () => { lake.unrest = 0.15; }],
       [7.5, () => undefined],
     ];
-    host.film(lanternFilm(this.mid, this.wagon.pos.y));
+    host.film(lanternFilm(this.mid, this.wagon.pos.y, this.words));
   }
 
   // ------------------------------------------------------------------ the last evening
@@ -498,7 +499,7 @@ export class Siege {
     this.heron.rise(1);
     host.dungeon.lake!.unrest = 0.8;
     host.shake(1.2, host.player.x, host.player.z);
-    host.film(headFilm(this.headAt(), EYES, this.mid, host.terrain.heightAt(...this.mid)));
+    host.film(headFilm(this.headAt(), EYES, this.mid, host.terrain.heightAt(...this.mid), this.words));
   }
 
   private headAt(): THREE.Vector3 {
@@ -567,7 +568,7 @@ export class Siege {
       }],
       [26, () => undefined],
     ];
-    host.film(dawnFilm({ lamp, head: eyes, mid: this.mid, floor: host.terrain.heightAt(...this.mid) }));
+    host.film(dawnFilm({ lamp, head: eyes, mid: this.mid, floor: host.terrain.heightAt(...this.mid) }, this.words));
   }
 
   /** A beam from the big lantern, swung round until it looks somebody in the eye */
@@ -589,6 +590,10 @@ export class Siege {
     this.beam?.geometry.dispose();
     this.beam?.material.dispose();
     this.beam?.removeFromParent();
+  }
+
+  private get words(): FilmLines {
+    return FILM_LINES[this.host.who()];
   }
 
   private gatePoint(id: string): { at: THREE.Vector3; into: THREE.Vector3 } {

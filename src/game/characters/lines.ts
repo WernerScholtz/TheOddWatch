@@ -73,7 +73,7 @@ const TALKS: Record<Newcomer, Record<ShipSectorId, [arrival: RadioLine[], talk: 
       ],
     ],
     atrium: [
-      [['mags', 'Big room, four doors, one forklift. I have had worse Saturdays.']],
+      [['mags', 'Big room, no end of doors, one forklift. I have had worse Saturdays.']],
       [
         ['mags', 'I went by the shift board. Somebody had wiped my name off it.'],
         ['patch', 'That was me. I thought you would want to sleep.', 'hit'],
@@ -137,7 +137,7 @@ const TALKS: Record<Newcomer, Record<ShipSectorId, [arrival: RadioLine[], talk: 
       ],
     ],
     atrium: [
-      [['oona', 'Core mounts one to eight: tight. I did them twice. Nothing is taking that out of the floor.']],
+      [['oona', 'I wired half of what is in here. I would like to keep at least a quarter of it.']],
       [
         ['oona', 'They were always supposed to walk, the animals. I ran out of year.'],
         ['patch', 'All eighteen came when you whistled. I counted, the way you do.', 'happy'],
@@ -226,7 +226,7 @@ const TALKS: Record<Newcomer, Record<ShipSectorId, [arrival: RadioLine[], talk: 
       ],
     ],
     atrium: [
-      [['hunter', 'Four doors. Good. A nest with one door is a grave.']],
+      [['hunter', 'Many doors. Good. A nest with one door is a grave.']],
       [
         ['hunter', 'When this is done the hunt goes on. To where they come from.'],
         ['patch', 'Is it far?', 'idle'],

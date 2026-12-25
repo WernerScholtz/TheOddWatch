@@ -3,6 +3,7 @@ import type { AlienSpeciesId, PatchMood, RadioMessage, SectorId, TowerType, Weap
 import { CREW_LINES, type RadioLine } from './characters/lines';
 import { MAP_LINES } from './mapLines';
 import { MISSION_LINES } from './missions/talk';
+import { SIEGE_LINES } from './siege/talk';
 
 export interface StoryActDef {
   act: number;
@@ -71,6 +72,7 @@ const LINES: Record<string, RadioLine[]> = {
   ...CREW_LINES,
   ...MAP_LINES,
   ...MISSION_LINES,
+  ...SIEGE_LINES,
   // ----- Cargo Airlock -----
   sector_airlock_intro: [
     ['solaris', 'They are coming in by the freight doors, straight for the core. You have sentries, spikes and a very good mop.'],

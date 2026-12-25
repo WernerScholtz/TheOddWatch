@@ -1999,6 +1999,7 @@ export class XenocryptEngine {
       },
       grow: (species, x, z) => this.spawnAlien(species, x, z),
       sight: () => ({ from: this.camera.position, dir: this.camera.getWorldDirection(this.sightDir) }),
+      who: () => this.shift.who,
       ends: () => !this.endless,
       cheapen: (share) => {
         this.activeWaveBountyScale *= share;
@@ -10714,7 +10715,7 @@ export class XenocryptEngine {
   /** Solaris explains the room, and whoever is on shift has an opinion */
   private briefOnRadio(): void {
     const { id } = this.activeSector;
-    this.radio.enqueueOnce(`sector_${id}_intro`, { replace: true });
+    this.radio.enqueueOnce(this.activeSector.siege ? `map_${this.activeSector.mapId}_intro` : `sector_${id}_intro`, { replace: true });
     this.radio.enqueueOnce(`${this.shift.who}_in_${id}`);
   }
 

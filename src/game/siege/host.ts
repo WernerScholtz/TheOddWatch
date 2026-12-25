@@ -2,6 +2,7 @@ import type { Vector3 } from 'three';
 import type { SectorDungeonVisuals } from '../../world/sectorDungeon';
 import type { AlienSpeciesId } from '../../types';
 import type { AlienEntity } from '../combatTypes';
+import type { CharacterId } from '../characters/roster';
 import type { Cutscene } from '../cinematics';
 import type { MissionHost } from '../missions/host';
 import type { SiegeDef, TownGate } from './types';
@@ -23,6 +24,8 @@ export interface SiegeHost extends Omit<MissionHost, 'stage' | 'spawn' | 'mortar
   grow(species: AlienSpeciesId, x: number, z: number): AlienEntity;
   /** Where whoever plays looks from, and which way */
   sight(): { from: Vector3; dir: Vector3 };
+  /** Whoever is on shift */
+  who(): CharacterId;
   /** The map is held for good after this wave: not so in endless play */
   ends(): boolean;
   pay(scrap: number): void;
