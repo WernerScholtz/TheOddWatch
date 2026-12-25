@@ -117,7 +117,7 @@ export interface MissionHud {
 }
 
 export interface MissionMark {
-  kind: 'nest' | 'stalk' | 'lash' | 'auntie' | 'goal' | 'bucket' | 'door';
+  kind: 'nest' | 'stalk' | 'lash' | 'auntie' | 'goal' | 'bucket' | 'heart' | 'door';
   x: number;
   y: number;
   z: number;

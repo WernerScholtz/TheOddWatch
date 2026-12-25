@@ -219,7 +219,8 @@ export class PlayHud {
 
   private updateCore(s: HudSnapshot): void {
     this.text('order', s.order ? ORDER_MAP[s.order].title : '');
-    this.text('sector', s.mission ? `Crumb, ${s.placeName ?? s.playerZone}` : (s.placeName ?? s.playerZone));
+    const act = s.siege ? `. ${s.siege.title}` : '';
+    this.text('sector', s.mission ? `Crumb, ${s.placeName ?? s.playerZone}` : `${s.placeName ?? s.playerZone}${act}`);
     this.text('coreNum', num(s.coreHp));
     const k = s.coreHp / Math.max(1, s.coreMaxHp);
     this.fill('coreFill', k);
@@ -258,7 +259,8 @@ export class PlayHud {
 
   private updateWave(s: HudSnapshot): void {
     this.set('legendKind', s.mission ? 'mission' : `ship${s.minimap?.job ? ' job' : ''}${s.minimap?.reel ? ' reel' : ''}`, (v) => (this.el('legend').innerHTML = mapLegendMarkup(v === 'mission', v.includes('job'), v.includes('reel'))));
-    this.set('horde', s.mission ? 'task' : '', (v) => this.el('hordeBar').classList.toggle('task', v === 'task'));
+    const leaving = s.siege?.leaving ?? null;
+    this.set('horde', s.mission || leaving ? 'task' : '', (v) => this.el('hordeBar').classList.toggle('task', v === 'task'));
     this.set('showcase', s.mission ? '' : 'yes', (v) => ['allBtn', 'bossBtn'].forEach((b) => (this.el(b).hidden = v === '')));
     if (s.mission) return this.updateMission(s, s.mission);
     const prep = !s.waveActive && !s.gameOver && !s.victory;
@@ -272,7 +274,9 @@ export class PlayHud {
     const best = s.endless && s.endlessBest > 0 ? ` <small>best ${s.endlessBest}</small>` : '';
     this.html(
       'waveLine',
-      prep
+      leaving
+        ? esc(leaving.title)
+        : prep
         ? s.wavePrepRemaining > 0
           ? `<b>${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</b> until wave ${s.wave}${best}`
           : `Wave ${s.wave} is waiting${best}`
@@ -283,16 +287,17 @@ export class PlayHud {
       this.el('next').innerHTML = v ? (s.nextWave?.entries ?? []).map((e) => `<span title="${esc(ALIEN_SPECIES[e.species].name)}">${iconImg(e.species)}<b>${e.count}</b></span>`).join('') : '';
     });
     const from = s.nextWave?.gates ?? [];
-    this.text('from', prep && from.length > 0 ? `From breach ${from.length > 1 ? `${from.slice(0, -1).join(', ')} and ` : ''}${from[from.length - 1]}` : '');
+    const breaches = prep && from.length > 0 ? `From breach ${from.length > 1 ? `${from.slice(0, -1).join(', ')} and ` : ''}${from[from.length - 1]}` : '';
+    this.html('from', leaving ? (leaving.task ? `<span class="ph-task">${esc(leaving.task)}</span><b class="ph-steps">${esc(leaving.step)}</b>` : '') : breaches);
     this.show('go', prep);
     this.html('go', `<kbd>${actionCap(s.settings.keyboard, 'sendWave')}</kbd> Start now`);
     const total = s.enemiesAlive + s.enemiesRemainingToSpawn;
     if (s.waveActive) {
       const peak = Math.max(total, Number(this.cache.get('peak') ?? 0));
       this.cache.set('peak', String(peak));
-      this.fill('hordeFill', total / Math.max(1, peak));
+      this.fill('hordeFill', leaving ? leaving.progress : total / Math.max(1, peak));
     } else this.cache.set('peak', '0');
-    this.show('hordeBar', s.waveActive && !s.bossInfo);
+    this.show('hordeBar', s.waveActive && !s.bossInfo && (!leaving || leaving.progress > 0));
     this.updateBoss(s);
   }
 

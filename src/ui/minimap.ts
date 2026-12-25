@@ -1,5 +1,5 @@
 import type { MinimapSnapshot } from '../types';
-import type { SectorTerrain } from '../world/terrain';
+import type { SectorDef } from '../game/sectors';
 import { barricadeCorners, drawBarricadeFill, drawBarricadeRim, drawDefenseGlyph } from './defenseMarks';
 import { drawAlienMark, drawGateMark, drawJobMark, drawPatchMark, gateRadius, gatesInOrder, drawMissionMark, drawReelMark, missionInOrder } from './mapMarks';
 import { drawSectorBlueprint, framePlan, type PlanFrame } from './sectorPlanArt';
@@ -20,7 +20,7 @@ export class Minimap {
   private readonly defenses = document.createElement('canvas');
   private signature = '';
   private readonly alert = document.createElement('div');
-  private baseTerrain: SectorTerrain | null = null;
+  private baseSector: SectorDef | null = null;
   private frame: PlanFrame = { x0: 0, z0: 0, w: 1, d: 1, scale: 1, weight: 1 };
   private breached = false;
 
@@ -36,10 +36,10 @@ export class Minimap {
   private readonly toY = (z: number): number => (z - this.frame.z0) * this.frame.scale;
 
   public update(map: MinimapSnapshot): void {
-    if (map.terrain !== this.baseTerrain) this.drawBase(map);
+    if (map.sector !== this.baseSector) this.drawBase(map);
     if (map.breached !== this.breached) {
       this.breached = map.breached;
-      this.alert.textContent = map.mission ? 'They have Crumb' : 'Portal breached';
+      this.alert.textContent = map.sector.mission ? 'They have Crumb' : 'Portal breached';
       this.el.classList.toggle('breached', map.breached);
     }
 
@@ -99,7 +99,7 @@ export class Minimap {
 
   /** Floor plan and core only change with the map, so they are cached off-screen. The frame takes the shape of the map */
   private drawBase(map: MinimapSnapshot): void {
-    this.baseTerrain = map.terrain;
+    this.baseSector = map.sector;
     this.signature = '';
     const { w, d } = framePlan(map.terrain, 1);
     const width = Math.min(Math.sqrt((SHOWN_AREA * w) / d), MAX_WIDTH, (MAX_HEIGHT * w) / d);

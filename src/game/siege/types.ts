@@ -1,3 +1,4 @@
+import type { MissionMark } from '../missions/types';
 import type { MapLane, SectorDef } from '../sectors';
 import type { Pt, SectorLayout } from '../../world/terrainShapes';
 
@@ -28,22 +29,36 @@ export interface ActPlan {
   lanes: MapLane[];
   /** Doors that stand open */
   open: string[];
-  /** The way of the wagon to the next act. The way back is cut once it is `cut` of the way along (0 to 1). */
+  /** The way of the wagon to the next act */
   road?: Pt[];
-  cut?: number;
-  /** How far down the hill the lanterns burn: metres over the deck of the shore, and of the town on the far side */
-  lit: { from: number; far: boolean };
+  /** Which lanterns burn: up to so many tiles from the middle of the hill, and up to so many metres */
+  lit: [number, number];
+  /** What whoever is on shift does with their own hands to end the act, and where */
+  work?: { at: Pt; label: string; step: string };
   /** Height of the lake */
   lake: number;
 }
 
 /** A map that is held act by act, and given up behind you as you go */
 export interface SiegePlan {
+  /** The ground the map is drawn from: the first act without what falls down later, which the siege puts there itself */
+  built: SectorLayout;
   gates: TownGate[];
   acts: ActPlan[];
 }
 
+/** What the HUD and the maps show of a siege */
+export interface SiegeHud {
+  /** 1 to 4 */
+  act: number;
+  title: string;
+  /** The place cannot be held any longer. `progress`: 0 to 1, of the time until the heart leaves, or of its way */
+  leaving: { title: string; task: string; step: string; progress: number } | null;
+  marks: MissionMark[];
+}
+
 export interface SiegeDef {
+  built: SectorDef;
   gates: TownGate[];
   acts: Array<ActPlan & { sector: SectorDef }>;
 }

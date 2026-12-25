@@ -134,8 +134,8 @@ function drawSectorMarkers(ctx: PlanContext, sector: SectorDef, frame: PlanFrame
     ctx.stroke();
   };
   if (breaches) for (const g of sectorGates(sector)) ring(g.x + g.nx * 2, g.z + g.nz * 2, 5.1, '#c56bff');
-  // A bucket on legs does not stay where a plan says it is
-  if (sector.mission) return;
+  // A bucket on legs does not stay where a plan says it is, and neither does a heart on wheels
+  if (sector.mission || (sector.siege && !breaches)) return;
   const [x, z] = coreCentre(sector);
   ring(x, z, 6.4, '#4effce');
   ring(x, z, 2.4, '#4effce');

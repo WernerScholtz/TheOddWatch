@@ -1015,15 +1015,15 @@ const cache = new WeakMap<SectorDef, SectorTerrain>();
 const grounds = new WeakMap<SectorDef, SectorTerrain>();
 
 /**
- * The acts of a siege are one map whose ground changes: they share one terrain, and this makes it the ground of one of
- * them. Whoever holds on to it has the new ground at once.
+ * The acts of a siege are one map whose ground changes: `all` of them share one terrain, and this makes it the ground of
+ * one of them. Whoever holds on to it has the new ground at once.
  */
-export function layGround(acts: SectorDef[], act: number): SectorTerrain {
-  const live = getSectorTerrain(acts[0]);
-  let ground = grounds.get(acts[act]);
-  if (!ground) grounds.set(acts[act], (ground = new SectorTerrain(acts[act])));
+export function layGround(all: SectorDef[], which: SectorDef): SectorTerrain {
+  const live = getSectorTerrain(all[0]);
+  let ground = grounds.get(which);
+  if (!ground) grounds.set(which, (ground = new SectorTerrain(which)));
   live.become(ground);
-  for (const s of acts) cache.set(s, live);
+  for (const s of all) cache.set(s, live);
   return live;
 }
 

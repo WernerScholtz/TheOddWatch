@@ -70,9 +70,11 @@ export function sectorGates(sector: SectorDef): SpawnGate[] {
   return gates;
 }
 
-/** The wave's plan; endless runs the sector's waves round and round */
-function waveDef(sector: SectorDef, wave: number): SectorWaveDef {
-  return sector.waves[(Math.max(1, wave) - 1) % sector.waves.length];
+/** The wave's plan; endless runs the sector's waves round and round, those of a siege only as far as its last act goes back */
+export function waveDef(sector: SectorDef, wave: number): SectorWaveDef {
+  const { waves, siege } = sector;
+  const first = siege ? siege.acts[siege.acts.length - 1].from : 1;
+  return waves[wave <= waves.length ? Math.max(1, wave) - 1 : first - 1 + ((wave - first) % (waves.length - first + 1))];
 }
 
 export function gatesForWave(sector: SectorDef, wave: number): number[] {

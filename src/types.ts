@@ -1,5 +1,6 @@
 import type { GuideView } from './game/guide';
 import type { MissionHud, MissionMark } from './game/missions/types';
+import type { SiegeHud } from './game/siege/types';
 import type { CharacterId } from './game/characters/roster';
 import type { PadBrand } from './game/pad/device';
 import type { OrderId } from './game/orders';
@@ -410,7 +411,7 @@ export interface MinimapSnapshot {
   gates: Array<{ x: number; z: number; number: number; open: boolean; role: 'idle' | 'next' | 'active' }>;
   /** True for a short while after a hostile reaches the defended portal */
   breached: boolean;
-  /** Off the ship: nests, goals and the bucket */
+  /** Off the ship: nests, goals and the bucket. In a siege: the heart, shut gates and what there is to do. */
   mission: MissionMark[] | null;
   /** Where the work order of a big repair is waiting */
   job: { x: number; z: number } | null;
@@ -430,6 +431,8 @@ export interface HudSnapshot {
   playerDown: number;
   /** Off the ship: what there is to do in this stage, and how far that is */
   mission: MissionHud | null;
+  /** A map that is held act by act */
+  siege: SiegeHud | null;
   /** What the coming (or current) wave brings, biggest threat last */
   nextWave: { title: string; entries: Array<{ species: AlienSpeciesId; count: number }>; gates: number[] } | null;
   /** A sentry in reach that could use a fresh magazine */

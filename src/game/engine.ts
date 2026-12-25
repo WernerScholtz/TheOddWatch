@@ -121,7 +121,7 @@ import {
   signedDistToOBB,
   type ThreatSource,
 } from '../world/pathfinding';
-import { MAX_STEP_UP, getSectorTerrain, type SectorTerrain, type TerrainHit } from '../world/terrain';
+import { MAX_STEP_UP, getSectorTerrain, layGround, type Obstacle, type SectorTerrain, type TerrainHit } from '../world/terrain';
 import {
   applyAlienRallyBuff,
   createAlienAIState,
@@ -171,7 +171,7 @@ import { moodOf } from '../world/dressing';
 import { benchRows } from '../world/dressing/bench';
 import { buildSectorDungeon, type SectorDungeonVisuals } from '../world/sectorDungeon';
 import type { BreachSite } from '../world/hiveBreach';
-import { gateExit, gateForSpawn, gateSpawnPoint, gateStatuses, gatesForWave, sectorGates, type GateStatus, type SpawnGate } from './spawnGates';
+import { gateExit, gateForSpawn, gateSpawnPoint, gateStatuses, gatesForWave, sectorGates, waveDef, type GateStatus, type SpawnGate } from './spawnGates';
 import type { ShipPropsSystem } from '../world/props';
 import { createSectorProps, type SectorShipPropsSystem } from '../world/sectorProps';
 import { SpecimenLab } from '../world/specimenLab';
@@ -195,6 +195,10 @@ import { Caretaker } from './characters/caretaker';
 import { SHIFT_LINES } from './characters/lines';
 import { Mission, type MissionOffer } from './missions/mission';
 import type { MissionHost } from './missions/host';
+import { Siege } from './siege/siege';
+import type { SiegeHost } from './siege/host';
+import { actOfWave, gateObstacles } from './siege/ground';
+import type { SiegeDef, TownGate } from './siege/types';
 import { MISSIONS } from './missions';
 import { CHARACTERS, CHARACTER_MAP, isCharacter, type CharacterId } from './characters/roster';
 import { Shift } from './characters/shift';
@@ -1331,6 +1335,7 @@ export class XenocryptEngine {
 
   private getActiveCoreWorldCenter(): [number, number] {
     if (this.mission) return [this.mission.bucket.pos.x, this.mission.bucket.pos.z];
+    if (this.siege) return [this.siege.wagon.pos.x, this.siege.wagon.pos.z];
     const tiles = this.activeSector.coreTiles;
     let sumX = 0;
     let sumZ = 0;
@@ -1344,7 +1349,11 @@ export class XenocryptEngine {
   }
 
   private serializeActiveTowers(): SavedTower[] {
-    return this.towers.map((t) => ({
+    return this.towers.map((t) => this.serializeTower(t));
+  }
+
+  private serializeTower(t: TowerEntity): SavedTower {
+    return {
       col: t.col,
       row: t.row,
       type: t.type,
@@ -1356,7 +1365,7 @@ export class XenocryptEngine {
       investedScrap: t.investedScrap,
       kills: t.kills,
       damageDealt: t.damageDealt,
-    }));
+    };
   }
 
   private saveActiveSectorTowers(): void {
@@ -1408,9 +1417,10 @@ export class XenocryptEngine {
       this.commitSave(this.pendingRun);
       return;
     }
-    // A stage of a mission begins again from its start, so nothing earned in it may be kept
+    // A stage of a mission begins again from its start, so nothing earned in it may be kept. The same goes for a place
+    // that is being given up
     const start = this.waveCheckpoint;
-    if (this.mission && this.waveActive && start?.activeMapId === this.activeSector.mapId) {
+    if ((this.mission || this.siege?.leaving) && this.waveActive && start?.activeMapId === this.activeSector.mapId) {
       this.commitSave({ ...start, savedAt: Date.now() });
       return;
     }
@@ -1587,6 +1597,7 @@ export class XenocryptEngine {
       savePrevious: false,
       restoreTowers: true,
       unlockGear: false,
+      wave: data.activeSectorWave,
     });
     this.countHeld();
     this.countReading();
@@ -1618,6 +1629,8 @@ export class XenocryptEngine {
       this.mission.prepare(this.activeSectorWave, true);
       this.syncPathfinder();
     }
+
+    if (this.siege && this.waveActive) this.siege.begin();
 
     // A map rebuilt since then may have a pit where he stood: he starts at the entrance instead
     if (this.terrain.isWalkable(data.playerPos[0], data.playerPos[2])) this.playerPos.fromArray(data.playerPos);
@@ -1752,12 +1765,12 @@ export class XenocryptEngine {
 
   private loadSectorWorld(
     mapId: MapId,
-    opts?: { savePrevious?: boolean; restoreTowers?: boolean; unlockGear?: boolean }
+    opts?: { savePrevious?: boolean; restoreTowers?: boolean; unlockGear?: boolean; wave?: number }
   ): void {
     const savePrev = opts?.savePrevious ?? true;
     const restoreTowers = opts?.restoreTowers ?? true;
     const unlockGear = opts?.unlockGear ?? true;
-    const nextSector = MAP_MAP[mapId] ?? MAP_MAP.airlock;
+    let nextSector = MAP_MAP[mapId] ?? MAP_MAP.airlock;
     this.sectorHeldTimer = 0;
     this.cineSealed = false;
     this.pendingRun = null;
@@ -1770,6 +1783,7 @@ export class XenocryptEngine {
     this.clearRemoveHighlight();
     this.mission?.dispose();
     this.mission = null;
+    this.siege = null;
     this.clearActiveCombatEntities();
     for (const tw of this.towers) {
       this.gameplayGroup.remove(tw.rig.root);
@@ -1798,7 +1812,8 @@ export class XenocryptEngine {
     }
 
     this.activeSector = nextSector;
-    this.terrain = getSectorTerrain(nextSector);
+    const { siege } = nextSector;
+    this.terrain = siege ? layGround(this.groundsOf(siege), siege.built) : getSectorTerrain(nextSector);
     this.overview = null;
 
     this.sectorDungeon = buildSectorDungeon(this.tex, nextSector);
@@ -1824,7 +1839,12 @@ export class XenocryptEngine {
       excludeRoot: this.lab.group,
     });
     this.chartFlightSpace();
-    this.pathfinder.configureForSector(nextSector);
+    if (siege) {
+      this.siegeFurniture = this.terrain.listObstacles();
+      this.siege = new Siege(this.createSiegeHost(siege));
+      this.siege.prepare(opts?.wave ?? 1, true);
+      nextSector = this.activeSector;
+    } else this.pathfinder.configureForSector(nextSector);
 
     // Position Patch cleanly at this sector's spawn terrace
     const [px, pz] = sectorGridToWorld(nextSector, nextSector.playerSpawnTile[0], nextSector.playerSpawnTile[1]);
@@ -1914,6 +1934,95 @@ export class XenocryptEngine {
     this.updateBuildSurfaceVisuals();
   }
 
+  private siege: Siege | null = null;
+  /** What stands about on a map of several acts, doors not counted */
+  private siegeFurniture: Obstacle[] = [];
+
+  private readonly groundsOf = (s: SiegeDef): SectorDef[] => [s.built, ...s.acts.map((a) => a.sector)];
+
+  /** The ground of another act of a siege. What stood on ground that is gone is paid back in full. */
+  private layAct(act: number, shut: TownGate[]): void {
+    const siege = this.activeSector.siege!;
+    const { sector } = siege.acts[act];
+    this.activeSector = sector;
+    layGround(this.groundsOf(siege), sector);
+    const doors = siege.gates.flatMap((g) => {
+      const [x, z] = sectorGridToWorld(sector, ...g.at);
+      return gateObstacles(sector, g, this.terrain.heightAt(x, z), !shut.includes(g));
+    });
+    this.terrain.setObstacles([...this.siegeFurniture, ...doors]);
+    this.pathfinder.configureForSector(sector);
+    this.overview = null;
+    this.gateKey = '';
+    this.refreshGates();
+    let back = 0;
+    const gone = this.towers.filter((t) => !this.savedTowerFits(this.serializeTower(t)));
+    for (const t of gone) {
+      back += t.investedScrap;
+      this.dropTower(t);
+    }
+    if (back > 0) {
+      this.scrap += back;
+      this.showBanner(`${gone.length} ${gone.length === 1 ? 'defense' : 'defenses'} left behind. +${back} scrap`, '#ffd166');
+    }
+    this.syncPathfinder();
+    this.recomputeCorpsePileHeights();
+  }
+
+  private dropTower(t: TowerEntity): void {
+    this.gameplayGroup.remove(t.rig.root);
+    t.ammoCounter?.dispose();
+    disposeTowerRig(t.rig);
+    this.towers = this.towers.filter((o) => o !== t);
+    if (this.aimedTowerId === t.id) this.aimedTowerId = null;
+    if (this.hoveredRemoveTowerId === t.id) this.hoveredRemoveTowerId = null;
+  }
+
+  private createSiegeHost(def: SiegeDef): SiegeHost {
+    const m = this.createMissionHost();
+    return {
+      ...m,
+      def,
+      dungeon: this.sectorDungeon!,
+      film: (scene) => this.director.play(scene),
+      filming: () => this.director.active,
+      lay: (act, shut) => this.layAct(act, shut),
+      send: (species, gate, tough) => {
+        const a = this.spawnAlien(species, undefined, undefined, null, gate);
+        a.maxHp *= tough;
+        a.hp = a.maxHp;
+        return a;
+      },
+      cheapen: (share) => {
+        this.activeWaveBountyScale *= share;
+      },
+      pay: (scrap) => {
+        this.scrap += scrap;
+        this.sectorScrapEarned += scrap;
+      },
+      makeWay: (x, z, r) => {
+        for (const t of this.towers) {
+          if (t.mountKind !== 'floor' || !TOWER_MAP[t.type].blocksGround || Math.hypot(t.pos.x - x, t.pos.z - z) > r + getTowerFootprintSpec(t.type).radius * 0.7) continue;
+          this.scrap += t.investedScrap;
+          this.showBanner(`Out of the way: ${TOWER_MAP[t.type].name}. +${t.investedScrap} scrap`, '#ffd166');
+          this.sound.playSalvage();
+          this.dropTower(t);
+          this.syncPathfinder();
+        }
+      },
+      rescue: (x, z) => {
+        this.playerPos.set(x, this.groundY(x, z), z);
+        this.lastSafePos.copy(this.playerPos);
+        this.playerVelY = 0;
+        this.snapCameraNextFrame = true;
+      },
+      splash: (x, y, z, size) => this.liquidSplash.splash('water', x, y, z, size),
+      slowMotion: (seconds) => {
+        this.slowMo = Math.max(this.slowMo, seconds);
+      },
+    };
+  }
+
   /** Next to the bucket, looking the way the mission goes */
   private standAtCamp(): void {
     const m = this.mission!;
@@ -1991,7 +2100,7 @@ export class XenocryptEngine {
   }
 
   private savedTowerCount(m: SectorDef): number {
-    if (m === this.activeSector && this.hasActiveRun && !this.pendingRun) return this.towers.length;
+    if (m.mapId === this.activeSector.mapId && this.hasActiveRun && !this.pendingRun) return this.towers.length;
     return this.savedTowers.get(m.mapId)?.length ?? 0;
   }
 
@@ -2572,14 +2681,14 @@ export class XenocryptEngine {
     }
     const deck = this.terrain.heightAt(x, z);
     // The core's rings and the vault's warp ring turn, so they count as solid all the way round
-    const posts = [{ x, z, r: atrium ? 6.4 : 4.6, y0: deck, y1: deck + (atrium ? 11 : 8.2) }];
+    const posts = sector.siege ? [] : [{ x, z, r: atrium ? 6.4 : 4.6, y0: deck, y1: deck + (atrium ? 11 : 8.2) }];
     const balls: Array<{ x: number; y: number; z: number; r: number }> = [];
     if (sector.mapId === 'xenocrypt') {
       const [bx, bz] = sectorGridToWorld(sector, 35.5, 26.5);
       balls.push({ x: bx, y: 19.4, z: bz, r: 10.2 });
     }
     this.flightSpace = new FlightSpace(this.terrain, dungeon.group, dungeon.droneHatches, {
-      skip: new Set<THREE.Object3D>([dungeon.spaceExterior.group, ...(dungeon.loose ? [dungeon.loose.group] : []), ...(dungeon.life ? [dungeon.life.group] : []), dungeon.buildGhost, dungeon.spores, ...dungeon.wallSurfaces, ...dungeon.breaches.seals]),
+      skip: new Set<THREE.Object3D>([dungeon.spaceExterior.group, ...(dungeon.lake ? [dungeon.lake.mesh] : []), ...dungeon.puppets.values(), ...(dungeon.loose ? [dungeon.loose.group] : []), ...(dungeon.life ? [dungeon.life.group] : []), dungeon.buildGhost, dungeon.spores, ...dungeon.wallSurfaces, ...dungeon.breaches.seals]),
       balls,
       posts,
     });
@@ -2760,6 +2869,7 @@ export class XenocryptEngine {
       put(a.pos.x, a.pos.y + a.hoverY + a.ai.airOffsetY + (a.flying ? 1 : 0), a.pos.z, a.radius, Math.max(a.radius * 2, ALIEN_SPECIES[a.species].height));
     }
     if (this.mode === 'play') put(this.playerPos.x, this.playerPos.y, this.playerPos.z, 0.6, 2);
+    if (this.siege) put(this.siege.wagon.pos.x, this.siege.wagon.pos.y, this.siege.wagon.pos.z, 6.4 * this.siege.size, 1 + 10 * this.siege.size);
     list.length = n;
     return list;
   }
@@ -3605,7 +3715,8 @@ export class XenocryptEngine {
     const targetWave = waveNum !== undefined ? waveNum : this.activeSectorWave;
     this.activeSectorWave = Math.max(1, Math.min(this.endless ? 9999 : sectorWaves.length, targetWave));
     this.wave = this.activeSectorWave;
-    const def = sectorWaves[(this.activeSectorWave - 1) % sectorWaves.length];
+    this.siege?.prepare(this.activeSectorWave, false);
+    const def = waveDef(this.activeSector, this.activeSectorWave);
     /** Endless: every pass through the sector's waves comes back harder */
     const over = Math.max(0, this.activeSectorWave - sectorWaves.length);
     const swarm = DIFFICULTY_MAP[this.difficulty].count * this.rules.count * (1 + over * 0.05);
@@ -3634,6 +3745,7 @@ export class XenocryptEngine {
     this.waveBook = { shots: 0, built: this.towers.length > 0 };
     this.stageWon = false;
     this.mission?.begin();
+    this.siege?.begin();
     this.sound.playWaveHorn();
     this.sound.musicStinger(this.mission?.boss || def.entries.some((e) => e.species === 'matriarch') ? 'boss' : 'wave');
 
@@ -3648,7 +3760,11 @@ export class XenocryptEngine {
       this.mission ? def.title : over > 0 ? `Wave ${this.activeSectorWave}` : `Wave ${this.activeSectorWave}: ${def.title}`,
       bannerColor
     );
-    if (this.activeSector.id === 'atrium' && def.number === sectorWaves.length) {
+    if (this.siege) {
+      if (def.entries.some((e) => e.species === 'matriarch')) this.unlockWeapon('singularity', { silent: true });
+      this.radio.enqueueOnce(`map_${this.activeSector.mapId}_w${this.activeSectorWave}`, { replace: true });
+      if (this.activeSectorWave === 3) this.radio.enqueueOnce(`${this.shift.who}_talk_${this.activeSector.id}`);
+    } else if (this.activeSector.id === 'atrium' && def.number === sectorWaves.length) {
       this.radio.enqueueOnce('sector_atrium_finale_wave7', { replace: true });
     } else if (this.mission) {
       this.radio.enqueueOnce(`${this.shift.who}_${this.activeSector.id}_s${this.activeSectorWave}`, { replace: true });
@@ -4086,7 +4202,7 @@ export class XenocryptEngine {
     }
 
     const prop = this.shipProps.getNearestProp(p.x, p.z, 5.6, ['airlock', 'atrium', 'cryo']);
-    const task = this.mission?.offer();
+    const task = this.mission?.offer() ?? this.siege?.offer();
     if (task) offer({ kind: 'mission', offer: task, at: p }, p.x, p.y + 1.4, p.z, -10);
     if (prop) offer({ kind: 'prop', prop }, prop.worldPos[0], prop.worldPos[1] - 0.7, prop.worldPos[2], prop.ready ? 0 : 10);
 
@@ -4162,7 +4278,7 @@ export class XenocryptEngine {
     this.updateInteractTarget();
     const t = this.interactTarget;
     if (!t) return;
-    if (t.kind === 'mission') this.mission?.interact();
+    if (t.kind === 'mission') (this.mission ?? this.siege)?.interact();
     else if (t.kind === 'sentry') this.rearmSentry(t.tower);
     else if (t.kind === 'note') this.readNote(t.note, t.spot);
     else if (t.kind === 'job') this.readJob();
@@ -5980,6 +6096,9 @@ export class XenocryptEngine {
     } else if (this.mission?.taken(hit.x, hit.z, fp.radius * 0.8)) {
       valid = false;
       message = this.mission.taken(hit.x, hit.z, fp.radius * 0.8);
+    } else if (this.siege?.taken(hit.x, hit.z, fp.radius * 0.8)) {
+      valid = false;
+      message = this.siege.taken(hit.x, hit.z, fp.radius * 0.8);
     } else if (!this.terrain.isLevel(sampleFootprintPoints(hit.x, hit.z, yaw, fp))) {
       valid = false;
       message = 'Too close to a wall, ledge or stairs';
@@ -6248,6 +6367,7 @@ export class XenocryptEngine {
     if (this.mode === 'play') this.shift.update(this.director.active ? 0 : sdt);
     this.caretaker.update(sdt, this.playerPos, this.waveActive);
     if (this.mission && this.mode === 'play' && !this.gameOver && this.mission.update(sdt)) this.stageWon = true;
+    this.siegeSays = this.siege && this.mode === 'play' && !this.gameOver ? this.siege.update(sdt, this.spawnQueue.length, this.aliens.reduce((n, a) => n + (a.dead ? 0 : 1), 0)) : 'free';
     if (this.mode === 'play' && !this.gameOver && !this.director.active) {
       if (this.waveActive) this.guide.did('start');
       this.guide.update(sdt, this.playerPos.x, this.playerPos.z, this.leftMouseDown && !this.selectedBuild && !this.removeMode);
@@ -6404,7 +6524,7 @@ export class XenocryptEngine {
       else if (fighting) {
         const [cx, cz] = this.getActiveCoreWorldCenter();
         let threat = 0;
-        let boss = Boolean(this.mission?.boss);
+        let boss = Boolean(this.mission?.boss) || Boolean(this.siege?.grim);
         for (const a of this.aliens) {
           if (a.dead) continue;
           if (a.species === 'matriarch') boss = true;
@@ -7496,6 +7616,9 @@ export class XenocryptEngine {
     this.buildPreviewRangeRing.visible = true;
   }
 
+  /** Whether a siege lets the wave end */
+  private siegeSays: 'free' | 'busy' | 'won' = 'free';
+
   /** Set by the mission in the frame in which its stage is won */
   private stageWon = false;
 
@@ -7506,11 +7629,12 @@ export class XenocryptEngine {
       if (this.stageWon && !this.gameOver) this.finishWave();
       return;
     }
+    if (this.siegeSays === 'won') return this.finishWave();
     while (this.spawnQueue.length > 0 && this.spawnQueue[0].spawnAt <= this.waveClock) {
       const next = this.spawnQueue.shift()!;
       this.spawnAlien(next.species, undefined, undefined, next.strain ?? null, next.gate);
     }
-    if (this.spawnQueue.length === 0 && this.aliens.filter((a) => !a.dead).length === 0 && !this.corePortals.busy) this.finishWave();
+    if (this.siegeSays !== 'busy' && this.spawnQueue.length === 0 && this.aliens.filter((a) => !a.dead).length === 0 && !this.corePortals.busy) this.finishWave();
   }
 
   /** Nothing is left of the wave, or the stage has been won: pay, save, and on to the next, or to the report */
@@ -7563,6 +7687,15 @@ export class XenocryptEngine {
           this.syncPathfinder();
           this.packCamp();
           this.radio.enqueueOnce(`${sector.id}_won_${this.activeSectorWave - 1}`, { replace: true });
+        }
+        if (this.siege) {
+          const { acts } = this.activeSector.siege!;
+          this.siege.prepare(this.activeSectorWave, false);
+          // New ground: the player says when
+          if (acts.some((a) => a.from === this.activeSectorWave)) {
+            this.wavePrepRemaining = this.wavePrepDuration = 0;
+            this.showBanner(`${acts[actOfWave(this.activeSector.siege!, this.activeSectorWave)].title}. +${bonus} scrap`, '#7dffb3');
+          }
         }
       } else if (this.order) {
         this.finishOrder(this.order);
@@ -9554,7 +9687,7 @@ export class XenocryptEngine {
         hitTintIntensity: a.hitTint,
       });
 
-      if (!this.mission && Math.hypot(a.pos.x - coreX, a.pos.z - coreZ) < CORE_REACH * this.coreScale()) {
+      if (!this.mission && Math.hypot(a.pos.x - coreX, a.pos.z - coreZ) < (this.siege ? this.siege.reach(CORE_REACH * 1.4) + a.radius * 0.5 : CORE_REACH * this.coreScale())) {
         this.aliens.splice(i, 1);
         this.drawIntoCore(a, coreX, coreZ);
         if (this.mode === 'play') this.applyCoreDamage(ALIEN_SPECIES[a.species].coreDamage);
@@ -9567,6 +9700,7 @@ export class XenocryptEngine {
 
   /** Matches the size the core is built at in the sector dungeon */
   private coreScale(): number {
+    if (this.siege) return 1.4 * this.siege.size;
     return this.activeSector.isFinale ? 1.4 : 1;
   }
 
@@ -9575,7 +9709,7 @@ export class XenocryptEngine {
     const height = ALIEN_SPECIES[a.species].height;
     this.corePortals.setSite({
       x: coreX,
-      y: this.groundY(coreX, coreZ),
+      y: this.siege?.wagon.pos.y ?? this.groundY(coreX, coreZ),
       z: coreZ,
       scale: this.coreScale(),
       color: this.sectorDungeon?.coreTint.getHex() ?? 0x36c4ff,
@@ -10622,7 +10756,7 @@ export class XenocryptEngine {
     // Not before there is something to be seen
     if (this.mission && !this.mission.exposed(a)) return;
     if (a.age < 1.5 || this.mode !== 'play' || this.director.active || this.introCooldown > 0) return;
-    if (this.gameOver || this.victory || this.paused || this.playerDownTimer > 0 || this.tacticalCam || a.launch || !this.waveActive) return;
+    if (this.gameOver || this.victory || this.paused || this.playerDownTimer > 0 || this.tacticalCam || a.launch || !this.waveActive || this.siege?.leaving) return;
     const key = a.strain ? `strain:${a.strain}` : a.species;
     if (this.seenIntros.has(key)) return;
     this.seenIntros.add(key);
@@ -10711,7 +10845,7 @@ export class XenocryptEngine {
     this.sound.updatePlayerLaser(false, false, 1);
     if (this.playerDownTimer > 0) return true;
     const spawn = this.activeSector.playerSpawnTile;
-    const [px, pz] = this.mission?.spawnSpot() ?? this.sGridToWorld(spawn[0], spawn[1]);
+    const [px, pz] = (this.mission ?? this.siege)?.spawnSpot() ?? this.sGridToWorld(spawn[0], spawn[1]);
     this.playerPos.set(px, this.groundY(px, pz), pz);
     this.playerVelY = 0;
     this.playerKnock.set(0, 0, 0);
@@ -12058,7 +12192,7 @@ export class XenocryptEngine {
       ctx.fillRect(sx - bw / 2, sy - bh / 2, bw * pct, bh);
     }
 
-    if (this.mission && !this.tacticalCam) this.drawWaypoints(ctx, w, h);
+    if ((this.mission || this.siege?.leaving) && !this.tacticalCam) this.drawWaypoints(ctx, w, h);
 
     for (const tw of this.towers) {
       if (tw.hp >= tw.maxHp || tw.mountKind !== 'floor' || TOWER_MAP[tw.type].isFloorTrap) continue;
@@ -12123,14 +12257,14 @@ export class XenocryptEngine {
   private drawWaypoints(ctx: CanvasRenderingContext2D, w: number, h: number): void {
     const u = hudZoom(w, h);
     const t = performance.now() / 1000;
-    const { marks, auntie } = this.mission!.hud();
-    const stolen = auntie?.has ?? false;
+    const marks = this.mission?.hud().marks ?? this.siege!.hud().marks;
+    const stolen = this.mission?.hud().auntie?.has ?? false;
     const eye = this.camera.position;
     const ahead = this.camera.getWorldDirection(this.tmpV1);
     for (const m of marks) {
       if ((!m.wanted && m.kind !== 'bucket') || (m.kind === 'bucket' && stolen)) continue;
       const far = Math.hypot(m.x - this.playerPos.x, m.z - this.playerPos.z);
-      if (far < (m.kind === 'bucket' ? 16 : m.kind === 'goal' ? 4 : 9)) continue;
+      if (far < (m.kind === 'bucket' || m.kind === 'heart' ? 16 : m.kind === 'goal' ? 4 : 9)) continue;
       const behind = (m.x - eye.x) * ahead.x + (m.y + 3 - eye.y) * ahead.y + (m.z - eye.z) * ahead.z < 0;
       const p = this.tmpOverlayProj.set(m.x, m.y + (m.kind === 'nest' || m.kind === 'auntie' ? 5 : 3.4), m.z).project(this.camera);
       let [nx, ny] = behind ? [-p.x, -p.y] : [p.x, p.y];
@@ -12156,7 +12290,7 @@ export class XenocryptEngine {
         ctx.lineTo(-2 * u, 5 * u);
         ctx.lineTo(-2 * u, -5 * u);
         ctx.closePath();
-        ctx.fillStyle = m.kind === 'bucket' ? '#4effce' : m.kind === 'auntie' ? '#ff8a6a' : '#ffc24a';
+        ctx.fillStyle = m.kind === 'bucket' || m.kind === 'heart' ? '#4effce' : m.kind === 'auntie' ? '#ff8a6a' : '#ffc24a';
         ctx.fill();
         ctx.restore();
       }
@@ -12164,7 +12298,7 @@ export class XenocryptEngine {
       ctx.textAlign = 'center';
       ctx.strokeStyle = 'rgba(0,0,0,0.7)';
       ctx.lineWidth = 3 * u;
-      const label = m.kind === 'bucket' ? `Crumb ${Math.round(far)} m` : m.kind === 'auntie' ? `${stolen ? 'Auntie has Crumb' : 'Auntie'} ${Math.round(far)} m` : `${Math.round(far)} m`;
+      const label = m.kind === 'bucket' ? `Crumb ${Math.round(far)} m` : m.kind === 'heart' ? `Heart ${Math.round(far)} m` : m.kind === 'auntie' ? `${stolen ? 'Auntie has Crumb' : 'Auntie'} ${Math.round(far)} m` : `${Math.round(far)} m`;
       ctx.strokeText(label, x, y + 27 * u);
       ctx.fillStyle = '#f2eee2';
       ctx.fillText(label, x, y + 27 * u);
@@ -12174,14 +12308,14 @@ export class XenocryptEngine {
 
   /** What the minimap shows besides defenses, laid over the large map that takes its place */
   private drawMapMarks(ctx: CanvasRenderingContext2D, project: (x: number, y: number, z: number) => [number, number] | null, u: number): void {
-    if (this.mission) {
-      for (const m of missionInOrder(this.mission.hud().marks)) {
-        const at = project(m.x, m.y, m.z);
-        if (at) drawMissionMark(ctx, m, ...at, u * 1.25, performance.now() / 1000);
-      }
-    } else {
+    const parts = this.mission ?? this.siege;
+    for (const m of parts ? missionInOrder(parts.hud().marks) : []) {
+      const at = project(m.x, m.y, m.z);
+      if (at) drawMissionMark(ctx, m, ...at, u * 1.25, performance.now() / 1000);
+    }
+    if (!this.mission) {
       const [cx, cz] = coreCentre(this.activeSector);
-      const core = project(cx, this.terrain.heightAt(cx, cz), cz);
+      const core = this.siege ? null : project(cx, this.terrain.heightAt(cx, cz), cz);
       if (core) drawCoreMark(ctx, ...core, u * 1.25);
       const seen = this.reelHere();
       const camera = seen && project(seen.x, seen.y, seen.z);
@@ -12217,7 +12351,7 @@ export class XenocryptEngine {
 
   private describeWave(): HudSnapshot['nextWave'] {
     const waves = this.activeSector.waves;
-    const def = waves[(this.activeSectorWave - 1) % waves.length];
+    const def = waveDef(this.activeSector, this.activeSectorWave);
     if (!def) return null;
     const counts = new Map<AlienSpeciesId, number>();
     const swarm = DIFFICULTY_MAP[this.difficulty].count * this.rules.count * (1 + Math.max(0, this.activeSectorWave - waves.length) * 0.05);
@@ -12258,6 +12392,7 @@ export class XenocryptEngine {
     return {
       mode: this.mode,
       mission: this.mission?.hud() ?? null,
+      siege: this.siege?.hud() ?? null,
       wave: this.activeSectorWave,
       maxWaves: this.activeSector.waves.length,
       endless: this.endless,
@@ -12415,7 +12550,7 @@ export class XenocryptEngine {
       enemies,
       defenses: this.buildDefenseMarks(),
       gates: this.gateMarks(),
-      mission: this.mission?.hud().marks ?? null,
+      mission: (this.mission ?? this.siege)?.hud().marks ?? null,
       job: this.jobHere()?.at ?? null,
       reel: this.reelHere(),
       breached: this.coreBreachTimer > 0,

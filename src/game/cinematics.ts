@@ -10,7 +10,7 @@ import { SECTORS, sectorGridToWorld, type SectorDef } from './sectors';
 import type { RadioLine } from './characters/lines';
 import { STRAINS } from './strains';
 
-interface Shot {
+export interface Shot {
   dur: number;
   /** Which world the camera is in */
   set?: 'sector' | 'exterior';

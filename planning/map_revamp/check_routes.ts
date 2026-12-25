@@ -5,10 +5,12 @@ import { gateForSpawn, sectorGates } from '../../src/game/spawnGates';
 import type { AlienSpeciesId } from '../../src/types';
 import { dressBlind } from '../../src/world/dressing';
 import { SectorTerrain, getSectorTerrain, layGround } from '../../src/world/terrain';
-import { actOfWave, gateObstacle } from '../../src/game/siege/ground';
+import { actOfWave, gateObstacles } from '../../src/game/siege/ground';
 import { SKETCHES } from './sketches';
 
 /**
+ * Options: `--waves` also times every wave, `--draw` draws what can be reached.
+ *
  * Walks every gate of every map to its core, around all furniture, and prints the distance, or BLOCKED. Also names
  * furniture that stands on a gate, the core, a room prop or the player's start. With `--waves` it also prints every
  * wave: how long it sends, and how long a Matriarch or the last heavy walks with nobody new coming. Run from the repo root:
@@ -70,6 +72,10 @@ function walk(name: string, map: Pick<SectorDef, 'cols' | 'rows' | 'layout'>, ga
   }
   const lengths = gates.map((g) => (metres[cell(g)] < Infinity ? `${metres[cell(g)].toFixed(0)} m` : 'BLOCKED'));
   console.log(`${name.padEnd(28)} ${cols} x ${rows}  deck ${((deck / SUB ** 2) * T * T).toFixed(0)} m2  ${lengths.join(', ')}`);
+  if (process.argv.includes('--draw')) {
+    // # deck the core can be reached from, o deck it cannot, - deck too tight for the largest of them
+    for (let r = 0; r < h; r++) console.log(Array.from({ length: w }, (_, c) => (gates.some((g) => cell(g) === r * w + c) ? 'G' : start === r * w + c ? 'C' : metres[r * w + c] < Infinity ? '#' : height[r * w + c] === height[r * w + c] ? 'o' : room[r * w + c] > 0 ? '-' : ' ')).join('').trimEnd());
+  }
   return gates.map((g) => metres[cell(g)]);
 }
 
@@ -118,10 +124,10 @@ function acts(s: SectorDef, terrain: SectorTerrain): number[] {
   const { siege } = s;
   const all: number[] = [];
   const furniture = terrain.listObstacles();
-  const grounds = siege!.acts.map((a) => a.sector);
+  const grounds = [siege!.built, ...siege!.acts.map((a) => a.sector)];
   siege!.acts.forEach((act, i) => {
-    layGround(grounds, i);
-    terrain.setObstacles([...furniture, ...siege!.gates.filter((g) => !act.open.includes(g.id)).map((g) => gateObstacle(s, g, terrain.heightAt(...world(s, g.at))))]);
+    layGround(grounds, act.sector);
+    terrain.setObstacles([...furniture, ...siege!.gates.flatMap((g) => gateObstacles(s, g, terrain.heightAt(...world(s, g.at)), act.open.includes(g.id)))]);
     const used = new Set(s.waves.filter((w) => actOfWave(siege!, w.number) === i).flatMap((w) => w.gates));
     const gates = sectorGates(s).filter((g) => used.has(g.number));
     const metres = walk(`act ${i + 1}, gates ${gates.map((g) => g.number).join(' ')}`, s, gates.map((g): Pt => [g.col, g.row]), act.heart, [], terrain);
@@ -145,7 +151,7 @@ function acts(s: SectorDef, terrain: SectorTerrain): number[] {
     }
     if (road.length > 0) console.log(`  wagon: ${length.toFixed(0)} m, steepest ${(steepest * 100).toFixed(0)} %, ${tight.toFixed(1)} m of room at the narrowest`);
   });
-  layGround(grounds, 0);
+  layGround(grounds, siege!.acts[0].sector);
   terrain.setObstacles(furniture);
   // Gates of a cluster count twice in `waves`: one number per spawn tile
   return s.spawnTiles.map(([c, r]) => all[(gateIndex(s, c, r) ?? 1) - 1]);
@@ -159,6 +165,8 @@ const only = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 console.log('Maps in the game');
 for (const s of MAPS) {
   if (only.length > 0 && !only.includes(s.mapId)) continue;
+  // The acts of a siege share one terrain, and it is dressed as it is built
+  if (s.siege) layGround([s.siege.built, ...s.siege.acts.map((a) => a.sector)], s.siege.built);
   const stage = dressBlind(s);
   const terrain = getSectorTerrain(s);
   const metres = s.siege ? acts(s, terrain) : walk(s.mapId, s, s.spawnTiles, s.coreTiles[0], [], terrain);

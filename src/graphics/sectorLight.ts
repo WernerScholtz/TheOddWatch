@@ -25,15 +25,20 @@ export const sectorLight = {
   uSlAlarm: { value: new THREE.Color(0, 0, 0) },
   /** Lanterns burn up to this distance (z) from a point (x, y are world x, z), and up to this height (w) */
   uSlFront: { value: new THREE.Vector4(0, 0, 1e5, 1e5) },
+  /** The same for those that were lit before */
+  uSlKept: { value: new THREE.Vector4(0, 0, 0, -1e5) },
 };
 
 type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string };
 
 /** 0 to 1: whether the lanterns of a place burn yet */
 export const LANTERNS = `
-uniform vec4 uSlFront;
+uniform vec4 uSlFront, uSlKept;
+float slReach( vec4 f, vec3 p ) {
+  return ( 1.0 - smoothstep( f.w - 0.7, f.w + 0.7, p.y ) ) * ( 1.0 - smoothstep( f.z - 5.0, f.z + 5.0, distance( p.xz, f.xy ) ) );
+}
 float slLit( vec3 p ) {
-  return ( 1.0 - smoothstep( uSlFront.w - 0.7, uSlFront.w + 0.7, p.y ) ) * ( 1.0 - smoothstep( uSlFront.z - 5.0, uSlFront.z + 5.0, distance( p.xz, uSlFront.xy ) ) );
+  return max( slReach( uSlFront, p ), slReach( uSlKept, p ) );
 }
 `;
 

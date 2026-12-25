@@ -149,7 +149,7 @@ export const missionInOrder = (marks: MissionMark[]): MissionMark[] => [...marks
  * like the core it stands in for, a door a bar.
  */
 export function drawMissionMark(ctx: CanvasRenderingContext2D, m: Pick<MissionMark, 'kind' | 'wanted' | 'asleep' | 'progress'>, x: number, y: number, u: number, t: number): void {
-  if (m.kind === 'bucket') return drawCoreMark(ctx, x, y, u);
+  if (m.kind === 'bucket' || m.kind === 'heart') return drawCoreMark(ctx, x, y, u);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(u, u);

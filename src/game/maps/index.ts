@@ -50,8 +50,9 @@ function build(spec: MapSpec): SectorDef {
       const ground = { ...plan, layout: act.layout, coreTiles: [act.heart], playerSpawnTile: act.start, playerStartYaw: act.startYaw };
       return { ...act, sector: finalizeSector({ ...whole, lanes: act.lanes }, ground, { id, name, blurb, retired }) };
     });
-    def.siege = { gates: spec.siege.gates, acts };
-    for (const act of acts) act.sector.siege = def.siege;
+    const built = finalizeSector(whole, { ...plan, layout: spec.siege.built }, { id, name, blurb, retired });
+    def.siege = { built, gates: spec.siege.gates, acts };
+    for (const sector of [built, ...acts.map((a) => a.sector)]) sector.siege = def.siege;
   }
   return def;
 }

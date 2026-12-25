@@ -41,6 +41,7 @@ export function createLake(halfW: number, halfD: number, level: number, look: La
     uSlPower: sectorLight.uSlPower,
     uSlAlarm: sectorLight.uSlAlarm,
     uSlFront: sectorLight.uSlFront,
+    uSlKept: sectorLight.uSlKept,
     uTime: { value: 0 },
     uUnrest: { value: 0 },
     uDeep: { value: new THREE.Color(look.deep) },

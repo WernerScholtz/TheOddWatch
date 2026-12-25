@@ -1,5 +1,5 @@
 import { LayoutBuilder, circle, curve, ellipse, path, poly, type Pt, type SectorLayout } from '../../world/terrainShapes';
-import type { SiegePlan } from '../siege/types';
+import type { SiegePlan, TownGate } from '../siege/types';
 import { FACING, group, ownWaves, type MapSpec } from './spec';
 
 /**
@@ -49,14 +49,15 @@ const TO_SQUARE: Pt[] = [HEART[2], ...along(U, -3.1, 200, 122), rim(U, 110, -2.4
 export const NORTH_AQUEDUCT = curve([[86.4, 11.2], [82.4, 15.4], [77, 20.4], rim(U, 300, -0.6)]);
 export const SOUTH_AQUEDUCT = curve([[96.6, 65.6], [89, 62.6], [79.4, 57], rim(U, 58, -0.4)]);
 /** Where the causeway breaks */
-const BREAK: Pt[] = [[29.4, 42.8], [35.6, 42.3]];
+export const BREAK: Pt[] = [[29.4, 42.8], [35.6, 42.3]];
 
 /**
  * Grand Atrium: a town on a hill under glass, in a lake. Built once, but the ground is not the same in every act:
  * 1 the far shore, 2 the lower town with the causeway gone, 3 the upper town with the lower one under water, and the
- * aqueducts open, 4 the square on top.
+ * aqueducts open, 4 the square on top. 0 is how it is built: the first act without the part of the causeway that breaks,
+ * which is a thing of its own.
  */
-function layout(act: 1 | 2 | 3 | 4): SectorLayout {
+function layout(act: 0 | 1 | 2 | 3 | 4): SectorLayout {
   const L = new LayoutBuilder();
   const drowned = act >= 3;
   const lake = drowned ? FLOOD : LAKE;
@@ -69,13 +70,13 @@ function layout(act: 1 | 2 | 3 | 4): SectorLayout {
   // The shore: a promenade along the water, the hall of the terminus, and the two tunnels its trams came out of
   const promenade = path(curve([[15, 8.4], [21, 17], [25.2, 29], [26.2, 42], [25.2, 55], [21, 67], [15, 75.6]]), 6.4);
   const hall = ellipse(13.4, 42, 9, 11.4);
-  if (act === 1) {
+  if (act <= 1) {
     L.floor('plaza', 0, promenade, circle(13, 8.6, 5), circle(13, 75.4, 5));
     L.floor('smelter', 0, hall, path(curve([[11, 9], [7.4, 18], [7.8, 27], [10.6, 34]]), 4.8), path(curve([[11, 75], [6.6, 66], [7, 56], [10.6, 50]]), 4.8));
     L.floor('plaza', 0, path([[20, 36.4], [25, 36.4]], 3.4), path([[20, 42], [26, 42]], 5.2), path([[20, 48], [25, 48]], 3.4));
   } else L.pit('water', lake, promenade, hall, circle(13, 8.6, 5), circle(13, 75.4, 5));
   L.floor('bridge', 0, path(CAUSEWAY, 5.4));
-  if (act > 1) L.pit('water', lake, path(BREAK, 7));
+  if (act !== 1) L.pit('water', lake, path(BREAK, 7, true));
   if (drowned) L.pit('water', lake, path(CAUSEWAY, 7));
 
   // South: the quay of names and its bridge
@@ -164,7 +165,7 @@ function layout(act: 1 | 2 | 3 | 4): SectorLayout {
   // Towers of the gate at the head of the causeway
   for (const a of [181.6, 162.4]) L.solid(circle(...rim(V, a, -0.4), 1.5), V.y + 9);
 
-  if (act === 1) {
+  if (act <= 1) {
     // In the hall: a tram that never left, the kiosk, and the pillars of the roof
     L.solid(path([[9, 37.4], [9, 47.4]], 2.1), 3.5);
     L.solid(circle(16.6, 42, 1.3), 3.4);
@@ -186,15 +187,19 @@ function layout(act: 1 | 2 | 3 | 4): SectorLayout {
   return L.build();
 }
 
+/** The great doors. A leaf reaches from its post to the middle, and swings up the hill. */
+export const GATES: TownGate[] = [
+  { id: 'lake', at: rim(V, 172, -1.3), inward: 352, w: 14.2, h: 7.6 },
+  { id: 'market', at: rim(U, 131, -1), inward: 311, w: 17.4, h: 6.6 },
+  { id: 'garden', at: rim(U, 33, -1), inward: 213, w: 14.4, h: 6 },
+  { id: 'north', at: rim(U, 247, 1.5), inward: 150, w: 9.4, h: 6 },
+  { id: 'grand', at: rim(T, 98, -0.6), inward: 278, w: 18, h: 6.4 },
+  { id: 'back', at: rim(T, 295, 1.4), inward: 22, w: 9, h: 5.6 },
+];
+
 const siege: SiegePlan = {
-  gates: [
-    { id: 'lake', at: rim(V, 172, -1.3), inward: 352, w: 17, h: 8 },
-    { id: 'market', at: rim(U, 131, -1), inward: 311, w: 17.4, h: 6.6 },
-    { id: 'garden', at: rim(U, 33, -1), inward: 213, w: 14.4, h: 6 },
-    { id: 'north', at: rim(U, 247, 1.5), inward: 150, w: 9.4, h: 6 },
-    { id: 'grand', at: rim(T, 98, -0.6), inward: 278, w: 18, h: 6.4 },
-    { id: 'back', at: rim(T, 295, 1.4), inward: 22, w: 9, h: 5.6 },
-  ],
+  built: layout(0),
+  gates: GATES,
   acts: [
     {
       title: 'The far shore',
@@ -209,8 +214,7 @@ const siege: SiegePlan = {
       ],
       open: ['lake'],
       road: TO_TOWN,
-      cut: 0.74,
-      lit: { from: 99, far: false },
+      lit: [0, -99],
       lake: LAKE,
     },
     {
@@ -228,8 +232,8 @@ const siege: SiegePlan = {
       ],
       open: ['market'],
       road: TO_TERRACE,
-      cut: 0.5,
-      lit: { from: 0, far: false },
+      lit: [23, 9.2],
+      work: { at: rim(U, 113.5, -1.7), label: 'Open the sluices', step: 'Open the sluices at the head of the steps' },
       lake: LAKE,
     },
     {
@@ -246,8 +250,8 @@ const siege: SiegePlan = {
       ],
       open: ['grand'],
       road: TO_SQUARE,
-      cut: 0.8,
-      lit: { from: 0, far: false },
+      lit: [23, 14.1],
+      work: { at: [T.c, T.r + 1.5], label: 'Set the heart in its place', step: 'Set the heart in its place' },
       lake: FLOOD,
     },
     {
@@ -262,7 +266,8 @@ const siege: SiegePlan = {
         { name: 'round by the south', points: along(U, -3, 292, 104), width: 4 },
       ],
       open: ['grand', 'back'],
-      lit: { from: 0, far: true },
+      lit: [90, 99],
+      work: { at: rim(T, 183, -2.2), label: 'Light the big lantern', step: 'Light the big lantern' },
       lake: FLOOD,
     },
   ],
