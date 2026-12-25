@@ -1,4 +1,5 @@
 import type { SectorDef } from '../game/sectors';
+import type { Mounds } from './mounds';
 import type { Steps } from './steps';
 import type { TerrainLayer, TerrainRoof } from './terrainShapes';
 
@@ -100,6 +101,8 @@ export class SectorTerrain {
   private readonly cellLayer: Int16Array;
   private readonly cellMixed = new Map<number, number[]>();
   private readonly cellRoofs = new Map<number, number[]>();
+  /** Roots and the like, to be walked over: set by the dressing */
+  public mounds: Mounds | null = null;
   private obstacles: Array<Obstacle & { cos: number; sin: number }> = [];
   private readonly buckets = new Map<number, number[]>();
 
@@ -401,8 +404,8 @@ export class SectorTerrain {
 
   /** The ground has changed under everybody who holds on to this. What stands on it stays. */
   public become(other: SectorTerrain): void {
-    const { obstacles, buckets } = this;
-    Object.assign(this, other, { obstacles, buckets });
+    const { obstacles, buckets, mounds } = this;
+    Object.assign(this, other, { obstacles, buckets, mounds });
   }
 
   /** The props of a map, set once when it is built */

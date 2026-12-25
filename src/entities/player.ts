@@ -46,6 +46,8 @@ export interface PlayerVisualRig {
   updateDown: () => void;
   /** Called for every boot that comes down; weight is about 1 for a running step */
   onFootPlant: ((pos: THREE.Vector3, left: boolean, weight: number) => void) | null;
+  /** How he walks, for checks from outside */
+  readonly gait?: PatchGait;
 }
 
 function createRoundedTorsoGeometry(): THREE.LatheGeometry {
@@ -1680,6 +1682,7 @@ export function createPlayerRig(ground: () => PatchGround | null = () => null): 
       rightArm.add(tool);
     },
     onFootPlant: null,
+    gait,
   };
   return rig;
 }

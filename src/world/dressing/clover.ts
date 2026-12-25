@@ -297,7 +297,7 @@ function mazeDome(stage: Stage): void {
 
 function hub(stage: Stage): void {
   const mid = stage.spot(...FIG, 0);
-  mid.put(greatFig(17, 2), 0, 0, 0, { solid: false });
+  mid.put(greatFig(17, 2), 0, 0, 0, { solid: false, mound: true });
   for (let a = 0; a < 360; a += 24) arc(mid, 4.6, a, a, 1, (s) => s.put([fern(1.2, a % 5), rock(0.9, 0.8, undefined, a % 5), moss(1.2, undefined, a % 4), mushrooms('brown', 7, a % 3)][(a / 24) % 4], 0, 0, a, { solid: false }));
   for (const a of [15, 75, 135, 195, 255, 315]) arc(mid, 6.1, a, a, 1, (s) => s.put(parkBench(1.8, 0x5a4a34, a % 8), 0, 0, 180));
   arc(mid, 5.4, 105, 105, 1, (s) => s.put(label('PLANTED BY ALL 64. HOLDS UP THE ROOF NOW. PLEASE DO NOT TELL ENGINEERING. PATCH', 0.8, 0), 0, 0.6, 180, { y: 0.6, tip: 0, solid: false }));
@@ -327,7 +327,7 @@ function stem(stage: Stage): void {
   const root = (side: number, r: number, k: number): void => {
     const s = stage.spot(...FIG, 0);
     const pts: XY[] = [[40 + side * 1.1, 37], [40.4 + side * 3, 41.4], [42 + side * 3.05, 45], [42.6 + side * 3.05, 49], [42 + side * 3, 52.6], [40.8 + side * 2.9, 55.6]];
-    s.put(bough(pts.map(([c, w], i) => [(c - FIG[0]) * 3.2 + Math.sin(i * 2.3 + k) * 0.35, 0.12 + r * 0.5 + 0.12 * Math.sin(i * 1.7 + k), (w - FIG[1]) * 3.2]), r * 0.8, r * 0.36), 0, 0, 0, { solid: false });
+    s.put(bough(pts.map(([c, w], i) => [(c - FIG[0]) * 3.2 + Math.sin(i * 2.3 + k) * 0.35, 0.12 + r * 0.5 + 0.12 * Math.sin(i * 1.7 + k), (w - FIG[1]) * 3.2]), r * 0.8, r * 0.36), 0, 0, 0, { solid: false, mound: true });
   };
   root(-1, 0.3, 0);
   root(-1.07, 0.17, 1);

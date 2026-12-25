@@ -24,6 +24,8 @@ export interface PatchFoot {
   strained: boolean;
   /** Caught in the air by a stop: stamps down where it is instead of finishing the stride */
   brace: boolean;
+  /** Stands right before or behind the other one, because there is no room beside it */
+  roped: boolean;
   /** Middle of the sole when the boot lies flat, in world space */
   pos: THREE.Vector3;
   yaw: number;
@@ -136,13 +138,24 @@ export interface GaitLeg extends Required<LegSpec> {
   /** Hip to ankle distance beyond which the shin rod runs out instead of the knee straightening */
   flexReach: number;
   fullReach: number;
+  /** How far below the deck under the body a boot can still stand */
+  drop: number;
   solePoints: ReadonlyArray<readonly [number, number]>;
 }
+
+/** How far the hips give way to a leg that is fully run out */
+const MAX_DIP = 0.09;
+/** Standing with one boot up on something, they give way so far, and the body leans to the lower side */
+const MAX_SINK = 0.3;
+const MAX_LEAN = 0.16;
+/** A leg can be drawn a little beyond its usual run: while a strained boot lets go, or standing astride an edge */
+const OVERRUN = 0.09;
 
 export function gaitLeg(l: LegSpec): GaitLeg {
   const thigh = Math.hypot(l.kneeY, l.kneeZ);
   const shin = Math.hypot(l.ankleY, l.ankleZ);
   const flexReach = (thigh + shin) * 0.948;
+  const fullReach = flexReach + l.extend;
   return {
     stride: 1,
     lift: 1,
@@ -154,7 +167,8 @@ export function gaitLeg(l: LegSpec): GaitLeg {
     shin,
     restBend: Math.atan2(l.kneeZ, -l.kneeY) + Math.atan2(-l.ankleZ, -l.ankleY),
     flexReach,
-    fullReach: flexReach + l.extend,
+    fullReach,
+    drop: Math.max(0.12, Math.sqrt(fullReach * fullReach - 0.02) - l.soleY - l.hipY + MAX_DIP * 0.7),
     solePoints: [
       [0, 0],
       [l.soleHalfW, l.soleHalfL],
@@ -165,12 +179,16 @@ export function gaitLeg(l: LegSpec): GaitLeg {
   };
 }
 
-const PATCH_LEG = gaitLeg(LEG);
 /** A planted boot further than this from its place under the hip has to step */
 const MAX_TRAIL = 0.66;
-/** How far the hips give way to a leg that is fully run out */
-const MAX_DIP = 0.09;
+/** Where else a boot may stand when there is nothing below its place: share of the width, and metres ahead */
+const ELSEWHERE: ReadonlyArray<readonly [number, number]> = [
+  [0.75, 0], [1, 0.15], [1, -0.15], [0.55, 0], [0.75, 0.2], [0.75, -0.2], [1, 0.3], [1, -0.3], [0.55, 0.2], [0.55, -0.2], [0.75, 0.34], [0.75, -0.34],
+];
+/** One boot before the other, as on a rope: the left one takes these ahead of him, the right one behind */
+const ON_A_ROPE: ReadonlyArray<readonly [number, number]> = [[0.25, 0.2], [0, 0.2], [-0.3, 0.22], [0.25, 0.32], [0, 0.32], [-0.3, 0.34]];
 
+const PATCH_LEG = gaitLeg(LEG);
 const UP = new THREE.Vector3(0, 1, 0);
 const TAU = Math.PI * 2;
 const frac = (v: number) => v - Math.floor(v);
@@ -214,6 +232,8 @@ export class PatchGait {
   private bob = 0;
   private sway = 0;
   private dip = 0;
+  /** Lean to the lower side while he stands with one boot up on something */
+  private astride = 0;
 
   constructor(
     private readonly ground: () => PatchGround | null,
@@ -233,10 +253,10 @@ export class PatchGait {
     this.walking = this.airborne = this.skimming = false;
     this.deckRaw = this.deckUnder(root);
     this.deckEase = 0;
-    this.bob = this.sway = this.dip = this.sinkY = this.sinkV = 0;
+    this.bob = this.sway = this.dip = this.astride = this.sinkY = this.sinkV = 0;
     this.out.hipYaw = 0;
     for (const f of this.feet) {
-      this.restSpot(f, root, yaw, 1);
+      this.standSpot(f, root, yaw);
       f.pos.set(spot.x, root.y, spot.z);
       f.yaw = yaw + f.side * 0.07;
       f.tiltX = f.tiltZ = 0;
@@ -363,9 +383,10 @@ export class PatchGait {
 
     for (const f of this.feet) {
       const ph = f.side > 0 ? this.phase : frac(this.phase + this.offset);
+      f.roped = false;
       const wrapped = ph < f.cycle - 0.5;
       f.cycle = ph;
-      this.restSpot(f, root, hipYaw, width);
+      this.restSpot(f.side, root, hipYaw, width);
       // Boots land ahead of the hips by half the ground they will cover, a little less at a run
       const lead = g.stance * 0.5 - 0.05 * Math.min(1, g.pace);
 
@@ -424,7 +445,7 @@ export class PatchGait {
   /** Stopped in mid stride: the boot nearest the deck comes straight down to catch him */
   private brake(root: THREE.Vector3, yaw: number): void {
     const f = this.left.s > this.right.s ? this.left : this.right;
-    this.restSpot(f, root, yaw, 1);
+    this.restSpot(f.side, root, yaw, 1);
     let x = f.pos.x - spot.x;
     let z = f.pos.z - spot.z;
     const far = Math.max(1, Math.hypot(x, z) / 0.34);
@@ -444,10 +465,11 @@ export class PatchGait {
     let need = 1;
     for (const f of this.feet) {
       if (!f.planted) continue;
-      this.restSpot(f, root, yaw, 1);
+      this.standSpot(f, root, yaw);
       const off = Math.hypot(f.pos.x - spot.x, f.pos.z - spot.z) / 0.085;
       const turn = Math.abs(wrap(f.yaw - (yaw + f.side * 0.07))) / 0.3;
-      const n = f.strained ? 9 : Math.max(off, turn);
+      // Out of reach where it belongs is no reason to step there again: he would tap that spot for ever
+      const n = f.strained && off > 1 ? 9 : Math.max(off, turn);
       if (n > need) {
         need = n;
         worst = f;
@@ -457,7 +479,7 @@ export class PatchGait {
       const other = worst === this.left ? this.right : this.left;
       if (other.planted || (other.s > 0.72 && need > 2) || need > 6) {
         this.lift(worst, root, 0, 0);
-        this.restSpot(worst, root, yaw, 1);
+        this.standSpot(worst, root, yaw);
         worst.aimX = spot.x - root.x;
         worst.aimZ = spot.z - root.z;
       }
@@ -472,7 +494,7 @@ export class PatchGait {
       if (f.brace) {
         f.s = Math.min(1, f.s + dt / 0.07);
       } else {
-        this.restSpot(f, root, yaw, 1);
+        this.standSpot(f, root, yaw);
         const k = ease(26, dt);
         f.aimX += (spot.x - root.x - f.aimX) * k;
         f.aimZ += (spot.z - root.z - f.aimZ) * k;
@@ -522,7 +544,7 @@ export class PatchGait {
     const aside = (dx * c - dz * s) * f.side;
     const along = Math.abs(dx * s + dz * c);
     const room = this.leg.soleHalfW * 2 + 0.035;
-    const push = Math.max(0, room - aside) * (1 - THREE.MathUtils.smoothstep(along, this.leg.soleHalfL * 2, this.leg.soleHalfL * 2 + 0.22));
+    const push = f.roped ? 0 : Math.max(0, room - aside) * (1 - THREE.MathUtils.smoothstep(along, this.leg.soleHalfL * 2, this.leg.soleHalfL * 2 + 0.22));
     f.detour += (push * f.side - f.detour) * ease(70, dt);
     f.pos.x += c * f.detour;
     f.pos.z -= s * f.detour;
@@ -575,7 +597,7 @@ export class PatchGait {
     const lead = Math.abs(latX) > 0.4 ? Math.sign(latX) : this.nextLift === 0 ? 1 : -1;
     const k = ease(26, dt);
     for (const f of this.feet) {
-      this.restSpot(f, root, hipYaw, 1);
+      this.restSpot(f.side, root, hipYaw, 1);
       const split = f.side === lead ? 0.24 : -0.3;
       if (first) {
         f.aimX = f.pos.x - root.x;
@@ -713,10 +735,13 @@ export class PatchGait {
     out.hipZ = l.z * 0.12;
     out.pitch = l.z;
     // Rolling towards +x is a negative turn about z
-    out.roll = -l.x - this.sway * 0.045;
+    out.roll = -l.x - this.sway * 0.045 + this.astride;
 
     // The hips give a little to a leg at full stretch; past that the boot has to come along
     let need = 0;
+    const standing = inp.grounded && !this.walking && !this.skimming;
+    const uneven = standing ? this.left.pos.y - this.right.pos.y : 0;
+    this.astride += (Math.sign(uneven) * clamp((Math.abs(uneven) - 0.2) * 0.7, 0, MAX_LEAN) - this.astride) * ease(12, dt);
     if (inp.grounded) {
       const hy = yaw + out.hipYaw;
       for (const f of this.feet) {
@@ -730,8 +755,10 @@ export class PatchGait {
         // The roll of the hips lifts or drops this side a little
         const side = f.side * this.leg.hipX * Math.sin(out.roll);
         const short = hipY - (ankle.y + tall - this.leg.hipY - root.y - side);
-        f.strained = f.planted && short > MAX_DIP + 0.02;
-        need = Math.max(need, Math.min(MAX_DIP, short));
+        f.strained = f.planted && short > (standing ? MAX_SINK + OVERRUN : MAX_DIP) + 0.02;
+        // Astride an edge the leg runs right out first, then the other knee bends
+        const give = standing ? Math.min(MAX_SINK, Math.max(Math.min(MAX_DIP, short), short - OVERRUN)) : Math.min(MAX_DIP, short);
+        need = Math.max(need, give);
       }
     }
     this.dip += (need - this.dip) * ease(34, dt);
@@ -818,12 +845,57 @@ export class PatchGait {
   }
 
   /** Where the boot belongs under its hip */
-  private restSpot(f: PatchFoot, root: THREE.Vector3, yaw: number, width: number): void {
-    const lx = f.side * this.leg.restX * width;
+  private restSpot(side: 1 | -1, root: THREE.Vector3, yaw: number, width: number): void {
+    const lx = side * this.leg.restX * width;
     const s = Math.sin(yaw);
     const c = Math.cos(yaw);
     spot.x = root.x + lx * c + this.leg.restZ * s;
     spot.z = root.z - lx * s + this.leg.restZ * c;
+  }
+
+  /**
+   * Where the boot stands while he does: under its hip, or on the nearest thing the leg can reach. Where there is room
+   * for one boot only, the other stays down beside it.
+   */
+  private standSpot(f: PatchFoot, root: THREE.Vector3, yaw: number): void {
+    f.roped = false;
+    if (this.placeBeside(f.side, root, yaw)) return;
+    const { x, z } = spot;
+    const alone = !this.placeBeside(f.side > 0 ? -1 : 1, root, yaw);
+    if (alone && this.placeOn(ON_A_ROPE, f.side, f.side, root, yaw)) {
+      f.roped = true;
+      return;
+    }
+    spot.x = x;
+    spot.z = z;
+  }
+
+  /** Finds a boot a place on its own side; without one `spot` is where it belongs */
+  private placeBeside(side: 1 | -1, root: THREE.Vector3, yaw: number): boolean {
+    this.restSpot(side, root, yaw, 1);
+    const g = this.ground();
+    if (!g || g.treadHeightAt(spot.x, spot.z) >= this.deckUnder(root) - this.leg.drop) return true;
+    const { x, z } = spot;
+    if (this.placeOn(ELSEWHERE, side, 1, root, yaw)) return true;
+    spot.x = x;
+    spot.z = z;
+    return false;
+  }
+
+  private placeOn(list: ReadonlyArray<readonly [number, number]>, side: 1 | -1, ahead: 1 | -1, root: THREE.Vector3, yaw: number): boolean {
+    const g = this.ground();
+    if (!g) return false;
+    const lowest = this.deckUnder(root) - this.leg.drop;
+    const s = Math.sin(yaw);
+    const c = Math.cos(yaw);
+    for (const [wide, along] of list) {
+      const lx = side * this.leg.restX * wide;
+      const lz = this.leg.restZ + ahead * along;
+      spot.x = root.x + lx * c + lz * s;
+      spot.z = root.z - lx * s + lz * c;
+      if (g.treadHeightAt(spot.x, spot.z) >= lowest) return true;
+    }
+    return false;
   }
 
   /** Turns flat position and lean into the real boot: it always tips over its own edge */
@@ -869,6 +941,7 @@ function makeFoot(side: 1 | -1, leg: GaitLeg): PatchFoot {
     planted: true,
     strained: false,
     brace: false,
+    roped: false,
     pos: new THREE.Vector3(side * leg.restX, 0, leg.restZ),
     yaw: 0,
     tiltX: 0,
@@ -955,8 +1028,7 @@ export function solveLeg(leg: LegJoints, sole: THREE.Vector3, boot: THREE.Quater
   hipToAnkle.subVectors(ankle, leg.hip.position);
   const offX = leg.side * dims.kneeX;
   const reach = Math.sqrt(Math.max(0.03, hipToAnkle.lengthSq() - offX * offX));
-  // A little beyond the usual run for the frame in which a strained boot lets go
-  const extra = clamp(reach - dims.flexReach, 0, dims.extend + 0.09);
+  const extra = clamp(reach - dims.flexReach, 0, dims.extend + OVERRUN);
   const shin = dims.shin + extra;
   const flex = clamp(reach, 0.17, dims.flexReach + extra);
   const bend = Math.acos(clamp((flex * flex - dims.thigh * dims.thigh - shin * shin) / (2 * dims.thigh * shin), -1, 1));

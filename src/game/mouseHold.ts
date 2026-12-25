@@ -11,6 +11,8 @@ const GIVE_UP = 8;
 export class MouseHold {
   /** Out of sight: nothing on the screen can be pointed at */
   public away = false;
+  /** Escape is still down. A mouse taken now is taken back by the browser for that same press */
+  public escapeDown = false;
   private asked = false;
   private askAgainAt = 0;
   private refused = 0;
@@ -38,6 +40,7 @@ export class MouseHold {
       this.refused = 0;
       return;
     }
+    if (this.escapeDown) return;
     // Once without being touched, which is enough when the game itself let go of it, and then after every key or click
     const touched = navigator.userActivation?.isActive === true && this.refused < GIVE_UP;
     if (!this.asked || (touched && performance.now() >= this.askAgainAt)) this.ask();

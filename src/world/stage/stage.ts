@@ -8,6 +8,7 @@ import type { LooseKind } from '../props/looseKinds';
 import { type AirBody, Balloon } from '../balloons';
 import { Rain, type RainPlace } from '../rain';
 import { Snow, type SnowPlace } from '../snow';
+import type { MoundSource } from '../mounds';
 import type { Steps } from '../steps';
 import type { Obstacle, SectorTerrain } from '../terrain';
 import type { LifePlan, LifeSet } from './lifeSet';
@@ -106,6 +107,8 @@ export interface PutOptions {
   tint?: THREE.ColorRepresentation;
   /** false = Patch and aliens walk through it: rubbish, cables, anything flat or hanging */
   solid?: boolean;
+  /** Uneven and in the way of the boots, such as a root: whoever is played walks over it, as it is drawn (see `Mounds`) */
+  mound?: boolean;
   /** Extra stretch along the model's own axes, for modules that must fit a gap */
   stretch?: V3;
   /** Hide it from the overhead map view: roofs, ceilings, anything that covers what matters. High things are hidden anyway. */
@@ -149,6 +152,7 @@ export class Spot {
       room: this.room,
       over: opts.over ?? false,
     });
+    if (opts.mound) this.stage.mounds.push({ model, m: this.matrix(x, z, yaw, opts) });
     if (this.wall) this.stage.fixture(this.wall, model, x, z, yaw, opts);
     return this;
   }
@@ -392,6 +396,8 @@ export class Stage {
   readonly actors: Actor[] = [];
   readonly fixtures: Fixture[] = [];
   readonly obstacles: Obstacle[] = [];
+  /** What is walked over instead of through */
+  readonly mounds: MoundSource[] = [];
   /** Where something lies on the deck that is not in the way */
   readonly laid: Array<{ x: number; z: number }> = [];
   readonly group = new THREE.Group();

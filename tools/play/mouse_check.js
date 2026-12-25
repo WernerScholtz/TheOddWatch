@@ -74,5 +74,26 @@ await click('[data-act="open-staging"]'); await wait(500); await pointing('deck 
 await click('.mbtn[data-act="resume-play"], .mbtn[data-act="deploy-selected"]'); await wait(1500);
 if (E.tacticalCam) { await pointing('large map again'); await press('KeyM'); }
 await played('back from the deck plan');
+// Escape shuts whatever is open and no more. The mouse is taken only when the key is up again, or the browser takes it straight back
+await press('Escape'); await wait(300); await pointing('pause menu by the key');
+await click('[data-act="open-staging"]'); await wait(500);
+window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
+await wait(600);
+say(E.mode === 'play' && !E.paused && !held(), `Escape on the deck plan: back in the game, the mouse not yet taken (mode ${E.mode}, paused ${E.paused}, held ${held()})`);
+window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Escape' }));
+await played('Escape let go of');
+say(!E.paused, 'and no pause menu after it');
+await press('KeyM'); await pointing('large map');
+await press('Escape'); await wait(300);
+say(!E.tacticalCam && !E.paused, 'Escape shuts the large map and does not pause');
+await played('after the large map by Escape');
+
 E.gameOver = true; await wait(300); await pointing('lost');
+
+// From the title there is no fight to go back to
+E.gameOver = false;
+E.exitToMainMenu(); await wait(1500);
+await click('[data-title-settings]'); await wait(500);
+await press('Escape'); await wait(500);
+say(E.mode === 'title', `Escape on the settings of the title goes back to it (mode ${E.mode})`);
 return out.join('\n');

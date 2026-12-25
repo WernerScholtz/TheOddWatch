@@ -107,6 +107,7 @@ export function assembleRig(walker: Walker, top: Gunner, extra: RigExtras): Play
     },
     updateDown: () => walker.updateShadow(),
     onFootPlant: null,
+    gait: walker.gait,
   };
   walker.onPlant = (at, left, weight) => rig.onFootPlant?.(at, left, weight);
   top.setWeapon(top.weapons.keys().next().value!);

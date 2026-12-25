@@ -4,6 +4,7 @@ import { sectorGates } from '../../game/spawnGates';
 import type { MapId } from '../../types';
 import { Stage } from '../stage/stage';
 import { type FittedRoom, WallRun, fitRooms } from '../stage/wallRuns';
+import { Mounds } from '../mounds';
 import { type Steps, atOnce, inSteps } from '../steps';
 import { type SectorTerrain, getSectorTerrain } from '../terrain';
 import { buildChains } from '../wallChains';
@@ -60,6 +61,7 @@ export function moodOf(map: SectorDef): SectorMood {
 export function* dressMap(map: SectorDef, terrain: SectorTerrain, runs: WallRun[], rooms: FittedRoom[]): Steps<Stage | null> {
   const dressing = dressingOf(map);
   if (!dressing) {
+    terrain.mounds = null;
     terrain.setObstacles([]);
     return null;
   }
@@ -85,6 +87,8 @@ export function* dressMap(map: SectorDef, terrain: SectorTerrain, runs: WallRun[
   scatterLoose(stage, sectorGates(map));
   settleLife(stage, sectorGates(map));
   terrain.setObstacles(stage.obstacles);
+  // Not before: until now it may be the ground of the map that still stands
+  terrain.mounds = stage.mounds.length > 0 ? new Mounds(stage.mounds, terrain) : null;
   return stage;
 }
 

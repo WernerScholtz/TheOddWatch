@@ -29,7 +29,7 @@ export interface TowerVisualRig {
   crusherSlab?: THREE.Object3D;
   crusherPistons?: THREE.Object3D;
   sawBlade?: THREE.Object3D;
-  /** Launch plate, ram head or mine body */
+  /** Launch plate, ram head, mine body, or what stands on top of a barricade */
   mover?: THREE.Object3D;
   accentMat: THREE.MeshStandardMaterial;
   haloRings: THREE.Object3D[];
@@ -831,7 +831,7 @@ function buildRawTowerRig(
     mover = buildLaunchTrapRig(type, root, { tier, tex, steel: steelMat, dark: darkMetal, accent: accentMat });
     root.add(muzzlePoint);
   } else if (type === 'barricade') {
-    buildBarricadeRig(root, muzzlePoint, haloRings, tier, tex, steelMat, darkMetal, accentMat, accentHex);
+    mover = buildBarricadeRig(root, muzzlePoint, haloRings, tier, tex, steelMat, darkMetal, accentMat, accentHex);
   } else if (type === 'sentry') {
     const barrelCount: 1 | 3 | 6 = variant >= 6 ? 6 : variant >= 3 ? 3 : 1;
     const built = buildSentryRig(
@@ -947,7 +947,7 @@ function optimizeTowerPrototype(rig: TowerVisualRig): void {
   if (rig.crusherSlab) batchStaticMeshes(rig.crusherSlab);
   if (rig.crusherPistons) batchStaticMeshes(rig.crusherPistons);
   if (rig.sawBlade) batchStaticMeshes(rig.sawBlade);
-  if (rig.mover) batchStaticMeshes(rig.mover);
+  if (rig.mover) batchStaticMeshes(rig.mover, { exclude: rig.haloRings });
 }
 
 function cloneTowerRig(proto: TowerVisualRig): TowerVisualRig {

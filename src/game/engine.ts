@@ -37,6 +37,7 @@ import {
   ACROSS_THE_MAP,
   ALIEN_SPECIES,
   ALIEN_SPECIES_ORDER,
+  BARRICADE_CREST,
   CRYO_SPAWN_TILES,
   SPAWN_TILES,
   TILE_SIZE,
@@ -122,8 +123,10 @@ import {
   sampleFootprintPoints,
   signedDistToFootprint,
   signedDistToOBB,
+  type Climb,
   type ThreatSource,
 } from '../world/pathfinding';
+import { MOUND_STEP } from '../world/mounds';
 import { MAX_STEP_UP, getSectorTerrain, layGround, layOut, readyGround, type Obstacle, type SectorTerrain, type TerrainHit } from '../world/terrain';
 import {
   applyAlienRallyBuff,
@@ -314,9 +317,14 @@ export class XenocryptEngine {
   private mission: Mission | null = null;
   /** What Patch's boots stand on: the deck, or the crate he has climbed */
   private readonly patchGround: PatchGround = {
-    heightAt: (x, z) => this.terrain.heightAt(x, z),
-    treadHeightAt: (x, z) => Math.max(this.terrain.treadHeightAt(x, z), this.crateUnder(x, z)),
-    treadNormalAt: (x, z) => (this.crateUnder(x, z) > this.terrain.treadHeightAt(x, z) ? [0, 1, 0] : this.terrain.treadNormalAt(x, z)),
+    // The body rides on whatever carries it, just as `settlePlayerHeight` has it, or he sinks into a low thing up to his hips
+    heightAt: (x, z) => Math.max(this.terrain.heightAt(x, z), this.pathfinder.propCarry(x, z, XenocryptEngine.PLAYER_FOOT_RADIUS, this.playerPos.y, this.climb)),
+    treadHeightAt: (x, z) => Math.max(this.terrain.treadHeightAt(x, z), this.crateUnder(x, z), this.moundUnder(x, z)),
+    treadNormalAt: (x, z) => {
+      const flat = Math.max(this.terrain.treadHeightAt(x, z), this.crateUnder(x, z));
+      if (this.moundUnder(x, z) > flat) return this.terrain.mounds!.normalAt(x, z);
+      return flat > this.terrain.treadHeightAt(x, z) ? [0, 1, 0] : this.terrain.treadNormalAt(x, z);
+    },
   };
   private activeSectorWave = 1;
   private unlockedSectors = new Set<SectorId>(['airlock']);
@@ -523,6 +531,8 @@ export class XenocryptEngine {
   private static readonly PLAYER_RADIUS = 0.72;
   private static readonly COYOTE_TIME = 0.11;
   private static readonly PLAYER_FOOT_RADIUS = 0.44;
+  /** So far over the top of a barricade the boots must get to come down on it. One jump falls just short, the second is plenty */
+  private static readonly VAULT_CLEARANCE = 0.15;
   /** Room PATCH needs under a tunnel roof */
   private static readonly PLAYER_HEADROOM = 2.5;
 
@@ -532,6 +542,8 @@ export class XenocryptEngine {
   })());
   private playerVelY = 0;
   private playerGrounded = true;
+  /** Which barricades can be stood on and which are in the way */
+  private readonly climb: Climb = { reach: 0, lift: MAX_STEP_UP };
   /** Last solid footing, in case something throws PATCH into a pit */
   private readonly lastSafePos = new THREE.Vector3();
   private doubleJumpUnlocked = false;
@@ -5272,6 +5284,7 @@ export class XenocryptEngine {
     }
     newRig.head.rotation.y = tw.aimYaw;
     if (newRig.pitchPivot) newRig.pitchPivot.rotation.x = tw.aimPitch;
+    if (tw.type === 'barricade' && newRig.mover && tw.rig.mover) newRig.mover.position.y = tw.rig.mover.position.y;
     if (newRig.recoilGroup) newRig.recoilGroup.position.z = -tw.recoilOffset;
     newRig.spinSpeed = prevSpin;
     this.gameplayGroup.add(newRig.root);
@@ -5725,6 +5738,7 @@ export class XenocryptEngine {
   private handleWindowBlur = (): void => {
     // A key let go of in another window is never heard of here
     this.keys.clear();
+    this.mouse.escapeDown = false;
     this.leftMouseDown = false;
     this.rightMouseDown = false;
     this.sound.updatePlayerLaser(false, false, 1);
@@ -5831,6 +5845,8 @@ export class XenocryptEngine {
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {
+    // Any other key says that Escape is up again, in case its release was never heard of
+    this.mouse.escapeDown = e.code === 'Escape';
     if (this.photo) return this.photo.key(e, true);
     if (this.keyCaptureActive) return;
     if (this.director.active) {
@@ -5866,12 +5882,14 @@ export class XenocryptEngine {
       }
       if (this.paused) {
         this.resumeGame();
+      } else if (this.mode === 'play' && this.tacticalCam) {
+        this.toggleTacticalCam();
       } else if (this.mode === 'play' && !this.gameOver && !this.victory) {
         this.pauseGame();
-      } else if (this.mode === 'upgrades' || this.mode === 'lab') {
-        this.setMode('play');
-      } else if (this.mode === 'staging') {
-        this.setMode('play');
+      } else if (this.mode === 'upgrades' || this.mode === 'lab' || this.mode === 'staging') {
+        // Opened from the title there is no fight to go back to
+        if (this.hasActiveRun) this.setMode('play');
+        else this.exitToMainMenu();
       }
       return;
     }
@@ -5950,6 +5968,7 @@ export class XenocryptEngine {
   };
 
   private handleKeyUp = (e: KeyboardEvent): void => {
+    if (e.code === 'Escape') this.mouse.escapeDown = false;
     this.photo?.key(e, false);
     this.keys.delete(e.code);
   };
@@ -7260,6 +7279,10 @@ export class XenocryptEngine {
       this.playerKnock.multiplyScalar(Math.pow(this.rules.waxed ? 0.08 : 0.004, dt));
     }
 
+    this.climb.reach = this.playerGrounded ? this.playerPos.y + MAX_STEP_UP : Math.max(this.climb.reach, this.playerPos.y - XenocryptEngine.VAULT_CLEARANCE);
+    this.climb.lift = this.playerGrounded ? MAX_STEP_UP : 0.12;
+    const { mounds } = this.terrain;
+    if (mounds) mounds.haste = THREE.MathUtils.damp(mounds.haste, Math.min(1, Math.hypot(nextX - this.playerPos.x, nextZ - this.playerPos.z) / (dt * 8 + 1e-6)), 16, dt);
     if (tow) {
       this.playerPos.copy(tow);
       this.playerVelY = 0;
@@ -7380,12 +7403,30 @@ export class XenocryptEngine {
     }
   }
 
-  /** One of Patch's boots just came down */
-  /** Top of the prop under one of Patch's boots, if he stands on one */
+  /** Top of the prop or barricade under one of Patch's boots, if he stands on one */
   private crateUnder(x: number, z: number): number {
-    return this.terrain.propTop(x, z, 0.05, this.playerPos.y + 0.35);
+    const { y } = this.playerPos;
+    return Math.max(this.terrain.propTop(x, z, 0.05, y + MAX_STEP_UP), this.pathfinder.barricadeUnder(x, z, 0.05, y + 0.35));
   }
 
+  /** Top of a root or the like under one of his boots */
+  private moundUnder(x: number, z: number): number {
+    return this.terrain.mounds?.topAt(x, z, this.playerPos.y + MOUND_STEP) ?? -Infinity;
+  }
+
+  /** What stands on top of a barricade sinks into it for whoever comes to stand there, and rises again behind him */
+  private foldBarricade(tw: TowerEntity, dt: number): void {
+    const top = tw.rig.mover;
+    if (!top || tw.tier === 1) return;
+    const { x, y, z } = this.playerPos;
+    const near = signedDistToFootprint(x, z, tw.pos.x, tw.pos.z, tw.yaw, getTowerFootprintSpec(tw.type)) < 1.1;
+    const over = y - tw.pos.y - BARRICADE_CREST[tw.tier];
+    const down = this.playerDownTimer <= 0 && near && over > -0.5 && over < 3;
+    top.position.y = THREE.MathUtils.damp(top.position.y, down ? -1.3 : 0, down ? 16 : 5, dt);
+    top.visible = top.position.y > -1.25;
+  }
+
+  /** One of Patch's boots just came down */
   private patchFootfall(pos: THREE.Vector3, left: boolean, weight: number): void {
     if (this.mode !== 'play' || this.director.active) return;
     const { heft } = this.shift.def;
@@ -7407,9 +7448,9 @@ export class XenocryptEngine {
     const breaches = this.sectorDungeon?.breaches;
     const resolve = (x0: number, z0: number) => {
       const [x, z] = this.mission?.pushOut(x0, z0, radius, y) ?? [x0, z0];
-      const to = this.pathfinder.resolvePlayerCollisions(x, z, radius, this.dungeon.propColliders, y);
+      const to = this.pathfinder.resolvePlayerCollisions(x, z, radius, this.dungeon.propColliders, y, false, undefined, this.climb);
       const out = breaches?.push(to.x, to.z, radius, y);
-      return out ? this.pathfinder.resolvePlayerCollisions(out[0], out[1], radius, this.dungeon.propColliders, y) : to;
+      return out ? this.pathfinder.resolvePlayerCollisions(out[0], out[1], radius, this.dungeon.propColliders, y, false, undefined, this.climb) : to;
     };
     const inBreach = (x: number, z: number) => Boolean(breaches?.push(x, z, radius * 0.7, y));
 
@@ -7442,7 +7483,7 @@ export class XenocryptEngine {
       this.playerVelY = 0;
     }
     const wasGrounded = this.playerGrounded;
-    const supportY = this.pathfinder.getPlayerSupportHeight(pos.x, pos.z, XenocryptEngine.PLAYER_FOOT_RADIUS, pos.y);
+    const supportY = this.pathfinder.getPlayerSupportHeight(pos.x, pos.z, XenocryptEngine.PLAYER_FOOT_RADIUS, pos.y, this.climb);
     const walking = wasGrounded && this.playerVelY <= 0 && pos.y - supportY <= MAX_STEP_UP;
 
     if (walking || (this.playerVelY <= 0 && pos.y <= supportY)) {
@@ -8311,6 +8352,7 @@ export class XenocryptEngine {
         continue;
       }
       if (tw.type === 'barricade') {
+        this.foldBarricade(tw, dt);
         const thornsDmg = (tw.tier >= 2 ? 22 * tw.tier : 0) + this.mods.barricadeThorns;
         if (thornsDmg > 0 && tw.cooldown <= 0) {
           const hit = this.aliens.find((a) => !a.dead && !a.flying && this.exposed(a) && a.pos.distanceTo(tw.pos) < 3.2);

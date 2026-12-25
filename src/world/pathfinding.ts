@@ -1,10 +1,12 @@
 import type { TileZone, TowerType, WingId } from '../types';
 import { sectorGridToWorld, type SectorDef } from '../game/sectors';
 import { decorColliders } from './decorFootprints';
+import { MOUND_STEP } from './mounds';
 import { MAX_STEP_UP, getSectorTerrain, type SectorTerrain } from './terrain';
 import {
   ARENA_DEPTH,
   ARENA_WIDTH,
+  BARRICADE_CREST,
   CITADEL_MAP,
   CONDUIT_HEIGHT,
   CORE_TILES,
@@ -93,6 +95,25 @@ export interface LeapLanding {
   z: number;
   dist: number;
   overBarricade: boolean;
+}
+
+/** What somebody on foot can get on top of */
+export interface Climb {
+  /** Highest thing he may stand on: a step up from where he stood last, or whatever he has cleared since in the air */
+  reach: number;
+  /** How far below its top his boots may be and still come out on it */
+  lift: number;
+}
+
+/** Half the width of the deck cap on a barricade, and how far past its edge the middle of a body may be */
+const CAP_HALF = 1.265;
+const CAP_LEAN = 0.4;
+/** Over so many metres of falling past the edge a body comes away from the armour */
+const CAP_SLIP = 0.8;
+
+/** Top of a barricade over its deck, `from` metres out from its middle: the cap, or the hatch on it */
+function barricadeTop(tier: number | undefined, from = Infinity): number {
+  return BARRICADE_CREST[(tier ?? 1) as 1 | 2 | 3] + (from < 0.5 ? 0.15 : 0.045);
 }
 
 export function getTowerFootprintSpec(type: TowerType): FootprintSpec {
@@ -2126,7 +2147,7 @@ export class DungeonPathfinder {
    * Returns the walkable support elevation under the player's boots at `(x, z)`.
    * Center conduit bastions (`CONDUIT_HEIGHT`) are walkable once the player clears their deck top.
    */
-  public getPlayerSupportHeight(x: number, z: number, footRadius = 0.44, playerY = 0): number {
+  public getPlayerSupportHeight(x: number, z: number, footRadius = 0.44, playerY = 0, climb?: Climb): number {
     if (this.terrain) {
       // Highest deck, crate or ledge under either boot that PATCH could step onto
       let best = this.terrain.heightAt(x, z);
@@ -2139,7 +2160,7 @@ export class DungeonPathfinder {
         const h = this.terrain.heightAt(px, pz);
         if (h > best && h <= playerY + MAX_STEP_UP) best = h;
       }
-      best = Math.max(best, this.terrain.propTop(x, z, r, playerY + MAX_STEP_UP));
+      best = Math.max(best, this.propCarry(x, z, footRadius, playerY, climb));
       return best === -Infinity ? playerY : best;
     }
     const halfTile = this.tileSize * 0.5;
@@ -2162,6 +2183,29 @@ export class DungeonPathfinder {
     return 0;
   }
 
+  /** How high whoever is played is carried here by what stands on the deck: props, roots, barricades. -Infinity on bare deck. */
+  public propCarry(x: number, z: number, footRadius: number, playerY: number, climb?: Climb): number {
+    if (!this.terrain) return -Infinity;
+    return Math.max(
+      this.terrain.propTop(x, z, footRadius * 0.7, playerY + MAX_STEP_UP),
+      this.terrain.mounds?.carryAt(x, z, playerY + MOUND_STEP) ?? -Infinity,
+      climb ? this.barricadeUnder(x, z, CAP_LEAN, playerY + climb.lift, climb.reach) : -Infinity
+    );
+  }
+
+  /** Top of the highest barricade under a foot of this size that is no higher than `y` and within `reach`, or -Infinity */
+  public barricadeUnder(x: number, z: number, footRadius: number, y: number, reach = Infinity): number {
+    let best = -Infinity;
+    for (const obs of this.obstacles) {
+      if (!obs.isBarricade || Math.abs(obs.x - x) > 3 || Math.abs(obs.z - z) > 3) continue;
+      if (signedDistToOBB(x, z, obs.x, obs.z, CAP_HALF, CAP_HALF, obs.yaw) > footRadius) continue;
+      const deck = this.deckY(obs.x, obs.z);
+      const cap = deck + barricadeTop(obs.tier);
+      if (cap <= y && cap <= reach) best = Math.max(best, deck + barricadeTop(obs.tier, Math.hypot(x - obs.x, z - obs.z)));
+    }
+    return best;
+  }
+
   /**
    * Iterative push-out resolver for the player trooper. Always runs against solid world
    * geometry (perimeter walls/curbs, locked wing bulkheads, pillars, props, and ground-blocking
@@ -2176,9 +2220,10 @@ export class DungeonPathfinder {
     props: Array<{ shape: 'circle' | 'obb'; x: number; z: number; halfW: number; halfD: number; radius: number }> = [],
     playerY = 0,
     allowConduitClear = false,
-    conduitFootR = 0.44
+    conduitFootR = 0.44,
+    climb?: Climb
   ): { x: number; z: number } {
-    if (this.terrain) return this.resolvePlayerOnTerrain(this.terrain, x, z, circleR, props, playerY);
+    if (this.terrain) return this.resolvePlayerOnTerrain(this.terrain, x, z, circleR, props, playerY, climb);
     let rx = x;
     let rz = z;
     const halfTile = this.tileSize * 0.5;
@@ -2284,7 +2329,8 @@ export class DungeonPathfinder {
     z: number,
     circleR: number,
     props: Array<{ shape: 'circle' | 'obb'; x: number; z: number; halfW: number; halfD: number; radius: number }>,
-    playerY: number
+    playerY: number,
+    climb?: Climb
   ): { x: number; z: number } {
     let rx = x;
     let rz = z;
@@ -2305,12 +2351,21 @@ export class DungeonPathfinder {
       for (const obs of this.obstacles) {
         const deck = this.deckY(obs.x, obs.z);
         if (deck > playerY + 2.2 || deck < playerY - 2.6) continue;
-        const res = resolveCircleVsFootprint(rx, rz, circleR, obs.x, obs.z, obs.yaw, getTowerFootprintSpec(obs.type));
+        let r = circleR;
+        const top = deck + barricadeTop(obs.tier);
+        if (climb && obs.isBarricade && top <= climb.reach) {
+          if (top <= playerY + climb.lift) continue;
+          // Off the edge and falling: pushed out bit by bit, not all at once
+          const least = CAP_HALF + CAP_LEAN - getTowerFootprintSpec(obs.type).halfW;
+          r = least + (circleR - least) * Math.min(1, (top - playerY) / CAP_SLIP);
+        }
+        const res = resolveCircleVsFootprint(rx, rz, r, obs.x, obs.z, obs.yaw, getTowerFootprintSpec(obs.type));
         rx = res.x;
         rz = res.z;
       }
       // Props no higher than a step are walked onto, and their tops are floor to anyone who jumps up there
       [rx, rz] = terrain.pushOutOfProps(rx, rz, circleR, playerY + MAX_STEP_UP, playerY + 1.9);
+      if (terrain.mounds) [rx, rz] = terrain.mounds.pushOut(rx, rz, circleR, playerY + MOUND_STEP);
       pushFrom(terrain.wallDistance(rx, rz), terrain.awayFromWall(rx, rz), circleR + 0.3);
       pushFrom(terrain.edgeDistance(rx, rz), terrain.awayFromEdge(rx, rz), circleR + 0.1);
     }

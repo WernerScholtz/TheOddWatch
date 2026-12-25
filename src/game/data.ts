@@ -26,6 +26,8 @@ export const GRID_COLS = 36;
 export const GRID_ROWS = 18;
 export const TILE_SIZE = 3.2;
 export const CONDUIT_HEIGHT = 1.92;
+/** How high the crest of a barricade stands over the deck, by tier. The deck cap on it lies a little higher */
+export const BARRICADE_CREST: Record<1 | 2 | 3, number> = { 1: 1.68, 2: 1.88, 3: 2.08 };
 export const ARENA_WIDTH = GRID_COLS * TILE_SIZE; // 115.2m
 export const ARENA_DEPTH = GRID_ROWS * TILE_SIZE; // 57.6m
 

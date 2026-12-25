@@ -6,6 +6,8 @@ import { framePlan, sectorBlueprint, type PlanFrame } from './sectorPlanArt';
 
 /** Canvas pixels per HUD pixel: enough for a dense display at the largest interface size */
 const U = 2.5;
+/** Breaches are drawn smaller here than on the large map, so they do not cover the deck. Their number stays 13 HUD pixels */
+const GATE_U = U * 0.65;
 /** Room the map may take, in HUD pixels. Every map gets about the same area, so a long dock grows wide and a small crew deck stays square */
 const SHOWN_AREA = 288 * 216;
 const MAX_WIDTH = 430;
@@ -70,13 +72,13 @@ export class Minimap {
 
     const t = performance.now() / 1000;
     for (const g of gatesInOrder(map.gates)) {
-      const r = (gateRadius(g) + 2.5) * U;
+      const r = (gateRadius(g) + 2.5) * GATE_U;
       drawGateMark(
         ctx,
         g,
         Math.max(r, Math.min(this.canvas.width - r, this.toX(g.x))),
         Math.max(r, Math.min(this.canvas.height - r, this.toY(g.z))),
-        U,
+        GATE_U,
         t
       );
     }

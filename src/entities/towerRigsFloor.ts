@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { TextureLibrary } from '../graphics/textures';
-import { TILE_SIZE } from '../game/data';
+import { BARRICADE_CREST, TILE_SIZE } from '../game/data';
 
 interface FloorRigPalette {
   armorMat: THREE.MeshStandardMaterial;
@@ -177,9 +177,12 @@ export function buildBarricadeRig(
   darkMetal: THREE.MeshStandardMaterial,
   accentMat: THREE.MeshStandardMaterial,
   accentHex: number
-): void {
+): THREE.Object3D {
   const pal = createFloorRigPalette(tier, tex, accentHex);
-  const crestH = tier === 3 ? 2.08 : tier === 2 ? 1.88 : 1.68;
+  const crestH = BARRICADE_CREST[tier];
+  // Everything that stands on the deck cap: it sinks into the body when somebody comes to stand up there
+  const topworks = new THREE.Group();
+  root.add(topworks);
 
   // ── Grounded Chamfered Foundation Plinth (y = 0 .. 0.24) ───────────────────
   const baseShape = makeChamferedRectShape(1.42, 1.42, 0.26);
@@ -427,6 +430,9 @@ export function buildBarricadeRig(
 
     // Tier 2+: corner Tesla-coil emitter pylons & curved HV feed cables
     if (tier >= 2) {
+      const emitter = new THREE.Group();
+      emitter.rotation.y = angle;
+      topworks.add(emitter);
       const pylonPts = [
         new THREE.Vector2(0.0, 0.0),
         new THREE.Vector2(0.14, 0.0),
@@ -443,7 +449,7 @@ export function buildBarricadeRig(
       const pylon = makeMesh(new THREE.LatheGeometry(pylonPts, 10), pal.copperMat, true, false);
       pylon.position.set(1.44, bollardH + 0.06, 0);
       pylon.rotation.z = -0.14;
-      corner.add(pylon);
+      emitter.add(pylon);
 
       const emitterOrb = makeMesh(
         new THREE.SphereGeometry(tier === 3 ? 0.085 : 0.068, 10, 8),
@@ -452,7 +458,7 @@ export function buildBarricadeRig(
         false
       );
       emitterOrb.position.set(1.53, bollardH + (tier === 3 ? 0.76 : 0.63), 0);
-      corner.add(emitterOrb);
+      emitter.add(emitterOrb);
 
       // Curved HV power feed cable running from deck hatch to pylon base
       const cableCurve = new THREE.CatmullRomCurve3([
@@ -462,7 +468,7 @@ export function buildBarricadeRig(
         new THREE.Vector3(1.40, bollardH + 0.08, 0.0),
       ]);
       const cable = makeMesh(new THREE.TubeGeometry(cableCurve, 12, 0.032, 7, false), pal.rubberMat, true, false);
-      corner.add(cable);
+      emitter.add(cable);
     }
 
     root.add(corner);
@@ -516,7 +522,7 @@ export function buildBarricadeRig(
         }
       }
 
-      root.add(side);
+      topworks.add(side);
     }
   }
 
@@ -524,7 +530,7 @@ export function buildBarricadeRig(
   if (tier === 3) {
     const beaconPed = makeMesh(new THREE.CylinderGeometry(0.24, 0.36, 0.38, 12), pal.gunmetalMat, true, true);
     beaconPed.position.y = crestH + 0.28;
-    root.add(beaconPed);
+    topworks.add(beaconPed);
 
     const beaconGroup = new THREE.Group();
     beaconGroup.position.set(0, crestH + 0.58, 0);
@@ -544,12 +550,13 @@ export function buildBarricadeRig(
       beaconGroup.add(fin);
     }
 
-    root.add(beaconGroup);
+    topworks.add(beaconGroup);
     haloRings.push(beaconGroup);
   }
 
   muzzlePoint.position.set(0, 2.2, 0);
   root.add(muzzlePoint);
+  return topworks;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
