@@ -195,3 +195,14 @@ one a sector opens on. A run saved in the middle of an original map stays there.
 - Radio: each new map has lines of its own (`src/game/mapLines.ts`) about its frost door, bridges, metro and so on. The plot lines of a wave with a Matriarch were dropped (on the new maps she comes earlier, so `nest`, `islands` and `horseshoe` lost some); they are said after hers now.
 - `tools/play/autoplay.js` with `campaign: true` plays the maps as one new game, with only the scrap and gear a player has by then.
 - Broken deck was the emptiest of the new maps: 17 m of striped panel all round. It has its landscape now (`walls/panorama.ts`).
+
+## Lantern hill (`hill`), the finale
+
+Werner, 25 December: "Since it's where the finale happens on the ship, make it super ambitious! Huge! Consider sections of the
+map unlocking as it progresses! Perhaps unbeatable first sections where the player must fall back to other sections."
+
+- The rules of the siege are in AGENTS.md. Code: `src/game/siege/`, plan `src/game/maps/hill.ts`, dressing `src/world/dressing/hill.ts` (walls, roofs, works) and `hillQuarters.ts` (the scenes, quarter by quarter, and the party), props `hillWorks.ts`, `hillTown.ts`, `hillLife.ts` (`--bench hill-works`, `hill-town`, `hill-life`), the lake `src/world/lake.ts`, the sky full of lanterns `src/world/skyLanterns.ts`.
+- 5.0 million triangles, 1308 baked lights. At 1600 x 900 on this Mac 71 to 162 frames a second in the fights, 68 at worst in a wide view from the air. A change of act stutters for 0.15 to 0.3 s, all of it the pathfinder (`configureForSector`), and it happens inside a film.
+- Building the ground of an act took 0.7 s. It is a generator now (`SectorTerrain.build`), and `readyGround` lays the later acts out 3 ms a frame.
+- What went wrong on the way: a big alien pushed against the foot of a wall stood in a cell of the nav grid whose middle lies on the deck above, and tried to walk through the wall for ever. `footing` and `wayBack` in `pathfinding.ts` look after that now, on every map.
+- Tested: saving and loading between waves, in a wave and on the road; losing in a wave, on the road and at the very end; endless (stays on the square); odd orders; the pad; the camera in all four acts.

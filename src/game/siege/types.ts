@@ -1,4 +1,4 @@
-import type { MissionMark } from '../missions/types';
+import type { ArrivalShot, MissionMark } from '../missions/types';
 import type { MapLane, SectorDef } from '../sectors';
 import type { Pt, SectorLayout } from '../../world/terrainShapes';
 
@@ -52,6 +52,8 @@ export interface HeronPlan {
 
 /** A map that is held act by act, and given up behind you as you go */
 export interface SiegePlan {
+  /** What is seen of the place on the first visit */
+  arrival: ArrivalShot[];
   /** The ground the map is drawn from: the first act without what falls down later, which the siege puts there itself */
   built: SectorLayout;
   gates: TownGate[];
@@ -70,6 +72,7 @@ export interface SiegeHud {
 }
 
 export interface SiegeDef {
+  arrival: ArrivalShot[];
   built: SectorDef;
   gates: TownGate[];
   heron: HeronPlan;

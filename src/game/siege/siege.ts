@@ -37,12 +37,13 @@ type Phase =
   | 'done';
 
 const HUSH = 3.6;
-const STEAM = 9;
+/** Until the wagon has steam, by act: as long as the first of them need to get here, so that there is something to hold */
+const STEAM = [15, 21, 17, 1];
 /** Living aliens at a time while a place is overrun */
-const CROWD = 44;
-const EVERY = 0.34;
+const CROWD = 50;
+const EVERY = 0.3;
 /** What one of them can take, against one of a wave */
-const TOUGH = 0.55;
+const TOUGH = 0.8;
 /** A wave is as good as over with this many left */
 const LAST_FEW = 4;
 /** The heart is this big on the wagon, against the size it has in its place on the square */
@@ -140,6 +141,10 @@ export class Siege {
 
   private at([c, r]: Pt): [number, number] {
     return sectorGridToWorld(this.host.sector, c, r);
+  }
+
+  private get steaming(): number {
+    return STEAM[Math.max(0, this.act)];
   }
 
   private get last(): boolean {
@@ -330,8 +335,8 @@ export class Siege {
     }
     if (this.phase === 'call' || this.phase === 'roll') this.swarm(dt, alive);
     if (this.phase === 'call') {
-      if (this.t > 1 && Math.floor(this.t * 1.6) !== Math.floor((this.t - dt) * 1.6)) this.steam(0.5 + this.t / STEAM);
-      if (this.t < STEAM) return;
+      if (this.t > 1 && Math.floor(this.t * 1.6) !== Math.floor((this.t - dt) * 1.6)) this.steam(0.5 + this.t / this.steaming);
+      if (this.t < this.steaming) return;
       this.enter('roll');
       wagon.roll(this.plan.road!.map((p) => this.at(p)));
       host.sound.playAirlockVent();
@@ -715,7 +720,7 @@ export class Siege {
     this.size += ((set ? 1 : ON_WAGON) - this.size) * Math.min(1, dt * 1.2);
     const cart = dungeon.puppets.get('wagon');
     const on = Math.min(1, (1 - this.size) / (1 - ON_WAGON));
-    const shiver = this.phase === 'call' ? Math.sin(this.clock * 41) * 0.012 * (this.t / STEAM) : 0;
+    const shiver = this.phase === 'call' ? Math.sin(this.clock * 41) * 0.012 * (this.t / this.steaming) : 0;
     this.v.set(0, BED * on + shiver, 0).applyQuaternion(wagon.turn).add(wagon.pos);
     dungeon.moveCore(this.v, wagon.turn, this.size, THREE.MathUtils.lerp(2.5, 5.9, 1 - on), set);
     if (!cart) return;
@@ -791,8 +796,8 @@ export class Siege {
       leaving = {
         title: quiet ? 'It has gone quiet' : texts.title,
         task: quiet ? '' : this.phase === 'call' ? texts.call : texts.roll,
-        step: quiet ? '' : w ? w.step : this.phase === 'call' ? `Steam ${Math.min(100, Math.round((this.t / STEAM) * 100))} %` : this.wagon.alone ? 'The heart waits for you' : `${Math.round(this.wagon.progress * 100)} % of the way`,
-        progress: this.phase === 'call' ? this.t / STEAM : this.phase === 'roll' ? this.wagon.progress : 0,
+        step: quiet ? '' : w ? w.step : this.phase === 'call' ? `Steam ${Math.min(100, Math.round((this.t / this.steaming) * 100))} %` : this.wagon.alone ? 'The heart waits for you' : `${Math.round(this.wagon.progress * 100)} % of the way`,
+        progress: this.phase === 'call' ? this.t / this.steaming : this.phase === 'roll' ? this.wagon.progress : 0,
       };
     }
     return { act: this.act + 1, title: this.plan.title, leaving, marks };

@@ -50,6 +50,7 @@ const LONG_WAY: Partial<Record<SectorId, { tough: number; crowd: number; pay: nu
   commons: { tough: 1.45, crowd: 1.2, pay: 0.67 },
   bridge: { tough: 1.55, crowd: 1.3, pay: 0.54 },
   xenocrypt: { tough: 1.6, crowd: 1.2, pay: 0.54 },
+  atrium: { tough: 1.6, crowd: 1.25, pay: 0.6 },
 };
 /** One or two of a kind are an event of their own, and stay one */
 const more = (e: SectorWaveEntry, crowd: number): SectorWaveEntry => (e.count < 3 ? e : { ...e, count: Math.round(e.count * crowd), interval: e.interval / crowd });

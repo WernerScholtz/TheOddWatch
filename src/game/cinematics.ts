@@ -9,6 +9,7 @@ import type { Reel } from './recordings/reel';
 import { SECTORS, sectorGridToWorld, type SectorDef } from './sectors';
 import type { RadioLine } from './characters/lines';
 import { STRAINS } from './strains';
+import type { ArrivalShot } from './missions/types';
 
 export interface Shot {
   dur: number;
@@ -326,15 +327,15 @@ export function arrivalScene(host: CineHost, sector: SectorDef, route: THREE.Vec
   };
 }
 
-/** Arrival off the ship: a few looks at the place, and back to whoever is on shift */
-export function missionArrival(host: CineHost, sector: SectorDef, missions: number, home: { pos: THREE.Vector3; look: THREE.Vector3; fov: number }, onEnd: () => void): Cutscene {
+/** Arrival at a place that deserves a tour: a few looks at it, and back to whoever is on shift */
+export function tourArrival(host: CineHost, sector: SectorDef, shots: ArrivalShot[], missions: number, home: { pos: THREE.Vector3; look: THREE.Vector3; fov: number }, onEnd: () => void): Cutscene {
   const terrain = host.terrain();
   const at = ([c, r, h]: [number, number, number]): THREE.Vector3 => {
     const [x, z] = sectorGridToWorld(sector, c, r);
     return V(x, (terrain.isWalkable(x, z) ? terrain.heightAt(x, z) : 0) + h, z);
   };
-  const kicker = `Chapter two: Shore leave. ${sector.index - 7} of ${missions}`;
-  const shots = sector.mission!.arrival;
+  const kicker = sector.mission ? `Chapter two: Shore leave. ${sector.index - 7} of ${missions}` : `Sector ${sector.index + 1} of ${SECTORS.length}. ${sector.name}`;
+  const title = sector.mission ? sector.name : sector.mapName;
   return {
     id: 'arrival',
     simScale: 1,
@@ -350,7 +351,7 @@ export function missionArrival(host: CineHost, sector: SectorDef, missions: numb
           const settle = last ? ease(THREE.MathUtils.clamp((k - 0.72) / 0.28, 0, 1)) : 0;
           return { pos: mix(from, to, ease(k)).lerp(home.pos, settle), look: look.clone().lerp(home.look, settle), fov: THREE.MathUtils.lerp(52, home.fov, settle) };
         },
-        caption: { kind: 'place' as const, kicker, title: sector.name, lines: [s.line], color: sector.accentColor },
+        caption: { kind: 'place' as const, kicker, title, lines: [s.line], color: sector.accentColor },
       };
     }),
     onEnd,

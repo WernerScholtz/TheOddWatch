@@ -135,7 +135,13 @@ For each: what the place was, what it looks like, the one picture people should 
 
 ### Atrium
 
-**Starlight Atrium** (`atrium`). The ship's town square and cathedral: gardens, balconies, the monument to the launch, and forty thousand names on the walls in very small letters. Pim is somewhere among them, with a sticker next to it.
+**Lantern hill** (`hill`). The town on the hill under glass, in its lake: Lakeside with its trams, the lower town with the market, the gardens, the upper town, the square on top where the heart of the ship belongs. *Picture:* forty thousand paper lanterns on a dark hill, and one of them lit. The night before the launch everybody aboard walked up there and hung up a lantern with their name on it ("See you at the other end"). Patch lights one every evening and reads out the name; the first round took a hundred and nine years, and the second is at number thirty-three thousand and twelve. The heart is in the tram station because Patch only took it down to mop under it.
+
+The big lantern on the roofs has never been switched on. Nobody dared.
+
+**The Heron.** For two hundred years the log says "carp missing again, suspect heron", and Solaris answers that there are no herons aboard. What lives in the lake came aboard as big as a tea cup, and nobody told it to stop. It is on nobody's side, it cannot bear bright light, and it wears a swan boat and a sign that says not to feed the heron. Patch sends it to bed. Do not explain where it came from.
+
+**Starlight Atrium** (`atrium`). The first one, an extra now. The ship's town square and cathedral: gardens, balconies, the monument to the launch, and forty thousand names on the walls in very small letters. Pim is somewhere among them, with a sticker next to it.
 
 ## What the cameras saw
 
@@ -153,7 +159,7 @@ The company put a camera wherever people were likely to be themselves. Nobody on
 | horseshoe | Eleven | Year 11, night watch | Ilse hangs up a star that is not like the others |
 | nest | No sound | Year 13, day 212 | Mr Crane, awake and alone. He sees the lens |
 | islands | House number one | The year before the launch | A family buys a house with nothing behind the door |
-| atrium | Last one turns off the light | Year 12, the last night | Somebody has to be last |
+| hill | Last one turns off the light | Year 12, the last night | Somebody has to be last |
 
 Crane was awake in year 13, when nobody was meant to be. Do not say more about it than the recording does.
 
@@ -173,4 +179,4 @@ In the game now, year 212, Patch can finish the list (`src/game/mending.ts`). Ea
 | horseshoe | The lamp behind the stars | Ilse's paper stars shine by themselves |
 | nest | The loudspeaker | It had been stuck on one bar. Now the hive hears the whole lullaby |
 | islands | Home | The stretch nobody painted has its hills, and a family of plywood stands on them |
-| atrium | The party | The second one ever. Two people, a robot, a hunter and a cake |
+| hill | The party | The second one ever, by the lake, with every lantern on the hill alight. Two people, a robot, a hunter and a cake |

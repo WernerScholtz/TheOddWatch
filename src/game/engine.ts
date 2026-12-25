@@ -154,7 +154,7 @@ import { hitBy, markHit, scoreKill, streakAt, type ComboAward } from './combos';
 import { ORDER_MAP, type OrderId, PLAIN, isOrder, isStamped, rulesOf, stamp } from './orders';
 import { PATCHES, type PatchDef, type PatchId, Sewing, sewnCount } from './patchwork';
 import { ShaderKeep } from '../graphics/shaderKeep';
-import { Director, mendedScene, recordingScene, mendingNight, guestEnding, nurseryEnding, shoreEnding, missionArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
+import { Director, mendedScene, recordingScene, mendingNight, guestEnding, nurseryEnding, shoreEnding, tourArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
 import { ExteriorSet } from '../world/exteriorSet';
 import { DIFFICULTY_MAP } from './difficulty';
 import { STRAINS, strainForSpawn, styleStrain } from './strains';
@@ -10781,7 +10781,8 @@ export class XenocryptEngine {
       this.endCinematic();
       this.briefOnRadio();
     };
-    if (sector.mission) this.director.play(missionArrival(this.cineHost, sector, MISSIONS.length, home, settle));
+    const tour = sector.mission?.arrival ?? sector.siege?.arrival;
+    if (tour) this.director.play(tourArrival(this.cineHost, sector, tour, MISSIONS.length, home, settle));
     else {
       const { route, breach, into } = this.traceSwarmRoute();
       this.director.play(arrivalScene(this.cineHost, sector, route, breach, into, home, settle));

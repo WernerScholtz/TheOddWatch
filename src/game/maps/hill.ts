@@ -214,6 +214,12 @@ export const GATES: TownGate[] = [
 ];
 
 const siege: SiegePlan = {
+  arrival: [
+    { from: [98, 56, 31], to: [89, 60, 24], look: [60, 38, 9], dur: 5, line: 'Forty thousand paper lanterns. One for everybody on board.' },
+    { from: [...rim(V, 102, -0.9), 2.2], to: [...rim(V, 121, -1), 2.7], look: [...rim(V, 146, -2.6), 4.2], dur: 4.2, line: 'They hung them up themselves, the night before the launch.' },
+    { from: [...rim(T, 74, -1.4), 1.5], to: [...rim(T, 60, -2.2), 2.6], look: [T.c - 2.4, T.r - 0.6, 3.8], dur: 4, line: 'The heart of the ship belongs up here.' },
+    { from: [31.6, 45, 2.4], to: [29, 44.8, 2.8], look: [25.4, 42, 2.4], dur: 6.4, line: 'Tonight it is down in the tram station.' },
+  ],
   heron: { head: HERON, deep: DEEP, lantern: LANTERN, light: LANTERN_FOOT + 10.2 },
   built: layout(0),
   gates: GATES,

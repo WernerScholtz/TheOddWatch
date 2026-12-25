@@ -2,14 +2,32 @@
 
 **The new maps are the game now.** A new game starts on the Long dock, and every sector opens on its new map: The coil,
 Casting line, Three domes, Corner of Main, Window well, The burrows. Hourglass and Crew quarters (commons) and Broken deck
-(xenocrypt) are there to choose on the deck plan. The original maps come last in each list, as extras. The atrium is the only
-sector without a new map, because the brief said to keep it. Which map leads is the order of `SPECS` in
-`src/game/maps/index.ts`.
+(xenocrypt) are there to choose on the deck plan. The atrium has a new map as well now, Lantern hill, the finale on the ship.
+The original maps come last in each list, as extras. Which map leads is the order of `SPECS` in `src/game/maps/index.ts`.
 
 Every sector you hold (or all of them, with the showcase switch) shows its maps on the deck plan. Straight to one map,
 from the console: `__XENOCRYPT.deployToMap('dock')`.
 
 `F` reads the notes that lie about: four or five per map. `M` is the large map.
+
+## Lantern hill: start here
+
+The end of the story on the ship, and by far the largest map: a town on a hill in a lake, under a glass sky. It is a siege in
+four acts, and you lose the first three on purpose.
+
+1. **The far shore.** The heart of the ship stands on a wagon in the tram station. Two waves. The second cannot be won: it goes quiet, then all of them come. Hold them off until the wagon has steam, and go with it over the causeway.
+2. **The lower town.** The gate is shut, so they come round by the goods yard, the gardens and the quay. When it falls you run up the market steps and open the sluices.
+3. **The upper town.** The lake stands in the streets below. Now they walk on the aqueducts, and something in the water has noticed all the noise.
+4. **The square on top.** There is nowhere further up. Eight waves in all, three matriarchs in the last one, and then one thing more.
+
+Whatever you built in a part that is given up is paid back in full, so build as if you were going to stay. Losing costs one
+wave, not the hill. Straight to it: `__XENOCRYPT.deployToMap('hill')`, and `__XENOCRYPT.sendWave(4)` jumps to a wave.
+
+Not sure about:
+
+- Whether it is clear enough that the shore is meant to be lost, or whether you feel cheated the first time.
+- How hard the walk with the wagon is. A person looks round, my bot does not. `STEAM`, `EVERY` and `TOUGH` at the top of `src/game/siege/siege.ts` are the three numbers.
+- Whether the thing in the lake is fair. Its shadow lies on the ground for two seconds before it lands. It crushes the hive as gladly as it does you, so you can use it.
 
 ## New maps
 
@@ -113,7 +131,7 @@ A new player gets a list in Patch's handwriting, taped to the left of the screen
 
 ## What the camera saw
 
-On each new map stands a small grey camera on three legs that nobody ordered. Walk up to it and press `F`. I will not say more than that: start with the Long dock, then Corner of Main, and keep the atrium for last. After the first one the others are on the map, in grey. If you only want to look, open the console on any map and type `__XENOCRYPT.playRecording()`.
+On each new map stands a small grey camera on three legs that nobody ordered. Walk up to it and press `F`. I will not say more than that: start with the Long dock, then Corner of Main, and keep Lantern hill for last. After the first one the others are on the map, in grey. If you only want to look, open the console on any map and type `__XENOCRYPT.playRecording()`.
 
 Not sure about: whether one per map is right, and whether you want to walk round in them instead of watching a film.
 
@@ -125,7 +143,7 @@ This one I cannot judge. My bot has every trap exactly on the path and never los
 
 This is the one I would like you to see most. On each new map something is broken that Patch has wanted to mend for two hundred years, and near it stands a board with a work order (a small sheet on the map). `F` reads it, `E` pays for it. It gets dark, and then the map is there again with the thing in order: Mags's parlour is back on the floor, the night lights are on for all the sleepers, it rains in the domes, Main Street has its picture house, there are candles on the long table. The change stays, and each gives everybody a small advantage.
 
-When all ten are done there is one more order, in the atrium.
+When all ten are done there is one more order, by the lake at the foot of Lantern hill. Do that one at the very end.
 
 To look at them without paying: open the console and type `__XENOCRYPT.setMended('all')`, then deploy to any map from the deck plan.
 
