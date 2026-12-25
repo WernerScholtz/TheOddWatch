@@ -2887,6 +2887,20 @@ export class XenocryptEngine {
     this.grantAward({ title: game === 'goal' ? 'Goal' : game === 'skittles' ? 'Strike' : 'Clean shelf', detail: 'For the morale of the ship', color: '#ffd98a', scrap: 40 });
   }
 
+  /** Shots into the balloons of the parade: a thud, a squeak, and the whole thing nods on its rope. The shot flies on */
+  private balloonHits = 0;
+  private pokeBalloons(from: THREE.Vector3, dir: THREE.Vector3, far: number, power: number): void {
+    for (const b of (this.dungeon as SectorDungeonVisuals).balloons ?? []) {
+      const t = b.hit(from, dir, far);
+      if (t < 0) continue;
+      b.push(dir, power);
+      const at = from.clone().addScaledVector(dir, t);
+      this.sound.playBalloon(at);
+      if (power > 0.5 || Math.random() < 0.15) this.spawnDirectionalBurst(at, dir.clone().negate(), 3, '#e8dcc0', 3.2, 0.8, 5, 0.3);
+      if (++this.balloonHits === 3 && !this.waveActive) this.radio.enqueueOnce(`${this.shift.who}_play_balloon`);
+    }
+  }
+
   /** Living aliens and Patch, as upright capsules that drones and their loads keep out of */
   private listFlightMovers(): FlightMover[] {
     const list = this.flightMovers;
@@ -7394,6 +7408,7 @@ export class XenocryptEngine {
     }
     const end = muzzle.clone().addScaledVector(dir, maxLen);
     this.loose?.shot(muzzle, dir, maxLen, 24 * dt, true);
+    this.pokeBalloons(muzzle, dir, maxLen, 9 * dt);
 
     if (surfaceHit) {
       const touch = this.seen(surfaceHit, dir);
@@ -10571,6 +10586,8 @@ export class XenocryptEngine {
       exposed: (a) => this.exposed(a),
       scatter: (x, y, z, radius, push, byPlayer) => {
         this.loose?.blast(x, y, z, radius, push * 0.8, byPlayer ? 'player' : 'other');
+        const at = new THREE.Vector3(x, y, z);
+        for (const b of (this.dungeon as SectorDungeonVisuals).balloons ?? []) if (b.blast(at, radius * 2.5, 6) > 1) this.sound.playBalloon(at);
         this.life?.startle(x, y, z, 16);
         this.splatterScenery(x, y, z, radius);
       },
@@ -11036,6 +11053,7 @@ export class XenocryptEngine {
       const surfaceHit = stepDist > 0.0001 && !skipOwnWall ? this.raycastWorldSurface(prevPos, stepDir, stepDist + 0.14) : null;
       const impactKind = this.getProjectileImpactKind(p);
       const hex = '#' + p.color.getHexString();
+      if (p.fromPlayer && !p.isFlame) this.pokeBalloons(prevPos, stepDir, surfaceHit ? surfaceHit.distance : stepDist, THREE.MathUtils.clamp(p.damage * 0.03, 0.7, 4));
       if (p.fromPlayer && !p.isFlame) this.loose?.shot(prevPos, stepDir, surfaceHit ? surfaceHit.distance : stepDist, THREE.MathUtils.clamp(p.damage * 0.12, 2.5, 9));
 
       let remove = p.life >= p.maxLife;

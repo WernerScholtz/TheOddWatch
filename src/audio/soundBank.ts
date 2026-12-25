@@ -51,6 +51,7 @@ const TAKES: Partial<Record<SoundName, number>> = {
   hit_china: 3,
   hit_plastic: 3,
   hit_soft: 3,
+  hit_balloon: 3,
   hit_paper: 3,
   hit_leaf: 3,
   hit_flesh: 4,

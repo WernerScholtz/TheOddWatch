@@ -10,6 +10,8 @@ import { gutter, manhole, tramRail } from '../props/markingsDeck';
 import { childChalk, hopscotch } from '../props/markingsPlay';
 import { bootPrints, brokenGlass, paperLitter, stain } from '../props/markingsWear';
 import { companyCamera, umbrellaStand, forgottenCamera } from '../props/office';
+import type { AirBody } from '../balloons';
+import { AIR, bigCat, bigDuck, bigHorse, bigMoon, bigPatch, paradeKnot, paradePoster, paradePump } from '../props/parade';
 import { broom, label, longDuster, sweptHeap, wetFloorSign } from '../props/patch';
 import { almostRightRepair } from '../props/patchNook';
 import { crewMug, doubleBass, drumKit, eddoTrumpet, guitar, louMenuBoard, paperRocket, personalBit, pimDrawing } from '../props/people';
@@ -384,7 +386,7 @@ function overhead(stage: Stage): void {
   cross(60.6, 21.6, -20, 11.6, bulbString(44, 3.2, 1, false, 0.1));
   // Station street
   cross(64.4, 30.8, 2, 8.6, lanternString(36, 2, 3));
-  cross(63.6, 36.2, 0, 9, bulbString(35, 2.4, 4, false, 0.1));
+  cross(63.6, 41, 0, 9, bulbString(35, 2.4, 4, false, 0.1));
   cross(64, 45.6, -4, 8.4, bunting(38, 2, 6));
   cross(66, 53, -3, 9.2, lanternString(38, 2.2, 5));
   cross(65.6, 60, 4, 8.6, bulbString(36, 2.4, 2, false, 0.3));
@@ -398,6 +400,38 @@ function overhead(stage: Stage): void {
   }
   // Work lamps on wires in the alleys
   for (const [c, r, yaw] of [[27.4, 25.6, 0], [28.6, 20, 0], [46, 24.4, 20], [52, 28.6, 70], [51, 47, 90], [56, 46.6, 90]] as const) cross(c, r, yaw, 5.4, spanLamp(13, 0.5));
+}
+
+/**
+ * The parade of the last Saturday, still tied to the roofs and the islands. They pull at their ropes, and pull harder
+ * as long as there is shooting. The cat looks at the tram all day: the real one lies on the roof of it.
+ */
+function parade(stage: Stage): void {
+  const fly = (col: number, row: number, yaw: number, foot: number, up: number, k: number, model: Parameters<Spot['put']>[0], air: (up: number) => AirBody, glow: Array<[number, number, number]>): void => void stage.spot(col, row, yaw, (s) => {
+    const { x: wx, y: deck, z: wz } = s.world(0, 0, 0);
+    stage.keepSeen.push({ x: wx, z: wz, r: 8.5, high: 'only' });
+    s.actor(model, 0, 0, 0, (g, t, _dt, view) => {
+      const pull = 1 + view.alert * 0.7;
+      g.rotation.x = (Math.sin(t * 0.31 + k * 2.1) * 0.035 + Math.sin(t * 0.83 + k) * 0.012) * pull;
+      g.rotation.z = (Math.sin(t * 0.27 + k * 1.3) * 0.04 + Math.sin(t * 0.71 + k * 3) * 0.012) * pull;
+      g.rotation.y = Math.sin(t * 0.17 + k) * 0.07;
+      g.position.y = Math.sin(t * 0.43 + k * 1.9) * 0.08;
+    }, { abs: foot, over: true, air: air(up) });
+    for (const [x, y, z] of glow) s.light(x, foot + up + y - deck, z, 0xffd6a0, 3.2, 11);
+  });
+  const knot = (col: number, row: number, foot: number): void => void stage.spot(col, row).put(paradeKnot(), 0, 0, 0, { abs: foot, solid: false });
+  fly(22, 11, -4, 5, 6.2, 1, bigDuck(6.2), AIR.duck, [[1, -3.6, 4.6], [-1, -3.6, -4.6], [6, 1, 4]]);
+  fly(37.5, 13.8, -5, 1.75, 9.6, 2, bigCat(9.6), AIR.cat, [[1, -4, 6], [-1, -4, -6]]);
+  fly(66, 50.6, 90, 5, 6, 3, bigHorse(6), AIR.horse, [[1, -3.4, 4], [2, -3.4, -4], [6.4, 1.4, 1]]);
+  fly(63.3, 36.5, 180, 1.75, 8.6, 5, bigPatch(8.6), AIR.patch, [[2.4, -3, 6.4], [-2.6, -3, 6.4], [0, 0, -6]]);
+  // This one got away
+  fly(56.4, 19.4, 80, 6.6, 9, 4, bigMoon(9), AIR.moon, [[3.4, 0.6, 2.4], [3.4, -1, -2.4]]);
+  knot(22, 11, 5);
+  knot(66, 50.6, 5);
+  stage.wall(21.4, 18.4, 3, (w) => {
+    w.put(paradePoster(), 0.4, 0.42, 4).put(paradePump(), 2, 0.7, -8);
+    w.note('corner_parade', 1.25, 0.95, { y: 0.02 });
+  });
 }
 
 /** What stands between two shop doors */
@@ -452,6 +486,7 @@ export const corner: Dressing = {
     alleys(stage);
     trouble(stage);
     overhead(stage);
+    parade(stage);
     stage.wall(57.4, 24.4, 1, (w) => w.put(companyCamera(), 0, 0.3, 0, { y: 4.2, solid: false }).put(lullabySpeaker('small'), 1.6, 0.3, 0, { y: 4, solid: false }));
     stage.wall(24, 18.2, 1.2, (w) => w.put(pimDrawing(1), 0, 0.3, 0, { y: 1.5, solid: false }).note('corner_saturday', 0, 0.3, { wall: true, y: 1.6 }));
     stage.wall(57.6, 32.6, 1.2, (w) => w.put(louMenuBoard(2), 0, 0.3, 0, { y: 1.5, solid: false }));

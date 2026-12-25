@@ -110,7 +110,7 @@ export function furnishFloor(stage: Stage, floor: OpenFloor, gates: Array<{ x: n
     if (stage.reel) keep.push({ x: stage.reel.middle.x, z: stage.reel.middle.z, r: KEEP_REEL });
     for (const g of stage.guests) keep.push({ x: g.x, z: g.z, r: KEEP_PROP });
   }
-  keep.push(...stage.keepSeen);
+  keep.push(...stage.keepSeen.filter((k) => k.high !== 'only'));
   const hive = (x: number, z: number): number => Math.min(...gates.map((g) => Math.hypot(g.x - x, g.z - z)));
   const fits = (where: Island['where'], x: number, z: number): boolean =>
     where === 'hive' ? hive(x, z) < HIVE_REACH : where === 'core' ? Math.hypot(x - cx, z - cz) < CORE_REACH : hive(x, z) > KEEP_GATE + 4;

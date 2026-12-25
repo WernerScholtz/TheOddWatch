@@ -8,7 +8,8 @@ export const corner: CrewNote[] = [
     from: 'The shopkeepers of Main and Station Street',
     body: `Everything must go. (To bed.)
 
-Six o'clock: Crumbs gives away the last of the bread.
+Five o'clock: the parade. Hold on to the moon this time.
+Six: Crumbs gives away the last of the bread.
 Eight: Eddo and the Second Trumpets on the bandstand.
 Ten: the cinema shows the one with the horse. Again. You voted.
 Midnight: we switch off the lights together.
@@ -52,5 +53,16 @@ Last seen: near the tram.
 Value: a lot.
 
 Office use only: LOOKED UNDER THE TRAM. LOOKED IN THE TRAM. NO CAT. STILL LOOKING. PATCH`,
+  },
+  {
+    id: 'corner_parade',
+    kind: 'sticky',
+    title: 'The pump book',
+    from: 'PATCH',
+    body: `Duck: Sundays. Four hours, with the hair dryer.
+Cat: Mondays. It is Pim's, made large, so that the small one sees it and comes home. It looks at the tram all day. I do not know why.
+Horse, front: Wednesdays. Horse, back: still a pile of sheets.
+Moon: does not need me. It let go.
+Robot: Thursdays. They said it was a surprise. It was. I have been surprised every Thursday for two hundred years.`,
   },
 ];

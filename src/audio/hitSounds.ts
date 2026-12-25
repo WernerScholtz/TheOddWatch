@@ -71,6 +71,15 @@ export const HIT_RECIPES = {
       burst(t, { at: 0.004, attack: 0.004, lo: 900, hi: 4200, decay: 0.018, level: 0.16 });
     }),
 
+  /** A sheet blown up to the size of a tram: a drum with a very slack skin, and the seam that squeaks shut */
+  hit_balloon: (sr: number, rng: Rng): Take =>
+    hit(sr, rng, 0.6, 0.2, (t) => {
+      struck(t, { at: 0, lo: 95, hi: 620, modes: 6, decay: 0.05, level: 1 });
+      burst(t, { at: 0, attack: 0.001, lo: 130, hi: 900, decay: 0.03, level: 0.7 });
+      const f = between(rng, 1100, 1700);
+      for (let i = 0; i < 5; i++) burst(t, { at: 0.07 + i * 0.026, attack: 0.006, lo: f * (1 + i * 0.05), hi: f * (1.16 + i * 0.05), decay: 0.012, level: 0.16 * (1 - i / 6) });
+    }),
+
   hit_paper: (sr: number, rng: Rng): Take =>
     hit(sr, rng, 0.25, 0.5, (t) => {
       burst(t, { at: 0, lo: 1100, hi: 6500, decay: 0.009, level: 0.8 });

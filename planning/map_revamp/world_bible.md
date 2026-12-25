@@ -188,3 +188,11 @@ In the game now, year 212, Patch can finish the list (`src/game/mending.ts`). Ea
 - **The whale** over the lake is all of them together. It swims round the towers of berths in a minute and a half, near enough to the walk to look it in the eye. A shoal goes round over the core.
 - They sway, and they shiver as long as there is shooting (`view.alert`).
 - **The giraffe** of ward 8 belongs to the one of plush that was too large on the Long dock: berth 22,107, aged four, on Fridays. Patch dusts the real one the same day. One note (`nautilus_dreams`).
+
+## Corner of Main, second visit
+
+- Down on the street there was a story at every door, and above it only strings of lamps. Now the parade of the last Saturday (year 12, five o'clock) still flies over both streets. Everything new is in `src/world/props/parade.ts` (`--bench parade`), placed by `parade` in `src/world/dressing/corner.ts`.
+- **Five balloons**, seven to twelve metres long, sewn from bed sheets in the tailor's back room: a duck with a bow tie, Pim's lost tin cat made large so that the small one would see it and come home, the front half of the horse from the film (back half: next year), the moon in a night cap, which got away and still trails its rope over the square, and the robot, as Pim drew him.
+- The large cat looks at the tram all day. The small one lies on the roof of the tram. Patch does not know why.
+- **The pump** and the order of the parade stand by the wall on the south side of Main. Patch has pumped them up again every week for two hundred years, with the hair dryer from the barber's: Sundays the duck, Thursdays himself. One note (`corner_parade`).
+

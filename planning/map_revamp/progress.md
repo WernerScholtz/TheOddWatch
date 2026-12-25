@@ -287,3 +287,11 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - The walls were full of sleepers and the air was empty. Everything new is in `src/world/props/dreams.ts` (`--bench dreams`), placed by `dreams` in `src/world/dressing/nautilus.ts`: a lamp in every ward that draws in lines of light what its people dream, a whale round the towers in the lake, a shoal over the core. What it means is in `world_bible.md`.
 - The dreams are actors that sway and shiver while a wave runs. The path of the whale (`swim`) is a long loop in tiles and degrees round the core; it was tested against the ground plan so that it never touches a wall, a tower or the pod rail. Test it again if the lake changes.
 - 120 to 220 fps in the pictures, routes 203, 206 and 274 m not blocked, interface check clean, 6 notes.
+
+## Corner of Main, second visit
+
+- The parade over both streets: five balloons in `src/world/props/parade.ts` (`--bench parade`), placed by `parade` in `src/world/dressing/corner.ts`. What it means is in `world_bible.md`. They are tied to roofs and islands, so they cost no floor.
+- **Things full of air**: give an actor `air: { up, balls }` and it nods on its rope and quivers when it is shot (`src/world/balloons.ts`, `pokeBalloons` in the engine, sound `hit_balloon`). The shot flies on, so nothing depends on it. A balloon is built round its knot, `up` metres below its middle.
+- `stage.keepSeen` with `high: 'only'` keeps the lamps of the sky and truss ceilings away from something that hangs, and lets scenes stand below it.
+- 125 to 250 fps in the pictures, routes 211 to 221 m not blocked, interface check clean, 5 notes, 2 of 700 places hide the camera.
+

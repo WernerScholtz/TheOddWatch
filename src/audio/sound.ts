@@ -1119,6 +1119,13 @@ export class SoundEngine {
     this.playTake(name, sp, level, { rate: 0.92 + Math.random() * 0.16 });
   }
 
+  /** A shot into something full of air */
+  public playBalloon(pos: AudioPos): void {
+    const sp = this.getSpatial(pos, 0.18, 14, 70);
+    if (sp.skip || !this.canPlay('hit_balloon', 70)) return;
+    this.playTake('hit_balloon', sp, 0.42, { rate: 0.88 + Math.random() * 0.2 });
+  }
+
   /** Pigeons, sparrows, mice and what lives in the resin */
   public playSmall(kind: SmallSound, pos: AudioPos, level: number): void {
     const sp = this.getSpatial(pos, 0.14, 8, 40);

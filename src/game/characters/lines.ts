@@ -302,6 +302,10 @@ const PLAY: Record<string, RadioLine[]> = {
   hunter_play_skittles: [['hunter', 'They stood in a row and waited. What did they do wrong?'], ['patch', 'Nothing! It is a game.', 'happy'], ['hunter', 'Then I am sorry. Stand them up. I will do it again.']],
   hunter_play_tins: [['hunter', 'I have killed the small shining ones.'], ['solaris', 'It is very proud. I did not have the heart.']],
   hunter_play_goal: [['hunter', 'The round one ran between the orange ones. I chased it. Is that good?'], ['patch', 'That is as good as it gets.', 'happy']],
+  patch_play_balloon: [['patch', 'Careful! That one took four hours to pump.', 'hit'], ['solaris', 'You have shot the parade.'], ['patch', 'It is all right. I have tape.', 'idle']],
+  mags_play_balloon: [['mags', 'It had it coming. It was looking at me.'], ['solaris', 'It is a balloon, Mags.'], ['mags', 'Then it will not mind.']],
+  oona_play_balloon: [['oona', 'Hm. Good seam. That is one of mine.'], ['patch', 'It held!', 'happy'], ['oona', 'Of course it held.']],
+  hunter_play_balloon: [['hunter', 'It is very large and it does not run away. Is it ill?'], ['patch', 'It is full of air.', 'idle'], ['hunter', 'Ah. A chief.']],
   play_own: [['patch', 'Solaris. One of them scored.', 'hit'], ['solaris', 'I saw. We never speak of this.']],
 };
 

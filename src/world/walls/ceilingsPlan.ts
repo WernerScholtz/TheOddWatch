@@ -516,7 +516,7 @@ export class Overlay {
   triangles = 0;
 
   constructor(
-    private readonly stage: Stage,
+    readonly stage: Stage,
     readonly y: number
   ) {
     this.spot = new Spot(stage, new THREE.Matrix4(), 0);

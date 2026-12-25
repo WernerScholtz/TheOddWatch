@@ -5,6 +5,7 @@ import { seededRandom } from '../kit';
 import type { NoteSpot } from '../noteSpots';
 import { LIFE, type LifeName, type LifePart } from '../props/creatures';
 import type { LooseKind } from '../props/looseKinds';
+import { type AirBody, Balloon } from '../balloons';
 import { Rain, type RainPlace } from '../rain';
 import type { Obstacle, SectorTerrain } from '../terrain';
 import type { LifePlan, LifeSet } from './lifeSet';
@@ -78,6 +79,8 @@ export interface ReelPlace {
 export interface Actor {
   object: THREE.Object3D;
   update: (object: THREE.Object3D, t: number, dt: number, stage: ActorView) => void;
+  /** Full of air: nods when it is shot */
+  balloon?: Balloon;
 }
 
 /** What a moving part may react to */
@@ -154,10 +157,10 @@ export class Spot {
   }
 
   /** A model that moves. Keep these few: each one is a draw call of its own. */
-  actor(model: Model, x: number, z: number, yaw: number, update: Actor['update'], opts: PutOptions = {}): this {
+  actor(model: Model, x: number, z: number, yaw: number, update: Actor['update'], opts: PutOptions & { air?: AirBody } = {}): this {
     const m = this.matrix(x, z, yaw, opts);
     const low = this.floor ?? this.stage.deckAt(...this.xz(x, z));
-    this.stage.addActor(model, m, update, { solid: opts.solid ?? false, over: opts.over ?? (this.room < 0 && m.elements[13] - low > OVERHEAD) });
+    this.stage.addActor(model, m, update, { solid: opts.solid ?? false, over: opts.over ?? (this.room < 0 && m.elements[13] - low > OVERHEAD), air: opts.air });
     return this;
   }
 
@@ -394,11 +397,11 @@ export class Stage {
 
   private readonly chunks = new Map<string, { batch: BatchName; over: boolean; data: MeshData }>();
   private readonly prints: PrintRef[] = [];
-  private readonly pendingActors: Array<{ model: Model; m: THREE.Matrix4; update: Actor['update']; over: boolean; name?: string }> = [];
+  private readonly pendingActors: Array<{ model: Model; m: THREE.Matrix4; update: Actor['update']; over: boolean; name?: string; air?: AirBody }> = [];
   /** Things the game itself moves about, by name; there once the stage is finished */
   readonly puppets = new Map<string, THREE.Group>();
-  /** Places on the open floor that want to be seen: no scene is put over them. `high`: nor a lamp hung in front of what is up there */
-  readonly keepSeen: Array<{ x: number; z: number; r: number; high?: boolean }> = [];
+  /** Places on the open floor that want to be seen: no scene is put over them. `high`: nor a lamp hung in front of what is up there; 'only': no lamp, but a scene below it is fine */
+  readonly keepSeen: Array<{ x: number; z: number; r: number; high?: boolean | 'only' }> = [];
   /** Where the others stand when there is a party, and which way they look */
   readonly guests: Array<{ x: number; y: number; z: number; yaw: number }> = [];
   /** The camera nobody ordered, if the map has one */
@@ -486,10 +489,10 @@ export class Stage {
   }
 
   /** Moving things are drawn on their own and never block the way. `over`: hidden on the large map, like the ceiling */
-  addActor(model: Model, m: THREE.Matrix4, update: Actor['update'], opts: { solid: boolean; over: boolean }): void {
+  addActor(model: Model, m: THREE.Matrix4, update: Actor['update'], opts: { solid: boolean; over: boolean; air?: AirBody }): void {
     if (opts.solid) this.takeSolids(model, m, false);
     this.takeLights(model, m);
-    this.pendingActors.push({ model, m, update, over: opts.over });
+    this.pendingActors.push({ model, m, update, over: opts.over, air: opts.air });
     for (const p of model.prints) this.usePrint(p);
   }
 
@@ -727,7 +730,7 @@ export class Stage {
       holder.add(root);
       (a.over ? this.overhead : this.group).add(holder);
       if (a.name) this.puppets.set(a.name, holder);
-      else this.actors.push({ object: root, update: a.update });
+      else this.actors.push({ object: root, update: a.update, balloon: a.air && new Balloon(root, a.air) });
     }
     const view: ActorView = { alert: 0, power: 1, patch: null };
     // What moves is drawn as copies, and wants materials of its own: one that serves both is set up anew at every turn
@@ -742,6 +745,7 @@ export class Stage {
       deckShade,
       loose,
       life,
+      balloons: this.actors.flatMap((a) => a.balloon ?? []),
       report: `${Math.round(triangles / 1000)}k triangles, ${chunks.length} chunks, ${this.actors.length} moving, ${this.obstacles.length} solids, ${this.lights.length} lights, prints ${atlas.size}`,
       update: (t, dt, alert, power, patch) => {
         mats.time.value = t;
@@ -749,7 +753,10 @@ export class Stage {
         view.alert = alert;
         view.power = power;
         view.patch = patch;
-        for (const a of this.actors) a.update(a.object, t, dt, view);
+        for (const a of this.actors) {
+          a.update(a.object, t, dt, view);
+          a.balloon?.settle(dt);
+        }
         rain?.update(t);
       },
     };
@@ -763,6 +770,8 @@ export interface FinishedStage {
   loose: LooseSet | null;
   /** Birds, mice and moths, ready to be moved */
   life: LifeSet | null;
+  /** What is full of air and nods when it is shot */
+  balloons: Balloon[];
   /** Contact shadows of the props on the deck, mapped over the whole floor plan */
   deckShade: THREE.Texture;
   report: string;

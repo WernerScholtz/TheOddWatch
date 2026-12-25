@@ -592,6 +592,7 @@ function hangLamps(over: Overlay, level: Level, opts: SkyOptions, high: number):
   const drop = Math.min(high - 7, Math.max(1.5, high - 10.5));
   let n = 0;
   for (const p of level.spots(opts.lampGap ?? 13, 2.4)) {
+    if (over.stage.keepSeen.some((k) => k.high && Math.hypot(p.x - k.x, p.z - k.z) < k.r)) continue;
     const state: LampState = hash(p.x, p.z) > 0.93 ? 'dead' : hash(p.x, p.z) > 0.84 ? 'faulty' : 'lit';
     if (!level.clear(p.x, p.z, 0.8, drop + 0.4)) continue;
     const d = Math.round(drop * 10) / 10;

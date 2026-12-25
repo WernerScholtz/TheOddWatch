@@ -25,6 +25,7 @@ import { sectorGates } from '../game/spawnGates';
 import { type HiveBreaches, buildHiveBreaches } from './hiveBreach';
 import type { LifeSet } from './stage/lifeSet';
 import { DrawnSurfaces } from './drawnSurfaces';
+import type { Balloon } from './balloons';
 import type { LooseSet } from './stage/looseSet';
 import { buildSectorDressing } from './sectorDressing';
 import { buildSectorLamps } from './sectorLamps';
@@ -43,6 +44,8 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   surfaces: DrawnSurfaces | null;
   /** Birds, mice and moths */
   life: LifeSet | null;
+  /** Full of air, and nods when it is shot */
+  balloons: Balloon[];
   /** Where the crew's notes lie; the texts are in game/notes */
   notes: NoteSpot[];
   /** Where the work order of the big repair stands */
@@ -897,6 +900,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     loose: props?.loose ?? null,
     surfaces: props ? new DrawnSurfaces(props.still, own?.decks ?? {}) : null,
     life: props?.life ?? null,
+    balloons: props?.balloons ?? [],
     wallStandoff: (x, y, z) => {
       const onRoom = architecture.rooms.some((r) => {
         const side = Math.abs((x - r.x) * r.nz - (z - r.z) * r.nx);
