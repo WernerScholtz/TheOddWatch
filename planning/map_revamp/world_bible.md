@@ -99,7 +99,7 @@ For each: what the place was, what it looks like, the one picture people should 
 
 ### Smelter
 
-**Casting line** (`switchback`). A foundry on three terraces above slag. Black iron, firebrick, orange from below, moulds, ladles on rails, chains. *Picture:* a ladle the size of a house stopped mid-pour, the frozen pour still hanging from its lip. Scenes: Oona's bench with a zoo of scrap animals and one she never finished. A canteen on a balcony over the lava with a "do not dip" sign. A weld line on a wall that is neater than all the others. The shift board, with holidays pencilled in for year 340.
+**Casting line** (`switchback`). A foundry on three terraces above slag. Black iron, firebrick, orange from below, moulds, ladles on rails, chains. *Picture:* a ladle the size of a house stopped mid-pour, the frozen pour still hanging from its lip. Scenes: Oona's bench with a zoo of scrap animals and one she never finished. A canteen on a balcony over the lava with a "do not dip" sign. A weld line on a wall that is neater than all the others. The shift board, with holidays pencilled in for year 340. The sign for the arrival hall, WELCOME HOM, hung up to cool over the last run in brass letters as high as a door: the last E is still in its box of sand, and goes up when ladle three is mended.
 
 **Magma Smelter** (`smelter`). Engineering, the turbines and the control room.
 

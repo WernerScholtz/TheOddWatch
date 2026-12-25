@@ -205,3 +205,10 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - 5.0 million triangles, 1308 baked lights. At 1600 x 900 on this Mac 71 to 162 frames a second in the fights, 68 at worst in a wide view from the air. The ground of a later act and the ways over it are worked out beforehand, a few milliseconds a frame (`layAhead` in the engine), so a change of act takes 4 to 20 ms instead of 1 s.
 - What went wrong on the way: a big alien pushed against the foot of a wall stood in a cell of the nav grid whose middle lies on the deck above, and tried to walk through the wall for ever. `footing` and `wayBack` in `pathfinding.ts` look after that now, on every map.
 - Tested: saving and loading between waves, in a wave and on the road; losing in a wave, on the road and at the very end; endless (stays on the square); odd orders; the pad; the camera in all four acts.
+
+## Casting line, second visit
+
+- It was the darkest and barest of the main maps. The three furnaces stood sunk in the deck (`stage.spot` on a solid tile uses deck 0): give an absolute height there. They have peep holes and cracks that glow all round now.
+- `src/world/props/castings.ts` (`--bench castings`): a cooling rail over every run with what was cast that week, flues that burn high up in the walls, and WELCOME HOM in brass over the last run. The E is still in the sand; it hangs once ladle three is mended. There is a note beside it (`switchback_letters`).
+- Lights over the lava (`glow` in the dressing) cost nothing at run time and light the walls a long way up. Worth trying wherever there is a pit of something that shines.
+- `stage.keepSeen` keeps the scenes of the open floor off a place that wants to be seen.

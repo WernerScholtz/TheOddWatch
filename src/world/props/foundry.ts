@@ -104,6 +104,31 @@ export const furnace = prop((m, r: number = 2.6, h: number = 7.4, lit: boolean =
     const a = (i / 6) * TAU + TAU / 12;
     m.tube([[Math.sin(a) * r * 1.3, h * 0.46, Math.cos(a) * r * 1.3], [Math.sin(a) * r * 1.34, h * 0.24, Math.cos(a) * r * 1.34], [Math.sin(a) * r * 0.95, h * 0.18, Math.cos(a) * r * 0.95]], 0.1, OXIDE, { corner: 0.25, sides: 9 });
   }
+  // Peep holes all the way round: whoever looks at a furnace from behind still sees that it is one
+  const holes = Math.max(6, Math.round(r * 2.6));
+  for (let i = 0; i < holes; i++) {
+    const a = ((i + 0.5) / holes) * 360;
+    if (Math.min(a, 360 - a) < 26) continue;
+    const turn = (dx: number, y: number, out: number): V3 => {
+      const k = (a / 360) * TAU;
+      return [Math.sin(k) * out + Math.cos(k) * dx, y, Math.cos(k) * out - Math.sin(k) * dx];
+    };
+    m.box(0.62, 0.74, 0.24, IRON, { at: turn(0, 1.72, r * 0.965), rot: [0, a, 0], bevel: 0.05 });
+    m.box(0.36, 0.46, 0.05, lit || i % 3 === 0 ? HOT : EMBER, { at: turn(0, 1.86, r * 0.965 + 0.12), rot: [0, a, 0], bevel: 0 });
+    for (const x of [-0.08, 0.08]) m.box(0.035, 0.5, 0.04, BLACK, { at: turn(x, 1.84, r * 0.965 + 0.16), rot: [0, a, 0], bevel: 0 });
+    m.light(turn(0, 1.9, r + 0.9), 0xff8a3a, lit ? 1.7 : 1, 5.5);
+  }
+  // The shell glows through where the brick has gone
+  for (let i = 0; i < Math.round(r * 2); i++) {
+    const k = ((i * 137.5) / 360) * TAU;
+    const y0 = h * (0.46 + ((i * 7) % 5) * 0.05);
+    const at = (t: number, off: number): V3 => {
+      const y = y0 + t * h * 0.11;
+      const R = r * (0.96 - ((y - h * 0.42) / (h * 0.4)) * 0.26) + 0.012;
+      return [Math.sin(k + off) * R, y, Math.cos(k + off) * R];
+    };
+    m.tube([at(0, 0), at(0.35, 0.05), at(0.6, 0), at(1, 0.08)], 0.035, EMBER, { sides: 4 });
+  }
   // Mouth
   const z = r * 1.02;
   m.box(1.5, 1.7, 0.5, IRON, { at: [0, 0.5, z - 0.1], bevel: 0.05 });

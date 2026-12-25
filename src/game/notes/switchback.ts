@@ -45,6 +45,21 @@ The last one has no head yet. I could not decide who it should look like.
 There is a robot who holds the lamp for me. He never asks what I am making. He just moves the light to where my hands are going to be.`,
   },
   {
+    id: 'switchback_letters',
+    kind: 'paper',
+    title: 'Job card beside a box of sand',
+    from: 'Oona Marchetti, engineering',
+    when: 'Year 12, last shift',
+    body: `JOB 340-1. Sign for the arrival hall. Brass, one and a half Bashirs high. Eleven letters.
+
+W E L C O M E   H O M: cast, cleaned, hung up to cool.
+E: cast tonight. One that size wants two days in the sand.
+
+It is getting three hundred and twenty-eight years. It will be the best E anybody ever made.
+
+Nobody lifts it early. Nobody tells Tomas that there is no full stop.`,
+  },
+  {
     id: 'switchback_canteen',
     kind: 'paper',
     title: 'Rules of the raft canteen',

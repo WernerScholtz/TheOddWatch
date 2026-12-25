@@ -44,6 +44,7 @@ import { samples as vault } from './vault';
 import { samples as memorial } from './memorial';
 import { samples as egg } from './egg';
 import { samples as foundry } from './foundry';
+import { samples as castings } from './castings';
 import { samples as loads } from './loads';
 import { samples as showdeck } from './showdeck';
 import { samples as well } from './well';
@@ -120,6 +121,7 @@ export const LIBRARIES: Record<string, Library> = {
   boarding: { samples: boarding },
   inlays: { samples: inlays },
   mending: { samples: mending },
+  castings: { samples: castings },
   'hill-works': { samples: hillWorks },
   'hill-town': { samples: hillTown },
   'hill-life': { samples: hillLife },

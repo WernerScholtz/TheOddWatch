@@ -1,5 +1,6 @@
 import { curve } from '../terrainShapes';
 import { observationBench, plaque } from '../props/commandFittings';
+import { CASTINGS, castLetter, castingOnLine, coolingRail, flueVent, letterInSand } from '../props/castings';
 import { brokenFurniture, burstPipe, fallenGirder, rubbleHeap, scorchMark, shellCasings, sparkingCables, tornHull } from '../props/damage';
 import { arrivalBell } from '../props/mending';
 import { anvil, foundrySign, frozenPour, furnace, ingots, ladle, ladleYoke, lavaCanteen, mouldCar, mouldTrack, perfectWeld, pigBed, shiftBoard, tongsRack, weldScreen, workBench } from '../props/foundry';
@@ -128,13 +129,13 @@ function pour(stage: Stage): void {
 
 /** Casting beds down the middle of the terraces, and the track for the mould cars along the edge */
 function track(stage: Stage): void {
-  for (const [c, r, yaw, n, lit] of [[25.6, 10.6, 14, 11, true], [40.6, 8.8, -12, 9, false], [36, 30.4, 6, 11, false], [21, 28.8, 18, 9, true], [33.6, 50.2, 12, 11, true], [19.6, 51, -12, 9, false], [45, 50.4, -10, 9, false]] as const) stage.spot(c, r, yaw).put(pigBed(n, lit, c), 0, 0, 0, { solid: false });
+  for (const [c, r, yaw, n, lit] of [[25.6, 10.6, 14, 11, true], [40.6, 8.8, -12, 9, false], [36, 30.4, 6, 11, false], [21, 28.8, 18, 9, true], [19.6, 51, -12, 9, false], [45, 50.4, -10, 9, false]] as const) stage.spot(c, r, yaw).put(pigBed(n, lit, c), 0, 0, 0, { solid: false });
   for (const [curveOf, side, a, b, n] of [[TOP, 3.3, 0.14, 0.94, 32], [MIDDLE, 3.25, 0.12, 0.9, 30], [BOTTOM, -3.3, 0.08, 0.84, 34]] as const) beside(stage, curveOf, side, a, b, n, (s) => s.put(mouldTrack(3.3), 0, 0, 0, { solid: false }));
 }
 
 /** Three furnaces, and the line of moulds that runs from one to the next along the edge */
 function line(stage: Stage): void {
-  for (const [i, [[c, r], h, yaw]] of PIERS.entries()) stage.spot(c, r, yaw).put(furnace(4.5, h, i !== 1), 0, 0, 0, { solid: false });
+  for (const [i, [[c, r], h, yaw]] of PIERS.entries()) stage.spot(c, r, yaw).put(furnace(4.5, h, i !== 1), 0, 0, 0, { abs: [4.8, 2.4, 0][i], solid: false });
   track(stage);
   beside(stage, TOP, 3.3, 0.2, 0.92, 9, (s, i) => {
     // Gaps for the crane bridge and for the lever of the hanging load
@@ -153,6 +154,50 @@ function line(stage: Stage): void {
     s.put(foundrySign('dip'), -1.6, 2.05, 0, { abs: 3.2, solid: false, over: true });
   });
   stage.spot(33.4, 33.7, 180, (s) => s.put(foundrySign('dip'), 0, 0.1, 0, { y: 1.1, solid: false }).note('switchback_canteen', 1.3, 0.3, { y: 0.03 }));
+}
+
+/**
+ * The cooling line over every run: what was cast that week goes round on it until it can be touched. Over the last one
+ * hangs the sign for the arrival hall, ordered 328 years early. The last letter was poured on the last evening.
+ */
+function coolingLine(stage: Stage): void {
+  const rods = (s: Spot, from: number, to: number): void => void s.cable([[0, from, 0], [0, to, 0]], 0.045, M.steel(0x4a4e50), 0);
+  for (const [run, side, a, b, n, deck, up, seed] of [[TOP, -2.25, 0.2, 0.97, 30, 4.8, 7.6, 0], [MIDDLE, -2.2, 0.06, 0.94, 31, 2.4, 7.4, 3]] as const) {
+    beside(stage, run, side, a, b, n, (s, i) => {
+      s.put(coolingRail(4.5), 0, 0, 0, { abs: deck + up, solid: false, over: true });
+      if (i % 3 === 0) rods(s, up + 0.3, 17);
+      // Nobody has filled up the gaps since
+      if (i % 2 || i % 11 === 6) return;
+      const k = (i >> 1) + seed;
+      s.put(castingOnLine(CASTINGS[(k * 3) % CASTINGS.length], k % 5 === 2, 1.1 + (k % 3) * 0.25), 0, 0, 180 + ((k * 23) % 40) - 20, { abs: deck + up, solid: false, over: true });
+    });
+  }
+  beside(stage, BOTTOM, -0.9, 0.82, 0.34, 23, (s, i) => {
+    s.put(coolingRail(4.5), 0, 0, 0, { abs: 12.2, solid: false, over: true });
+    if (i % 3 === 0) rods(s, 12.5, 20);
+  });
+  const words = 'WELCOME HOME';
+  beside(stage, BOTTOM, -0.9, 0.78, 0.4, words.length, (s, i) => {
+    if (words[i] === ' ' || (i === words.length - 1 && !stage.mended)) return;
+    s.put(castLetter(words[i], 2.7, 1.4 + (i % 2) * 0.12), 0, 0, ((i * 7) % 9) - 4, { abs: 12.2, solid: false, over: true });
+  });
+  // The E wants two days in the sand
+  stage.spot(33.4, 50, 96, (s) => {
+    s.put(letterInSand('E', 2.7, !stage.mended), 0, 0, 0, { solid: false }).note('switchback_letters', 2.3, 0.4, { y: 0.03 });
+    const { x, z } = s.world(0, 0, 0);
+    stage.keepSeen.push({ x, z, r: 6 });
+  });
+}
+
+/** The metal lights the walls over it, a long way up */
+function glow(stage: Stage): void {
+  const pools = [[...curve([[12, 20.8], [18, 21], [32, 18.6], [42, 19.4]])], [...curve([[20, 40.6], [32, 40.4], [44, 39.8], [59, 41]])]];
+  for (const [i, pool] of pools.entries()) for (const side of [-4.6, 0, 4.6]) beside(stage, pool, side, 0.02, 0.98, i ? 9 : 8, (s) => s.light(0, 2.4, 0, 0xff7430, side ? 4 : 2.2, 17));
+  let n = 0;
+  stage.eachWall((b, w) => {
+    if (b.w < 2.6 || b.hive < 9 || b.topY < b.baseY + 13 || b.taken.some(([y0, y1]) => y0 < b.baseY + 13 && y1 > b.baseY + 7.6)) return;
+    if (n++ % 5 === 2) w.put(flueVent(2.2, 1.4), 0, 0.3, 0, { y: 8.6, solid: false });
+  });
 }
 
 function works(stage: Stage): void {
@@ -251,6 +296,8 @@ export const switchback: Dressing = {
     upstairsWindows(stage, UP, 0.34);
     pour(stage);
     line(stage);
+    coolingLine(stage);
+    glow(stage);
     works(stage);
     lamps(stage);
     const over = trussCeiling(stage, { paint: 0x2e2a28, roof: 0x221e1e, glow: 0xffb060, rooflights: 0.02, hoists: 3, signs: ['Ladle three', 'Casting line', 'Mind the metal'], foundry: true });
