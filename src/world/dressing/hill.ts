@@ -1,7 +1,7 @@
 import { BLOCKS, BREAK, GATES, HOUSES, type HouseRow, LANTERN, LANTERN_FOOT, NORTH_AQUEDUCT, SOUTH_AQUEDUCT, T, TOWERS, U, V, rim } from '../../game/maps/hill';
 import { gateYaw } from '../../game/siege/ground';
 import type { Pt } from '../terrainShapes';
-import { aqueductBay, farHouse, greatLantern, houseRoof, towerCap } from '../props/hillTown';
+import { QUAY_KINDS, aqueductBay, farHouse, greatLantern, houseRoof, quayWall, towerCap } from '../props/hillTown';
 import { causewaySpan, gateFrame, gateLeaf, heartWagon, lanternLine, parapet, parapetPost, sluiceWheel, wagonWheel } from '../props/hillWorks';
 import { ledges } from '../stage/ledges';
 import type { Stage, WallBay } from '../stage/stage';
@@ -123,6 +123,20 @@ function aqueducts(stage: Stage): void {
   }
 }
 
+/** Boathouses, landings and windows on the lake side of the far shore. Every fourth has a lamp over it. */
+function quays(stage: Stage, where: (b: WallBay) => boolean): void {
+  let last = -1;
+  let k = 0;
+  stage.eachWall((b, spot) => {
+    if (!where(b)) return;
+    let kind = Math.floor(stage.rnd() * QUAY_KINDS);
+    if (kind === last) kind = (kind + 1) % QUAY_KINDS;
+    last = kind;
+    spot.put(quayWall(Math.round(b.w * 5) / 5, kind, Math.floor(stage.rnd() * 3)), 0, 0, 0, { abs: 0, solid: false });
+    if (k++ % 4 === 0) spot.light(0, 5.4 - b.baseY, 1.6, 0xffb468, 3.4, 13);
+  }, 6.4);
+}
+
 /** The town on the other side of the water: three rows of houses up to the glass, dark until everybody comes home */
 function farTown(stage: Stage): void {
   const rnd = stage.rnd;
@@ -186,6 +200,7 @@ export const hill: Dressing = {
     freightWalls(stage, { where: (b) => landing(b, 236, 318), words: ['LAKE FERRY', 'CARP', 'PAPER'], catwalks: false });
     greenhouseWalls(stage, { where: (b) => landing(b, 318, 50) });
     officerWalls(stage, { where: (b) => landing(b, 50, 140), galleries: 0 });
+    quays(stage, (b) => low(b) && !b.footed && where(b).hill >= 24);
     works(stage);
     railings(stage);
     roofs(stage);

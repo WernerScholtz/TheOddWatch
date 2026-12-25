@@ -144,6 +144,79 @@ export const towerCap = prop((m, r: number = 4.8, seed: number = 1) => {
   m.lantern([0, 1.4, 0], 7, 20);
 });
 
+/** What stands on the lake side of the wall round the water, bay by bay */
+export const QUAY_KINDS = 6;
+
+/**
+ * Wall of the far shore as seen from the hill, `w` wide, from 3 m under y = 0 up to 8 m. `kind`: 0 a boathouse with its
+ * doors shut, 1 one that stands open, 2 bricked up, 3 a window somebody lives behind, 4 a drain, 5 a landing with steps.
+ */
+export const quayWall = prop((m, w: number, kind: number = 0, seed: number = 0) => {
+  const rnd = dice(seed * 13 + kind);
+  const wet = M.stone(0x2e342a, { rough: 0.55 });
+  const brick = M.stone(blend(0x5a4c40, 0x4a4a48, rnd()), { rough: 0.85 });
+  const [half, spring] = [Math.min(2, w * 0.31), kind === 3 ? 3.6 : 2.6];
+  const top = spring + half;
+  m.box(w + 0.12, 11.1, 0.3, brick, { at: [0, -3, -0.12], bevel: 0 });
+  m.box(w + 0.16, 1.9, 0.5, wet, { at: [0, -3.4, 0.2], bevel: 0.06 });
+  m.box(w + 0.16, 0.22, 0.62, STONE_DARK, { at: [0, -1.5, 0.16], bevel: 0.05 });
+  m.box(w + 0.16, 0.3, 0.42, STONE, { at: [0, 6.7, 0.14], bevel: 0.05 });
+  m.box(w + 0.16, 0.24, 0.72, STONE_PALE, { at: [0, 7.8, 0.1], bevel: 0.05 });
+  for (let i = 0, n = Math.round(w / 0.8); i < n; i++) m.box(0.26, 0.42, 0.3, STONE_DARK, { at: [((i + 0.5) / n - 0.5) * w, 7.4, 0.2], bevel: 0.03 });
+  // A buttress where two bays meet
+  m.box(0.86, 8.2, 0.5, STONE, { at: [-w / 2, -1.5, 0.2], bevel: 0.07 });
+  m.box(1.06, 0.3, 0.68, STONE_PALE, { at: [-w / 2, 6.66, 0.2], bevel: 0.05 });
+  // The arch
+  const low = kind === 3 ? 1.6 : -1.5;
+  const hole: V2[] = [[-half, low], [half, low]];
+  for (let i = 0; i <= 12; i++) hole.push([Math.cos((i / 12) * Math.PI) * half, spring + Math.sin((i / 12) * Math.PI) * half]);
+  const back = kind === 2 ? M.stone(0x6a4a3a, { rough: 0.9 }) : kind === 3 ? M.glow(0xffa850, 0.42) : M.paint(0x07090c, { rough: 0.95 });
+  m.plate(hole, 0.05, back, { at: [0, 0, 0.05], bevel: 0 });
+  for (const x of [-half - 0.14, half + 0.14]) for (let y = low, i = 0; y < spring - 0.1; y += 0.62, i++) m.box(i % 2 ? 0.44 : 0.6, 0.58, 0.24, i % 3 ? STONE : STONE_PALE, { at: [x, y, 0.16], bevel: 0.04 });
+  const stones = 9;
+  for (let i = 0; i < stones; i++) {
+    const a = ((i + 0.5) / stones) * Math.PI;
+    const key = i === (stones - 1) / 2;
+    m.box((Math.PI * (half + 0.2)) / stones - 0.03, key ? 0.72 : 0.5, key ? 0.34 : 0.26, key ? STONE_PALE : i % 2 ? STONE : STONE_DARK, {
+      at: [Math.cos(a) * (half + 0.2), spring + Math.sin(a) * (half + 0.2), 0.17], rot: [0, 0, a / RAD - 90], mid: true, bevel: 0.04,
+    });
+  }
+  if (kind === 0 || kind === 1) {
+    // Two doors of planks, or one of them and the dark behind it
+    const paint = M.wood(pick([0x24443f, 0x6a2a20, 0x4a3a28, 0x24374c], rnd()), { wear: 0.6 });
+    for (const s of kind ? [1] : [-1, 1]) {
+      const n = 5;
+      for (let i = 0; i < n; i++) {
+        const x = s * ((i + 0.5) / n) * (half - 0.06);
+        const h = spring + Math.sqrt(Math.max(0, half * half - x * x)) - 0.1 + 1.3;
+        m.box(half / n - 0.03, h, 0.07, paint, { at: [x, -1.3, 0.14], bevel: 0.01 });
+      }
+      for (const y of [-0.4, 1.9]) m.box(half - 0.1, 0.16, 0.05, IRON, { at: [s * half * 0.5, y, 0.2], bevel: 0.01 });
+    }
+    m.tube([[-half - 0.5, 0.2, 0.34], [half + 0.5, 0.2, 0.34]], 0.03, IRON, { sides: 6 });
+  } else if (kind === 2) {
+    for (let y = -1.2; y < top - 0.4; y += 0.5) m.box(Math.max(0.6, 2 * Math.sqrt(Math.max(0, half * half - Math.max(0, y + 0.25 - spring) ** 2)) - 0.1), 0.045, 0.02, STONE_DARK, { at: [(rnd() - 0.5) * 0.1, y, 0.1], bevel: 0 });
+    m.lathe([[0.2, -0.03], [0.26, 0], [0.2, 0.03]], IRON, { at: [0, 0.4, 0.3], rot: AXIS.z, sides: 14 });
+  } else if (kind === 3) {
+    for (const x of [-half * 0.5, 0, half * 0.5]) m.box(0.07, top - low, 0.06, TIMBER, { at: [x, low, 0.12], bevel: 0.01 });
+    for (const y of [low, spring - 0.4, spring + half * 0.45]) m.box(half * 2, 0.08, 0.07, TIMBER, { at: [0, y, 0.12], bevel: 0.01 });
+    m.box(half * 2 + 0.7, 0.16, 0.56, STONE_PALE, { at: [0, low - 0.16, 0.3], bevel: 0.04 });
+    m.box(half * 1.5, 0.34, 0.34, TIMBER, { at: [0, low, 0.4], bevel: 0.03 });
+    for (let i = 0; i < 6; i++) m.ball(0.17 + rnd() * 0.1, M.leaf(pick([0x3c5630, 0x4a6a34, 0x8a3a28], rnd())), { at: [(i / 5 - 0.5) * half * 1.3, low + 0.42, 0.42], sides: 7 });
+  } else if (kind === 4) {
+    for (let i = 0; i < 7; i++) m.tube([[(i / 6 - 0.5) * half * 1.8, -1.6, 0.2], [(i / 6 - 0.5) * half * 1.8, spring + half * 0.7, 0.2]], 0.045, IRON, { sides: 6 });
+    for (const y of [-0.4, spring]) m.box(half * 2, 0.09, 0.08, IRON, { at: [0, y, 0.2], bevel: 0.01 });
+  } else {
+    for (let i = 0; i < 6; i++) m.box(half * 1.9, 0.24, 1.9 - i * 0.28, i % 2 ? STONE : STONE_DARK, { at: [0, -2.8 + i * 0.24, 0.9 - i * 0.14], bevel: 0.03 });
+    for (const s of [-1, 1]) m.tube([[s * half * 0.9, -1.4, 0.4], [s * half * 0.9, -0.3, 0.4], [s * half * 0.9, -1.3, 1.6], [s * half * 0.9, -2.8, 1.7]], 0.035, IRON, { sides: 6 });
+  }
+  // Green things that came down over the edge
+  for (let i = 0, n = Math.floor(rnd() * 4); i < n; i++) {
+    const len = 1 + rnd() * 3;
+    m.sheet(0.5 + rnd() * 0.9, len, M.leaf(pick([0x2f4a2a, 0x3c5630, 0x284026], rnd())), { at: [(rnd() - 0.5) * w * 0.9, 7.9 - len, 0.5] });
+  }
+});
+
 /** One bay of an aqueduct, `l` metres along Z and `w` across: a trough of stone on an arch, walked on at y = 0; `pier` metres of leg under its near end */
 export const aqueductBay = prop((m, l: number, w: number, pier: number, seed: number = 1) => {
   const rnd = dice(seed);
@@ -243,6 +316,7 @@ export const samples = (): Samples => ({
   'far house, tall': farHouse(6, 3, 5),
   'tower cap': { width: 13, build: (s) => void s.put(towerCap(4.8), 0, 0, 0, { y: 1.4 }) },
   aqueduct: { width: 12, build: (s) => void s.put(aqueductBay(8, 5, 9), 0, 0, 60, { y: 9 }).put(aqueductBay(8, 5, 9, 2), 8 * Math.sin(60 * RAD), 8 * Math.cos(60 * RAD), 60, { y: 9 }) },
+  'quay walls': { width: 40, build: (s) => void [0, 1, 2, 3, 4, 5].forEach((k) => s.put(quayWall(6.4, k, 1), (k - 2.5) * 6.4, 0, 0, { y: 3 })) },
   'great lantern': { width: 10, build: (s) => void s.put(greatLantern(false), 0, 0) },
   'great lantern, lit': { width: 10, build: (s) => void s.put(greatLantern(true), 0, 0) },
 });
