@@ -337,14 +337,20 @@ function dreams(stage: Stage): void {
 
   // The whale swims round the towers of berths: out along the water before the core, home along the walk
   const mid = stage.spot(CX, CY, 0);
+  const SIZE = 1.2;
   const swim = (u: number): [number, number] => {
     // A long loop with round ends, in tiles from the core and degrees round it
-    const [near, far, from, to] = [11.3, 16.2, 306, 376];
+    const [near, far, from, to] = [11.3, 16.2, 302, 376];
     const [r0, q] = [(near + far) / 2, (far - near) / 2];
     const straight = (((to - from) * Math.PI) / 180) * r0;
     const turn = Math.PI * q;
     let s = (((u % 1) + 1) % 1) * 2 * (straight + turn);
-    const place = (along: number, r: number): [number, number] => { const a = (from * Math.PI) / 180 + along / r0; return [Math.cos(a) * r * 3.2, Math.sin(a) * r * 3.2]; };
+    const place = (along: number, r: number): [number, number] => {
+      const a = (from * Math.PI) / 180 + along / r0;
+      // The towers stand a little nearer to the core one after the other, and so does the loop round them
+      const out = (r + ((straight / 2 - along) / straight) * 1.02) * 3.2;
+      return [Math.cos(a) * out, Math.sin(a) * out];
+    };
     if (s < straight) return place(s, near);
     s -= straight;
     if (s < turn) return place(straight + Math.sin(s / q) * q, r0 - Math.cos(s / q) * q);
@@ -357,10 +363,11 @@ function dreams(stage: Stage): void {
     const u = t / 95;
     const [x, z] = swim(u);
     const [x2, z2] = swim(u + 0.012);
-    g.position.set(x, Math.sin(t * 0.37) * 0.9 + view.alert * uneasy(t, 7), z);
+    // The scale of an actor also stretches the way it moves: without this the whale swims right through the towers
+    g.position.set(x / SIZE, Math.sin(t * 0.37) * 0.9 + view.alert * uneasy(t, 7), z / SIZE);
     // It is drawn with its nose along X
     g.rotation.set(Math.sin(t * 0.3) * 0.08, Math.atan2(-(z2 - z), x2 - x), Math.cos(t * 0.37) * 0.09, 'YXZ');
-  }, { abs: 7.2, over: true, scale: 1.2 });
+  }, { abs: 7.2, over: true, scale: SIZE });
   mid.actor(dreamShoal(14.5, 58), 0, 0, 0, (g, t, dt, view) => {
     g.rotation.y -= dt * (view.alert ? 0.34 : 0.09);
     g.position.y = Math.sin(t * 0.4) * 0.4;

@@ -285,7 +285,7 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 ## The coil, second visit
 
 - The walls were full of sleepers and the air was empty. Everything new is in `src/world/props/dreams.ts` (`--bench dreams`), placed by `dreams` in `src/world/dressing/nautilus.ts`: a lamp in every ward that draws in lines of light what its people dream, a whale round the towers in the lake, a shoal over the core. What it means is in `world_bible.md`.
-- The dreams are actors that sway and shiver while a wave runs. The path of the whale (`swim`) is a long loop in tiles and degrees round the core; it was tested against the ground plan so that it never touches a wall, a tower or the pod rail. Test it again if the lake changes.
+- The dreams are actors that sway and shiver while a wave runs. The path of the whale (`swim`) is a long loop in tiles and degrees round the core; it was tested against the ground plan so that it never touches a wall, a tower or the pod rail. Test it again if the lake changes. (It did swim through the towers for a while: the `scale` of an actor stretches its `position` as well, so a path in metres has to be divided by it. Measured again in the running game: eight laps, nothing touched.)
 - 120 to 220 fps in the pictures, routes 203, 206 and 274 m not blocked, interface check clean, 6 notes.
 
 ## Corner of Main, second visit

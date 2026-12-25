@@ -99,6 +99,7 @@ export interface PutOptions {
   y?: number;
   /** Absolute height instead */
   abs?: number;
+  /** An actor's own `position` is stretched by it too: divide by it whatever is meant in metres */
   scale?: number;
   /** Multiplies the colours */
   tint?: THREE.ColorRepresentation;
