@@ -462,6 +462,8 @@
   font-size: 20px;
 }
 .ph-prompt { top: 63%; }
+.ph-prompt > span { display: block; }
+.ph-prompt .small { font-size: 15px; line-height: 1.6; }
 .ph-prompt .wait { color: rgba(238, 240, 236, 0.6); }
 .ph-prompt:not(:empty),
 .ph-warn:not(:empty) { padding: 6px 14px; background: var(--ink); }

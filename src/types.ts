@@ -241,6 +241,8 @@ export interface InteractPrompt {
   /** False while a prop is running or recharging; `wait` then says for how long */
   ready: boolean;
   wait?: string;
+  /** The sentry it would refill */
+  towerId?: number;
 }
 
 export interface BuildPlacementPreview {

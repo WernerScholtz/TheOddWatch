@@ -490,8 +490,15 @@ export class PlayHud {
   private updatePrompts(s: HudSnapshot): void {
     const key = actionCap(s.settings.keyboard, 'interact');
     const to = s.interact;
-    const prompt = !to ? '' : to.ready ? `<kbd>${key}</kbd> ${esc(to.label)}` : `<span class="wait">${esc(to.label)} ${esc(to.wait ?? '')}</span>`;
-    this.html('prompt', prompt);
+    const line = (cap: string, label: string): string => `<span class="small"><kbd>${cap}</kbd> ${esc(label)}</span>`;
+    const lines: string[] = [];
+    if (to?.kind === 'sentry') lines.push(line(key, to.label));
+    else if (to) lines.push(to.ready ? `<span><kbd>${key}</kbd> ${esc(to.label)}</span>` : `<span class="wait">${esc(to.label)} ${esc(to.wait ?? '')}</span>`);
+    // Two lines about sentries are always about the same one; next to anything else this one says what it is for
+    const gun = s.aimedTowerInfo;
+    const canUpgrade = gun?.type === 'sentry' && gun.upgradeCost !== null && !gun.lockedByTree && s.scrap >= gun.upgradeCost;
+    if (canUpgrade && !s.openNote && !s.openJob && (to?.towerId ?? gun.id) === gun.id) lines.push(line(actionCap(s.settings.keyboard, 'upgrade'), to && to.kind !== 'sentry' ? 'Upgrade the sentry' : 'Upgrade'));
+    this.html('prompt', lines.join(''));
     const job = s.openJob;
     this.set('note', s.openNote ? `${s.openNote.map}/${s.openNote.id}/${key}` : job ? `${job.map}|${job.wait}|${Math.floor(s.scrap)}|${key}` : '', () => this.showNote(s, key));
 

@@ -4302,10 +4302,13 @@ export class XenocryptEngine {
       this.interactTarget = target;
     };
 
+    const atSentry = (tw: TowerEntity | null): boolean => tw?.type === 'sentry' && Math.hypot(tw.pos.x - p.x, tw.pos.z - p.z) < 4.2 && Math.abs(tw.pos.y - p.y) < 2.5;
+    // The one with the ring round it is the one that is meant, not its neighbour
+    const aimed = this.getAimedTower();
+    const marked = atSentry(aimed);
     for (const tw of this.towers) {
-      if (tw.type !== 'sentry') continue;
-      // One round short is reason enough. A full one only says so, when there is nothing else to do here
-      if (Math.hypot(tw.pos.x - p.x, tw.pos.z - p.z) < 4.2 && Math.abs(tw.pos.y - p.y) < 2.5) offer({ kind: 'sentry', tower: tw }, tw.pos.x, tw.pos.y + 1.2, tw.pos.z, this.needsRounds(tw) ? 0 : 20);
+      // One round short is reason enough. A full one gives way to anything else there is to do here
+      if (atSentry(tw) && (!marked || tw === aimed)) offer({ kind: 'sentry', tower: tw }, tw.pos.x, tw.pos.y + 1.2, tw.pos.z, this.needsRounds(tw) ? 0 : 20);
     }
 
     const prop = this.shipProps.getNearestProp(p.x, p.z, 5.6, ['airlock', 'atrium', 'cryo']);
@@ -4362,7 +4365,7 @@ export class XenocryptEngine {
   private interactPrompt(): InteractPrompt | null {
     const t = this.interactTarget;
     if (!t || this.openNote || this.openJob || this.mode !== 'play') return null;
-    if (t.kind === 'sentry') return this.needsRounds(t.tower) ? { kind: 'sentry', label: "Swap the sentry's magazine", ready: true } : { kind: 'sentry', label: "The sentry's magazine is full", ready: false };
+    if (t.kind === 'sentry') return this.needsRounds(t.tower) ? { kind: 'sentry', label: 'Refill mag', ready: true, towerId: t.tower.id } : null;
     if (t.kind === 'mission') return { kind: 'mission', ...t.offer };
     if (t.kind === 'note') return { kind: 'note', label: `Read: ${t.note.title}`, ready: true };
     if (t.kind === 'job') return { kind: 'note', label: `Work order: ${t.job.name}`, ready: true };
@@ -4388,9 +4391,11 @@ export class XenocryptEngine {
     if (t.kind === 'mission') (this.mission ?? this.siege)?.interact();
     else if (t.kind === 'sentry') {
       if (this.needsRounds(t.tower)) this.rearmSentry(t.tower);
-      else this.sound.playError();
-    }
-    else if (t.kind === 'note') this.readNote(t.note, t.spot);
+      else {
+        this.showBanner('The magazine is full', '#ffaa3b');
+        this.sound.playError();
+      }
+    } else if (t.kind === 'note') this.readNote(t.note, t.spot);
     else if (t.kind === 'job') this.readJob();
     else if (t.kind === 'reel') this.playReel(t.rec);
     else if (t.prop.ready) this.triggerPropById(t.prop.id);
