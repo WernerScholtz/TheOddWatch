@@ -161,7 +161,7 @@ import { STRAINS, strainForSpawn, styleStrain } from './strains';
 import { LaunchTraps } from './launchTraps';
 import { CorePortals } from '../world/corePortals';
 import { AmmoCounter, CasingPool, LaserSights } from '../entities/sentryKit';
-import { photographArsenal } from '../graphics/iconStudio';
+import { photographArsenal, photographCrew } from '../graphics/iconStudio';
 import { AirPass } from '../graphics/airPass';
 import { GlowPass } from '../graphics/glowPass';
 import { CinematicPass } from '../graphics/cinematicPass';
@@ -993,7 +993,11 @@ export class XenocryptEngine {
     this.compileBackdrop();
     this.bindEvents();
     photographArsenal(this.tex);
-    this.warmLab();
+    void this.warmCrew().then(() => {
+      // Their pictures on the deck plan, taken now so that opening it does not stop for them
+      if (this.mode === 'title') photographCrew();
+      this.warmLab();
+    });
 
     (window as unknown as Record<string, unknown>).__XENOCRYPT = {
       engine: this,
@@ -2208,6 +2212,7 @@ export class XenocryptEngine {
     this.setMode('staging');
     this.saveGame();
     this.emitHud();
+    void this.warmCrew();
   }
 
   /** To the map of a sector that is chosen on the deck plan */
@@ -3500,6 +3505,60 @@ export class XenocryptEngine {
     this.renderer.setRenderTarget(this.composer?.renderTarget1 ?? null);
     this.renderer.compile(this.scene, this.camera);
     this.renderer.setRenderTarget(null);
+  }
+
+  /** Bodies that have been built and drawn once, `mop` is Patch with his mop */
+  private readonly warmBodies = new Set<CharacterId | 'mop'>();
+  private warmingCrew = false;
+
+  /**
+   * Somebody new on shift is a body to build, a second Patch to mop round the core, and shaders nothing else uses.
+   * Done one at a time behind the menus, so the choice on the deck plan answers at once. Stops when the player goes
+   * off to play, and the deck plan carries on with whoever is left.
+   */
+  private async warmCrew(): Promise<void> {
+    if (this.warmingCrew) return;
+    this.warmingCrew = true;
+    const breath = (): Promise<void> => new Promise((r) => window.setTimeout(r, 60));
+    const inMenu = (): boolean => this.mode === 'title' || this.menuCoversScene();
+    // Same format as the composer's target: shaders and GPU pipelines are specific to it
+    const target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 });
+    const cam = new THREE.PerspectiveCamera(60, 1, 0.25, 100);
+    for (const who of [...CHARACTERS.map((c) => c.id), 'mop' as const]) {
+      if (this.warmBodies.has(who)) continue;
+      await breath();
+      if (!inMenu()) break;
+      const known = who === 'mop' || this.bodies.has(who);
+      const { root } = who === 'mop' ? this.caretaker.body() : this.bodyOf(who);
+      if (!known) root.visible = false;
+      this.renderer.setRenderTarget(this.composer?.renderTarget1 ?? null);
+      const ready = this.renderer.compileAsync(root, this.camera, this.scene);
+      this.renderer.setRenderTarget(null);
+      await ready;
+      if (!inMenu()) break;
+      this.drawAlone(root, target, cam);
+      this.warmBodies.add(who);
+    }
+    target.dispose();
+    this.warmingCrew = false;
+  }
+
+  /** Draws one body off screen with nothing else in the picture, under the lights of the map */
+  private drawAlone(root: THREE.Object3D, target: THREE.WebGLRenderTarget, cam: THREE.PerspectiveCamera): void {
+    const { parent, visible } = root;
+    const others = this.scene.children.filter((o) => o.visible && !(o as THREE.Light).isLight);
+    for (const o of others) o.visible = false;
+    this.scene.add(root);
+    root.visible = true;
+    root.updateWorldMatrix(true, true);
+    cam.position.copy(root.position).add(new THREE.Vector3(0, 2, 7));
+    cam.lookAt(root.position.x, root.position.y + 1, root.position.z);
+    this.renderer.setRenderTarget(target);
+    this.renderer.render(this.scene, cam);
+    this.renderer.setRenderTarget(null);
+    root.visible = visible;
+    parent?.add(root);
+    for (const o of others) o.visible = true;
   }
 
   /**

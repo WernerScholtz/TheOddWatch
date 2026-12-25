@@ -83,6 +83,19 @@ export class Caretaker {
 
   constructor(private readonly host: CaretakerHost) {}
 
+  /** Built when he is first asked for, and not seen until `place` */
+  body(): PlayerVisualRig {
+    if (!this.rig) {
+      this.rig = createPlayerRig(this.host.ground);
+      this.tool = mop();
+      this.rig.carry?.(this.tool);
+      this.rig.muzzleLight.removeFromParent();
+      this.rig.root.visible = false;
+      this.host.parent.add(this.rig.root);
+    }
+    return this.rig;
+  }
+
   /** A new map, or somebody else has the shift */
   place(on: boolean): void {
     this.spots.length = 0;
@@ -91,20 +104,14 @@ export class Caretaker {
       if (this.rig) this.rig.root.visible = false;
       return;
     }
-    if (!this.rig) {
-      this.rig = createPlayerRig(this.host.ground);
-      this.tool = mop();
-      this.rig.carry?.(this.tool);
-      this.rig.muzzleLight.removeFromParent();
-      this.host.parent.add(this.rig.root);
-    }
+    const rig = this.body();
     this.findSpots();
-    this.rig.root.visible = this.spots.length > 0;
+    rig.root.visible = this.spots.length > 0;
     if (this.spots.length === 0) return;
     this.stay = 3;
-    this.rig.root.position.copy(this.spots[0]);
+    rig.root.position.copy(this.spots[0]);
     this.yaw = Math.atan2(this.round.x - this.spots[0].x, this.round.y - this.spots[0].z);
-    this.rig.root.rotation.set(0, this.yaw, 0);
+    rig.root.rotation.set(0, this.yaw, 0);
   }
 
   private findSpots(): void {

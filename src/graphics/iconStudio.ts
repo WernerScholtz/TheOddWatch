@@ -12,7 +12,7 @@ import type { TextureLibrary } from './textures';
 
 /**
  * Icon data URLs by tower type, species id, `w:` + weapon (square) or `hero:` + weapon (wide); filled in shortly after
- * start-up. `body:` and `face:` + character are taken when somebody first asks for them, see `photographCrew`.
+ * start-up. `body:` and `face:` + character are taken from the title, or when somebody first asks for them, see `photographCrew`.
  */
 export const ICONS = new Map<string, string>();
 const listeners = new Set<() => void>();
