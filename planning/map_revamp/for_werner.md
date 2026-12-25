@@ -83,6 +83,8 @@ A second page next to the deck plan, open once the atrium is held (or with the s
 
 **Auntie** is the one to meet: from the third stage of the first landing on, she comes up through the floor with a lamp and an apron, picks up the bucket and carries it home. She turns up again in the very last scene. When the chapter is done, the title screen changes.
 
+All three have a story of their own in the scenery now, and the three belong together. **The Guest** has been eating the post: Earth did answer, every month for eleven years. Follow the letters, and look for what the people of tram number seven did when they got as far as the heart. On **Low Tide** you see where they got off. Walk to the end of the bay, look out over the pier and count to six. In **The Nursery** look at the first drawing on the wall, right by the start, and then at the last one, by the door of her hall.
+
 Not sure about, and only a person can say:
 
 - Whether the camp is ever in danger. With nine upgraded defenses round him the bot never lost Crumb; with five plain ones it lost him all the time. If it feels too safe, raise `hp` in the stage.
