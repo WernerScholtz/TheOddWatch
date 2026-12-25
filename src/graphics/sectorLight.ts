@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+/** As many lamps as may burn in one picture, see `DynamicPointLightPool` */
+export const LAMPS = 9;
+
 /**
  * Baked sector lighting shared by every PBR material in the game.
  *
@@ -18,6 +21,10 @@ export const sectorLight = {
   uSlMap: { value: null as THREE.Texture | null },
   /** Where that light comes from: lamps in the lower half of the layers, beacons or lanterns in the upper */
   uSlWay: { value: null as THREE.Texture | null },
+  /** Lamps that burn: how many, where from the camera and how far they reach (w), colour and how fast they fade (w) */
+  uSlLamps: { value: 0 },
+  uSlLampAt: { value: new Float32Array(LAMPS * 4) },
+  uSlLampColor: { value: new Float32Array(LAMPS * 4) },
   /** Depth seen from the one light that throws shadows, see `giveShadowMap` */
   uSlShadow: { value: null as THREE.Texture | null },
   uSlSize: { value: new THREE.Vector2(1, 1) },
@@ -54,6 +61,9 @@ varying vec3 vSlPos;
 uniform highp sampler3D uSlMap;
 uniform highp sampler3D uSlWay;
 uniform highp sampler2DShadow uSlShadow;
+uniform int uSlLamps;
+uniform vec4 uSlLampAt[ ${LAMPS} ];
+uniform vec4 uSlLampColor[ ${LAMPS} ];
 uniform vec2 uSlSize;
 uniform vec2 uSlRange;
 uniform float uSlPower;
@@ -92,8 +102,25 @@ vec3 slWay( vec3 cell, float part ) {
 }
 `;
 
+/**
+ * Lamps are kept from the library, which writes the whole reflection out once for every one of them. That much code
+ * slows down every pixel, also where no lamp burns. This way there is one of it, and dark lamps are not even asked.
+ */
 const FRAGMENT_LIGHT = `
 #include <lights_fragment_begin>
+for ( int i = 0; i < uSlLamps; i ++ ) {
+  vec4 lampAt = uSlLampAt[ i ];
+  vec3 way = lampAt.xyz - geometryPosition;
+  if ( dot( way, way ) < lampAt.w * lampAt.w && lampFaces( way, geometryNormal, geometryClearcoatNormal ) ) {
+    vec4 lampColor = uSlLampColor[ i ];
+    float far = length( way );
+    IncidentLight lamp;
+    lamp.direction = way / far;
+    lamp.color = lampColor.rgb * getDistanceAttenuation( far, lampAt.w, lampColor.w );
+    lamp.visible = true;
+    RE_Direct( lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  }
+}
 vec3 slAmbient = vec3( 0.0 );
 {
   vec3 slN = ( vec4( geometryNormal, 0.0 ) * viewMatrix ).xyz;
@@ -136,8 +163,7 @@ export function injectSectorLight(shader: Shader): void {
 
 /**
  * A light that does not reach a pixel, is off or stands behind the surface adds nothing, but the library works out its
- * whole reflection all the same, for nine lamps in every pixel. Asking first gives the same picture for a third less,
- * and a lamp is asked before anything at all is worked out about it.
+ * whole reflection all the same. Asking first gives the same picture for a third less.
  */
 function leanLights(): void {
   const must = (from: string, to: string): void => {
@@ -149,9 +175,6 @@ function leanLights(): void {
   const faces = 'lampFaces( directLight.direction, geometryNormal, geometryClearcoatNormal )';
   must(add, `if ( directLight.visible && ${faces} ) { ${add} }`);
   must('( directLight.visible && receiveShadow )', `( directLight.visible && receiveShadow && ${faces} )`);
-  const info = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
-  must(info, `directLight.visible = false;
-		if ( lampReaches( pointLight.position - geometryPosition, pointLight.distance, geometryNormal, geometryClearcoatNormal ) ) { ${info} }`);
   const sun =
     'getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] )';
   must(sun, `
@@ -168,9 +191,6 @@ bool lampFaces( const in vec3 l, const in vec3 n, const in vec3 coat ) {
   #else
     return dot( n, l ) > 0.0;
   #endif
-}
-bool lampReaches( const in vec3 l, const in float reach, const in vec3 n, const in vec3 coat ) {
-  return ( reach == 0.0 || dot( l, l ) < reach * reach ) && lampFaces( l, n, coat );
 }
 `;
 }

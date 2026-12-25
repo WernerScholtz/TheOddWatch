@@ -167,6 +167,9 @@ import { createShot, shotOf, shotOfSentry } from '../entities/shotLooks';
 import { AmmoCounter, CasingPool, LaserSights } from '../entities/sentryKit';
 import { photographArsenal, photographCrew } from '../graphics/iconStudio';
 import { AirPass } from '../graphics/airPass';
+import { sceneTarget } from '../graphics/sceneTarget';
+import { uploadLive } from '../graphics/liveTextures';
+import { OutOfSight } from '../graphics/outOfSight';
 import { GlowPass } from '../graphics/glowPass';
 import { CinematicPass } from '../graphics/cinematicPass';
 import { giveShadowMap, installSectorLighting, sectorLight } from '../graphics/sectorLight';
@@ -254,6 +257,8 @@ export class XenocryptEngine {
   private overlayCtx: CanvasRenderingContext2D;
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
+  /** Leaves out of the picture what stands behind something */
+  private readonly outOfSight: OutOfSight;
   private bloomPass: GlowPass | null = null;
   private airPass: AirPass | null = null;
   private cinePass: CinematicPass | null = null;
@@ -705,6 +710,7 @@ export class XenocryptEngine {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.outOfSight = new OutOfSight(this.renderer);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.24;
 
@@ -830,7 +836,7 @@ export class XenocryptEngine {
     this.gameplayGroup.add(this.liquidSplash.group);
 
     // Replace ~40 static/prop/muzzle/drone-beam PointLights with 8 pooled environment lights + 1 dedicated muzzle light
-    this.lightPool = new DynamicPointLightPool(this.scene, 8);
+    this.lightPool = new DynamicPointLightPool();
     this.lightPool.captureLights(this.scene, {
       excludeRoot: this.lab.group,
       muzzleLight: this.playerRig.muzzleLight,
@@ -1297,7 +1303,7 @@ export class XenocryptEngine {
       const size = new THREE.Vector2();
       this.renderer.getSize(size);
       // Multisampled HDR target: geometry edges stay clean without a separate AA pass
-      const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1) });
+      const target = sceneTarget(1, new THREE.DepthTexture(1, 1));
       const composer = new EffectComposer(this.renderer, target);
       composer.setPixelRatio(this.renderer.getPixelRatio());
       composer.setSize(size.x, size.y);
@@ -1945,6 +1951,7 @@ export class XenocryptEngine {
 
   /** Hands back everything the map held on the graphics card */
   private razeMap(): void {
+    this.outOfSight.forget();
     this.lightPool.releaseRoot(this.dungeon.group);
     this.scene.remove(this.dungeon.group);
     this.sectorProps?.dispose();
@@ -3541,8 +3548,7 @@ export class XenocryptEngine {
     this.warmingCrew = true;
     const breath = (): Promise<void> => new Promise((r) => window.setTimeout(r, 60));
     const inMenu = (): boolean => this.mode === 'title' || this.menuCoversScene();
-    // Same format as the composer's target: shaders and GPU pipelines are specific to it
-    const target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 });
+    const target = sceneTarget(16);
     const cam = new THREE.PerspectiveCamera(60, 1, 0.25, 100);
     for (const who of [...CHARACTERS.map((c) => c.id), 'mop' as const]) {
       if (this.warmBodies.has(who)) continue;
@@ -3587,8 +3593,7 @@ export class XenocryptEngine {
    * so neither opening the lab nor switching specimen waits for the graphics driver.
    */
   private warmLab(): void {
-    // Same format as the composer's target: shaders and GPU pipelines are specific to it
-    const target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 });
+    const target = sceneTarget(16);
     const cam = new THREE.PerspectiveCamera(60, 1, 0.25, 100);
     cam.position.copy(this.lab.origin).add(new THREE.Vector3(0, 6, 16));
     cam.lookAt(this.lab.origin.x, this.lab.origin.y + 2, this.lab.origin.z);
@@ -3635,7 +3640,7 @@ export class XenocryptEngine {
    */
   private warmFight(): void {
     const waiting = [...ALIEN_SPECIES_ORDER];
-    const target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 });
+    const target = sceneTarget(16);
     const cam = new THREE.PerspectiveCamera(60, 1, 0.25, 200);
     const next = (): void => {
       const species = waiting.shift();
@@ -6652,9 +6657,39 @@ export class XenocryptEngine {
         this.airPass.update(this.elapsed);
       }
     }
-    if (this.composer) this.composer.render();
+    uploadLive(this.renderer);
+    if (this.composer) this.drawScene(this.composer);
     else this.renderer.render(this.scene, this.camera);
     this.shaderKeep.hold();
+  }
+
+  private drawScene(composer: EffectComposer): void {
+    const hall = this.renderPass?.scene === this.scene && this.mode !== 'lab';
+    if (!hall) {
+      composer.render();
+      return;
+    }
+    const { outOfSight, keyDirLight: sun } = this;
+    this.camera.updateMatrixWorld();
+    this.lightPool.feed(this.camera);
+    outOfSight.hide(this.camera, this.dungeon.group, this.bodiesInView(), this.tmpV1.subVectors(sun.position, sun.target.position));
+    composer.render();
+    // They hang in this hall and nowhere else
+    sectorLight.uSlLamps.value = 0;
+    outOfSight.show();
+    outOfSight.look(this.camera, composer.readBuffer.depthTexture, this.walkers());
+  }
+
+  /** Whoever can be left out of the picture whole */
+  private *bodiesInView(): Generator<{ root: THREE.Object3D }> {
+    for (const a of this.aliens) if (!a.dead && !ALIEN_SPECIES[a.species].rooted) yield a.rig;
+    for (const t of this.towers) yield t.rig;
+  }
+
+  /** Whoever walks about, dead or alive */
+  private *walkers(): Generator<{ root: THREE.Object3D }> {
+    yield this.playerRig;
+    for (const a of this.aliens) yield a.rig;
   }
 
   /** Picks the score and the noises the ship makes on its own */

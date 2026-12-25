@@ -61,6 +61,8 @@ export class CinematicPass extends Pass {
 
   constructor() {
     super();
+    // It ends on the screen. A swap would have the composer keep a second picture in full size, with depth and all samples
+    this.needsSwap = false;
     this.material = new THREE.RawShaderMaterial({
       uniforms: this.uniforms,
       depthTest: false,

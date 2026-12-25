@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAMPS, sectorLight } from './sectorLight';
 
 interface VirtualPointLight {
   source: THREE.PointLight;
@@ -9,13 +10,15 @@ interface VirtualPointLight {
 }
 
 /**
- * Replaces dozens of scene PointLights with a fixed-size pool of real THREE.PointLights
- * plus 1 dedicated hardware PointLight reserved exclusively for the player weapon muzzle flash.
+ * Replaces dozens of scene PointLights with a fixed-size pool of lamps
+ * plus one reserved exclusively for the player weapon muzzle flash.
+ *
+ * None of them is in the scene: `feed` hands those that burn to the lit materials (`uSlLamps` in `sectorLight.ts`).
  *
  * Benefits:
- * - Cuts per-fragment PBR light evaluations from ~40 down to `poolSize + 1` (default 8 + 1).
+ * - Cuts per-fragment PBR light evaluations from ~40 down to `poolSize + 1` (default 8 + 1), and to none for dark lamps.
  * - Weapon muzzle flashes never evict environment/pillar lights from the shared pool.
- * - Keeps NUM_POINT_LIGHTS constant across Title/Play/Tactical cameras -> zero shader recompiles.
+ * - The library never sees a point light in the halls -> zero shader recompiles.
  * - Preserves all existing animations & color/intensity mutations on the original PointLight objects.
  */
 export class DynamicPointLightPool {
@@ -36,27 +39,20 @@ export class DynamicPointLightPool {
   private readonly tmpSphere = new THREE.Sphere();
   private readonly tmpForward = new THREE.Vector3();
   private readonly focusPoint = new THREE.Vector3();
+  private readonly tmpEye = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene, poolSize = 8) {
+  constructor(poolSize = LAMPS - 1) {
     this.slotBlend = new Float32Array(poolSize);
     this.assignedFlags = new Uint8Array(poolSize);
     this.slotUsedFlags = new Uint8Array(poolSize);
     for (let i = 0; i < poolSize; i++) {
       const pl = new THREE.PointLight(0xffffff, 0, 1, 1.3);
-      pl.castShadow = false;
-      pl.visible = true;
-      pl.position.set(0, -100, 0);
-      scene.add(pl);
       this.pool.push(pl);
       this.slotOwner.push(null);
     }
 
     // Dedicated muzzle flash slot so firing never competes with or evicts environment lights
     this.muzzleHardwareLight = new THREE.PointLight(0xffffff, 0, 1, 2.0);
-    this.muzzleHardwareLight.castShadow = false;
-    this.muzzleHardwareLight.visible = true;
-    this.muzzleHardwareLight.position.set(0, -100, 0);
-    scene.add(this.muzzleHardwareLight);
   }
 
   /**
@@ -123,6 +119,24 @@ export class DynamicPointLightPool {
 
   public get poolSize(): number {
     return this.pool.length;
+  }
+
+  /** Hands the lamps that burn to the lit materials, as `camera` sees them. Call right before drawing. */
+  public feed(camera: THREE.Camera): void {
+    let n = 0;
+    const put = (lamp: THREE.PointLight): void => {
+      if (lamp.intensity <= 0) return;
+      const { x, y, z } = this.tmpEye.copy(lamp.position).applyMatrix4(camera.matrixWorldInverse);
+      const { r, g, b } = lamp.color;
+      const k = lamp.intensity;
+      // No distance means no end to it
+      sectorLight.uSlLampAt.value.set([x, y, z, lamp.distance || 1e4], n * 4);
+      sectorLight.uSlLampColor.value.set([r * k, g * k, b * k, lamp.decay], n * 4);
+      n++;
+    };
+    put(this.muzzleHardwareLight);
+    for (const lamp of this.pool) put(lamp);
+    sectorLight.uSlLamps.value = n;
   }
 
   public silenceAll(): void {

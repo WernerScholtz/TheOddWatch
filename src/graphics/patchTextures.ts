@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { keepLive } from './liveTextures';
 import type { PatchMood } from '../types';
 
 export interface PatchTextureSet {
@@ -694,7 +695,7 @@ export function createPatchVisorTexture(): PatchVisorController {
   const W = 512;
   const H = 256;
   const [canvas, ctx] = createCanvas(W, H);
-  const texture = new THREE.CanvasTexture(canvas);
+  const texture = keepLive(new THREE.CanvasTexture(canvas));
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.generateMipmaps = false;
   texture.minFilter = THREE.LinearFilter;
