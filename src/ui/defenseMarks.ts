@@ -144,8 +144,18 @@ export function drawDefenseOverlay(
   }
 }
 
+/** Drawn once each: a picture out of a canvas makes everybody wait for the graphics card, and this one is wanted after every pause */
+const LEGENDS = new Map<string, string>();
+
 /** Legend for the large map, with each shape drawn by the same code as the marks */
 export function mapLegendMarkup(mission = false, job = false, reel = false): string {
+  const key = `${mission} ${job} ${reel}`;
+  let legend = LEGENDS.get(key);
+  if (!legend) LEGENDS.set(key, (legend = drawLegend(mission, job, reel)));
+  return legend;
+}
+
+function drawLegend(mission: boolean, job: boolean, reel: boolean): string {
   const icon = (draw: (ctx: CanvasRenderingContext2D) => void): string => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 48;

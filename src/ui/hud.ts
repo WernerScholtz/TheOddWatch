@@ -15,6 +15,7 @@ import { type OrderId, isOrder } from '../game/orders';
 import { firstOrder, ordersMarkup } from './ordersView';
 import { MAP_MAP } from '../game/maps';
 import { hudZoom } from '../game/overview';
+import { Minimap } from './minimap';
 import { PlayHud } from './playHud';
 import { SectorPlans } from './sectorPlans';
 import type {
@@ -70,6 +71,7 @@ export class HudRenderer {
   private titleLit = 0;
   private activeView: 'none' | 'title' | 'play' | 'staging' | 'lab' | 'paused' = 'none';
   private play: PlayHud | null = null;
+  private readonly minimap = new Minimap();
   private titlePicking = false;
   private pauseTab: 'root' | 'settings' = 'root';
   private settingsTab: SettingsTab = 'sound';
@@ -309,7 +311,7 @@ export class HudRenderer {
     if (snap.mode === 'play') {
       this.lastKey = '';
       if (this.activeView !== 'play' || !this.play) {
-        this.play = new PlayHud(this.contentEl, this.engine, (el) => this.bindActionsIn(el));
+        this.play = new PlayHud(this.contentEl, this.engine, this.minimap, (el) => this.bindActionsIn(el));
         this.activeView = 'play';
       }
       this.play.update(snap);

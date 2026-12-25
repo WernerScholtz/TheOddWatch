@@ -20,11 +20,15 @@ node tools/shoot.mjs [options] [shot ...]
                    Both know X (the debug API), E (the engine), wait(ms), press('KeyF', holdMs) for a real key
                    press, mouse(x, y) to move the pointer (a third argument of true clicks there) and
                    click('css selector'), and snap('name') for a picture right now, in the middle of things
+  --before FILE    script that runs in the page before anything of the game does
+  --log            print what the browser itself has to say too, such as hints about WebGL
   --store K=V      put a value in localStorage before the game starts (repeatable)
   --wait MS        settle time after deploying (default 1500)
   --hud            keep the HUD in the pictures (hidden by default)
   --trace FILE     write down what the browser does while the evals run (open it in chrome://tracing)
   --trace-from US  leave out of it whatever took less than this many microseconds (700)
+  --profile        print which functions took the time while the evals ran, own and in all (build with
+                   \`npx vite build --minify false\` to see their names)
   --perf           print FPS and render cost at every shot
   --bench NAME     lay out a prop library (src/world/props/library.ts) on the workbench and photograph every row
   --shots FILE     read shots from a file, one per line, # for comments
@@ -40,8 +44,34 @@ Other shots:
   name=now         whatever is on the screen, such as a menu a script opened
 `;
 
+/** The forty functions that cost the most: milliseconds of their own, and with everything they called */
+function printProfile({ nodes, samples, timeDeltas }) {
+  const by = new Map(nodes.map((n) => [n.id, n]));
+  for (const n of nodes) for (const c of n.children ?? []) by.get(c).parent = n;
+  const cost = new Map();
+  const name = (n) => `${n.callFrame.functionName || '(nameless)'}:${n.callFrame.lineNumber + 1}`;
+  samples.forEach((id, i) => {
+    const ms = timeDeltas[i] / 1000;
+    const seen = new Set();
+    for (let n = by.get(id); n; n = n.parent) {
+      const k = name(n);
+      if (seen.has(k)) continue;
+      const c = cost.get(k) ?? { own: 0, all: 0 };
+      if (seen.size === 0) c.own += ms;
+      c.all += ms;
+      cost.set(k, c);
+      seen.add(k);
+    }
+  });
+  const rows = [...cost].filter(([k]) => !/^\((idle|root|program)\)/.test(k));
+  console.log('own ms / in all');
+  for (const [k, c] of rows.sort((a, b) => b[1].own - a[1].own).slice(0, 40)) console.log(`${c.own.toFixed(1).padStart(8)} ${c.all.toFixed(1).padStart(8)}  ${k}`);
+  console.log('in all');
+  for (const [k, c] of rows.sort((a, b) => b[1].all - a[1].all).slice(0, 40)) console.log(`${c.all.toFixed(1).padStart(8)}  ${k}`);
+}
+
 const args = process.argv.slice(2);
-const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], store: [], wait: 1500, hud: false, perf: false, trace: null, traceFrom: 700, bench: null, shots: [] };
+const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], before: [], store: [], wait: 1500, hud: false, log: false, profile: false, perf: false, trace: null, traceFrom: 700, bench: null, shots: [] };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--help' || a === '-h') {
@@ -53,10 +83,13 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--size') opt.size = args[++i];
   else if (a === '--eval') opt.evals.push(args[++i]);
   else if (a === '--script') opt.evals.push(readFileSync(args[++i], 'utf8'));
+  else if (a === '--before') opt.before.push(readFileSync(args[++i], 'utf8'));
+  else if (a === '--log') opt.log = true;
   else if (a === '--store') opt.store.push(args[++i]);
   else if (a === '--wait') opt.wait = Number(args[++i]);
   else if (a === '--hud') opt.hud = true;
   else if (a === '--perf') opt.perf = true;
+  else if (a === '--profile') opt.profile = true;
   else if (a === '--trace') opt.trace = args[++i];
   else if (a === '--trace-from') opt.traceFrom = Number(args[++i]);
   else if (a === '--bench') opt.bench = args[++i];
@@ -241,6 +274,8 @@ try {
       tracing.done?.();
     } else if (d.method === 'Runtime.bindingCalled') {
       void input(JSON.parse(d.params.payload));
+    } else if (d.method === 'Log.entryAdded') {
+      console.log(`${d.params.entry.source} ${d.params.entry.level}: ${d.params.entry.text}`);
     } else if (d.method === 'Runtime.exceptionThrown') {
       errors.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text);
     } else if (d.method === 'Runtime.consoleAPICalled' && (d.params.type === 'error' || d.params.type === 'warning')) {
@@ -249,6 +284,8 @@ try {
   };
   await send('Runtime.enable');
   await send('Page.enable');
+  if (opt.log) await send('Log.enable');
+  for (const source of opt.before) await send('Page.addScriptToEvaluateOnNewDocument', { source });
   // Counts as looked at, or the page may stand still as soon as another window takes the stage
   await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
@@ -282,10 +319,16 @@ try {
   }
   await sleep(opt.wait);
   if (opt.trace) await send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordAsMuchAsPossible', includedCategories: ['devtools.timeline', 'v8', 'gpu', 'gpu.angle', 'cc', 'blink.user_timing', 'toplevel'] } });
+  if (opt.profile) {
+    await send('Profiler.enable');
+    await send('Profiler.setSamplingInterval', { interval: 250 });
+    await send('Profiler.start');
+  }
   for (const e of opt.evals) {
     const out = await run(`${X}\n${e}`);
     if (out !== undefined) console.log(typeof out === 'string' ? out : JSON.stringify(out, null, 1));
   }
+  if (opt.profile) printProfile((await send('Profiler.stop')).profile);
   if (opt.trace) {
     const over = new Promise((r) => (tracing.done = r));
     await send('Tracing.end');

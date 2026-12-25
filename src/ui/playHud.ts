@@ -8,7 +8,7 @@ import { actionCap, awayCap, mainCap, padCap } from '../game/pad/caps';
 import type { XenocryptEngine } from '../game/engine';
 import { ICONS } from '../graphics/iconStudio';
 import { abilityGlyph } from './abilityGlyphs';
-import { Minimap } from './minimap';
+import type { Minimap } from './minimap';
 import type { MissionHud } from '../game/missions/types';
 import { mapLegendMarkup } from './defenseMarks';
 import { findNote } from '../game/notes';
@@ -29,7 +29,6 @@ const MAX_GUNS = 6;
 /** Everything on screen while a sector is being played. Nodes are created once and patched. */
 export class PlayHud {
   private readonly root: HTMLDivElement;
-  private readonly minimap = new Minimap();
   private readonly cache = new Map<string, string>();
   private readonly els = new Map<string, HTMLElement>();
   private readonly combos = new Map<number, HTMLElement>();
@@ -41,6 +40,8 @@ export class PlayHud {
   constructor(
     host: HTMLElement,
     private readonly engine: XenocryptEngine,
+    /** Outlives this HUD: its floor plan takes 40 ms to draw, which would be felt after every pause */
+    private readonly minimap: Minimap,
     private readonly bind: (el: HTMLElement) => void
   ) {
     this.root = document.createElement('div');

@@ -44,7 +44,7 @@ const BOUNDLESS: Reach = { wide: Infinity, low: 0, high: 0 };
  * everything in front of the camera, and the graphics card would work out every corner of it before it finds out.
  *
  * The depth of every finished picture is shrunk to 160 x 96 tiles, each with the depth of the farthest dot in it, and
- * comes back from the card one to three frames later without anybody waiting for it. A box is out of sight when it
+ * comes back from the card before the next one is drawn, or a few later, without anybody waiting for it. A box is out of sight when it
  * was behind all the tiles it covers in THAT picture, seen from where the camera stood then. So turning the camera does
  * no harm: what was not in the old picture is drawn. How far the camera has moved since is made up for by a margin
  * round the box: a wall two metres away shifts more than one at the far end of the hall.
@@ -61,6 +61,7 @@ export class OutOfSight {
   private readonly quad: FullScreenQuad;
   private readonly looks: Look[] = [];
   private readonly waiting: Look[] = [];
+  private timer = 0;
   private readonly bytes = new Uint8Array(W * H * 4);
   /** Metres to the farthest dot of each tile, and of each block */
   private readonly dist = new Float32Array(W * H);
@@ -128,7 +129,6 @@ export class OutOfSight {
    */
   hide(camera: THREE.PerspectiveCamera, still: THREE.Object3D, bodies: Iterable<Mover>, sun: THREE.Vector3): void {
     this.count = 0;
-    this.collect();
     if (still !== this.stillOf || --this.recount <= 0) this.gather(still);
     if (this.off) return;
     camera.updateMatrixWorld();
@@ -202,13 +202,13 @@ export class OutOfSight {
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     free.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     this.waiting.push(free);
+    if (!this.timer) this.timer = window.setTimeout(this.collect, 2);
     renderer.setRenderTarget(before);
   }
 
   /** Nothing of what was seen so far holds any more */
   forget(): void {
-    for (const l of this.waiting) if (l.sync) this.gl.deleteSync(l.sync);
-    this.waiting.length = 0;
+    this.drop();
     this.last = null;
     this.stillOf = null;
     this.still.length = 0;
@@ -219,21 +219,35 @@ export class OutOfSight {
     this.hidden.push(o);
   }
 
-  /** Reads the newest picture that has come back */
-  private collect(): void {
-    const { gl } = this;
-    let ready: Look | null = null;
-    while (this.waiting.length > 0 && gl.getSyncParameter(this.waiting[0].sync!, gl.SYNC_STATUS) === gl.SIGNALED) {
-      ready = this.waiting.shift()!;
-      gl.deleteSync(ready.sync);
-      ready.sync = null;
+  /**
+   * Reads the newest picture once the card is done with everything it was given. That is asked between two frames, and
+   * not at the start of one: browsers only hand over the bytes when the process that talks to the card gets round to
+   * it, and while a picture is on its way to the screen that can take most of a frame.
+   */
+  private readonly collect = (): void => {
+    this.timer = 0;
+    const { gl, waiting } = this;
+    if (waiting.length === 0) return;
+    const ready = waiting[waiting.length - 1];
+    if (gl.getSyncParameter(ready.sync!, gl.SYNC_STATUS) !== gl.SIGNALED) {
+      this.timer = window.setTimeout(this.collect, 2);
+      return;
     }
-    if (!ready) return;
+    this.drop();
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, ready.buffer);
     gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this.bytes);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     this.last = ready;
     this.unpack(ready);
+  };
+
+  /** Asks after none of the pictures under way any more */
+  private drop(): void {
+    for (const l of this.waiting) {
+      this.gl.deleteSync(l.sync);
+      l.sync = null;
+    }
+    this.waiting.length = 0;
   }
 
   private unpack(look: Look): void {
