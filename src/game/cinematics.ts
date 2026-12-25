@@ -645,19 +645,21 @@ const WEAKNESS: Record<AlienSpeciesId, string> = {
   heron: 'Get out from under the shadow. When the arm lies on the deck, it can be hurt.',
 };
 
-/** Slow motion introduction for a creature nobody has met yet */
-export function specimenScene(host: CineHost, species: AlienSpeciesId, strain: AlienStrain | null, subject: () => SubjectView | null, note: string, onEnd: () => void): Cutscene {
+/** Slow motion introduction for a creature nobody has met yet. Null where there is no room for a camera: try again later. */
+export function specimenScene(host: CineHost, species: AlienSpeciesId, strain: AlienStrain | null, subject: () => SubjectView | null, note: string, onEnd: () => void): Cutscene | null {
   const spec = ALIEN_SPECIES[species];
   const def = strain ? STRAINS[strain] : null;
   const boss = species === 'matriarch' || species === 'mother';
   const scale = def?.scale ?? 1;
   const size = spec.height * scale;
+  // What floats carries its body high over its middle
+  const high = species === 'squid' ? 0.3 : 0;
   let last: SubjectView = subject() ?? { pos: V(0, 0, 0), yaw: 0 };
   /** Turned by this much to the side where there is room for a camera, and lifted this many bodies higher */
   let turn = 0;
   let lift = 0;
   const stand = (ang: number, dist: number, up: number, aim: number): { mid: THREE.Vector3; pos: THREE.Vector3 } => {
-    const mid = last.pos.clone().add(V(0, size * aim, 0));
+    const mid = last.pos.clone().add(V(0, size * (aim + high), 0));
     const a = last.yaw + ang + turn;
     const want = last.pos.clone().add(V(Math.sin(a) * dist, size * (up + lift), Math.cos(a) * dist));
     return { mid, pos: clearSpot(host.terrain(), mid, want) };
@@ -671,7 +673,7 @@ export function specimenScene(host: CineHost, species: AlienSpeciesId, strain: A
     const right = V(-away.z, 0, away.x).normalize();
     return { pos, look: mid.addScaledVector(right, shift) };
   };
-  const reach = 2.2 + (size * 1.25 + spec.radius) * (scale > 1 ? 1.15 : 1);
+  const reach = (2.2 + (size * 1.25 + spec.radius) * (scale > 1 ? 1.2 : 1)) * (1 + high * 1.6);
   const caption: Omit<CineCaption, 'id'> = {
     kind: 'species',
     kicker: def ? def.tag : boss ? 'Apex threat' : `Threat: ${spec.threatClass.toLowerCase()}`,
@@ -683,17 +685,19 @@ export function specimenScene(host: CineHost, species: AlienSpeciesId, strain: A
   // From the front if there is room, otherwise from wherever there is, and over the heads of a crowd if need be
   let best = -Infinity;
   let free = [0, 0];
+  let most = 0;
   for (const over of [0, 0.7, 1.4]) {
     for (const t of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2, Math.PI]) {
       [turn, lift] = [t, over];
-      const room = Math.min(...(boss ? [0.5, -0.35, -0.7] : [0.62, 0.12]).map((ang) => {
+      const room = Math.min(...(boss ? [0.5, -0.35, -0.7] : [0.62, 0.37, 0.12]).map((ang) => {
         const { mid, pos } = stand(ang * side, reach, 0.5, 0.55);
         return pos.distanceTo(mid) / reach;
       }));
       const score = Math.min(1, room) - Math.abs(t) * 0.1 - over * 0.2;
-      if (score > best) [best, free] = [score, [t, over]];
+      if (score > best) [best, free, most] = [score, [t, over], room];
     }
   }
+  if (most < 0.78) return null;
   [turn, lift] = free;
   const shots: Shot[] = boss
     ? [

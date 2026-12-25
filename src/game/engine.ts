@@ -10803,20 +10803,23 @@ export class XenocryptEngine {
     if (this.gameOver || this.victory || this.paused || this.playerDownTimer > 0 || this.tacticalCam || a.launch || !this.waveActive || this.siege?.leaving || a.species === 'heron') return;
     const key = a.strain ? `strain:${a.strain}` : a.species;
     if (this.seenIntros.has(key)) return;
+    const scene = specimenScene(
+      this.cineHost,
+      a.species,
+      a.strain,
+      () => (a.dead ? null : { pos: new THREE.Vector3(a.pos.x, a.pos.y + a.hoverY + a.ai.airOffsetY, a.pos.z), yaw: a.yaw }),
+      SPECIES_TAGLINES[a.species],
+      () => this.endCinematic()
+    );
+    if (!scene) {
+      this.introCooldown = 1.5;
+      return;
+    }
     this.seenIntros.add(key);
     if (a.strain) this.seenIntros.add(a.species);
     this.introCooldown = 9;
     a.revealTimer = 6;
-    this.director.play(
-      specimenScene(
-        this.cineHost,
-        a.species,
-        a.strain,
-        () => (a.dead ? null : { pos: new THREE.Vector3(a.pos.x, a.pos.y + a.hoverY + a.ai.airOffsetY, a.pos.z), yaw: a.yaw }),
-        SPECIES_TAGLINES[a.species],
-        () => this.endCinematic()
-      )
-    );
+    this.director.play(scene);
     this.emitHud();
   }
 
