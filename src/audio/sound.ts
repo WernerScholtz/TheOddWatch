@@ -51,21 +51,23 @@ interface LaserRig {
   active: boolean;
 }
 
-/** One sentry holding its trigger down */
+/** Where one sentry is heard from. Every round it fires is a sound of its own that goes through here */
 interface SentryVoice {
   pos: AudioPos;
   barrels: 1 | 3 | 6;
   pitch: number;
-  src: AudioBufferSourceNode;
-  /** Opens and shuts with the trigger */
-  gate: GainNode;
-  level: GainNode;
   air: BiquadFilterNode;
+  level: GainNode;
   pan: StereoPannerNode | null;
   wet: GainNode;
-  /** Context time at which it falls silent unless another shot comes first */
+  /** Context time after which it has stopped firing, unless another round comes first */
   until: number;
+  /** Context time at which the last round has rung out */
+  rings: number;
 }
+
+/** How loud a round is. Those of a cluster run into each other, so each of them is a little quieter */
+const SENTRY_LEVEL = { 1: 0.6, 3: 0.5, 6: 0.4 } as const;
 
 /** Transparent up to 0.8, then bends over, so gunfire over gunfire never breaks up. Spans inputs of -2 to 2 */
 function makeCeilingCurve(samples = 4097): Float32Array<ArrayBuffer> {
@@ -867,59 +869,47 @@ export class SoundEngine {
   // ===================== SENTRY FIRE =====================
 
   /**
-   * One shot from a sentry. A rotary cannon is not a row of bangs but one long rip, so the gun has a
-   * voice that runs until shots stop coming; every shot keeps it open for `interval` seconds more.
+   * One round from a sentry: one bang, at the moment it leaves the gun, so the ear counts what the game
+   * counts. `interval` is the wait until the next one, and says when the gun has stopped.
    */
   public fireSentry(id: number, pos: AudioPos, barrels: 1 | 3 | 6, interval: number): void {
     const ctx = this.ctx;
     if (!ctx || !this.bank || !this.sentryBus || !this.reverbSend || this.muted || this.paused || !this.running) return;
     const now = ctx.currentTime;
-    // Frames do not land exactly on the shot, so it holds on a little past the next one
-    const until = now + interval + 0.075;
 
     let v = this.sentries.get(id);
-    if (v && (v.barrels !== barrels || now >= v.until)) {
-      this.endSentry(id, v, false);
-      v = undefined;
-    }
     if (!v) {
       if (this.sentries.size >= 8 || this.getSpatial(pos, 0, 15, 78).skip) return;
-      const src = ctx.createBufferSource();
-      src.buffer = this.bank.get(barrels === 6 ? 'sentry_6' : barrels === 3 ? 'sentry_3' : 'sentry_1');
-      src.loop = true;
-      // No two guns run at quite the same speed, or they would merge into one
-      const pitch = 0.972 + ((id * 0.618034) % 1) * 0.056;
-      src.playbackRate.setValueAtTime(pitch * 0.8, now);
-      src.playbackRate.linearRampToValueAtTime(pitch, now + 0.15);
-      const gate = ctx.createGain();
-      gate.gain.setValueAtTime(1, now);
-      const level = ctx.createGain();
       const air = ctx.createBiquadFilter();
       air.type = 'lowpass';
       air.Q.value = 0.55;
+      const level = ctx.createGain();
       const wet = ctx.createGain();
       const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
-      src.connect(gate);
-      gate.connect(air);
       air.connect(level);
       const last: AudioNode = pan ?? level;
       if (pan) level.connect(pan);
       last.connect(this.sentryBus);
       last.connect(wet);
       wet.connect(this.reverbSend);
-      v = { pos: { ...pos }, barrels, pitch, src, gate, level, air, pan, wet, until };
+      // No two guns have quite the same bark
+      const pitch = 0.95 + ((id * 0.618034) % 1) * 0.1;
+      v = { pos: { ...pos }, barrels, pitch, air, level, pan, wet, until: now, rings: now };
       this.placeSentry(v, true);
-      src.start(now, Math.random() * src.buffer.duration);
-      const nodes: AudioNode[] = [src, gate, level, air, wet];
-      if (pan) nodes.push(pan);
-      src.onended = () => nodes.forEach((n) => n.disconnect());
       this.sentries.set(id, v);
       this.balanceSentries();
     }
-    v.until = until;
-    v.gate.gain.cancelScheduledValues(now);
-    v.gate.gain.setTargetAtTime(0, until, 0.011);
-    v.src.stop(until + 0.16);
+    v.barrels = barrels;
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.bank.get(barrels === 6 ? 'sentry_6' : barrels === 3 ? 'sentry_3' : 'sentry_1');
+    src.playbackRate.value = v.pitch * randRange(0.98, 1.02);
+    src.connect(v.air);
+    src.onended = () => src.disconnect();
+    src.start(now);
+    // Frames do not land exactly on the shot, so it waits a little past the next one
+    v.until = now + interval + 0.075;
+    v.rings = now + src.buffer.duration / src.playbackRate.value;
   }
 
   /** Keeps each running gun where it stands as the camera turns, and lets go of those that have stopped */
@@ -927,7 +917,7 @@ export class SoundEngine {
     if (!this.ctx || this.sentries.size === 0 || !this.running) return;
     const now = this.ctx.currentTime;
     for (const [id, v] of this.sentries) {
-      if (now >= v.until - 0.02) this.endSentry(id, v, now < v.until + 0.2);
+      if (now >= v.until) this.endSentry(id, v, now < v.until + 0.2);
       else this.placeSentry(v, false);
     }
   }
@@ -940,18 +930,26 @@ export class SoundEngine {
       if (atOnce) p.setValueAtTime(value, now);
       else p.setTargetAtTime(value, now, 0.03);
     };
-    set(v.level.gain, sp.gain * (v.barrels === 6 ? 0.74 : v.barrels === 3 ? 0.68 : 0.62));
+    set(v.level.gain, sp.gain * SENTRY_LEVEL[v.barrels]);
     set(v.air.frequency, sp.cutoff);
     set(v.wet.gain, sp.wet);
     if (v.pan) set(v.pan.pan, sp.pan);
   }
 
-  private endSentry(id: number, v: SentryVoice, echo: boolean): void {
+  /** Takes the gun off the list and lets its last round ring out. `coast`: the barrels are heard running down */
+  private endSentry(id: number, v: SentryVoice, coast: boolean): void {
     this.sentries.delete(id);
     this.balanceSentries();
-    if (!echo) return;
+    this.releaseSentry(v, v.rings - (this.ctx?.currentTime ?? 0));
+    if (!coast || v.barrels === 1) return;
     const sp = this.getSpatial(v.pos, 0.1, 15, 78);
-    if (!sp.skip && this.canPlay('sentry_tail', 45)) this.playTake('sentry_tail', sp, 0.36);
+    if (!sp.skip && this.canPlay('sentry_tail', 45)) this.playTake('sentry_tail', sp, 0.05);
+  }
+
+  private releaseSentry(v: SentryVoice, seconds: number): void {
+    window.setTimeout(() => {
+      for (const n of [v.air, v.level, v.pan, v.wet]) n?.disconnect();
+    }, Math.max(0, seconds) * 1000 + 150);
   }
 
   /** A battery is louder than one gun, but not eight times louder */
@@ -963,9 +961,9 @@ export class SoundEngine {
   private stopSentries(): void {
     const now = this.ctx?.currentTime ?? 0;
     for (const v of this.sentries.values()) {
-      v.gate.gain.cancelScheduledValues(now);
-      v.gate.gain.setTargetAtTime(0, now, 0.02);
-      v.src.stop(now + 0.2);
+      v.level.gain.cancelScheduledValues(now);
+      v.level.gain.setTargetAtTime(0, now, 0.02);
+      this.releaseSentry(v, 0.1);
     }
     this.sentries.clear();
     this.balanceSentries();

@@ -30,9 +30,6 @@ import {
  * steel that slams, sparks that snap. `renderSound` builds one take; `SoundBank` in soundBank.ts keeps them.
  */
 
-/** Rounds a second out of the sentry's one, three or six barrels. Six is the A-10's 3,900 a minute */
-export const SENTRY_CYCLIC = { 1: 38, 3: 50, 6: 65 } as const;
-
 export interface Take {
   channels: Samples[];
   loop: boolean;
@@ -178,60 +175,41 @@ function arcLoop(sr: number, rng: Rng, seconds: number, rate: number, biting: bo
 }
 
 /**
- * The sentry held down. Every round is its own small explosion; at this rate the ear stops counting
- * them and hears one ripping growl whose note is the rate of fire.
+ * One round out of a sentry. The game plays one of these for every round that leaves the gun, so what is
+ * heard is the true rate of fire: nothing in here may sound like a second shot. The more barrels, the
+ * closer the rounds follow each other, so the shorter and drier each of them is.
  */
-function sentryLoop(sr: number, rng: Rng, barrels: 1 | 3 | 6): Take {
-  const rate = SENTRY_CYCLIC[barrels];
-  const rounds = Math.round(rate * 1.6);
-  const t = track(sr, rng, rounds / rate, true);
-  const seconds = t.d.length / sr;
-  const gap = 1 / rate;
-  // Barrels are not twins: each has its own bark, and the pattern comes round with the cluster
-  const bark = Array.from({ length: barrels }, () => between(rng, 0.86, 1.12));
-  for (let r = 0; r < rounds; r++) {
-    const at = (r * gap + between(rng, -0.018, 0.018) * gap + seconds) % seconds;
-    const l = bark[r % barrels] * between(rng, 0.84, 1.12);
-    blastWave(t, at, 0.00072, 2.9 * l);
-    sonicCrack(t, at + 0.0005, 0.0002, 1.5 * l);
-    burst(t, { at, lo: 2600, hi: 12000, decay: gap * 0.13, level: 0.95 * l });
-    burst(t, { at, lo: 700, hi: 2800, decay: gap * 0.24, level: 1.25 * l });
-    burst(t, { at, lo: 220, hi: 760, decay: gap * 0.36, level: 1.3 * l });
-    burst(t, { at, lo: 60, hi: 230, decay: gap * 0.62, level: 0.95 * l });
-  }
-  overload(t.d, 4.4);
-  biquad(t.d, sr, 'lp', 12500, 0.707, 2);
-
-  // The hall never gets quiet between rounds
-  const n = t.d.length;
-  const out: Samples[] = [];
-  for (let ch = 0; ch < 2; ch++) {
-    const d = t.d.slice();
-    const low = noiseBand(n, sr, rng, 90, 700, 2);
-    const mid = noiseBand(n, sr, rng, 700, 3600, 2);
-    for (let i = 0; i < n; i++) d[i] += low[i] * 0.1 + mid[i] * 0.055;
-    out.push(d);
-  }
-  return finish(out, sr, true);
+function sentryRound(sr: number, rng: Rng, barrels: 1 | 3 | 6): Take {
+  const short = barrels === 1 ? 1 : barrels === 3 ? 0.8 : 0.66;
+  return gun(sr, rng, {
+    bore: 0.00078,
+    crack: 1.5,
+    gas: [
+      { lo: 2800, hi: 12500, decay: 0.009 * short, level: 1.3 },
+      { lo: 800, hi: 3000, decay: 0.022 * short, level: 1.6 },
+      { lo: 230, hi: 850, decay: 0.038 * short, level: 1.4 },
+      { lo: 60, hi: 240, decay: 0.056 * short, level: 1 },
+    ],
+    drive: 4.2,
+    dry: 0.4 * short,
+    length: 0.95 * short,
+    room: { level: 0.085 * short, rt: 1.05 * short, gap: 0.011, slaps: 6 },
+    // One barrel has a bolt that goes back and home; a cluster is turned by its motor
+    action: barrels === 1 ? (t) => clack(t, 0.052, 0.09, 1.3) : undefined,
+  });
 }
 
-/** What is left when the trigger is let go: the last rounds rolling round the hall, the cluster running down */
+/** The trigger is let go: a cluster of barrels coasting past the breech, further and further apart. No bang */
 function sentryTail(sr: number, rng: Rng): Take {
-  const t = track(sr, rng, 0.9);
-  blastWave(t, 0, 0.0009, 2.4);
-  burst(t, { lo: 900, hi: 7000, decay: 0.009, level: 0.9 });
-  burst(t, { lo: 200, hi: 1000, decay: 0.03, level: 1.2 });
-  burst(t, { lo: 60, hi: 240, decay: 0.05, level: 0.9 });
-  overload(t.d, 3);
-  // Barrels coasting past the breech, further and further apart
-  let at = 0.05;
-  let step = 0.021;
-  for (let i = 0; i < 13; i++) {
-    clack(t, at, 0.05 * Math.pow(0.88, i), 0.8);
-    at += step;
-    step *= 1.13;
-  }
-  return finish(inRoom(t.d, sr, rng, 1.7, { level: 0.19, rt: 1.6, gap: 0.016, slaps: 8 }), sr);
+  return close(sr, rng, 1.5, (t) => {
+    let at = 0.004;
+    let step = 0.045;
+    for (let i = 0; i < 12; i++) {
+      clack(t, at, Math.pow(0.84, i), 0.8);
+      at += step;
+      step *= 1.15;
+    }
+  });
 }
 
 const RECIPES = {
@@ -342,9 +320,9 @@ const RECIPES = {
       },
     }),
 
-  sentry_1: (sr: number, rng: Rng): Take => sentryLoop(sr, rng, 1),
-  sentry_3: (sr: number, rng: Rng): Take => sentryLoop(sr, rng, 3),
-  sentry_6: (sr: number, rng: Rng): Take => sentryLoop(sr, rng, 6),
+  sentry_1: (sr: number, rng: Rng): Take => sentryRound(sr, rng, 1),
+  sentry_3: (sr: number, rng: Rng): Take => sentryRound(sr, rng, 3),
+  sentry_6: (sr: number, rng: Rng): Take => sentryRound(sr, rng, 6),
   sentry_tail: sentryTail,
 
   // Hammer falling on nothing
