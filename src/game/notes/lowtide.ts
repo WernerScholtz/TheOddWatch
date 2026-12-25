@@ -60,4 +60,33 @@ I STARTED ON THE LEFT. IT CAME BACK. I HAVE NEVER MET A PUDDLE WITH THIS MUCH AM
 
 I AM LEAVING THE MOP HERE OVERNIGHT, SO THAT IT KNOWS I AM SERIOUS.`,
   },
+  {
+    id: 'lowtide_harbour',
+    kind: 'paper',
+    title: 'Card in the window of the house with the lamp',
+    from: 'Mrs Dell, number 1, Harbour',
+    body: `It says Harbour on the front of the tram, so this is Harbour. Nobody has found a reason why not.
+
+Rent: none. Weather: evening.
+
+The long people with the spears came down on the fourth day. They were more frightened than we were. The driver offered them a seat. They have been very good about the fish.
+
+We have built a boat. The keeper says there is a light on the other side of the water, and that a light means that somebody got up to light it.
+
+The key is under the shell. We have left ours on, too.`,
+  },
+  {
+    id: 'lowtide_stones',
+    kind: 'recording',
+    title: 'Four painted stones, looked at by two people',
+    from: 'Solaris and Walks-After',
+    when: 'Today',
+    body: `Solaris: The first two I can follow. Queens. Spears. Then a harp, and everybody is asleep.
+Solaris: The third is a very large fish being sick.
+Walks-After: That is not a fish.
+Solaris: No. Oh. One of them has an umbrella.
+Walks-After: My mother's mother painted this. Soft ones came out of the great one, she said, with a small sun on a stick, and were polite. I thought it was a story for the young.
+Solaris: And the fourth?
+Walks-After: The fourth is us. We are waving.`,
+  },
 ];

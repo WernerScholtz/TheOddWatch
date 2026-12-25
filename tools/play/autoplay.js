@@ -16,7 +16,7 @@
  * a new game starts with, only what is unlocked by then, and everything earned carried on to the next map.
  * `only`: [7] walks these waves and no others. `traps` (18) is how many he builds on a map, `more` how many more on each later sector. `tune` tries out numbers
  * without a new build: { corner: { hp: 1.3, bounty: 0.8 } } or a list with one of these per wave. `trails`: what a
- * run with `keepTrails` left in its result, which saves the walks of the next one.
+ * run with `keepTrails` left in its result, which saves the walks of the next one. `difficulty`: what a campaign is played on.
  *
  * On a siege (Lantern hill) the bot goes along with the wagon and does by hand what there is to do, and buys for every
  * act anew, along the trails of that act.
@@ -319,7 +319,7 @@
         console.log(`autoplay ${id} ${JSON.stringify(w.res)}`);
       }
       X.setShowcaseUnlockAllSectors(false);
-      E.startFreshGame('custodian');
+      E.startFreshGame(opt.difficulty ?? 'custodian');
       for (const id of ids) {
         out.maps[id].fight = await fight(id, trails[id]);
         console.log(`campaign ${id} ${JSON.stringify(out.maps[id].fight)}`);

@@ -247,3 +247,11 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - **What it has kept**: a merry-go-round that still turns, on a lap of flesh above the lake; the boat with supplies the keeper of the lighthouse was waiting for, fifty metres from him; a stone head with three eyes; a board from a road.
 - **Terminus**: the people of tram number seven walked as far as the heart and looked after it for nineteen years. The places where they mended it with seats and coats (`darn`) are all over the map. Then it let them out on a beach.
 - The mouth has a tongue (`tongue`). It is 17 cm high at most, so boots only sink in.
+
+## Low Tide, second visit
+
+- The beach had the sky, the bones and the harps, and a great deal of bare sand. Everything new is in `src/world/props/harbour.ts` (`--bench harbour`), placed by `harbour` and `farOut` in `src/world/dressing/lowtide.ts`.
+- **Harbour.** The tram inside the Guest says `7 Harbour` on its front. Its people got off here, so this is Harbour: three houses of driftwood under bows of bone (one with the lamp still on), a tram stop, a pier, an empty slip with a sign for whoever just missed the boat, lamps of glass floats in the water along every way.
+- **The far light**: across the sea stands another lighthouse, and it shows every six seconds. Solaris has been counting. They made it.
+- **Four painted stones** by the hunters: queens, harp, a very large mouth with people and an umbrella coming out of it, and everybody waving. Walks-After explains them to Solaris (`lowtide_stones`).
+- Three backs of something large go round in the bay, one big and two small. Shells as large as sheds, flowers that are animals.

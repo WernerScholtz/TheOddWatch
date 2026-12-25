@@ -238,6 +238,8 @@ const TALK: Record<MissionId, Talk> = {
         ['patch', 'Crumb found a shell. There was somebody in it. He said sorry and put it back.', 'happy'],
         ['solaris', 'He said sorry?'],
         ['patch', 'He hummed it. It was very clear.', 'idle'],
+        ['patch', 'There is a light on the other side of the water, Solaris. It goes on, and then it goes off.', 'idle'],
+        ['solaris', 'Every six seconds. I have been counting since we landed. Somebody is getting up to look after that.'],
       ],
       [
         ['solaris', 'That is my song. But it stops in the middle.'],
