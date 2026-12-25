@@ -206,6 +206,16 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - What went wrong on the way: a big alien pushed against the foot of a wall stood in a cell of the nav grid whose middle lies on the deck above, and tried to walk through the wall for ever. `footing` and `wayBack` in `pathfinding.ts` look after that now, on every map.
 - Tested: saving and loading between waves, in a wave and on the road; losing in a wave, on the road and at the very end; endless (stays on the square); odd orders; the pad; the camera in all four acts.
 
+## The burrows, second visit
+
+- It was the emptiest of the main maps: white boxes on bare ground, and the egg that the whole sector is about was only to be seen on the old vault map. Everything new is in `src/world/props/underKeel.ts` (`--bench under-keel`), placed in `src/world/dressing/nest.ts`.
+- **The egg behind the door** (`egg`): the hall in the east ends in a round vault door that stands open, and behind it lies a well 26 m across and 23 m deep with the great egg of the old vault in it. It is a room like any other (`well` in `ROOMS`), only very large. In front of the door the chair of the man who read to it, and a trail of small wet feet from the door to Patch's mop bucket.
+- **The mobile** in the west burrow (four bars and a cross, five actors): the hive has seen the one over the egg. The drones fly round it (`MOBILE_AT`, a post in `chartFlightSpace`).
+- **The tree of beds** in the nursery, and **skies** in five places (`SKIES`): threads with drops of light. `resinCeiling` has `glowAt` for burrows with other light than amber.
+- **Reception**: `This deck does not exist. Please take a seat.` A plan of the ship with a red dot beside it, and a number to take.
+- The company's crates have lids, latches, ribs and skids now; they were plain boxes on every map.
+- Trap for later: an outline that just touches a line of the terrain grid leaves a sliver of wall 1.6 m long that is dressed twice. Every map has a few. It only matters where a big opening is cut: move the hall by 0.06 of a tile. And `at` of a room must lie in front of the wall, never behind it.
+
 ## Long dock, second visit
 
 - The two trenches were holes with grey walls and boxes far down that nobody saw. Now a tender lies in each: `src/world/props/tender.ts` (`--bench tender`), `ships` and `trench` in `src/world/dressing/dock.ts`. Puffin is whole and lit, her mast and flags show from the far end of the bay. Curlew has a broken back with resin coming up through the middle. Tyres, lamps, rungs and depths on the walls.

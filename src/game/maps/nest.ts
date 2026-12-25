@@ -14,7 +14,8 @@ function layout() {
   room(2.4, 72, 16, 6, 5.4);
   room(2.4, 41, 58, 7, 4.8);
   room(2.4, 68, 50, 6.4, 5.4);
-  room(0, 61, 35, 5, 6.4, true);
+  // Not quite on the grid: an outline that just touches a line of it leaves a sliver of wall, and that would stand in the door
+  room(0, 61.06, 35, 5, 6.4, true);
   room(2.4, 52, 9, 5.4, 4.2, true);
   L.floor('sanctum', 0, ellipse(45, 27, 10.4, 9.4));
   L.pit('goo', -4, path(curve([[39, 21], [44.6, 19.6], [50.6, 22]]), 2.4), ellipse(41, 32.6, 2.6, 1.8));
@@ -47,6 +48,9 @@ function layout() {
   L.columns(0.7, [22, 21.6], [10, 36], [71.6, 16.4], [41, 58], [38.6, 26], [51.4, 29.6]);
   return L.build();
 }
+
+/** Middle of the burrow where the hive's mobile turns: the drones fly round it */
+export const MOBILE_AT: [number, number] = [27, 40.6];
 
 export const nest: MapSpec = {
   id: 'nest',

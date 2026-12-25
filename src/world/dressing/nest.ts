@@ -1,10 +1,12 @@
+import * as THREE from 'three';
+import { MOBILE_AT } from '../../game/maps/nest';
 import { bedsideCabinet } from '../props/medicalWard';
 import { brokenFurniture, rubbleHeap, scorchMark, shellCasings, sparkingCables, tornHull } from '../props/damage';
 import { suitcase } from '../props/freight';
 import { pottedPlant } from '../props/gardenGrowing';
 import { crawlerMoult, eggCluster, hangingPod, resinFloor, slimePool } from '../props/hive';
 import { cradleNest, greatNest, nestHalfBuilt, nestInDrawer, nestInPram, nestInSuitcase, nestOnDesk, plushSquid, softPile, teddyBear } from '../props/hiveNests';
-import { blanketHeap, floorLamp, sideTable } from '../props/home';
+import { blanketHeap, braidedRug, floorLamp, ragRug, roundRug, rug, sideTable } from '../props/home';
 import { paperMoon } from '../props/mending';
 import { tinStack } from '../props/homeKitchen';
 import { cot } from '../props/hospital';
@@ -12,13 +14,15 @@ import { companyCamera, companyChair, companyCrate, companyDesk, companyDeskBits
 import { mopAndBucket } from '../props/patch';
 import { bootGroove, chargingNook } from '../props/patchNook';
 import { clipboard, craneItems, crewMug, paperRocket, pimDrawing } from '../props/people';
+import { hornPost } from '../props/egg';
 import { scrapAnimal } from '../props/scrapAnimals';
 import { lullabySpeaker } from '../props/speaker';
+import { HOLE, WELL, cradleLedge, craneCard, denialSign, doorLeaf, doorRing, eggCase, eggInWell, eggWell, glowThreads, lidMobile, mobileBar, mobileCross, numberPost, planBoard, readingPlace, smallSteps } from '../props/underKeel';
 import { brokenShell, burrowCutCorridor, containmentCylinder, observationWindow, pencilTallies, reelTapeRecorder, sampleDrawers, sealedGreyCrate } from '../props/vault';
 import type { RoomSpot, Stage, WallBay } from '../stage/stage';
 import type { RoomWish } from '../stage/wallRuns';
 import { M } from '../stage/matter';
-import type { Model } from '../stage/model';
+import { Model } from '../stage/model';
 import { burrowGrowth, burrowWalls } from '../walls/burrow';
 import { resinCeiling, slabCeiling, speakerCluster } from '../walls/ceilings';
 import { companyWalls } from '../walls/company';
@@ -39,7 +43,8 @@ const ROOMS: RoomWish[] = [
   { id: 'crane', at: [21.8, 27.6], w: 5.4, h: 2.8, depth: 4.2, roomW: 7, roomH: 3 },
   { id: 'wait', at: [30, 2.4], w: 6, h: 2.8, depth: 4, roomW: 7.6, roomH: 3.2 },
   { id: 'records', at: [54.6, 5.2], w: 4.4, h: 2.7, depth: 3.8, roomW: 6, roomH: 3 },
-  { id: 'lab', at: [66, 34.4], w: 4.6, h: 3.2, depth: 3.4, roomW: 5.6, roomH: 3.6 },
+  { id: 'lab', at: [57.2, 39.4], w: 4.6, h: 3.2, depth: 3.4, roomW: 5.6, roomH: 3.6 },
+  { id: 'well', at: [65.2, 35], w: 8.6, h: 8.2, sill: 0.4, floor: 0, depth: 29, roomW: 18, roomH: 15.6 },
   { id: 'booth', at: [36.4, 20.4], w: 4.4, h: 2.2, sill: 0.9, floor: 0, depth: 3.6, roomW: 5.6, roomH: 3 },
   { id: 'patch', at: [52.6, 34], w: 4, h: 2.6, depth: 3.6, roomW: 5.4, roomH: 3 },
 ];
@@ -94,6 +99,89 @@ function rooms(stage: Stage): void {
   });
 }
 
+/** The door that this deck was built round. It stands open. What came out of it was a good deal smaller than the door. */
+function egg(stage: Stage): void {
+  stage.room('well', (s) => {
+    const front = s.fit.front - s.fit.back + 0.22;
+    const mid = front - 1.5 - WELL;
+    const inside = { solid: false, over: true } as const;
+    s.put(doorRing(8.6, 8.2), 0, front, 0, { y: 0.4, solid: false }).put(doorLeaf(), -HOLE + 0.1, front - 1.9, 98, { y: 4.5, ...inside });
+    s.put(eggWell(), 0, mid, 0, inside).put(eggInWell(), 0, mid, 34, { y: 4.8, ...inside });
+    s.actor(lidMobile(4.4), 0, mid, 0, (o, t) => void (o.rotation.y = t * 0.09), { y: 15.4, over: true });
+    s.light(0, 13.4, mid, 0xffc890, 5, 13).light(0, 5, mid + 8, 0xffb068, 5, 14).light(0, 4.6, front + 2.4, 0xffb068, 5, 13);
+    s.hum('lullaby', 0, front, 1.2, 3);
+    // How somebody very small gets down from a door that is not meant for him
+    s.put(companyCrate(1.1, 0.66, 0.8), 0.1, front + 0.5).put(companyCrate(0.9, 0.34, 0.7), 0.3, front + 1.2, 8).put(blanketHeap(0x4a6a6a, 0.7, 3), 0.5, front + 1.9, 20, { solid: false });
+    s.put(craneCard('knock', 0.5), 3.3, front, 0, { y: 1.7, solid: false }).put(craneCard('hush', 0.5), -3.4, front, 0, { y: 1.8, solid: false });
+    // Two chairs' worth of loudspeakers that he carried here from elsewhere, and what the hive has laid down since
+    for (const q of [-1, 1]) {
+      s.put(hornPost(3.4), q * 6.1, front + 2.2, 180 - q * 30).put(lullabySpeaker('large'), q * 5.9, front + 1.8, 180 - q * 30, { y: 3.2, scale: 1.6, tip: -8, solid: false, over: true });
+      s.put(cradleNest(1.7, 80 + q), q * 3.7, front + 2.6, 180 - q * 40).light(q * 3.7, 1.7, front + 3.2, 0xffb060, 2.2, 6);
+    }
+    s.put(softPile(5, 6), 5, front + 3.9, 200).put(teddyBear(0x5e4128, 3), -2.3, front + 1.6, 30, { scale: 1.3, solid: false }).put(plushSquid(), 2.4, front + 1.5, -20, { scale: 1.4, solid: false });
+    s.put(readingPlace(), -1.7, front + 7, 0).light(-1, 1.7, front + 7.2, 0xffc880, 3, 7);
+    s.note('nest_read', -2.7, front + 7.9);
+    const c = s.world(0, 0, front + 4);
+    const d = s.world(3, 0, front + 15);
+    // Whoever comes round the corner must see it whole
+    stage.keepSeen.push({ x: c.x, z: c.z, r: 8.6 }, { x: d.x, z: d.z, r: 6.4 });
+  });
+  let nook: THREE.Vector3 | null = null;
+  stage.room('patch', (s) => void (nook = s.world(0.6, 0, 1.2)));
+  // Out of the door, through the hall, round the corner and straight to the warmest thing on the ship: a mop bucket
+  const way = new THREE.CatmullRomCurve3(([[64.6, 35.2], [62.6, 36], [60, 34.6], [57.4, 32.4], [54.6, 30.8], [53, 31.8]] as const).map(([c, r]) => stage.spot(c, r, 0).world(0, 0, 0)).concat(nook ? [nook] : []));
+  const n = Math.floor(way.getLength() / 2.2);
+  for (let i = 0; i <= n; i++) {
+    const [p, t] = [way.getPointAt(i / n), way.getTangentAt(i / n)];
+    stage.spot(p.x / 3.2 + stage.map.cols / 2 - 0.5, p.z / 3.2 + stage.map.rows / 2 - 0.5, (Math.atan2(-t.z, t.x) * 180) / Math.PI).put(smallSteps(), 0, 0, 0, { solid: false });
+  }
+  stage.wall(58.4, 30.2, 2.4, (w) => patchWasHere(w, 0, 0.9, 2, 'SMALL WET FEET. MOPPED. THEY CAME BACK.'));
+}
+
+/** The hive has seen what hangs over the egg, and thought that every bed ought to have one */
+function mobile(stage: Stage, lid: (x: number, z: number) => number): void {
+  stage.spot(...MOBILE_AT, 20, (s) => {
+    const at = s.world(0, 0, 0);
+    const up = lid(at.x, at.z);
+    const y = 11.4;
+    const R = 5.2;
+    s.put(new Model().tube([[0, 0, 0], [0.1, (up - y) / 2, 0.06], [0, up - y + 0.5, 0]], 0.09, M.flesh(0x4a3a34, { rough: 0.24 }), { sides: 7 }), 0, 0, 0, { y, solid: false, over: true });
+    s.actor(mobileCross(R + 0.1), 0, 0, 0, (o, t) => void (o.rotation.y = t * 0.12), { y, over: true });
+    for (let k = 0; k < 4; k++) {
+      s.actor(mobileBar(1.6 + (k % 2) * 0.3, k), 0, 0, 0, (o, t) => {
+        const a = t * 0.12 + (k * Math.PI) / 2;
+        o.position.set(Math.cos(a) * R, Math.sin(t * 0.5 + k * 1.7) * 0.07, -Math.sin(a) * R);
+        o.rotation.y = -t * (0.17 + k * 0.03) + k;
+      }, { y: y - 2.2, over: true });
+    }
+    s.light(0, 7.4, 0, 0xffc878, 6, 15).light(3.6, 6, 2, 0xffd8a0, 2.4, 8).light(-3.6, 6, -2, 0xffd8a0, 2.4, 8);
+    // Every rug they could find, one over the other, for whoever falls out
+    ([[0.4, 4.9, 12, 0], [-3.8, 4.4, -30, 1], [4.6, 3, 50, 2], [5.4, -1.8, 84, 3], [2.6, -5, 10, 4], [-5.8, -2.6, -64, 5], [-6.6, 1.4, 20, 6]] as const).forEach(([x, z, yaw, i]) => s.put(carpet(i), x, z, yaw, { y: 0.004 + i * 0.005, solid: false }));
+    s.hum('lullaby', 0, 0, 0.8, 6);
+  });
+}
+const carpet = (i: number): Model => [rug(3.4, 2.3, 'persian'), roundRug(2.8, 'meadow'), braidedRug(2.6, 1.7, 2), rug(3, 2, 'kilim'), ragRug(2.8, 1.3, 4), rug(3.2, 2.2, 'stripe'), roundRug(2.4, 'check')][i % 7];
+
+/** They have never been outside. One of them must have looked through a window: this is what it told the others. */
+const SKIES: Array<[number, number, number, number]> = [[10, 36, 5.8, 6.8], [72, 16, 6, 5.4], [62, 10.6, 6.4, 3.2], [56, 57, 7.6, 3.6], [19, 8, 5, 2.6]];
+const underSky = (c: number, r: number, k = 1): boolean => SKIES.some(([a, b, rx, ry]) => ((c - a) / rx) ** 2 + ((r - b) / ry) ** 2 < k * k);
+function skies(stage: Stage, lid: (x: number, z: number) => number): void {
+  const { cols, rows } = stage.map;
+  let i = 0;
+  for (const [a, b, rx, ry] of SKIES) for (let r = b - ry; r <= b + ry; r += 1.06) for (let c = a - rx; c <= a + rx; c += 1.06) {
+    const [q, w] = [c + (stage.rnd() - 0.5) * 0.5, r + (stage.rnd() - 0.5) * 0.5];
+    if (((q - a) / rx) ** 2 + ((w - b) / ry) ** 2 > 0.92) continue;
+    const [x, z] = [(q - cols / 2 + 0.5) * 3.2, (w - rows / 2 + 0.5) * 3.2];
+    if (!stage.terrain.isWalkable(x, z)) continue;
+    const y = lid(x, z);
+    const room = y - stage.terrain.heightAt(x, z);
+    if (room < 3.6 || stage.rnd() < 0.16) continue;
+    const len = room > 8 ? [2.4, 3.4, 1.6][i % 3] : 0.8;
+    stage.spot(q, w, i * 67).put(glowThreads(3, len, i % 5, i % 7 === 3 ? 0x7ab8ff : 0x5ce6d2), 0, 0, 0, { abs: y - 0.1, solid: false, over: true });
+    i++;
+  }
+}
+
 /** What all of this was for: beds. A ring of them round the pillar with the loudspeakers, and one that is not finished */
 function nursery(stage: Stage): void {
   stage.spot(22, 21.6, 0, (s) => {
@@ -116,6 +204,16 @@ function nursery(stage: Stage): void {
       }
     }
     s.put(paperRocket(0xb8573a), 1.2, 2.4, 30, { y: 6.2, solid: false, over: true });
+    // There is no more room on the floor, so they have gone on up the pillar
+    for (let i = 0; i < 11; i++) {
+      const y = 2.7 + i * 0.72;
+      let a = 66 + i * 49;
+      const off = (((a - 40) % 120) + 120) % 120;
+      if (y > 2.8 && y < 6.6 && (off < 30 || off > 90)) a += off < 30 ? 30 - off : 90 - off;
+      const q = (a * Math.PI) / 180;
+      s.put(cradleLedge(1.15 + (i % 3) * 0.12, i + 1), Math.sin(q) * 2.35, Math.cos(q) * 2.35, a, { y, solid: false, over: y > 5 });
+    }
+    ([[4.6, 6.9, 30, 3], [-6.6, 2.4, 100, 0], [-1.6, -7, 8, 5], [6.8, -2.4, 78, 2]] as const).forEach(([x, z, yaw, i]) => s.put(carpet(i), x, z, yaw, { y: 0.004 + i * 0.004, solid: false }));
   });
   for (const [c, r, seed, size] of [[17, 23.4, 21, 1.5], [18.6, 26, 22, 1.3], [27.6, 18.8, 23, 1.6], [21, 17.2, 24, 1.4]] as const) stage.wall(c, r, 2, (w) => w.put(cradleNest(size, seed), 0, 1.4, 180).light(0, 2, 1.6, 0xffb060, 2.6, 7));
   stage.wall(28.4, 26, 2.4, (w) => w.put(softPile(4, 8), 0, 1.1).put(suitcase('leather', 0x5a3a24, 1), 1.2, 0.8, 20));
@@ -130,13 +228,16 @@ function company(stage: Stage): void {
     for (let i = 0; i < 8; i++) s.put(companyChair(), -2 + (i % 4) * 1.3, 1 + Math.floor(i / 4) * 1.4, 180 + (i === 6 ? 40 : 0));
     s.put(companyDesk(), 0, -1.8).put(companyDeskBits(), 0, -1.8, 0, { y: 0.76, solid: false }).put(companyLamp(), 0.6, -1.8, 0, { y: 0.76, solid: false }).put(pottedPlant('monstera', 0.24, 0xb4b8ba, 1), 2.4, -1.8);
   });
+  stage.wall(30, 2.4, 6.8, (w) => w.put(denialSign(), 0, 0.3, 0, { y: 3.7, scale: 1.35, solid: false }));
+  stage.spot(30, 7.4, 180).put(numberPost(), -2.5, -1.3, 20);
+  stage.wall(35, 4.4, 3, (w) => w.put(planBoard(), 0, 1.3));
   stage.wall(25.2, 4.2, 1.6, (w) => w.note('nest_form', 0, 0.3, { wall: true, y: 1.5 }));
   // Tapes that nobody labelled
   stage.wall(49, 5.8, 2, (w) => w.put(sampleDrawers(), 0, 0.5));
   stage.wall(57, 6.6, 1.6, (w) => w.note('nest_tape', 0, 0.3, { wall: true, y: 1.5 }));
-  stage.spot(52, 9, 20, (s) => s.put(sealedGreyCrate(), 0, 0).put(sealedGreyCrate(), 1.3, 0.3, 12).put(sealedGreyCrate(), 0.5, 0.1, 4, { y: 0.75, solid: false }).put(nestOnDesk(2), -1.8, 0.4, 24));
-  // Glass that did not hold
-  stage.wall(57.2, 38.6, 2.4, (w) => w.put(brokenShell(0, 1.6), 0, 1.2));
+  stage.spot(52, 9, 20, (s) => s.put(sealedGreyCrate(), 0, 0).put(sealedGreyCrate(), 1.3, 0.3, 12).put(sealedGreyCrate(), 0.5, 0.1, 4, { y: 0.75, solid: false }).put(nestOnDesk(2), -1.8, 0.4, 24).put(eggCase(), 0.9, 1.7, -14));
+  // A piece that came down on this side of the door
+  stage.wall(62.6, 29.4, 2.4, (w) => w.put(brokenShell(0, 1.4), 0, 1.4));
   stage.wall(60.6, 41, 2, (w) => w.put(companyCrate(), 0, 0.8).put(companyCrate(), 0.3, 0.8, 10, { y: 0.7, solid: false }));
   stage.wall(57.4, 30, 2, (w) => w.put(companyFiling(), 0, 0.5).put(brokenFurniture(1), 1.2, 0.9));
   // Round the core: the white hall that was the middle of it all
@@ -173,7 +274,7 @@ function burrows(stage: Stage): void {
 /** Lamps they carried home. Somebody down here does not like the dark. */
 function nightLights(stage: Stage): void {
   const at: Array<[number, number]> = [[9, 14], [5.4, 20], [18.8, 7.6], [15.6, 17.8], [26.6, 14.6], [19, 24.6], [27, 21.4], [21.8, 25.6], [32, 24], [7.6, 27.4], [12.4, 35], [8, 39], [19.4, 39.4], [27, 38.4], [30.4, 42], [34.4, 34], [38, 6], [44.8, 7], [49.4, 15.6], [61.6, 10], [69.4, 14.6], [74.4, 18], [67.4, 25], [55, 31], [64, 43.4], [66, 51], [71, 49.4], [55, 57.6], [44.6, 57.6], [38, 57.4], [33.6, 50.6], [44.6, 47], [45.4, 38]];
-  for (const [i, [c, r]] of at.entries()) stage.spot(c, r, i * 50, (s) => {
+  for (const [i, [c, r]] of at.entries()) if (!underSky(c, r)) stage.spot(c, r, i * 50, (s) => {
     const color = i % 4 === 3 ? 0xa080e8 : 0xffb060;
     s.put(hangingPod(1.6 + (i % 3) * 0.5, 0.42, i % 4 === 3 ? 0x8a6ad0 : 0xe08a30, i), 0, 0, 0, { y: 6.4, solid: false, over: true });
     s.light(0, 4.4, 0, color, 4, 12);
@@ -228,6 +329,7 @@ export const nest: Dressing = {
     companyWalls(stage, { where: mine, loose: 0.14 });
     burrowWalls(stage, { where: (b) => !mine(b), remains: 0.3 });
     rooms(stage);
+    egg(stage);
     nursery(stage);
     company(stage);
     burrows(stage);
@@ -235,7 +337,10 @@ export const nest: Dressing = {
     stage.spot(45, 27, 0).put(speakerCluster(), 0, 0, 0, { abs: 12, solid: false, over: true });
     const over = slabCeiling(stage, { where: (x, z) => inWhite(x, z), tone: 0x6e7478, glow: 0xeaf2ff, accent: 0xa890d8, stains: 0.2 });
     burrowGrowth(stage, { where: mine, reach: 46 });
-    resinCeiling(stage, { over, reach: Infinity, lamps: true, glow: 0xffa850, where: (x, z) => !inWhite(x, z, 1.02) });
+    const tile = (x: number, z: number): [number, number] => [x / 3.2 + cols / 2 - 0.5, z / 3.2 + rows / 2 - 0.5];
+    const lid = resinCeiling(stage, { over, reach: Infinity, lamps: true, glow: 0xffa850, glowAt: (x, z) => (underSky(...tile(x, z), 1.06) ? 0 : undefined), where: (x, z) => !inWhite(x, z, 1.02) });
+    skies(stage, lid);
+    mobile(stage, lid);
     alongWalls(stage, WHITE_THINGS, { every: [2, 4], z: 0.2, where: mine });
     alongWalls(stage, BURROW_THINGS, { every: [1, 3], z: 0.5, hive: 7, where: (b) => !mine(b) });
   },

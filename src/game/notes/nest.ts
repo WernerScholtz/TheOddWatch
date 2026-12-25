@@ -75,4 +75,21 @@ IT WAS VERY CLEAN. I MOPPED IT ANYWAY, TO BE POLITE.
 THE SMALL ONES HAVE TAKEN 61 BLANKETS, 14 COATS AND MY SPARE CLOTH. THEY PUT THEM UNDER THE LOUDSPEAKERS.
 I KNOW A BED WHEN I SEE ONE.`,
   },
+  {
+    id: 'nest_read',
+    kind: 'paper',
+    title: 'Things read aloud, in order',
+    from: 'A. C.',
+    when: 'Year 9 to year 13',
+    body: `1. Manual for the lifts, complete.
+2. Manual for the lifts, again. It likes the part about the counterweights.
+3. Crew list, sixty-four names. It turned over at "Pim".
+4. The Hare Who Could Not Sleep. Borrowed from the nursery shelf. Must go back.
+5. The Hare.
+6. The Hare.
+7. Stock list, aprons, A to K. Asleep at once. Both of us.
+8. The Hare. I do the voices now.
+
+My instructions say: no contact. Reading is not contact. I looked it up.`,
+  },
 ];

@@ -41,7 +41,7 @@ Not sure about:
 | Hourglass (commons) | `hourglass` | Hold the neck, and find the two ducts that go round it | |
 | Crew quarters (commons) | `quarters` | The small one, for a short game. Walk past the cabins before you start the wave | Routes are 80 to 95 m, so there is little time |
 | Window well (bridge) | `horseshoe` | They see the core across the void and must walk round on two tiers. Look down through the floor, and up at the paper stars | |
-| The burrows (xenocrypt) | `nest` | No front line, five holes. Stay close to the core | White halls next to dark burrows is a hard contrast, on purpose |
+| The burrows (xenocrypt) | `nest` | No front line, five holes. Stay close to the core. Between waves go east to the round door, then follow the small wet feet. Look up in the west burrow and in the two dark ones | White halls next to dark burrows is a hard contrast, on purpose |
 | Broken deck (xenocrypt) | `islands` | Mag plates, rams and grenades: anything you knock sideways is gone. The whole show street floats in the gaps, and one house still has its lights on: go to the sign that says WAVE HERE. Find the train, and the part of the scenery nobody was paid to paint | Whether throwing them off is too easy |
 
 ## Old maps, furnished anew

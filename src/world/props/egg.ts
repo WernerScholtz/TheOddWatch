@@ -65,8 +65,8 @@ export const greatEgg = prop((m, r: number = 5, h: number = 13) => {
 /** Steel that carries it: two rings, eight ribs under the cup, cables up `up` metres to the ceiling, hoses down */
 export const eggCradleGreat = prop((m, r: number = 5, h: number = 13, up: number = 12) => {
   const R = r * 1.12;
-  ring(m, R, 0.22, STEEL, { at: [0, -0.4, 0], rot: [90, 0, 0], around: 64 });
-  ring(m, R * 0.72, 0.16, STEEL, { at: [0, -h * 0.36, 0], rot: [90, 0, 0], around: 48 });
+  ring(m, R, 0.22, STEEL, { at: [0, -0.4, 0], sides: 64 });
+  ring(m, R * 0.72, 0.16, STEEL, { at: [0, -h * 0.36, 0], sides: 48 });
   for (let i = 0; i < 8; i++) {
     const a = ((i + 0.5) / 8) * TAU;
     const at = (k: number, y: number): V3 => [Math.cos(a) * R * k, y, Math.sin(a) * R * k];

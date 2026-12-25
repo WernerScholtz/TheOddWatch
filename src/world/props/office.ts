@@ -623,8 +623,21 @@ export const companyLamp = prop((m, lit: boolean = true) => {
 
 /** Clean sealed pale-grey Company crate with its shipping label neatly sliced off */
 export const companyCrate = prop((m, w: number = 1.0, h: number = 0.68, d: number = 0.72) => {
-  m.box(w, h, d, COMPANY, { at: [0, 0, 0], bevel: 0.024 });
-  m.box(w + 0.01, 0.03, d + 0.01, COMPANY_DARK, { at: [0, h * 0.76, 0], bevel: 0.006 });
+  // Two halves that close on a grey seal, on skids, with a plate let into every side
+  const lip = h * 0.74;
+  const foot = Math.min(0.06, h * 0.12);
+  m.box(w, lip - foot - 0.012, d, COMPANY, { at: [0, foot, 0], bevel: 0.022 }).box(w, h - lip - 0.012, d, COMPANY, { at: [0, lip + 0.012, 0], bevel: 0.03 });
+  m.box(w - 0.03, 0.04, d - 0.03, COMPANY_DARK, { at: [0, lip - 0.02, 0], bevel: 0 });
+  for (const q of [-1, 1]) {
+    m.box(w * 0.16, foot + 0.01, d - 0.06, COMPANY_DARK, { at: [q * w * 0.34, 0, 0], bevel: 0.008 });
+    // Latches in front, grips at the ends, caps on the corners
+    if (h > 0.4) {
+      m.box(0.075, 0.13, 0.016, COMPANY_TRIM, { at: [q * w * 0.3, lip - 0.075, d / 2 + 0.004], bevel: 0.006 }).box(0.04, 0.02, 0.02, COMPANY_DARK, { at: [q * w * 0.3, lip - 0.05, d / 2 + 0.01], bevel: 0.003 });
+      m.box(0.012, 0.09, d * 0.42, COMPANY_DARK, { at: [q * (w / 2 - 0.002), h * 0.42, 0], bevel: 0 }).tube([[q * (w / 2 + 0.004), h * 0.42 + 0.06, -d * 0.16], [q * (w / 2 + 0.03), h * 0.42 + 0.045, -d * 0.13], [q * (w / 2 + 0.03), h * 0.42 + 0.045, d * 0.13], [q * (w / 2 + 0.004), h * 0.42 + 0.06, d * 0.16]], 0.009, COMPANY_TRIM, { sides: 6, corner: 0.02 });
+    }
+    for (const e of [-1, 1]) m.box(0.05, h - foot - 0.02, 0.05, COMPANY_DARK, { at: [q * (w / 2 - 0.018), foot + 0.01, e * (d / 2 - 0.018)], bevel: 0.014 });
+    m.box(w * 0.36, 0.008, d * 0.66, COMPANY_DARK, { at: [q * w * 0.22, h - 0.004, 0], bevel: 0.003 });
+  }
   // Rectangular scar where the shipping label was carefully razor-cut away
   const scar = printOnce('company_cut_label', 192, 96, (g, pw, ph) => {
     g.fillStyle = '#9aa0a4';

@@ -168,6 +168,7 @@ import { CinematicPass } from '../graphics/cinematicPass';
 import { installSectorLighting, sectorLight } from '../graphics/sectorLight';
 import type { PatchGround } from '../entities/patchGait';
 import { moodOf } from '../world/dressing';
+import { MOBILE_AT } from './maps/nest';
 import { benchRows } from '../world/dressing/bench';
 import { buildSectorDungeon, type SectorDungeonVisuals } from '../world/sectorDungeon';
 import type { BreachSite } from '../world/hiveBreach';
@@ -2715,6 +2716,11 @@ export class XenocryptEngine {
     if (sector.mapId === 'xenocrypt') {
       const [bx, bz] = sectorGridToWorld(sector, 35.5, 26.5);
       balls.push({ x: bx, y: 19.4, z: bz, r: 10.2 });
+    }
+    // The mobile the hive has hung up over the west burrow turns, with a bicycle on it
+    if (sector.mapId === 'nest') {
+      const [mx, mz] = sectorGridToWorld(sector, MOBILE_AT[0], MOBILE_AT[1]);
+      posts.push({ x: mx, z: mz, r: 8, y0: 4.6, y1: 12 });
     }
     this.flightSpace = new FlightSpace(this.terrain, dungeon.group, dungeon.droneHatches, {
       skip: new Set<THREE.Object3D>([dungeon.spaceExterior.group, ...(dungeon.lake ? [dungeon.lake.mesh] : []), ...dungeon.puppets.values(), ...(dungeon.loose ? [dungeon.loose.group] : []), ...(dungeon.life ? [dungeon.life.group] : []), dungeon.buildGhost, dungeon.spores, ...dungeon.wallSurfaces, ...dungeon.breaches.seals]),

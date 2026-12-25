@@ -21,6 +21,8 @@ export interface ResinOptions extends CeilingOptions {
   level?: 'hall' | 'roofs' | 'all';
   /** Light in the pods. 0 = none */
   glow?: number;
+  /** Another colour of light in some places; 0 = it stays dark there, `undefined` = `glow` */
+  glowAt?: (x: number, z: number) => number | undefined;
   /** Share of the places where something hangs. Default 1 */
   hanging?: number;
 }
@@ -198,9 +200,10 @@ export function resinCeiling(stage: Stage, opts: ResinOptions = {}): Underside {
 
     if (opts.lamps ?? !opts.over) {
       for (const p of level.spots(level.roof ? 8 : 13, level.roof ? 0.8 : 2, level.roof ? 9 : 14)) {
-        if (strength(p.x, p.z) < 0.3) continue;
+        const color = opts.glowAt?.(p.x, p.z) ?? glow;
+        if (!color || strength(p.x, p.z) < 0.3) continue;
         lit.push([p.x, p.z]);
-        stage.stamp(glowSacs(glow, Math.floor(hash(p.x, p.z) * 5), level.roof ? 3.4 : 5.6, level.roof ? 12 : Math.round(level.rise(p.x, p.z) / 2) * 2 + 7), wallPose(p.x, skin(p.x, p.z) + 0.06, p.z, 0, 1), { solid: false, low: 0, room: -1, over: true });
+        stage.stamp(glowSacs(color, Math.floor(hash(p.x, p.z) * 5), level.roof ? 3.4 : 5.6, level.roof ? 12 : Math.round(level.rise(p.x, p.z) / 2) * 2 + 7), wallPose(p.x, skin(p.x, p.z) + 0.06, p.z, 0, 1), { solid: false, low: 0, room: -1, over: true });
       }
     }
 
@@ -215,7 +218,7 @@ export function resinCeiling(stage: Stage, opts: ResinOptions = {}): Underside {
       const m = new Model();
       if (!level.roof && v > 0.36 && level.clear(p.x, p.z, 0.8, 3.4)) {
         const len = Math.round(mix(1.4, Math.min(3.4, room - 6.5), v) * 2) / 2;
-        m.add(sleeper(Math.max(1.2, len), 0.55 + 0.25 * v, v > 0.44 ? glow : 0, Math.floor(v * 40) % 5));
+        m.add(sleeper(Math.max(1.2, len), 0.55 + 0.25 * v, v > 0.44 ? opts.glowAt?.(p.x, p.z) ?? glow : 0, Math.floor(v * 40) % 5));
       } else if (level.clear(p.x, p.z, 0.9, level.roof ? 0.9 : 2.2)) m.add(beard(level.roof ? 0.5 : 0.95, level.roof ? 0.9 : 2.1, Math.floor(v * 60) % 6));
       else continue;
       stage.stamp(m, wallPose(p.x, y + 0.05, p.z, 0, 1, v * 0.1), { solid: false, low: 0, room: -1, over: true });

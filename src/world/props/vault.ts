@@ -291,9 +291,16 @@ export const monolithSlab = prop((m, w: number = 1.4, h: number = 3.1) => {
 
 /** Sealed pale-grey Xenocrypt transport crate with recessed violet status bead */
 export const sealedGreyCrate = prop((m, w: number = 1.15, h: number = 0.74, d: number = 0.76) => {
-  m.box(w, h, d, COMPOSITE, { at: [0, 0, 0], bevel: 0.028 });
-  m.box(w + 0.012, 0.028, d + 0.012, COMP_DARK, { at: [0, h * 0.74, 0], bevel: 0.005 });
-  m.cyl(0.014, 0.012, VIOLET, { at: [w * 0.36, h * 0.56, d / 2], rot: [90, 0, 0], sides: 10 });
+  const lip = h * 0.74;
+  m.box(w, lip - 0.07, d, COMPOSITE, { at: [0, 0.06, 0], bevel: 0.026 }).box(w, h - lip - 0.01, d, COMPOSITE, { at: [0, lip + 0.01, 0], bevel: 0.032 }).box(w - 0.04, 0.05, d - 0.04, COMP_DARK, { at: [0, lip - 0.03, 0], bevel: 0 });
+  // Ribs pressed into the sides, as on a flight case, and a grey belt with a lock that has no keyhole
+  const ribs = Math.max(3, Math.round(w / 0.2));
+  for (let i = 0; i < ribs; i++) for (const s of [-1, 1]) m.box(0.05, lip - 0.24, 0.016, COMPOSITE, { at: [((i + 0.5) / ribs - 0.5) * (w - 0.12), 0.13, s * (d / 2 + 0.004)], bevel: 0.007 });
+  for (const s of [-1, 1]) {
+    m.box(w * 0.2, 0.07, d - 0.08, COMP_DARK, { at: [s * w * 0.32, 0, 0], bevel: 0.01 }).box(0.09, h + 0.008, d + 0.026, COMP_DARK, { at: [s * w * 0.31, 0.002, 0], bevel: 0.008 });
+    m.box(0.014, 0.1, d * 0.4, COMP_DARK, { at: [s * (w / 2 - 0.001), h * 0.4, 0], bevel: 0.004 });
+  }
+  m.box(0.2, 0.12, 0.022, COMP_DARK, { at: [0, lip - 0.06, d / 2 + 0.006], bevel: 0.008 }).cyl(0.014, 0.012, VIOLET, { at: [0.05, lip, d / 2 + 0.016], rot: [90, 0, 0], sides: 10 });
   m.solid(w, h, d);
 });
 
