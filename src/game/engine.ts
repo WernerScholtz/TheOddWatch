@@ -2722,6 +2722,7 @@ export class XenocryptEngine {
       const [mx, mz] = sectorGridToWorld(sector, MOBILE_AT[0], MOBILE_AT[1]);
       posts.push({ x: mx, z: mz, r: 8, y0: 4.6, y1: 12 });
     }
+    posts.push(...(dungeon.keepOut ?? []));
     this.flightSpace = new FlightSpace(this.terrain, dungeon.group, dungeon.droneHatches, {
       skip: new Set<THREE.Object3D>([dungeon.spaceExterior.group, ...(dungeon.lake ? [dungeon.lake.mesh] : []), ...dungeon.puppets.values(), ...(dungeon.loose ? [dungeon.loose.group] : []), ...(dungeon.life ? [dungeon.life.group] : []), dungeon.buildGhost, dungeon.spores, ...dungeon.wallSurfaces, ...dungeon.breaches.seals]),
       balls,

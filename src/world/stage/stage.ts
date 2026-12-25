@@ -52,7 +52,7 @@ export interface Fixture {
   depth: number;
 }
 
-export const HUMS = ['fridge', 'fan', 'server', 'transformer', 'neon', 'steam', 'water', 'drip', 'radio', 'clock', 'fire', 'creak', 'hive', 'wind', 'jukebox', 'projector', 'pump', 'lullaby', 'song', 'rain', 'waltz'] as const;
+export const HUMS = ['fridge', 'fan', 'server', 'transformer', 'neon', 'steam', 'water', 'drip', 'radio', 'clock', 'fire', 'creak', 'hive', 'wind', 'jukebox', 'projector', 'pump', 'lullaby', 'song', 'rain', 'waltz', 'train'] as const;
 export type HumKind = (typeof HUMS)[number];
 
 export interface StageHum {
@@ -409,6 +409,8 @@ export class Stage {
   reel: ReelPlace | null = null;
   /** Domes that have rain now and then */
   readonly showers: RainPlace[] = [];
+  /** Air that the salvage drones keep out of, because something runs through it: upright posts, world metres */
+  readonly keepOut: Array<{ x: number; z: number; r: number; y0: number; y1: number }> = [];
   /** Where it snows, all the time */
   readonly snows: SnowPlace[] = [];
   /** Birds, mice and moths */

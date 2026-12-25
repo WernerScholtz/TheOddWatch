@@ -52,6 +52,7 @@ import { samples as harbour } from './harbour';
 import { samples as longVoyage } from './longVoyage';
 import { samples as embarkation } from './embarkation';
 import { samples as dreams } from './dreams';
+import { samples as breakfastLine } from './breakfastLine';
 import { samples as parade } from './parade';
 import { samples as winter } from './winter';
 import { samples as littleOnes } from './littleOnes';
@@ -132,6 +133,7 @@ export const LIBRARIES: Record<string, Library> = {
   embarkation: { samples: embarkation },
   dreams: { samples: dreams },
   parade: { samples: parade },
+  'breakfast-line': { samples: breakfastLine },
   winter: { samples: winter },
   'little-ones': { samples: littleOnes },
   swallowed: { samples: swallowed },

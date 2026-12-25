@@ -380,6 +380,36 @@ const RECIPES: Record<HumKind, Recipe> = {
       echo(t, 0.19, 0.32, 3600);
     },
   },
+  train: {
+    // The breakfast railway: jam jar lids on curtain rails, and a whistle that used to belong to a kettle
+    seconds: 18.4,
+    gain: 0.1,
+    reach: 17,
+    render: (t) => {
+      const beat = 0.46;
+      air(t, 260, 1500, 0.02, swing(40, 0.5));
+      for (let i = 0; i < 40; i++) {
+        for (const [d, l] of [[0, 1], [0.085, 0.72], [0.23, 0.34], [0.3, 0.26]]) {
+          struck(t, { at: i * beat + d + t.rng() * 0.006, lo: 700, hi: 3600, modes: 4, decay: 0.012, level: 0.2 * l });
+          burst(t, { at: i * beat + d, lo: 300, hi: 1400, decay: 0.01, level: 0.16 * l });
+        }
+      }
+      // Two pipes a third apart, with a good deal of breath
+      const peep = (when: number, long: number): void => {
+        const n = Math.floor(long * t.sr);
+        const i0 = Math.floor(when * t.sr);
+        for (let i = 0; i < n; i++) {
+          const s = i / t.sr;
+          const env = Math.min(1, s / 0.03) * Math.min(1, (long - s) / 0.09);
+          const waver = 1 + 0.004 * Math.sin(s * 34);
+          at(t, i0 + i, (Math.sin(2 * Math.PI * 1046 * s * waver) + 0.8 * Math.sin(2 * Math.PI * 1318 * s * waver) + (t.rng() - 0.5) * 0.5) * env * 0.085);
+        }
+      };
+      peep(4.1, 0.24);
+      peep(4.46, 0.62);
+      echo(t, 0.13, 0.3, 3000);
+    },
+  },
   song: {
     // The same with the horn mended, and all of it: the half that nobody has heard for two hundred years, and home again
     seconds: 64,

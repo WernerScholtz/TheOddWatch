@@ -70,6 +70,8 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   coreTint: THREE.Color;
   /** Makes this sector's baked lamps the ones every material samples */
   bindLighting: () => void;
+  /** Air something runs through, so that the drones keep out of it */
+  keepOut: Array<{ x: number; z: number; r: number; y0: number; y1: number }>;
   /** Things that hum, drip or play */
   hums: StageHum[];
   /** How far the dressing stands proud of the wall where a trap would go; Infinity on a room's doorway or window */
@@ -896,6 +898,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     job: stage?.job ?? null,
     reel: stage?.reel ?? null,
     guests: stage?.guests ?? [],
+    keepOut: stage?.keepOut ?? [],
     hums: stage?.hums ?? [],
     loose: props?.loose ?? null,
     surfaces: props ? new DrawnSurfaces(props.still, own?.decks ?? {}) : null,

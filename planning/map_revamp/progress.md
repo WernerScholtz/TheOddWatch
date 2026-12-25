@@ -302,3 +302,11 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - **A tune that belongs to a thing**: the hum `waltz` in `src/audio/ambience.ts`. An actor may change the `level` of its hum, which is how the clock falls silent in a wave.
 - 150 to 300 fps in the pictures, routes 224 to 257 m not blocked, interface check clean, 6 notes.
 
+## Crew quarters, second visit
+
+- The breakfast railway: `src/world/props/breakfastLine.ts` (`--bench breakfast-line`), placed by `breakfastRailway` in `src/world/dressing/quarters.ts`. What it means is in `world_bible.md`. The rails hang at 5.2 m, so it costs no floor.
+- **A line for things that run**: `RailPath` takes corners in metres, rounds them off, and answers `at(s)`, `way(s)`, `beside(s, off)` and `near(x, z)`. `trackPiece` and `trackBridge` draw it. The way is `LINE` in the dressing: round the block, round the cargo hook in the south street and once round the muster hall.
+- Every wagon is an actor. An actor with a `scale` measures its place in its own size, so divide by it.
+- An actor may move its hum about: `train` in `src/audio/ambience.ts` follows the engines.
+- `stage.keepOut` is air that the salvage drones keep out of because something runs through it (posts in world metres).
+- 137 to 200 fps in the pictures, nothing solid was added, interface check clean, 7 notes, camera check shows only older furniture.

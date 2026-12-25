@@ -1,4 +1,5 @@
 import { crate, jerrycan, mug, stool } from '../props/basics';
+import { RailPath, SIZE, TRAINS, breakfastHoist, cableAt, engine, gondola, halt, lineTimetable, mountBreakfast, signalArm, signalPost, trackBridge, trackPiece, wagon } from '../props/breakfastLine';
 import { warningTape, waterLeak, rubbleHeap, brokenFurniture, scorchMark, shellCasings, sparkingCables, collapsedCeiling, improvisedBarricade } from '../props/damage';
 import { planter, pottedPlant, raisedBed, wateringCan } from '../props/gardenGrowing';
 import { blanketHeap, armchair, beanbag, bookcase, braidedRug, bunkBed, chestOfDrawers, coffeeTable, crewBed, curtains, cushion, desk, diningTable, floorLamp, footstool, nightstand, pendantLamp, ragRug, rockingChair, roundRug, rug, sideTable, sofa, stringLights, tableLamp, wallDesk, wallShelf, wingChair, woodChair, woodenBed, deskLamp } from '../props/home';
@@ -271,7 +272,7 @@ function northStreet(stage: Stage): void {
     s.put(hopscotch(1), -9.4, 0.2, 86);
     s.put(childChalk(0, 1.5), -5.6, 2.8, -20).put(childChalk(1, 1.3), 1.5, 3.2, 15);
     s.put(runner(5, 1.3), 10.5, -4, -4).put(runner(5, 1.3), -11.5, -3.6, 5);
-    for (const [x, seed] of [[-13, 1], [-6.4, 2], [0.4, 3], [7.2, 4], [13.8, 5]] as const) s.put(washingLine(12.6, seed, 0.62, 0.55), x, 0.4, 90 + (seed % 3) * 5 - 5, { y: 6.3, solid: false, over: true });
+    for (const [x, seed] of [[-13, 1], [-6.4, 2], [0.4, 3], [7.2, 4], [13.8, 5]] as const) s.put(washingLine(9.4, seed, 0.62, 0.55), x, -1.25, 90 + (seed % 3) * 4 - 4, { y: 6.3, solid: false, over: true });
     s.put(paperRocket(0xc8b070), 4.6, -3.6, 130, { y: 6.36, tip: 15, solid: false, over: true });
   });
 }
@@ -396,7 +397,11 @@ function southStreet(stage: Stage): void {
   stage.spot(23, 31.2, 0, (s) => {
     s.put(runner(5, 1.3, 'stripe'), -11, 3.6, -5).put(runner(5, 1.3, 'stripe'), 9.5, 3.9, 3);
     s.put(stain('rust', 1.4, 3), 0.5, 3.4).put(stain('coffee', 0.8, 2), -8, -3.4);
-    for (const [x, seed] of [[-14, 11], [-8.2, 12], [-2.4, 13], [4.4, 14], [11.6, 15]] as const) s.put(washingLine(12.6, seed, 0.75, 0.6), x, -0.2, 90 + (seed % 3) * 5 - 5, { y: 6.1, solid: false, over: true });
+    for (const [x, seed] of [[-14, 11], [-8.2, 12], [-2.4, 13], [4.4, 14], [11.6, 15]] as const) {
+      // From the wall to the railway, which goes round the cargo hook here
+      const from = lineZ(x) + 0.9 - 29.44;
+      s.put(washingLine(6.1 - from, seed, 0.75, 0.6), x, (6.1 + from) / 2, 90 + (seed % 3) * 4 - 4, { y: 6.2, solid: false, over: true });
+    }
     patchWasHere(s, 6.4, -4.6, 1);
   });
 }
@@ -460,7 +465,7 @@ function westLane(stage: Stage): void {
   });
   stage.spot(12.2, 22, 0, (s) => {
     s.put(bootPrints(3.4, 'mud', 2), -1.4, -6.5, 5).put(bootPrints(3.4, 'mud', 3), 1.2, 6.8, 184);
-    for (const [z, seed] of [[-9, 1], [-3.2, 4], [3.6, 2], [9.4, 6]] as const) s.put(lanternString(13, 0.9, seed), 0, z, (seed % 3) * 6 - 6, { y: 7.1, solid: false, over: true });
+    for (const [z, seed] of [[-9, 1], [-3.2, 4], [3.6, 2], [9.4, 6]] as const) s.put(lanternString(13, 0.9, seed), 0, z, (seed % 3) * 6 - 6, { y: 7.7, solid: false, over: true });
   });
 }
 
@@ -518,7 +523,7 @@ function eastLane(stage: Stage): void {
   });
   stage.spot(33.8, 22, 0, (s) => {
     s.put(runner(6, 1.5), 4.4, -9, 90).put(runner(6, 1.5), 4.4, 9, 90);
-    for (const [z, seed] of [[-9.4, 3], [-3.4, 1], [3.2, 5], [9, 2]] as const) s.put(lanternString(13, 0.8, seed + 7), 0, z, (seed % 3) * 6 - 6, { y: 7.2, solid: false, over: true });
+    for (const [z, seed] of [[-9.4, 3], [-3.4, 1], [3.2, 5], [9, 2]] as const) s.put(lanternString(13, 0.8, seed + 7), 0, z, (seed % 3) * 6 - 6, { y: 7.8, solid: false, over: true });
   });
 }
 
@@ -559,8 +564,8 @@ function musterHall(stage: Stage): void {
       s.put(bulbString(13.4, 0.9, 0, false, stage.mended ? 0 : 0.1), Math.cos(a) * 11.6, Math.sin(a) * 11.6, -i * 36 - 18, { y: 8.2, solid: false, over: true });
     }
     for (const [x, z, seed] of [[-8, -9.5, 1], [8, -9.5, 2], [-8, 9.5, 3], [8, 9.5, 4]] as const) s.put(bunting(12, 1, seed), x, z, x * z > 0 ? 40 : -40, { y: 7.4, solid: false, over: true });
-    s.put(farewellBanner(9), -17.4, 0, 90, { y: 7.6, solid: false, over: true });
-    s.put(farewellBanner(9), 17.4, 0, -90, { y: 7.6, solid: false, over: true });
+    s.put(farewellBanner(9), -17.6, 0, 90, { y: 8.7, solid: false, over: true });
+    s.put(farewellBanner(9), 17.6, 0, -90, { y: 8.7, solid: false, over: true });
     s.put(sweptHeap(0.7, 'CONFETTI. KEEPING IT.'), -10.4, 10.6, 30).put(broom(1), -10.9, 11.2, 40, { tip: 0 });
   });
   stage.room('galley', (r) => {
@@ -634,6 +639,115 @@ function lobbies(stage: Stage): void {
 
 /** Tub of the lobby tree, 1.6 m across */
 const treeTub = () => planter(1.9, 1.9, 0.55, 0x54606a, 'none', 2);
+
+// ------------------------------------------------------------------ the breakfast railway
+
+/** Height of the rails over the deck: level with the sills upstairs */
+const RAIL_Y = 5.2;
+/** Its circle in the muster hall */
+const HALL_R = 15.5;
+/**
+ * Round the block, a little off the inner wall, west along the north street and back along the south one, where it
+ * makes way for the cargo hook. From the east lane it turns into the muster hall, goes once round it and out again.
+ */
+const LINE = new RailPath([
+  [19, -24.6], [0, -25.2], [-19, -24.6], [-29.6, -15.5], [-30.2, 0], [-29.6, 15.5], [-19, 24.7], [-11, 25.2], [-4.6, 28.4], [4.6, 28.4], [11, 25.2], [19, 24.7], [29.6, 15.5], [30.1, 3],
+  [15.7, 3],
+  ...Array.from({ length: 19 }, (_, i): [number, number] => { const a = ((18 + i * 18) * Math.PI) / 180; return [Math.cos(a) * HALL_R, Math.sin(a) * HALL_R]; }),
+  [15.7, -3], [30.1, -3], [29.6, -15.5],
+], 1.2);
+/** Where it runs in the south street, `x` metres from the middle */
+const lineZ = (x: number): number => LINE.at(LINE.near(x, 26))[1];
+
+/** Three trains, one behind the other, a third of the way round apart. They hurry when there is trouble */
+function breakfastRailway(stage: Stage): void {
+  const mid = stage.spot(23, 22, 0);
+  const up = 9.3 - RAIL_Y;
+  const rails = { abs: RAIL_Y, solid: false, over: false };
+  const n = Math.round(LINE.length / 14);
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [(i / n) * LINE.length, ((i + 1) / n) * LINE.length];
+    const at = LINE.at((a + b) / 2);
+    mid.put(trackPiece(LINE, a, b, at, up), at[0], at[1], 0, rails);
+  }
+  // The salvage drones wait for nobody, and neither do the trains
+  for (let s = 0; s < LINE.length; s += 1) { const [x, z] = LINE.at(s); stage.keepOut.push({ x, z, r: 0.6, y0: RAIL_Y - 0.3, y1: RAIL_Y + 1.2 }); }
+  // Four bridges where the streets cross
+  for (const [x, z] of [[-25, -20.6], [-25, 20.6], [25, 20.6], [25, -20.6]]) {
+    const s = LINE.near(x, z);
+    const at = LINE.at(s);
+    mid.put(trackBridge(LINE, s - 6.4, s + 6.4, at), at[0], at[1], 0, rails);
+  }
+
+  // Halts at the upstairs windows
+  const stop = (k: number, col: number, row: number, dc: number, dr: number): void => {
+    stage.wall(col, row, 3, (w) => {
+      const p = w.world(0, 0, 0);
+      const s = LINE.near(p.x, p.z);
+      const [x, z] = LINE.at(s);
+      w.put(halt(k, Math.hypot(x - p.x, z - p.z)), dc, dr, 0, { abs: RAIL_Y, solid: false, over: true });
+    });
+  };
+  stop(3, 19, 15, 0, 0); stop(2, 21, 15, 0, 0); stop(1, 25, 15, 0, 0); stop(4, 27, 15, 0, 0);
+  stop(5, 18.4, 29, 0, 0); stop(6, 27.6, 29, 0, 0);
+  stop(7, 31.7, 25.4, 0, 0);
+  stop(0, 18.5, 17.5, -1.1, 0);
+
+  arc(mid, 19.2, -90, -90, 1, (s) => {
+    s.put(mountBreakfast(HALL_R, 19.2), 0, 0, 0, rails);
+    s.actor(gondola(), 0, 0, 0, (g, t, _dt, view) => {
+      // Up, a rest at the hut, down again. In an alarm it stays where the soup is
+      const u = view.alert ? 1 : Math.min(1, Math.max(0, 0.5 - 0.72 * Math.cos(t * 0.13)));
+      g.position.set(...cableAt(u * u * (3 - 2 * u)));
+      g.rotation.x = Math.sin(t * 1.7) * 0.05;
+    }, rails);
+  });
+
+  // Where breakfast went up, and when
+  stage.wall(18.5, 17.5, 3, (w) => w.put(breakfastHoist(2.9), 0.5, 0, 0, { abs: RAIL_Y, solid: false, over: true }));
+  stage.wall(20.72, 16.4, 1, (w) => w.put(lineTimetable(), 0, 0.28, 0, { y: 1.35, solid: false }).note('quarters_railway', 0.05, 0.29, { wall: true, y: 1.1 }));
+
+  // Breakfast comes over the start of the map just as whoever is on shift has arrived there
+  let run = LINE.near(-HALL_R, 0) - 26;
+  // Signals before the hall and behind it: the arm goes up when something is coming
+  for (const [x, z] of [[23.4, 3], [21, -3], [-30, -8], [-16, 24.8]]) {
+    const s = LINE.near(x, z);
+    const [px, pz] = LINE.beside(s, 0.72);
+    const [dx, dz] = LINE.way(s);
+    const yaw = (Math.atan2(-dz, dx) * 180) / Math.PI - 90;
+    mid.put(signalPost(), px, pz, yaw, { ...rails, abs: RAIL_Y - 0.1 });
+    mid.actor(signalArm(), px, pz, yaw, (g, _t, dt) => {
+      const free = TRAINS.some((_train, k) => { const d = (((s - (k / TRAINS.length) * LINE.length - run) % LINE.length) + LINE.length) % LINE.length; return d < 24 || d > LINE.length - 12; });
+      g.rotation.z += ((free ? 0.8 : 0) - g.rotation.z) * Math.min(1, dt * 5);
+      g.position.z = 0.03;
+    }, { ...rails, abs: RAIL_Y + 0.76 });
+  }
+
+  let speed = 2.6;
+  let last = -1;
+  TRAINS.forEach((train, k) => {
+    const lead = (k / TRAINS.length) * LINE.length;
+    const hum = { kind: 'train' as const, x: 0, y: RAIL_Y, z: 0, level: 1 };
+    stage.hums.push(hum);
+    [engine(k), ...train.map((w) => wagon(w))].forEach((model, i) => {
+      const back = i === 0 ? 0 : (0.14 + i * 1.27) * SIZE;
+      const half = (i === 0 ? 0.4 : 0.32) * SIZE;
+      mid.actor(model, 0, 0, 0, (g, t, dt, view) => {
+        if (t !== last) {
+          last = t;
+          speed += ((view.alert ? 5.4 : 2.6) - speed) * Math.min(1, dt * 0.6);
+          run = (run + speed * dt) % LINE.length;
+        }
+        const s = lead + run - back;
+        const [a, b] = [LINE.at(s + half), LINE.at(s - half)];
+        // Its place is measured in its own size
+        g.position.set((a[0] + b[0]) / 2 / SIZE, 0, (a[1] + b[1]) / 2 / SIZE);
+        g.rotation.set(Math.sin(s * 3.1 + i) * 0.012, Math.atan2(-(a[1] - b[1]), a[0] - b[0]), 0);
+        if (i === 0) { [hum.x, hum.z] = LINE.at(s); hum.level = view.alert ? 0.5 : 1; }
+      }, { ...rails, scale: SIZE });
+    });
+  });
+}
 
 /** Islands in the middle of the wide streets, 4.5 m clear on both sides */
 function islands(stage: Stage): void {
@@ -769,6 +883,7 @@ export const quarters: Dressing = {
     eastLane(stage);
     musterHall(stage);
     lobbies(stage);
+    breakfastRailway(stage);
     islands(stage);
     deadEnds(stage);
     upstairsWindows(stage, UPSTAIRS);

@@ -204,3 +204,10 @@ In the game now, year 212, Patch can finish the list (`src/game/mending.ts`). Ea
 - **There is one more than there was**: small, yellow, on the inner ring behind Pim, holding a blue scarf. Patch did not make it. Nobody has said who did.
 - **It snows**, and does not listen when it is switched off. Four snowmen by the boards: Tomas, Lou, the captain with her move, and a robot. One note (`hourglass_skaters`).
 
+## Crew quarters, second visit
+
+- Every door here had a story and nothing moved. Now the **Aegis Breakfast Railway** runs. Lou had a bad knee and sixty-four people who like their tea hot, so Oona hung a line of curtain rails from the sky on everybody's spare bootlaces, past the upstairs windows. Pim was the station master. Everything new is in `src/world/props/breakfastLine.ts` (`--bench breakfast-line`), placed by `breakfastRailway` in `src/world/dressing/quarters.ts`.
+- **Three trains**, all day: the breakfast (a copper kettle in front, then tea, toast, eggs in Inge's woollen hats, jam, Lou's chilli with a red flag, and a van with Pim's small light on it), the post (a tin of peaches) and the wash (a floor polisher that reminds one of somebody). On the last wagon of the wash sits a small tin robot and looks back the way it came. They hurry when there is trouble.
+- **The grey wagon** carries one cup, black, for Mr Crane. He never said thank you, and he was the only one who sent his cup back washed. His halt is the only one that is grey.
+- **Mount Breakfast** in the muster hall: paste and newspaper, with a tunnel, a village with the light on, a cable car, and cows that may not be posted.
+- Patch keeps it on time: 73,014 times round, and nobody has got off. It drinks nothing, so it sends the cups back washed. One note (`quarters_railway`).
