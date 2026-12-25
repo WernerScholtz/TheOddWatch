@@ -275,7 +275,9 @@ export class SmallLife {
     if (f.wait > 0 || f.birds.some((b) => b.doing === 'fly')) return;
     if (down.length > 0) {
       // For no reason anybody ever found out
-      if (Math.random() < 0.3) this.scatter(f, f.at!.x + between(-3, 3), f.at!.z + between(-3, 3));
+      // (one that came down from somebody's head has no field of its own)
+      const mid = f.at ?? down[0].pos;
+      if (Math.random() < 0.3) this.scatter(f, mid.x + between(-3, 3), mid.z + between(-3, 3));
       f.wait = between(25, 60);
       return;
     }
