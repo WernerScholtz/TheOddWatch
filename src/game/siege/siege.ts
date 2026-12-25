@@ -170,6 +170,8 @@ export class Siege {
     this.act = act;
     const { plan } = this;
     this.host.lay(act, this.shut());
+    // Only when somebody jumps from one act to another: the way up by foot ends where there is ground
+    if (!fresh && !this.host.terrain.isWalkable(this.host.player.x, this.host.player.z)) this.host.rescue(...this.at(plan.start));
     const [x, z] = this.at(plan.heart);
     this.wagon.place(x, z, this.restYaw(act));
     this.size = this.last ? 1 : ON_WAGON;

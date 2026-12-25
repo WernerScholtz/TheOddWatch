@@ -153,6 +153,9 @@ function fleet(stage: Stage): void {
     const p = stage.spot(...at).world(0, 0, 0);
     stage.puppet(`float_${i}`, m, [p.x, -2.4, p.z], yaw * RAD);
   });
+  // And two things that have been missing from the shore for some time: the Heron wears them
+  stage.puppet('catch_0', swanBoat(0xc8c0ac, 11), [0, -50, 0]);
+  stage.puppet('catch_1', heronSign(), [0, -50, 0]);
 }
 
 // ================================================================== at the foot of the hill
@@ -275,10 +278,13 @@ function gardens(stage: Stage): void {
 // ================================================================== the upper town
 
 function upperTown(stage: Stage): void {
-  for (const a of [152, 168, 184, 200, 218, 234, 262, 280, 316, 332, 348, 8, 24, 44, 62, 80, 108]) {
+  for (const a of [152, 168, 184, 200, 218, 234, 262, 280, 316, 332, 348, 8, 24, 44, 62, 108]) {
     view(stage, U, a, -0.42, (s) => s.put(globeLamp(3.8, 3, 0x24282b), 0, 0).light(0, 3.3, -1.2, 0xffcf90, 3.6, 11));
   }
-  for (const a of [158, 176, 226, 270, 324, 340, 16, 52, 88]) view(stage, U, a, -0.48, (s) => s.put(parkBench(1.8, 0x6b4a2c, Math.floor(a) % 4), 0, 0));
+  // Behind the parapet: big ones turn the corner of the grand stair here
+  view(stage, U, 80, 0.5, (s) => s.put(globeLamp(3.8, 3, 0x24282b), 0, 0, 0, { abs: U.y + 1.05, solid: false }));
+  view(stage, U, 80, -0.42, (s) => s.light(0, 3.9, -1.2, 0xffcf90, 3.6, 11));
+  for (const a of [158, 176, 226, 270, 324, 340, 16, 52]) view(stage, U, a, -0.48, (s) => s.put(parkBench(1.8, 0x6b4a2c, Math.floor(a) % 4), 0, 0));
 
   // Under the square: a cafe, a clockmaker, and the corner of whoever lights the lamps
   view(stage, T, 146, 1.5, (s) => {

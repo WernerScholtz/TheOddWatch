@@ -306,7 +306,7 @@ export function createHeronHead(tex: TextureLibrary): HeronHead {
   });
   const hooks = [0, 1].map((i) => {
     const g = new THREE.Group();
-    g.position.set(...([[-6.4, 3.4, 3.4], [6.9, 9.8, -2.4]] as V3[])[i]);
+    g.position.set(...([[1.5, 18.7, -3.6], [-3.9, 13.2, 0.5]] as V3[])[i]);
     body.add(g);
     return g;
   });

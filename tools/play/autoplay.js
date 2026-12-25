@@ -14,9 +14,12 @@
  * Options in window.__autoplayOptions: { maps, warp, fight, walk, waves, order, campaign }. `order` is the id
  * of an odd order (src/game/orders.ts). `campaign` plays the maps one after the other as one new game: the scrap
  * a new game starts with, only what is unlocked by then, and everything earned carried on to the next map.
- * `traps` (18) is how many he builds on a map, `more` how many more on each later sector. `tune` tries out numbers
+ * `only`: [7] walks these waves and no others. `traps` (18) is how many he builds on a map, `more` how many more on each later sector. `tune` tries out numbers
  * without a new build: { corner: { hp: 1.3, bounty: 0.8 } } or a list with one of these per wave. `trails`: what a
  * run with `keepTrails` left in its result, which saves the walks of the next one.
+ *
+ * On a siege (Lantern hill) the bot goes along with the wagon and does by hand what there is to do, and buys for every
+ * act anew, along the trails of that act.
  */
 (() => {
   const X = window.__XENOCRYPT;
@@ -66,9 +69,31 @@
     return `wall ${r(T.wallDistance(x, z))} edge ${r(T.edgeDistance(x, z))} prop ${r(T.propDistance(x, z, y + 0.1, y + 2, 3))} y-deck ${r(y - T.heightAt(x, z))} hover ${r(a.hoverY)} speed ${r(a.speed ?? -1)} stun ${r(a.stunTimer)} slow ${r(a.slowAmount)} hp ${Math.round(a.hp)}/${Math.round(a.maxHp)} anim ${a.animState ?? a.rig?.state ?? ''}`;
   };
   const core = () => {
+    if (E.siege) return [E.siege.wagon.pos.x, E.siege.wagon.pos.z];
     const c = E.activeSector.coreTiles;
     const m = [0, 1].map((k) => c.reduce((s, t) => s + t[k] + 0.5, 0) / c.length);
     return [(m[0] - E.activeSector.cols / 2) * 3.2, (m[1] - E.activeSector.rows / 2) * 3.2];
+  };
+  /** What lives in the lake is not one of the hive, and cannot be walked home */
+  const foes = () => E.aliens.filter((a) => !a.dead && a.species !== 'heron');
+  const stand = (x, z) => E.playerPos.set(x, E.terrain.heightAt(x, z), z);
+  /** Goes with the heart when a place is given up. True while it is on its way. */
+  let work = 0;
+  const escort = (dt, res, n) => {
+    const s = E.siege;
+    if (!s?.leaving) return false;
+    if (s.work) {
+      stand(s.work.x, s.work.z);
+      work += dt;
+      if (work > 2) { work = 0; s.interact(); }
+    } else if (s.phase === 'roll') {
+      const v = s.wagon.pos.clone();
+      s.wagon.along(4, v);
+      if (E.terrain.isWalkable(v.x, v.z)) stand(v.x, v.z);
+    }
+    const at = `${n} ${s.phase}`;
+    (res.retreat ??= {})[at] = Math.round(((res.retreat[at] ?? 0) + dt) * 100) / 100;
+    return true;
   };
   const fresh = async (id) => {
     E.savedTowers.clear();
@@ -91,18 +116,22 @@
     E.playerPos.set(5000, 0, 5000);
     const waves = Math.min(opt.waves, E.activeSector.waves.length);
     for (let n = 1; n <= waves; n++) {
+      if (opt.only && !opt.only.includes(n)) continue;
       out.now = `${id} walk wave ${n}`;
       if (E.mode !== 'play') break;
       X.startWave?.(n) ?? X.sendWave(n);
       const seen = new Map();
       let t = 0, tick = 0, reached = 0, quiet = 0, longestQuiet = 0;
+      let gone = false;
       perStep = (dt) => {
         t += dt; tick += dt;
         E.coreHp = E.coreMaxHp; E.playerHp = E.playerMaxHp; E.gameOver = false;
+        if (escort(dt, res, n)) { gone = true; seen.clear(); return; }
+        if (gone) { gone = false; E.playerPos.set(5000, 0, 5000); }
         if (tick < 0.5) return;
         tick = 0;
         const [cx, cz] = core();
-        const alive = E.aliens.filter((a) => !a.dead);
+        const alive = foes();
         quiet = alive.length === 0 && E.spawnQueue.length > 0 ? quiet + 0.5 : 0;
         longestQuiet = Math.max(longestQuiet, quiet);
         for (const a of alive) {
@@ -110,7 +139,7 @@
           if (!Number.isFinite(x + z + a.pos.y)) { res.stuck.push([n, a.species, 'NaN']); X.engine.damageAlien(a, 1e9, true, false, 'player'); continue; }
           let s = seen.get(a.id);
           if (!s) seen.set(a.id, (s = { x, z, still: 0, born: t }));
-          if (Math.hypot(x - s.x, z - s.z) > 2.2) { s.x = x; s.z = z; s.still = 0; if (trails.length < 6000) trails.push([x, z, Math.hypot(x - cx, z - cz)]); }
+          if (Math.hypot(x - s.x, z - s.z) > 2.2) { s.x = x; s.z = z; s.still = 0; if (trails.length < 6000 || E.siege) trails.push([x, z, Math.hypot(x - cx, z - cz), E.siege?.act ?? 0]); }
           else {
             s.still += 0.5;
             // Spots that cost time, even if everybody gets past them in the end
@@ -121,7 +150,7 @@
             E.damageAlien(a, 1e9, true, false, 'player');
           }
         }
-        reached = seen.size;
+        reached = Math.max(reached, seen.size);
       };
       await until(() => (!E.waveActive && t > 2) || t > 700 || E.mode !== 'play');
       perStep = null;
@@ -135,8 +164,13 @@
 
   // What a sensible player buys, in this order, over and over
   const SHOPPING = ['sentry', 'spikes', 'sentry', 'cryo', 'arc', 'sentry', 'spikes', 'mag_plate', 'sentry', 'rail', 'arc', 'spikes'];
-  function shop(trails, count, limit) {
+  function shop(walked, count, limit) {
     const misses = {};
+    const act = E.siege?.act ?? 0;
+    const trails = walked.filter((p) => (p[3] ?? 0) === act);
+    // What stood on ground that was given up has been paid back
+    if (E.siege) count.n = E.towers.length;
+    if (trails.length === 0) return { built: 0, misses: { 'nobody walked here': 1 } };
     let built = 0;
     for (let tries = 0; tries < 400 && count.n < limit; tries++) {
       const list = opt.campaign ? SHOPPING.filter((t) => E.unlockedTowers.has(t)) : SHOPPING;
@@ -230,7 +264,7 @@
       through = 0;
       const shield = E.coreShield;
       X.sendWave(n);
-      let t = 0, harm = 0, met = 0, empty = 0, closest = 60;
+      let t = 0, harm = 0, onTheWay = 0, met = 0, empty = 0, closest = 60;
       res.slowAt = -99;
       const full = E.coreMaxHp;
       perStep = (dt) => {
@@ -239,10 +273,11 @@
         E.playerHp = E.playerMaxHp;
         E.gameOver = false;
         harm += Math.max(0, full - E.coreHp);
+        if (escort(dt, res, n)) onTheWay += Math.max(0, full - E.coreHp);
         E.coreHp = full;
         const [cx, cz] = core();
         let best = null, near = 60;
-        for (const a of E.aliens) if (!a.dead) { const d = Math.hypot(a.pos.x - cx, a.pos.z - cz); if (d < near) { near = d; best = a; } }
+        for (const a of foes()) { const d = Math.hypot(a.pos.x - cx, a.pos.z - cz); if (d < near) { near = d; best = a; } }
         if (best && !met) met = t;
         if (best) closest = Math.min(closest, near);
         if (!best) empty += dt;
@@ -250,7 +285,7 @@
         // A wave that drags on: who is left, and what is it doing?
         if (t > 260 && t - (res.slowAt ?? -99) > 60 && E.spawnQueue.length === 0) {
           res.slowAt = t;
-          (res.slow ??= []).push(`wave ${n} at ${Math.round(t)} s: ${E.aliens.filter((a) => !a.dead).slice(0, 4).map((a) => `${a.species} ${tile(a.pos.x, a.pos.z)} ${about(a)}`).join(' / ')}`);
+          (res.slow ??= []).push(`wave ${n} at ${Math.round(t)} s: ${foes().slice(0, 4).map((a) => `${a.species} ${tile(a.pos.x, a.pos.z)} ${about(a)}`).join(' / ')}`);
         }
       };
       await until(() => (!E.waveActive && t > 2) || t > 700 || E.mode !== 'play');
@@ -259,7 +294,7 @@
       [w.hpScale, w.bountyScale] = was;
       const share = Math.round((100 * harm) / full);
       res.lost += share;
-      res.waves.push(`${n}: ${Math.round(t)} s (first one near after ${Math.round(met)} s, nobody near for ${Math.round(empty)} s, closest ${Math.round(closest)} m), core lost ${share}% (${Math.round((100 * through) / full)}% got through, shield ${Math.round((100 * shield) / full)}%), earned ${Math.round(earned)}, scrap ${E.scrap}, traps ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, upgrades ${E.upgrades.getTotalRanks()}`);
+      res.waves.push(`${n}: ${Math.round(t)} s (first one near after ${Math.round(met)} s, nobody near for ${Math.round(empty)} s, closest ${Math.round(closest)} m), core lost ${share}%${onTheWay ? `, ${Math.round((100 * onTheWay) / full)}% of it on the way,` : ''} (${Math.round((100 * through) / full)}% got through, shield ${Math.round((100 * shield) / full)}%), earned ${Math.round(earned)}, scrap ${E.scrap}, traps ${E.towers.length} of tier ${(E.towers.reduce((k, w) => k + w.tier, 0) / Math.max(1, E.towers.length)).toFixed(1)}, upgrades ${E.upgrades.getTotalRanks()}`);
       if (t > 700) X.killAllAliensDebug();
     }
     delete E.applyCoreDamage;

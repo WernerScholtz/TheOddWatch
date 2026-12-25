@@ -6732,6 +6732,21 @@ export class XenocryptEngine {
     return this.camSeen;
   }
 
+  /** How long the boom may be before the camera hangs between the rings of the core, which turn and are in no list of surfaces */
+  private boomToHeart(from: THREE.Vector3, to: THREE.Vector3, boom: number): number {
+    if (this.mission || !this.sectorDungeon) return Infinity;
+    const [cx, cz] = this.getActiveCoreWorldCenter();
+    const r = 4.3 * this.coreScale();
+    const [ox, oz] = [from.x - cx, from.z - cz];
+    const [dx, dz] = [(to.x - from.x) / (boom || 1), (to.z - from.z) / (boom || 1)];
+    const a = dx * dx + dz * dz;
+    const b = ox * dx + oz * dz;
+    const inside = ox * ox + oz * oz - r * r;
+    const root = b * b - a * inside;
+    if (inside <= 0 || b >= 0 || root <= 0 || a < 1e-6) return Infinity;
+    return Math.max(0.35, (-b - Math.sqrt(root)) / a - 0.2);
+  }
+
   private updateGameplayCamera(dt: number): void {
     this.recoilShake = Math.max(0, this.recoilShake - dt * 5.5);
     const shake = this.paused ? 0 : this.recoilShake * this.settings.gameplay.shake;
@@ -6794,7 +6809,7 @@ export class XenocryptEngine {
     const desiredBack = this.camTmpB.set(backX, clampCamY(backX, pivot.y + rawBackY, backZ), backZ);
     const clampedBack = this.tmpV1;
     const fullBoomVecLen = shoulderPivot.distanceTo(desiredBack);
-    const boxedLen = this.clampCameraSegment(shoulderPivot, desiredBack, clampedBack, 0.45);
+    const boxedLen = Math.min(this.clampCameraSegment(shoulderPivot, desiredBack, clampedBack, 0.45), this.boomToHeart(shoulderPivot, desiredBack, fullBoomVecLen));
     const safeBoomLen = Math.min(boxedLen, this.seenBoom(shoulderPivot, boxedLen, dt));
 
     // Pull in instantly on wall hit; smoothly extend back out when clear

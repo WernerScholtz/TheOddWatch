@@ -1740,7 +1740,7 @@ export class DungeonPathfinder {
     alienRadius: number
   ): { dx: number; dz: number; targetTowerId: number | null; breaching: boolean } {
     const tier = getAlienSizeTier(alienRadius);
-    const cur = this.navIndex(x, z);
+    const cur = this.footing(x, z);
     if (this.distanceToCore(tier)[cur] < UNREACHED) {
       return { ...this.followRoute(x, z, cur, tier, pref, lateralBias), targetTowerId: null, breaching: false };
     }
@@ -1748,6 +1748,27 @@ export class DungeonPathfinder {
     const back = this.wayBack(cur, tier, getAlienPhysicalRadius(alienRadius));
     if (back) return { ...this.headFor(x, z, back.step), targetTowerId: null, breaching: false };
     return this.breachSteering(x, z, cur, tier, lateralBias);
+  }
+
+  /** The cell somebody stands in. At the foot of a wall its middle may lie on the deck above: then the nearest one on their own level */
+  private footing(x: number, z: number): number {
+    const cur = this.navIndex(x, z);
+    const y = this.deckY(x, z);
+    const level = (idx: number) => Math.abs(this.cellY[idx] - y) < 0.9;
+    if (level(cur)) return cur;
+    const [c0, r0] = this.worldToNav(x, z);
+    let best = cur;
+    let least = Infinity;
+    for (let r = Math.max(0, r0 - 2); r <= Math.min(this.navRows - 1, r0 + 2); r++) {
+      for (let c = Math.max(0, c0 - 2); c <= Math.min(this.navCols - 1, c0 + 2); c++) {
+        const idx = r * this.navCols + c;
+        const d = Math.hypot(this.navToWorldX(c) - x, this.navToWorldZ(r) - z);
+        if (d >= least || this.staticBlocked[idx] || !level(idx)) continue;
+        least = d;
+        best = idx;
+      }
+    }
+    return best;
   }
 
   public getAirSteering(
@@ -1785,6 +1806,8 @@ export class DungeonPathfinder {
     const { blocked, cuts } = this.navGrid(walker);
     const toCore = this.distanceToCore(walker);
     const nCols = this.navCols;
+    // Every link of a cell whose middle is this close to a wall is cut. Whoever stands there anyway may leave it
+    const atWallFoot = walker !== 'air' && this.towerGap[cur] >= bodyRadius;
     const seen = new Set([cur]);
     let ring: Array<{ idx: number; step: number }> = [{ idx: cur, step: -1 }];
     for (let depth = 0; depth < SHOVED_CELLS && ring.length > 0; depth++) {
@@ -1796,15 +1819,16 @@ export class DungeonPathfinder {
         for (let k = 0; k < 8; k++) {
           const c2 = c + DIRS[k][0];
           const r2 = r + DIRS[k][1];
-          if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= this.navRows || cuts[from.idx] & (1 << k)) continue;
+          if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= this.navRows) continue;
           const idx = r2 * nCols + c2;
+          if (cuts[from.idx] & (1 << k) && !(from.step < 0 && atWallFoot && Math.abs(this.cellY[idx] - this.cellY[cur]) < 0.9 && this.towerGap[idx] >= bodyRadius)) continue;
           if (seen.has(idx) || blocked[idx] || (walker !== 'air' && this.towerOwner[idx] >= 0)) continue;
           seen.add(idx);
           const step = from.step < 0 ? idx : from.step;
           if (toCore[idx] < UNREACHED) {
             if (!best || toCore[idx] < toCore[best.cell]) best = { step, cell: idx };
-          } else if (walker === 'air' || (this.towerGap[idx] >= bodyRadius && this.staticClearance[idx] >= bodyRadius * 0.4)) {
-            // Never squeezes past a tower on the way
+          } else if (walker === 'air' || (this.towerGap[idx] >= bodyRadius && this.staticClearance[idx] >= Math.min(bodyRadius * 0.4, this.staticClearance[from.idx]))) {
+            // Never squeezes past a tower on the way, but away from a wall it may always go
             further.push({ idx, step });
           }
         }

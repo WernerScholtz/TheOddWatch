@@ -397,6 +397,11 @@ class Arm {
 /** Its head against the size it was drawn at, and how high its eyes are then over the water */
 const HEAD_SIZE = 1.65;
 export const EYES = 8.4 * HEAD_SIZE;
+/** How the two things hang on its head that it has picked up in two hundred years, and their size */
+const TANGLED: Array<{ turn: V3; size: number }> = [
+  { turn: [0.42, -0.5, -0.26], size: 1.7 },
+  { turn: [0.55, 0.15, 0.5], size: 1.6 },
+];
 
 /** Tiles between the middle of the hill and where its head comes up, and on which side */
 export interface HeronPlace {
@@ -515,6 +520,15 @@ export class Heron {
     root.scale.setScalar(HEAD_SIZE);
     root.rotation.y = Math.atan2(this.place.mid[0] - x, this.place.mid[1] - z);
     this.host.parent.add(root);
+    for (const [i, hook] of this.head.hooks.entries()) {
+      const o = this.host.dungeon.puppets.get(`catch_${i}`);
+      if (!o) continue;
+      const { turn, size } = TANGLED[i];
+      o.position.set(0, 0, 0);
+      o.rotation.set(...turn);
+      o.scale.setScalar(size);
+      hook.add(o);
+    }
     root.updateMatrixWorld();
     this.face.set(0, 9, 5).applyMatrix4(root.matrixWorld);
   }
@@ -661,6 +675,8 @@ export class Heron {
 
   dispose(): void {
     for (const a of this.arms) a.dispose();
+    // Those two belong to the map
+    for (const hook of this.head?.hooks ?? []) hook.clear();
     this.head?.root.removeFromParent();
     this.head?.dispose();
   }
