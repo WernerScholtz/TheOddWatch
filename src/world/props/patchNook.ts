@@ -1,9 +1,11 @@
 import { pictureAt } from '../../game/album';
+import { isFound } from '../../game/notes';
 import { drawQuilt } from '../../graphics/quilt';
 import { M, TINT } from '../stage/matter';
 import { type V3, prop } from '../stage/model';
 import { FONT, paper, tape, text } from '../stage/prints';
 import { blob, dice, noise, pool, sharedPrint, strand } from './organic';
+import { number17 } from './swallowed';
 import { INK, drawPatch, jobTag, label, paperRocket, patchNote, pen, penBlock } from './patch';
 
 /** Where Patch lives, sleeps, sorts lost things, counts the years, makes repairs that are almost right, and builds a friend. */
@@ -222,6 +224,8 @@ export const chargingNook = prop((m) => {
   }
   m.tube(wire, 0.003, M.rubber(0x282b2e), { sides: 5 });
   m.add(pictureLine(), { at: [0, 2.52, 0.02] });
+  // Post from Earth, once he has had any
+  if (isFound('gullet', 'gullet_class')) m.box(0.4, 0.41, 0.02, WARM_WOOD, { at: [-0.86, 1.62, 0.012], bevel: 0.006 }).print(number17, 0.34, 0.35, { at: [-0.86, 1.825, 0.026], rot: [0, 0, 2] });
   m.light([0, 1.85, 0.45], 0xffcf88, 1.0, 4.4);
   m.solid(w, 1.5, 0.96, [0, 0, 0.48]);
 });

@@ -238,3 +238,12 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - `src/world/props/castings.ts` (`--bench castings`): a cooling rail over every run with what was cast that week, flues that burn high up in the walls, and WELCOME HOM in brass over the last run. The E is still in the sand; it hangs once ladle three is mended. There is a note beside it (`switchback_letters`).
 - Lights over the lava (`glow` in the dressing) cost nothing at run time and light the walls a long way up. Worth trying wherever there is a pit of something that shines.
 - `stage.keepSeen` keeps the scenes of the open floor off a place that wants to be seen.
+
+## The Guest, second visit
+
+- The three maps off the ship had a strong mood and very little in them, and the Guest was the emptiest. Everything new is in `src/world/props/swallowed.ts` (`--bench swallowed`), placed by `post`, `kept`, `terminus` and `caught` in `src/world/dressing/gullet.ts`.
+- **The post.** Solaris says on the ship that Earth has not answered in eleven years. The aerial there blew down, so they wrote: a rocket on the first of every month, a hundred and thirty-two, and the Guest has eaten all of them. Heaps of letters along the whole way, rockets in the roof, in a pillar and in the lake, three letters to read, and the radio talks about it after the first stage.
+- **Class 4b** has drawn the janitor twenty-six times. Whoever has read their letter finds number seventeen in a frame over Patch's charging nook from the next map on (`isFound` in `chargingNook`).
+- **What it has kept**: a merry-go-round that still turns, on a lap of flesh above the lake; the boat with supplies the keeper of the lighthouse was waiting for, fifty metres from him; a stone head with three eyes; a board from a road.
+- **Terminus**: the people of tram number seven walked as far as the heart and looked after it for nineteen years. The places where they mended it with seats and coats (`darn`) are all over the map. Then it let them out on a beach.
+- The mouth has a tongue (`tongue`). It is 17 cm high at most, so boots only sink in.

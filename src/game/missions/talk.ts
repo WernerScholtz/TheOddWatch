@@ -120,6 +120,9 @@ const TALK: Record<MissionId, Talk> = {
       [
         ['patch', 'Crumb is humming. He does that when it gets quiet.', 'happy'],
         ['solaris', 'He is not the only one. Put your hand on the wall.'],
+        ['patch', 'Solaris, there are letters stuck to it. They say USV Aegis-IX. There must be thousands.', 'idle'],
+        ['solaris', 'Eleven years. I asked them every evening whether anybody was there. I thought they had stopped.'],
+        ['patch', 'They did not stop. It ate the post.', 'happy'],
       ],
       [
         ['solaris', 'That was the last hook. It could leave now. It is staying.'],

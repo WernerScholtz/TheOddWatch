@@ -1,13 +1,20 @@
 import { sectorGridToWorld } from '../../game/sectors';
 import { missionMood } from '../../game/missions/mood';
 import { sparkingCables, tornHull } from '../props/damage';
-import { container, trafficCone } from '../props/freight';
+import { container, luggagePile, trafficCone } from '../props/freight';
 import { bunting, shuttleNose, tripodLamp } from '../props/freightDock';
 import { GUEST, acidPuddle, chapelEnd, gillFan, gland, guestHeart, lighthouse, probe, tooth, tram, uvula, vessel } from '../props/guest';
 import { crawlerMoult, eggCluster, resinFloor, slimePool } from '../props/hive';
-import { mopAndBucket, wetFloorSign } from '../props/patch';
+import { broom, mopAndBucket, wetFloorSign } from '../props/patch';
 import { globeLamp, parkBench, pavementBoard, phoneBooth, postBox } from '../props/streetFurniture';
 import { pew } from '../props/memorial';
+import { classDrawings, darn, driversLamp, fuelBoard, lap, letterDrift, mailRocket, parcelHeap, postSack, roundabout, stoneHead, strayLetters, supplyBoat, tongue, tramSeat, wallLetters } from '../props/swallowed';
+import { table } from '../props/basics';
+import { tuba } from '../props/band';
+import { gramophone, rowingBoat } from '../props/garden';
+import { raisedBed, stepLadder } from '../props/gardenGrowing';
+import { coatStand, umbrellaStand } from '../props/office';
+import { tramStop } from '../props/shops';
 import type { Stage, WallBay } from '../stage/stage';
 import { M } from '../stage/matter';
 import { OFF_SHIP } from '../sectorArchitecture';
@@ -78,6 +85,72 @@ function swallowed(stage: Stage): void {
   stage.wall(24, 60, 3, (w) => w.put(container(6, 0x34506a, 'closed', 2, true), 0, 1.2, 8, { y: -0.9, roll: -5 }));
 }
 
+/** Eleven years of letters from Earth. The aerial there had blown down, so they wrote; and this was in the way. */
+function post(stage: Stage): void {
+  // The one it bit in two, at the very front, with what class 4b sent
+  stage.wall(18.6, 15.4, 9, (w) => {
+    w.put(mailRocket(97, true), -1.4, 2.5, 4, { y: 0.98 }).put(letterDrift(4.6, 3.4, 1, 2), 0.2, 4.4, 14).put(postSack(1), -3.4, 4.5, 20).put(postSack(3, true), -4.5, 4.2, 50);
+    w.put(classDrawings(), 6.4, 2.1, -18).light(5.4, 3.4, 6.4, 0xffd8a8, 1.3, 9).light(0, 3.4, 5.6, 0xffd8a8, 1.6, 9);
+    w.note('gullet_class', 5.4, 4, { y: 0.04 });
+  });
+  // One that came down through the roof, and hangs
+  stage.spot(41.2, 13.4, 60, (s) => {
+    s.put(mailRocket(132), 0, 0, 0, { abs: 14.4, roll: -68, solid: false, over: true }).light(0, 5.4, 0, 0xffd8a0, 4, 11);
+    s.put(strayLetters(6, 6, 44, 4), 0, 0, 0, { solid: false }).note('gullet_post', 1.4, 0.8, { y: 0.04 });
+  });
+  // One in the pillar of the jaw, up to the wings
+  stage.spot(59.7, 15.6, 0, (s) => s.put(mailRocket(61), 0, 0, 0, { abs: 9.6, roll: -13, solid: false, over: true }).put(strayLetters(4, 4, 18, 5), 0, 0, 0, { solid: false }));
+  // Two in the lake
+  stage.spot(57.6, 41, 200, (s) => s.put(mailRocket(12), 0, 0, 0, { abs: -2.4, roll: -58, solid: false }).light(0, 3, 0, 0xffd8a0, 2.4, 9));
+  stage.spot(55.2, 41.6, 130, (s) => s.put(mailRocket(13), 0, 0, 0, { abs: -4.1, roll: 8, tip: 40, solid: false }));
+  // It never let go of a single letter
+  const heaps: Array<[number, number, number, number]> = [[38.4, 20.4, 5, 1.1], [15, 29, 4.6, 0.9], [59.6, 35, 6, 1.5], [44.4, 33.4, 5.4, 1.2], [35.6, 53, 4.4, 1], [66, 50, 4, 0.8], [27, 47, 4, 0.8]];
+  heaps.forEach(([c, r, w, h], i) => stage.wall(c, r, w, (s) => {
+    s.put(letterDrift(w, 2.6, h, i + 5), 0, 1.7).put(wallLetters(w * 0.9, 3.4, 30, i + 5), 0, 0.5, 0, { y: 0.8, solid: false }).put(postSack(i), w / 2 + 0.3, 1.5, i * 50);
+    s.light(0, 2.2, 2.4, 0xffe2b8, 2, 7);
+  }));
+  for (const [c, r, i] of [[22, 4.6, 1], [28.4, 12.2, 2], [35.4, 14, 3], [10.6, 22, 4], [28, 28, 5], [56, 30, 6], [53.4, 25.4, 7], [61.8, 33, 8]] as const) stage.wall(c, r, 3.4, (w) => w.put(wallLetters(3.2, 4, 24, i), 0, 0.5, 0, { y: 0.5, solid: false }).put(strayLetters(3.4, 2, 12, i), 0, 1.8, 0, { solid: false }));
+  const trail: Array<[number, number]> = [[14.6, 13.6], [17.8, 10.6], [21, 9.4], [24.4, 7.8], [28.6, 7.6], [33, 8.4], [37, 11.4], [46, 14.6], [51, 14.4], [55, 15], [12.6, 20.6], [15.4, 25.4], [20.6, 26.4], [27.6, 23.6], [33, 19.2], [59, 27.6], [56.6, 31], [53, 35.4], [47.6, 36], [51.2, 40], [49.6, 45.4], [38, 48.6], [33, 42.4], [59, 45]];
+  trail.forEach(([c, r], i) => stage.spot(c, r, i * 47, (s) => s.put(strayLetters(3.4 + (i % 3), 2.4, 9 + (i % 4) * 3, i + 9), 0, 0, 0, { solid: false })));
+  stage.wall(62.6, 35.8, 4, (w) => w.put(parcelHeap(1), 0, 1.6, 10).light(0, 2, 2.4, 0xffe2b8, 2, 7));
+  stage.wall(33.6, 4.6, 4, (w) => w.put(parcelHeap(2), 0, 1.7, -8).light(0, 2, 2.4, 0xffe2b8, 2, 7));
+  stage.wall(38.6, 59, 2.4, (w) => w.note('gullet_answer', 0.2, 1.5, { y: 0.52 }));
+}
+
+/** The lake holds up what it has grown fond of */
+function kept(stage: Stage): void {
+  stage.wall(29.6, 4, 6, (w) => w.put(fuelBoard(), 0, 1.9, 6, { roll: -3 }));
+  stage.spot(41.7, 45.3, 0, (s) => {
+    s.put(lap(5.9, 3.7), 0, 0, 0, { abs: -4.2, solid: false });
+    s.actor(roundabout(), 0, 0, 0, (o, t) => void (o.rotation.y = t * 0.14), { abs: -0.5, tip: 4, roll: 3 });
+    for (let i = 0; i < 4; i++) s.light(Math.sin(i * 1.571) * 3.4, 3, Math.cos(i * 1.571) * 3.4, 0xffc890, 3.4, 9);
+  });
+  stage.spot(50.2, 51.4, 8, (s) => s.put(supplyBoat(), 0, 0, 0, { abs: -4.35, tip: 9, roll: 3, solid: false }));
+  stage.spot(41, 48.8, 20, (s) => s.note('gullet_song', 0, 0, { y: 0.04 }));
+  stage.spot(46.8, 40.9, 96, (s) => s.put(stoneHead(), 0, 0, 0, { abs: -7, tip: -12, roll: 9, scale: 1.24, solid: false }).light(-4, 3, 4, 0xffe8c8, 2.6, 10));
+}
+
+/** The people of tram number seven walked as far as the heart, and stayed for nineteen years to look after it */
+function terminus(stage: Stage): void {
+  stage.wall(17, 54.6, 9, (w) => {
+    w.put(tramStop('Terminus'), -3.7, 1.5, 10).put(tramSeat(0), -2.2, 1.6, 4).put(tramSeat(2), 0.7, 1.5, -6).put(table(1.1, 0.8, 0.74), -0.8, 2.9, 8).put(tramSeat(3), -0.9, 4, 184).put(driversLamp(), -0.7, 2.9, 0, { y: 0.77, solid: false });
+    w.put(coatStand(), 2, 1.3).put(umbrellaStand(), 2.8, 1.4).put(raisedBed(2, 0.9, 0.4, 'mixed', 4), 4.3, 1.7, -8).put(broom(1), 3.3, 0.8, 0, { tip: -8 }).put(broom(1), -4.7, 0.9, 0, { tip: -8 });
+    w.light(0, 2.4, 2.4, 0xffd8a0, 3, 9).note('gullet_terminus', 0.9, 2.9, { y: 0.04 });
+  });
+  stage.wall(25.2, 36.4, 3, (w) => w.put(stepLadder(2.4), 0, 1.7, 4).put(darn(1.5, 1.2, 3), 0, 0.66, 0, { y: 2.6, solid: false }).put(darn(1, 1.4, 1), 1.5, 0.66, 0, { y: 1.6, solid: false }).light(0, 3, 2, 0xffd8a0, 2.4, 7));
+  // Mended wherever it was sore, all the way to the front
+  const sore: Array<[number, number, number, number, number]> = [[27, 40, 1.6, 1.2, 0], [27.6, 46.6, 1.2, 1.5, 4], [4, 47, 1.7, 1.3, 2], [9.8, 33.6, 1.3, 1.1, 6], [12, 52, 1, 1, 5], [20, 52, 1.1, 0.9, 7], [36, 36, 1.4, 1.1, 8], [48.6, 57.8, 1.2, 1.4, 9], [68, 46, 1.6, 1.3, 1], [60.6, 14, 1.4, 1.1, 3], [66, 16.6, 1.2, 1.2, 4], [45.4, 17, 1, 1.3, 2], [24.4, 22.6, 1.2, 1, 0], [30.4, 25.4, 1.4, 1.2, 6], [20, 10.8, 1.3, 1.6, 7]];
+  for (const [c, r, w, h, i] of sore) stage.wall(c, r, 1.6, (s) => s.put(darn(w, h, i), 0, 0.62, 0, { y: 1.9 + (i % 3) * 0.4, roll: (i * 13) % 17 - 8, solid: false }));
+}
+
+/** Caught between the teeth, and never got further than the front */
+function caught(stage: Stage): void {
+  stage.spot(12, 10.4, 6, (s) => s.put(tongue(38, 12.5), 0, 0, 0, { solid: false }));
+  stage.wall(4.4, 14.6, 3, (w) => w.put(rowingBoat(), 0, 1.7, 90, { y: 1.7, roll: 72 }).light(1.4, 2.2, 3.4, 0xffd8a8, 2.4, 8));
+  stage.wall(16.2, 5.6, 5, (w) => w.put(luggagePile(3), -1, 1.7, 10).put(luggagePile(5), 1.2, 1.5, 200).put(tuba(), 2.7, 1.6, 30).put(gramophone(), -2.6, 1.8, -20).light(0, 2.2, 3, 0xffd8a8, 2.6, 8));
+  stage.wall(14.6, 18.2, 2, (w) => w.put(luggagePile(2), 0, 1.4, 30));
+}
+
 /** The heart, and everything that goes in and out of it */
 function heart(stage: Stage, body: Body): void {
   const [x, z] = sectorGridToWorld(stage.map, 15.6, 43);
@@ -144,6 +217,10 @@ export const gullet: Dressing = {
     arrival(stage);
     teeth(stage);
     swallowed(stage);
+    post(stage);
+    kept(stage);
+    terminus(stage);
+    caught(stage);
     heart(stage, body);
     const [ux, uz] = sectorGridToWorld(stage.map, 21, 8.8);
     stage.spotAt(ux, uz).actor(uvula(3.4), 0, 0, 0, (o, t) => void o.rotation.set(Math.sin(t * 0.7) * 0.05, 0, Math.sin(t * 0.9 + 1) * 0.06), { abs: body.roof(ux, uz) + 0.3, over: true });

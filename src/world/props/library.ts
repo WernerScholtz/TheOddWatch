@@ -48,6 +48,7 @@ import { samples as castings } from './castings';
 import { samples as loads } from './loads';
 import { samples as lostStreet } from './lostStreet';
 import { samples as showdeck } from './showdeck';
+import { samples as swallowed } from './swallowed';
 import { samples as tender } from './tender';
 import { samples as underKeel } from './underKeel';
 import { samples as well } from './well';
@@ -119,6 +120,7 @@ export const LIBRARIES: Record<string, Library> = {
   life: { samples: life, row: 1.7 },
   loft: { samples: loft },
   showdeck: { samples: showdeck },
+  swallowed: { samples: swallowed },
   tender: { samples: tender },
   'under-keel': { samples: underKeel },
   'lost-street': { samples: lostStreet },
