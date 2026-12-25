@@ -109,6 +109,8 @@ export function createLake(halfW: number, halfD: number, level: number, look: La
           lamps += c * smoothstep(.1, 1.6, lum) * (1. - exp(-t * .3)) * .34 / (1. + lum * .1);
           t *= 1.62;
         }
+        // However many lamps there are: water never shines like snow
+        lamps /= 1. + dot(lamps, vec3(.333)) * 1.1;
         // Behind the town the great windows, and the dark vault over them
         vec2 a = uWindow.zw;
         float A = dot(r.xz / a, r.xz / a), B = dot(p / a, r.xz / a), C = dot(p / a, p / a) - 1.;

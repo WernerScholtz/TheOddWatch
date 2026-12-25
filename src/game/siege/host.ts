@@ -26,6 +26,8 @@ export interface SiegeHost extends Omit<MissionHost, 'stage' | 'spawn' | 'mortar
   sight(): { from: Vector3; dir: Vector3 };
   /** Whoever is on shift */
   who(): CharacterId;
+  /** The big repair of this map is done: every lantern burns until the first of them comes */
+  mended(): boolean;
   /** The map is held for good after this wave: not so in endless play */
   ends(): boolean;
   pay(scrap: number): void;

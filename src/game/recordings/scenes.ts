@@ -571,7 +571,7 @@ export const SCENES: Recording[] = [
     ],
   },
   {
-    map: 'atrium',
+    map: 'hill',
     title: 'Last one turns off the light',
     when: 'Year 12, the last night',
     seconds: 62,

@@ -22,8 +22,13 @@ import { floorRing } from '../props/inlays';
 import { label, longDuster, mopAndBucket, sweptHeap, wetFloorSign } from '../props/patch';
 import { tallyWall } from '../props/patchNook';
 import { clockLadder } from '../props/rink';
+import { balloons, partyBanner, partyCake } from '../props/mending';
+import { crewMug, drumKit, doubleBass, eddoTrumpet } from '../props/people';
+import { confettiScatter } from '../props/garden';
+import { forgottenCamera } from '../props/office';
+import { bunting } from '../props/streetOverhead';
 import { boatHut, carpPole, carpPost, ferry, heronSign, hullBanner, hullGallery, hullRib, lampCorner, lanternCrate, lanternTable, lanternTree, shedArch, stationName, swanBoat, wagonStand } from '../props/hillLife';
-import { lanternPole, standingLantern } from '../props/hillWorks';
+import { lanternLine, lanternPole, standingLantern } from '../props/hillWorks';
 
 /**
  * What stands in the quarters of Lantern hill. Everything keeps to walls and parapets: the streets belong to whoever
@@ -47,6 +52,9 @@ const shoreAt = (stage: Stage, row: number, off: number, cb: (s: Spot) => void):
 const street = (stage: Stage, t: Terrace, deg: number, off: number, cb: (s: Spot) => void): void => void stage.spot(...rim(t, deg, off), 270 - deg, cb);
 /** The same, looking out over the water */
 const view = (stage: Stage, t: Terrace, deg: number, off: number, cb: (s: Spot) => void): void => void stage.spot(...rim(t, deg, off), 90 - deg, cb);
+
+/** Which way a point lies from another one: 0 = east, 90 = south */
+const bearingTo = (c: number, r: number, c0: number, r0: number): number => Math.atan2(r - r0, c - c0) / RAD;
 
 // ================================================================== the far shore
 
@@ -81,9 +89,11 @@ function terminus(stage: Stage): void {
   stage.spot(20.6, 35.5, 90).put(turnstiles(3), 0, 0);
   stage.wall(12, 31, 5, (w) => w.put(ticketMachine(), -1.4, 0.55).put(ticketMachine(0x1d4646), 0, 0.55).put(label('GOES UP THE HILL FOR FREE. ALWAYS DID. PATCH', 0.46, 2), 1.1, 0.02, 0, { y: 1.5, solid: false }));
   stage.wall(17.6, 33.4, 3, (w) => w.put(phoneBooth(0x5e1c16), 0, 0.8));
-  stage.wall(17.6, 50.6, 4, (w) => w.put(newsStand(0x1d4646), 0, 0.8).put(postBox(), 2, 0.5));
+  stage.wall(5.6, 49, 4, (w) => w.put(newsStand(0x1d4646), 0, 0.8).put(postBox(), 2, 0.5));
+  // They came down here for the last tram, on the last night. The camera was there before them
+  stage.spot(15.4, 50.4, 180).reel(forgottenCamera(), 5.4, 7, [0, 2.4]);
   stage.wall(12, 53, 5, (w) => w.put(luggageBarrow(), -0.8, 1.1, 10).put(luggagePile(5), 1.4, 0.9, -10));
-  stage.spot(18.4, 47.6, 200).put(pram(0x2c3a52, 1), 0, 0).put(suitcase('child', 0x9a3a2c, 1), 0.9, 0.2, 30);
+  stage.spot(18.6, 36.6, 200).put(pram(0x2c3a52, 1), 0, 0).put(suitcase('child', 0x9a3a2c, 1), 0.9, 0.2, 30);
 }
 
 /** The promenade along the water, from the north end to the south end */
@@ -173,6 +183,7 @@ function quay(stage: Stage): void {
       if (i % 3 === 1) s.put(watchLamps(), 0.6, 0.7);
     });
   }
+  for (const [c, r] of [[65.4, 75.4], [69.2, 80.2], [78.4, 78.6], [75, 73.6]]) stage.spot(c, r, 270 - bearingTo(c, r, 72, 77)).put(globeLamp(4, 3, 0x24282b), 0, 0).light(0, 3.4, 1.4, 0xffcf90, 5, 14);
   stage.spot(78.8, 75.4, 270).put(carpPole(10, [0x1c1c22, 0x8a2a1c, 0x24507a, 0xa86a1c], 7), 0, 0, 200);
   stage.spot(67.4, 74.6, 180).put(pew(2.4, 3), 0, 0);
   stage.spot(76.2, 73.9, 180).put(pew(2.4, 5), 0, 0).put(standingLantern(4), 2, 0);
@@ -184,6 +195,7 @@ function gardenShore(stage: Stage): void {
   stage.spot(98, 39.6, 330).put(lanternTree(6.4, 5), 0, 0);
   stage.spot(101.6, 27.8, 250).put(glasshouseBay(4, 3.4, 1.6, 0.3, 2), 0, 0);
   stage.spot(101.8, 38, 290).put(pottingShed(), 0, 0);
+  for (const [c, r] of [[95.4, 28], [96, 37.4], [100, 26.4], [100.6, 39.6], [103.2, 36]]) stage.spot(c, r, 270 - bearingTo(c, r, 99.4, 33)).put(lanternPole(3.6, Math.round(c), true), 0, 0).light(0, 3, 1, 0xffb866, 4.6, 14);
   for (const [c, r, y] of [[95.6, 31.4, 0], [95.4, 33.8, 40]] as const) stage.spot(c, r, y).put(reeds(1.6, 1.8, Math.floor(c)), 0, 0, 0, { solid: false }).put(standingLantern(Math.floor(r)), 0.9, 0);
   for (const [c, r] of [[91.4, 33.8], [92.6, 31.6], [94, 32.4], [91.8, 29.8], [94.4, 30.2], [93.2, 34.6]]) stage.spot(c, r).put(waterLily(1.6, c % 1 > 0.5 ? 0xd8b4c0 : 0xe0d0a0, Math.round(c)), 0, 0, c * 50, { abs: -2.36, solid: false });
 }
@@ -342,6 +354,43 @@ function vault(stage: Stage): void {
   });
 }
 
+// ================================================================== that evening
+
+/** The party: by the lake, where one sees all of them at once */
+function party(stage: Stage): void {
+  shoreAt(stage, 52.6, 0.5, (s) => {
+    s.put(partyCake(), 0, 0).put(balloons(7, 3), -1.8, -0.3, 0, { solid: false }).put(balloons(6, 5), 1.9, -0.2, 0, { solid: false });
+    for (const [x, z] of [[-2.4, 1], [0.6, 2.2], [2.4, 1.1], [-0.9, -2.2]] as const) {
+      const p = s.world(x, 0, z);
+      const q = s.world(0, 0, 0);
+      stage.guests.push({ x: p.x, y: p.y, z: p.z, yaw: Math.atan2(q.x - p.x, q.z - p.z) });
+    }
+    s.light(0, 3, -2, 0xffc070, 0.8, 8);
+  });
+  // The band, next to the hot things
+  shoreAt(stage, 57, -2.1, (s) => {
+    s.put(drumKit(), 0, -0.4).put(doubleBass(), -1.7, 0, 24).put(eddoTrumpet(), 1.4, 0.3, -20, { y: 0.02, solid: false }).put(crewMug('Eddo'), 1.1, 0.9, 30, { solid: false });
+    s.hum('jukebox', 0, 0, 1.6, 1.4).light(0, 3, 1.4, 0xffb870, 1.8, 8);
+  });
+  shoreAt(stage, 53, -3.02, (s) => s.put(partyBanner(11), 0, 0, 0, { y: 7.4, solid: false, over: true }));
+  // Lines across the promenade, from the roof of the terminus to the lamps by the water
+  for (let i = 0; i < 9; i++) {
+    const r = 34 + i * 3.4 + (i > 2 ? 4 : 0);
+    shoreAt(stage, r, 0, (s) => {
+      const line = i % 3 === 1 ? bunting(18, 1.4, i + 2, 0) : lanternLine(18, 1.6, i + 1, 1.3, 1);
+      s.put(line, 0, 0, 90, { y: 6.4, solid: false, over: true, roll: 0 });
+      if (i % 3 === 1) s.light(0, 4.4, 0, 0xffa888, 1.6, 10);
+    });
+  }
+  for (let i = 0; i < 60; i++) {
+    shoreAt(stage, 34 + ((i * 7.3) % 28), ((i * 3.7) % 5) - 2.5, (s) => {
+      const p = s.world(0, 0, 0);
+      if (stage.terrain.isWalkable(p.x, p.z) && stage.terrain.edgeDistance(p.x, p.z) > 1.4) s.put(confettiScatter(1.5 + (i % 3) * 0.5), 0, 0, i * 50, { solid: false });
+    });
+  }
+  for (const [r, o] of [[37.6, -2.7], [46.6, -2.7], [49.6, 2.6], [55.6, 2.5], [59, -2.4]] as const) shoreAt(stage, r, o, (s) => s.put(balloons(5 + (Math.round(r) % 3), Math.round(r)), 0, 0, 0, { solid: false }));
+}
+
 export function quarters(stage: Stage): void {
   terminus(stage);
   promenade(stage);
@@ -354,4 +403,5 @@ export function quarters(stage: Stage): void {
   upperTown(stage);
   square(stage);
   vault(stage);
+  if (stage.mended) party(stage);
 }

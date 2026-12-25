@@ -181,6 +181,11 @@ export const hill: Dressing = {
     freightWalls(stage, { where: (b) => town(b) && !square(b) && north(b) && b.baseY < V.y + 1, words: ['LAKE FERRY', 'CARP'], catwalks: false });
     cabinWalls(stage, { where: (b) => town(b) && !square(b) && north(b) && b.baseY > V.y + 1 });
     officerWalls(stage, { where: (b) => town(b) && square(b) });
+    // Round the landings on the other shore, up to the first roofs
+    const landing = (b: WallBay, from: number, to: number): boolean => low(b) && b.footed && b.baseY < 1 && !where(b).shore && where(b).hill >= 24 && (from < to ? where(b).way >= from && where(b).way < to : where(b).way >= from || where(b).way < to);
+    freightWalls(stage, { where: (b) => landing(b, 236, 318), words: ['LAKE FERRY', 'CARP', 'PAPER'], catwalks: false });
+    greenhouseWalls(stage, { where: (b) => landing(b, 318, 50) });
+    officerWalls(stage, { where: (b) => landing(b, 50, 140), galleries: 0 });
     works(stage);
     railings(stage);
     roofs(stage);

@@ -2000,6 +2000,7 @@ export class XenocryptEngine {
       grow: (species, x, z) => this.spawnAlien(species, x, z),
       sight: () => ({ from: this.camera.position, dir: this.camera.getWorldDirection(this.sightDir) }),
       who: () => this.shift.who,
+      mended: () => isMended(this.activeSector.mapId),
       ends: () => !this.endless,
       cheapen: (share) => {
         this.activeWaveBountyScale *= share;
@@ -4353,6 +4354,9 @@ export class XenocryptEngine {
         eye,
         () => {
           rolling = true;
+          // Whoever stands before the lens was not there in year twelve
+          const ahead = place.middle.clone().sub(place.camera);
+          this.playerRig.root.visible = ahead.dot(this.playerPos.clone().sub(place.camera).setY(0)) < 0;
           this.sound.playNote('recording', true);
           this.cinePass?.setFilm(FILMS.year12);
         },
@@ -4397,6 +4401,7 @@ export class XenocryptEngine {
     if (this.reel) {
       this.reel.dispose();
       this.reel = null;
+      this.playerRig.root.visible = true;
       this.cinePass?.setFilm(null);
       this.sound.playNote('recording', false);
     }

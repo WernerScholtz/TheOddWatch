@@ -225,17 +225,17 @@ export const MENDS: MendDef[] = [
     ],
   },
   {
-    map: 'atrium',
+    map: 'hill',
     name: 'The party',
     cost: 10000,
     last: true,
     order:
-      'In year twelve there was a party, and everybody who was awake came to it. There has not been anybody awake for the next one.\n\nI have kept the list of what it takes. Lanterns. A band. Something to drink that I must not drink. People. We are four, and a ship, and forty thousand who are asleep. I have decided that it counts.',
+      'In year twelve there was a party, and everybody who was awake came to it. There has not been anybody awake for the next one.\n\nI have kept the list of what it takes. A lake. A band. Something to drink that I must not drink. Forty thousand lanterns, all at once, and somebody else to hold the ladder. People. We are four, and a ship, and forty thousand who are asleep. I have decided that it counts.',
     gain: 'It is a party.',
     brief: 'It is a party',
-    at: [39.8, 48.8, 143],
-    shot: { from: [43.5, 55, 3], to: [43.5, 50.4, 5.4], look: [43.5, 36, 9.6] },
-    close: { from: [38.1, 48.3, 2.7], to: [38.45, 48.12, 2.35], look: [39.1, 46.9, 1.35], fov: 46 },
+    at: [23.2, 50.4, 100],
+    shot: { from: [22.6, 56.2, 4.6], to: [24, 54.7, 2.9], look: [36, 47.6, 6.4] },
+    close: { from: [24.7, 54.1, 2.7], to: [25, 53.8, 2.35], look: [26.6, 52.6, 1.35], fov: 46 },
     later: 'That evening',
     dark: 'No, no. Over there. A bit higher. There.',
     nudge: [['patch', 'That was the whole list. There is one thing left on it.', 'happy'], ['solaris', 'I have been practising. Go and read it out.']],
@@ -251,7 +251,8 @@ export const MEND_MAP = Object.fromEntries(MENDS.map((m) => [m.map, m])) as Part
 /** What has been put right in this run. The engine keeps it in the save; a map asks for it while it is built */
 const done = new Set<MapId>();
 
-export const isMended = (map: MapId): boolean => done.has(map);
+/** There is one party for both maps of the atrium */
+export const isMended = (map: MapId): boolean => done.has(map === 'atrium' ? 'hill' : map);
 export const mendedMaps = (): MapId[] => MENDS.filter((m) => done.has(m.map)).map((m) => m.map);
 export function setMended(maps: readonly MapId[]): void {
   done.clear();

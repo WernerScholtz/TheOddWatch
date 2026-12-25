@@ -47,6 +47,8 @@ const KEEP_GATE = 10;
 const KEEP_CORE = 9.5;
 const KEEP_PROP = 4;
 const KEEP_ROAD = 3.4;
+/** People made of light walk about there */
+const KEEP_REEL = 7;
 const HIVE_REACH = 34;
 const CORE_REACH = 34;
 
@@ -104,6 +106,10 @@ export function furnishFloor(stage: Stage, floor: OpenFloor, gates: Array<{ x: n
   const [cc, cr] = map.coreTiles[0];
   const [cx, cz] = sectorGridToWorld(map, cc, cr);
   const keep = keepOuts(map, gates);
+  if (map.siege) {
+    if (stage.reel) keep.push({ x: stage.reel.middle.x, z: stage.reel.middle.z, r: KEEP_REEL });
+    for (const g of stage.guests) keep.push({ x: g.x, z: g.z, r: KEEP_PROP });
+  }
   const hive = (x: number, z: number): number => Math.min(...gates.map((g) => Math.hypot(g.x - x, g.z - z)));
   const fits = (where: Island['where'], x: number, z: number): boolean =>
     where === 'hive' ? hive(x, z) < HIVE_REACH : where === 'core' ? Math.hypot(x - cx, z - cz) < CORE_REACH : hive(x, z) > KEEP_GATE + 4;

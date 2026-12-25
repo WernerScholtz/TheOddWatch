@@ -163,8 +163,9 @@ export class Siege {
     this.heron.still();
     this.heron.mood([Infinity, 0], 0);
     if (!this.host.ends() && wave > this.host.sector.waves.length) this.heron.rise(1, true);
-    this.dim();
     const act = actOfWave(this.def, wave);
+    const party = act === 0 && this.host.mended();
+    if (!party || fresh) this.dim();
     if (!fresh && act === this.act) return;
     this.act = act;
     const { plan } = this;
@@ -183,6 +184,7 @@ export class Siege {
     this.light = null;
     sectorLight.uSlKept.value.set(...this.mid, plan.lit[0] * this.host.sector.tileSize, plan.lit[1]);
     sectorLight.uSlFront.value.set(0, 0, 0, -99);
+    if (party) this.everyLantern();
     for (const s of this.spans) {
       s.falls = -1;
       s.o.visible = act === 0;
@@ -211,6 +213,22 @@ export class Siege {
     this.beam?.removeFromParent();
     this.sky?.dispose();
     this.sky = this.beam = null;
+  }
+
+  /** The evening of the party: all of them, and thousands more in the air and on the water */
+  private everyLantern(): void {
+    const { host } = this;
+    this.burn(true);
+    sectorLight.uSlFeast.value = 0.85;
+    sectorLight.uSlKept.value.set(...this.mid, 330, 99);
+    this.sky ??= this.paperSky();
+    host.parent.add(this.sky.mesh);
+    this.sky.release(...this.mid);
+  }
+
+  private paperSky(): SkyLanterns {
+    const { terrain, sector, dungeon } = this.host;
+    return createSkyLanterns(terrain, [(sector.cols * sector.tileSize) / 2, (sector.rows * sector.tileSize) / 2], dungeon.lake!.level, sector.ceilingHeight, dungeon.guests);
   }
 
   private burn(lit: boolean): void {
@@ -539,7 +557,7 @@ export class Siege {
     host.banner('It is putting out the lanterns', '#8fe8ff');
     host.say('siege_dusk');
     // Built now, so that nothing stutters when they rise
-    this.sky ??= createSkyLanterns(host.terrain, [(host.sector.cols * host.sector.tileSize) / 2, (host.sector.rows * host.sector.tileSize) / 2], host.dungeon.lake!.level, host.sector.ceilingHeight);
+    this.sky ??= this.paperSky();
     host.parent.add(this.sky.mesh);
   }
 

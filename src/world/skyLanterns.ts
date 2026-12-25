@@ -21,7 +21,7 @@ function bag(): THREE.BufferGeometry {
   return new THREE.LatheGeometry(profile, 9);
 }
 
-export function createSkyLanterns(terrain: SectorTerrain, half: [number, number], water: number, dome: number, count = 3600): SkyLanterns {
+export function createSkyLanterns(terrain: SectorTerrain, half: [number, number], water: number, dome: number, away: Array<{ x: number; z: number }> = [], count = 3600): SkyLanterns {
   const one = bag();
   const geo = new THREE.InstancedBufferGeometry();
   geo.index = one.index;
@@ -34,6 +34,8 @@ export function createSkyLanterns(terrain: SectorTerrain, half: [number, number]
   for (let tries = 0; at.length < count * 3 && tries < count * 12; tries++) {
     const x = (Math.random() * 2 - 1) * half[0] * 0.94;
     const z = (Math.random() * 2 - 1) * half[1] * 0.94;
+    // None that goes up through somebody
+    if (away.some((g) => Math.hypot(g.x - x, g.z - z) < 7)) continue;
     const kind = terrain.kindAt(x, z);
     const lake = kind === 'pit';
     if (lake && Math.random() < 0.5) continue;

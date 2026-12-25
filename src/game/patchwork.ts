@@ -55,7 +55,7 @@ export const PATCHES: PatchDef[] = [
   { id: 'thousand', name: 'By the thousand', how: 'A thousand aliens.', tale: 'There was no pattern for this. Patch drew it himself, and it took him until the third row to find the slant.', goal: 1000 },
   { id: 'decks', name: 'Decks cleared', how: 'Hold all eight sectors of the ship.', tale: 'For all of them or for none of them. The captain would not hear of anything else.', goal: 8 },
 
-  { id: 'full_round', name: 'The full round', how: 'Hold every map of the ship.', tale: 'Eddo walked it for a bet once. It took him two days, and he was on time everywhere.', goal: 18 },
+  { id: 'full_round', name: 'The full round', how: 'Hold every map of the ship.', tale: 'Eddo walked it for a bet once. It took him two days, and he was on time everywhere.', goal: 19 },
   { id: 'drawer', name: 'The whole drawer', how: 'Read everything the crew left on the ship.', tale: 'Sixty-four people wrote things down so that somebody would find them. Somebody did.' },
   { id: 'excuse', name: 'Excuse me', how: 'Talk Auntie into going home without the bucket.', tale: 'She has an apron, too. Patch thinks that they would get on.', ashore: true },
   { id: 'biscuit', name: 'Biscuit', how: 'Get a very old heart going again.', tale: 'Cut from the same sheet as the sticker on his own chest. There was exactly one left.', ashore: true },
