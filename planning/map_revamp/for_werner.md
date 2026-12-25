@@ -44,6 +44,12 @@ Not sure about:
 | The burrows (xenocrypt) | `nest` | No front line, five holes. Stay close to the core. Between waves go east to the round door, then follow the small wet feet. Look up in the west burrow and in the two dark ones | White halls next to dark burrows is a hard contrast, on purpose |
 | Broken deck (xenocrypt) | `islands` | Mag plates, rams and grenades: anything you knock sideways is gone. The whole show street floats in the gaps, and one house still has its lights on: go to the sign that says WAVE HERE. Find the train, and the part of the scenery nobody was paid to paint | Whether throwing them off is too easy |
 
+**Second visits.** Three of them got another round, because they are the ones where you look at one place for a long time:
+
+- **Long dock** is now the day everybody came aboard. Read the board over the stairs, and read it again while a wave runs. The flags across the bays can really be read, with the table on the wall of bay one. Against a wall, further along, stands everything that was too large for the ship, a giraffe among it.
+- **The coil**: every ward has a lamp that draws in the air what its people dream. Walk down to the last one. Something large swims over the lake. If you met the giraffe on the dock, look for ward 8.
+- **Window well** has the whole crossing on the wall across the window, in brass, with a lamp for every year. Find the picture at its end.
+
 ## Old maps, furnished anew
 
 `airlock`, `cryo`, `smelter`, `hydroponics`, `commons`, `bridge`, `xenocrypt`, `atrium`. The layouts are nearly the same;

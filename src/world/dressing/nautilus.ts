@@ -2,6 +2,7 @@ import { coldRiser, coldVent, dewarFlask, floorFrost, hangingGown, iceDrift, kit
 import { POD, childPod, cryoPod, lyingPod, oldPod, openPod, podLift, podTrolley, crackedPod, unnamedPod } from '../props/cryo';
 import { frostDoor, frozenMop, iceFloe, podOnRail, podRail, scarf, tassels, wornTrack } from '../props/coil';
 import { shipBell } from '../props/commandMachines';
+import { DREAM_OF, dreamLamp, dreamShoal, dreamWhale } from '../props/dreams';
 import { brokenFurniture, burstPipe, collapsedCeiling, improvisedBarricade, rubbleHeap, scorchMark, shellCasings } from '../props/damage';
 import { pottedPlant } from '../props/gardenGrowing';
 import { resinFloor, slimePool } from '../props/hive';
@@ -299,6 +300,74 @@ function heart(stage: Stage): void {
   });
 }
 
+/**
+ * What they dream, drawn in the air over the walk by a lamp in every ward. The drawings sway, and they shiver as long as
+ * there is shooting: forty thousand people hear it in their sleep.
+ */
+function dreams(stage: Stage): void {
+  const uneasy = (t: number, k: number): number => Math.sin(t * 9 + k) * 0.05 + Math.sin(t * 23 + k * 2) * 0.025;
+  /** Dream `k` in ward `d`, `up` metres over the deck, its lamp at `lamp`. Both look down the coil, to whoever comes up */
+  const dream = (k: number, d: number, up: number, lamp: number, color: number, o: { off?: number; turn?: number; card?: number; lampOff?: number } = {}): void => {
+    stage.spot(...coil(d, o.off ?? 1.1), -d + (o.turn ?? 0), (s) => {
+      s.actor(DREAM_OF[k](), 0, 0, 0, (g, t, _dt, view) => {
+        const fear = view.alert * uneasy(t, k);
+        g.rotation.y = Math.sin(t * 0.21 + k * 1.7) * 0.42 + fear;
+        g.rotation.z = Math.sin(t * 0.33 + k) * 0.05 + fear * 0.6;
+        g.position.y = Math.sin(t * 0.5 + k * 2.3) * 0.28 + fear;
+      }, { y: up, over: true, scale: 1.3 });
+      s.light(0, up + 2, 0, color, 1.5, 9);
+    });
+    stage.spot(...coil(lamp, o.lampOff ?? -0.2), -lamp + (o.card ?? 0), (s) => s.put(dreamLamp(k), 0, 0));
+  };
+  dream(0, 173.5, 4.4, 170, 0xffb0a0);
+  dream(1, 199, 5.2, 195.4, 0xc4e8ff);
+  dream(2, 243.5, 4.8, 239, 0xffb0b8);
+  dream(3, 263, 4.6, 258.4, 0xffbe62);
+  dream(4, 322, 4.2, 318, 0xffbe62);
+  dream(5, 342, 4.6, 347.6, 0xbca4ff, { card: 180 });
+  dream(6, 411, 4.2, 405.6, 0x86c4ff, { off: 0.9 });
+  dream(8, 463, 4.8, 456.5, 0xffa8b8);
+  dream(9, 576, 4.6, 570.5, 0xffbe62, { off: 0.6 });
+
+  // Where the night nurse sits, with the book
+  stage.spot(...coil(318, -0.2), -318, (s) => {
+    s.put(visitorChair(0x4a5a6a, 1), -1.5, -0.2, 20).put(sideTable(0x5a3f28), -2.3, 0.1).put(crewMug('Inge', false), -2.42, -0.06, 30, { y: 0.55, solid: false });
+    s.note('nautilus_dreams', -2.2, 0.2, { y: 0.56 });
+  });
+
+  // The whale swims round the towers of berths: out along the water before the core, home along the walk
+  const mid = stage.spot(CX, CY, 0);
+  const swim = (u: number): [number, number] => {
+    // A long loop with round ends, in tiles from the core and degrees round it
+    const [near, far, from, to] = [11.3, 16.2, 306, 376];
+    const [r0, q] = [(near + far) / 2, (far - near) / 2];
+    const straight = (((to - from) * Math.PI) / 180) * r0;
+    const turn = Math.PI * q;
+    let s = (((u % 1) + 1) % 1) * 2 * (straight + turn);
+    const place = (along: number, r: number): [number, number] => { const a = (from * Math.PI) / 180 + along / r0; return [Math.cos(a) * r * 3.2, Math.sin(a) * r * 3.2]; };
+    if (s < straight) return place(s, near);
+    s -= straight;
+    if (s < turn) return place(straight + Math.sin(s / q) * q, r0 - Math.cos(s / q) * q);
+    s -= turn;
+    if (s < straight) return place(straight - s, far);
+    s -= straight;
+    return place(-Math.sin(s / q) * q, r0 + Math.cos(s / q) * q);
+  };
+  mid.actor(dreamWhale(), 0, 0, 0, (g, t, _dt, view) => {
+    const u = t / 95;
+    const [x, z] = swim(u);
+    const [x2, z2] = swim(u + 0.012);
+    g.position.set(x, Math.sin(t * 0.37) * 0.9 + view.alert * uneasy(t, 7), z);
+    // It is drawn with its nose along X
+    g.rotation.set(Math.sin(t * 0.3) * 0.08, Math.atan2(-(z2 - z), x2 - x), Math.cos(t * 0.37) * 0.09, 'YXZ');
+  }, { abs: 7.2, over: true, scale: 1.2 });
+  mid.actor(dreamShoal(14.5, 58), 0, 0, 0, (g, t, dt, view) => {
+    g.rotation.y -= dt * (view.alert ? 0.34 : 0.09);
+    g.position.y = Math.sin(t * 0.4) * 0.4;
+  }, { abs: 10.6, over: true });
+  arc(mid, 23.2, 359, 359, 1, (s) => s.put(dreamLamp(7), 0, 0));
+}
+
 function trouble(stage: Stage): void {
   cradle(stage, ...coil(368, 4.6), { size: 2.2, seed: 6 });
   stage.wall(16.4, 49, 2, (w) => w.put(collapsedCeiling(2), 0, 1.2).put(brokenFurniture(0), 1.8, 1.4, 50));
@@ -365,6 +434,7 @@ export const nautilus: Dressing = {
     islands(stage);
     lake(stage);
     heart(stage);
+    dreams(stage);
     trouble(stage);
     stage.spot(...coil(490, 2.4), inward(490), (s) => patchWasHere(s, 0, 0, 1));
     theScarf(stage);

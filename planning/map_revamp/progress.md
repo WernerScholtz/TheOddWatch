@@ -281,3 +281,9 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - **The queue** on the floor reads differently from both ends. Three desks, a frame a case had to fit in, streamers, confetti that is still coming down.
 - **Too large**: piano, four-poster, swan, bath, clock, and a giraffe of plush. Two notes (`dock_flags`, `dock_large`).
 - `stage.keepSeen` with `high: true` also keeps the lamps of the truss ceiling out of the way.
+
+## The coil, second visit
+
+- The walls were full of sleepers and the air was empty. Everything new is in `src/world/props/dreams.ts` (`--bench dreams`), placed by `dreams` in `src/world/dressing/nautilus.ts`: a lamp in every ward that draws in lines of light what its people dream, a whale round the towers in the lake, a shoal over the core. What it means is in `world_bible.md`.
+- The dreams are actors that sway and shiver while a wave runs. The path of the whale (`swim`) is a long loop in tiles and degrees round the core; it was tested against the ground plan so that it never touches a wall, a tower or the pod rail. Test it again if the lake changes.
+- 120 to 220 fps in the pictures, routes 203, 206 and 274 m not blocked, interface check clean, 6 notes.

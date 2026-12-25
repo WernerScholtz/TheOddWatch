@@ -180,3 +180,11 @@ In the game now, year 212, Patch can finish the list (`src/game/mending.ts`). Ea
 | nest | The loudspeaker | It had been stuck on one bar. Now the hive hears the whole lullaby |
 | islands | Home | The stretch nobody painted has its hills, and a family of plywood stands on them |
 | hill | The party | The second one ever, by the lake, with every lantern on the hill alight. Two people, a robot, a hunter and a cake |
+
+## The coil, second visit
+
+- The walls were full of sleepers, but the air over the walk was empty and nothing said that they are people. Now you can see what they dream. Everything new is in `src/world/props/dreams.ts` (`--bench dreams`), placed by `dreams` in `src/world/dressing/nautilus.ts`.
+- **A lamp in every ward** draws in the air what the ward dreams, in lines of light: a balloon, a tooth with wings (next to the dentist), a first bicycle with a hand just letting go, home with a room too many, an examination, stairs that lead nowhere, umbrellas, and at the very bottom, in ward 17, a robot with a mop. A card on the lamp says what it is. No action needed.
+- **The whale** over the lake is all of them together. It swims round the towers of berths in a minute and a half, near enough to the walk to look it in the eye. A shoal goes round over the core.
+- They sway, and they shiver as long as there is shooting (`view.alert`).
+- **The giraffe** of ward 8 belongs to the one of plush that was too large on the Long dock: berth 22,107, aged four, on Fridays. Patch dusts the real one the same day. One note (`nautilus_dreams`).

@@ -64,4 +64,21 @@ It would be rude if he came back and it was dusty.`,
     body: `This is so you dont get lonly when I am asleep. I drew you 6 but you can look at them slow. If you do one every hunderd years there is still some left when I get up.`,
     picture: ['patch', 'ship', 'stars'],
   },
+  {
+    id: 'nautilus_dreams',
+    kind: 'paper',
+    title: 'Night book of the sleeping deck',
+    from: 'Dr. Inge Halloran, and later somebody else',
+    when: 'Year 6, and Fridays since',
+    body: `One look from the door is enough. If there is a picture, it is a good night.
+
+Ward 3: teeth. The dentist is flattered.
+Ward 8: a giraffe, on Fridays. Berth 22,107, aged four. Hers was too large for the ship.
+The lake: all of them together. It took me a year to see it was a whale.
+Ward 17: a robot with a mop. They were asleep before we built it. Who told them?
+
+[Typed]
+GIRAFFE CONFIRMED. I DUST THE REAL ONE THE SAME DAY.
+WARD 17: I DO NOT KNOW WHO THAT IS. HE HOLDS THE MOP CORRECTLY.`,
+  },
 ];

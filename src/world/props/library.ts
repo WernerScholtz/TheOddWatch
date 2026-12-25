@@ -51,6 +51,7 @@ import { samples as showdeck } from './showdeck';
 import { samples as harbour } from './harbour';
 import { samples as longVoyage } from './longVoyage';
 import { samples as embarkation } from './embarkation';
+import { samples as dreams } from './dreams';
 import { samples as littleOnes } from './littleOnes';
 import { samples as swallowed } from './swallowed';
 import { samples as tender } from './tender';
@@ -127,6 +128,7 @@ export const LIBRARIES: Record<string, Library> = {
   harbour: { samples: harbour },
   'long-voyage': { samples: longVoyage },
   embarkation: { samples: embarkation },
+  dreams: { samples: dreams },
   'little-ones': { samples: littleOnes },
   swallowed: { samples: swallowed },
   tender: { samples: tender },
