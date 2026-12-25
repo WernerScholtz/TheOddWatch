@@ -28,6 +28,11 @@ interface Look {
   tall: number;
   /** x, y, z and reach of everybody who walks about */
   movers: number[];
+  /** Height of the water one can look through, if there is any */
+  water: number;
+  /** How much higher a line of sight ends for every metre: in the middle of the picture, and more for each tile above it */
+  rise: number;
+  tilt: number;
 }
 
 /** How far a body reaches from its root: half its width, and from its lowest to its highest point */
@@ -73,6 +78,8 @@ export class OutOfSight {
 
   private stillOf: THREE.Object3D | null = null;
   private still: THREE.Mesh[] = [];
+  /** A level sheet of clear water, which is in the depth of a picture although one sees what lies below */
+  private water: THREE.Mesh | null = null;
   /** Where each was when its box was worked out, and the box */
   private at = new Float32Array(0);
   private boxes = new Float32Array(0);
@@ -121,7 +128,7 @@ export class OutOfSight {
       `,
     });
     this.quad = new FullScreenQuad(this.shrink);
-    for (let i = 0; i < UNDERWAY; i++) this.looks.push({ sync: null, buffer: null, view: new THREE.Matrix4(), eye: new THREE.Vector3(), near: 0.25, far: 1600, lens: 1, tall: 1, movers: [] });
+    for (let i = 0; i < UNDERWAY; i++) this.looks.push({ sync: null, buffer: null, view: new THREE.Matrix4(), eye: new THREE.Vector3(), near: 0.25, far: 1600, lens: 1, tall: 1, movers: [], water: NaN, rise: 0, tilt: 0 });
   }
 
   /**
@@ -183,6 +190,9 @@ export class OutOfSight {
     free.far = camera.far;
     free.lens = (camera.projectionMatrix.elements[0] * W) / 2;
     free.tall = (camera.projectionMatrix.elements[5] * H) / 2;
+    free.water = this.water?.visible ? this.water.matrixWorld.elements[13] : NaN;
+    free.rise = -camera.matrixWorld.elements[9];
+    free.tilt = camera.matrixWorld.elements[5] / free.tall;
     free.movers.length = 0;
     for (const { root } of movers) {
       if (!root.visible) continue;
@@ -214,10 +224,11 @@ export class OutOfSight {
 
   /** Nothing of what was seen so far holds any more */
   forget(): void {
-    this.drop();
+    this.drop(this.waiting.length);
     this.last = null;
     this.stillOf = null;
     this.still.length = 0;
+    this.water = null;
   }
 
   private put(o: THREE.Object3D): void {
@@ -234,16 +245,16 @@ export class OutOfSight {
     this.timer = 0;
     const { gl, waiting } = this;
     if (waiting.length === 0) return;
-    const ready = waiting[waiting.length - 1];
     if (performance.now() < this.quiet) {
       this.timer = window.setTimeout(this.collect, 50);
       return;
     }
-    if (gl.getSyncParameter(ready.sync!, gl.SYNC_STATUS) !== gl.SIGNALED) {
-      this.timer = window.setTimeout(this.collect, 2);
-      return;
-    }
-    this.drop();
+    let n = waiting.length;
+    while (n > 0 && gl.getSyncParameter(waiting[n - 1].sync!, gl.SYNC_STATUS) !== gl.SIGNALED) n--;
+    if (n < waiting.length) this.timer = window.setTimeout(this.collect, 2);
+    if (n === 0) return;
+    const ready = waiting[n - 1];
+    this.drop(n);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, ready.buffer);
     gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this.bytes);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
@@ -251,13 +262,12 @@ export class OutOfSight {
     this.unpack(ready);
   };
 
-  /** Asks after none of the pictures under way any more */
-  private drop(): void {
-    for (const l of this.waiting) {
+  /** Asks no more after the oldest pictures under way */
+  private drop(n: number): void {
+    for (const l of this.waiting.splice(0, n)) {
       this.gl.deleteSync(l.sync);
       l.sync = null;
     }
-    this.waiting.length = 0;
   }
 
   private unpack(look: Look): void {
@@ -269,6 +279,7 @@ export class OutOfSight {
       const n = bytes[k] * 65536 + bytes[k + 1] * 256 + bytes[k + 2];
       dist[i] = n > 16777200 ? Infinity : a / (far - n * b);
     }
+    if (look.water === look.water) this.drain(look);
     for (let i = 0; i < look.movers.length; i += 4) this.lift(look, look.movers[i], look.movers[i + 1], look.movers[i + 2], look.movers[i + 3]);
     for (let by = 0; by < BH; by++) {
       for (let bx = 0; bx < BW; bx++) {
@@ -283,6 +294,19 @@ export class OutOfSight {
         }
         blockFar[by * BW + bx] = most;
         blockNear[by * BW + bx] = least;
+      }
+    }
+  }
+
+  /** Water hides nothing either: takes every tile out of the picture that ends on it */
+  private drain(look: Look): void {
+    const { dist } = this;
+    const deep = look.water - look.eye.y;
+    for (let y = 0, i = 0; y < H; y++) {
+      const slope = look.rise + (y + 0.5 - H / 2) * look.tilt;
+      for (let x = 0; x < W; x++, i++) {
+        const d = dist[i];
+        if (Math.abs(d * slope - deep) < 0.1 + d * look.tilt * 0.6) dist[i] = Infinity;
       }
     }
   }
@@ -410,10 +434,12 @@ export class OutOfSight {
     const before = this.still.length;
     let n = 0;
     let same = true;
+    this.water = null;
     const add = (o: THREE.Object3D): void => {
       const m = o as THREE.Mesh;
       if (m.isMesh && !(m as THREE.InstancedMesh).isInstancedMesh && m.frustumCulled && !m.castShadow && m.children.length === 0) {
         const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+        if (mat.userData.clearSheet) this.water = m;
         if (mat.depthTest) {
           if (this.still[n] !== m) {
             this.still[n] = m;

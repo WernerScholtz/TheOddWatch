@@ -130,6 +130,8 @@ export function createLake(halfW: number, halfD: number, level: number, look: La
         #include <colorspace_fragment>
       }`,
   });
+  // See `OutOfSight`: what lies under it can be seen, although it is in the depth of the picture
+  mat.userData.clearSheet = true;
   track.mat(mat);
   const geo = new THREE.PlaneGeometry(halfW * 2 - 6, halfD * 2 - 6).rotateX(-Math.PI / 2);
   track.geo(geo);
