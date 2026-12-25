@@ -276,7 +276,8 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
   const laneGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: pal.lightSecondary }));
   const windowGlassMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: IS_ATRIUM ? 0x9cd8ff : 0x8cc8ee,
+      // Nearly black: pale glass is lit by the lamps of the hall and lies before the stars like fog
+      color: 0x1a2a34,
       transparent: true,
       opacity: 0.14,
       roughness: 0.08,

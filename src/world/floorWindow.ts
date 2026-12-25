@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { uDot, uSky } from './nightSky';
 
 /** Something that hangs in space under the window: a ball with bands, lit from one side, perhaps with a ring */
 export interface FloorWindowBody {
@@ -37,6 +38,8 @@ export function floorWindowMaterial(look: FloorWindowLook): THREE.ShaderMaterial
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
+      uSky,
+      uDot,
       uCenter: { value: new THREE.Vector2(...look.center) },
       uRadius: { value: look.radius },
       uBody: { value: list.map((b) => new THREE.Vector4(...(b?.at ?? [0, 0, 0]), b?.radius ?? 0)) },
@@ -56,7 +59,8 @@ export function floorWindowMaterial(look: FloorWindowLook): THREE.ShaderMaterial
       }
     `,
     fragmentShader: `
-      uniform float uTime, uRadius;
+      uniform float uTime, uRadius, uDot;
+      uniform samplerCube uSky;
       uniform vec2 uCenter;
       uniform vec4 uBody[${BODIES}];
       uniform vec3 uDay[${BODIES}], uNight[${BODIES}], uRing[${BODIES}];
@@ -68,17 +72,24 @@ export function floorWindowMaterial(look: FloorWindowLook): THREE.ShaderMaterial
         return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y);
       }
       float fbm(vec2 p) { return noise(p) * 0.5 + noise(p * 2.1 + 7.3) * 0.3 + noise(p * 4.3 + 1.7) * 0.2; }
-      float stars(vec2 q, float cell, float size, float share) {
+      // One layer of stars, a round one in some of the squares of a net. Few are bright, most are faint
+      vec3 stars(vec2 q, float cell, float share, float power) {
         vec2 g = q / cell;
         vec2 id = floor(g);
         float h = hash(id);
-        if (h > share) return 0.0;
-        vec2 at = vec2(hash(id + 3.7), hash(id + 9.1)) * 0.7 + 0.15;
-        float px = fwidth(g.x) + fwidth(g.y);
-        float d = length(fract(g) - at);
-        float s = max(size, px * 0.7);
-        float twinkle = 0.75 + 0.25 * sin(uTime * (0.6 + h * 9.0) + h * 80.0);
-        return smoothstep(s, 0.0, d) * twinkle * min(1.0, size / s * 1.6) * (0.35 + 0.65 * hash(id + 1.3));
+        if (h > share) return vec3(0.0);
+        vec2 at = vec2(hash(id + 3.7), hash(id + 9.1)) * 0.6 + 0.2;
+        float px = (length(dFdx(g)) + length(dFdy(g))) * 0.5;
+        float p = power * (0.3 + 0.7 * pow(hash(id + 1.3), 3.0));
+        float d = length(fract(g) - at) / px;
+        float wide = (0.9 + 0.3 * log2(1.0 + p)) * uDot;
+        // Squares smaller than a star would cut it: there it fades away
+        float room = 1.0 - smoothstep(0.05, 0.1, px * uDot);
+        float glow = exp(-d * d / (wide * wide)) + 0.07 * smoothstep(1.0, 3.0, p) * exp(-d / (wide * 1.3)) * smoothstep(0.2, 0.1, length(fract(g) - at));
+        float twinkle = 0.85 + 0.15 * sin(uTime * (0.6 + h * 9.0) + h * 80.0);
+        float heat = hash(id + 5.9);
+        vec3 hue = heat < 0.4 ? mix(vec3(1.0, 0.66, 0.4), vec3(1.0, 0.92, 0.82), heat * 2.5) : mix(vec3(0.94, 0.96, 1.0), vec3(0.58, 0.74, 1.0), (heat - 0.4) / 0.6);
+        return hue * min(p, 0.95) * glow * room * twinkle;
       }
       float bar(float d, float w) { float a = fwidth(d); return 1.0 - smoothstep(w, w + a * 1.5, abs(d)); }
       const vec3 SUN = vec3(-0.58, 0.52, -0.62);
@@ -121,13 +132,15 @@ export function floorWindowMaterial(look: FloorWindowLook): THREE.ShaderMaterial
         vec3 dir = normalize(vW - cameraPosition);
         // Straight down is the middle; shapes keep their form everywhere
         vec2 q = dir.xz / (1.0 - dir.y);
-        float a = fbm(q * 2.1 + 3.0 + uTime * 0.0004);
-        float b = fbm(q * 3.4 + vec2(a * 1.6, 9.0));
-        vec3 col = vec3(0.0025, 0.004, 0.009);
-        col += uDustA * pow(smoothstep(0.4, 0.8, a), 1.5) * 0.7 + uDustB * pow(smoothstep(0.45, 0.85, b), 1.7) * 0.8;
-        col += vec3(0.75, 0.86, 1.0) * stars(q, 0.016, 0.09, 0.4) * 0.5;
-        col += vec3(1.0, 0.9, 0.74) * stars(q + 4.0, 0.034, 0.06, 0.36) * 1.2;
-        col += vec3(0.86, 0.93, 1.0) * stars(q - 7.1, 0.07, 0.045, 0.3) * 2.4;
+        // The Milky Way, tipped so that its bright middle passes under the ship
+        vec3 up = vec3(dir.x * 0.8 + dir.z * 0.6, -dir.z * 0.8 + dir.x * 0.6, dir.y);
+        vec4 sky = textureCube(uSky, up);
+        vec3 col = sky.rgb * sky.rgb;
+        float light = dot(col, vec3(0.3, 0.5, 0.2));
+        vec3 lean = mix(uDustA, uDustB, smoothstep(0.35, 0.65, fbm(q * 2.1 + 3.0)));
+        col = mix(col, lean / max(0.02, dot(lean, vec3(0.3, 0.5, 0.2))) * light, 0.35 * (1.0 - smoothstep(0.1, 0.6, light)));
+        vec3 dots = stars(q, 0.012, 0.35, 0.3) + stars(q + 4.0, 0.027, 0.4, 0.9) + stars(q - 7.1, 0.09, 0.35, 3.5);
+        col += dots * mix(0.3, 1.0, sky.a);
         for (int i = 0; i < ${BODIES}; i++) if (uBody[i].w > 0.0) col = body(col, cameraPosition, dir, uBody[i], uDay[i], uNight[i], uRing[i]);
         // Ribs of the frame, a few metres under the edge, and what the lamps upstairs leave on the glass
         vec2 g = vW.xz + dir.xz * (4.0 / max(0.12, -dir.y)) - uCenter;

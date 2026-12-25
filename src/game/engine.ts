@@ -158,6 +158,7 @@ import { PATCHES, type PatchDef, type PatchId, Sewing, sewnCount } from './patch
 import { ShaderKeep } from '../graphics/shaderKeep';
 import { Director, mendedScene, recordingScene, mendingNight, guestEnding, nurseryEnding, shoreEnding, tourArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
 import { ExteriorSet } from '../world/exteriorSet';
+import { bakeNightSky } from '../world/nightSky';
 import { DIFFICULTY_MAP } from './difficulty';
 import { STRAINS, strainForSpawn, styleStrain } from './strains';
 import { LaunchTraps } from './launchTraps';
@@ -705,6 +706,7 @@ export class XenocryptEngine {
     this.scene.background = new THREE.Color(0x040810);
     this.scene.fog = this.dungeonFog;
     this.studioEnv = createDungeonEnvironment(this.renderer);
+    bakeNightSky(this.renderer);
     this.scene.environment = this.studioEnv.texture;
 
     this.camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.25, 1600);

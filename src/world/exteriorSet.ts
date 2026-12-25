@@ -1,10 +1,7 @@
 import * as THREE from 'three';
 import { ArkShip } from './arkShip';
 import { Biscuit } from './biscuit';
-import { seededRandom } from './kit';
-
-/** Pins the sky to the far plane round the camera: the play camera's range is far too short for real distances */
-const SKY_POSITION = 'gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww; gl_Position.z *= .999995;';
+import { NightSky } from './nightSky';
 
 /**
  * The USV Aegis-IX seen from outside, drifting past a gas giant. A scene of its own, so it
@@ -14,6 +11,7 @@ export class ExteriorSet {
   public readonly scene = new THREE.Scene();
   private readonly trash: Array<{ dispose(): void }> = [];
   private readonly ark = new ArkShip();
+  private sky!: NightSky;
   private readonly planetUniforms = { uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0.9, 0.3, -0.26).normalize() } };
 
   constructor(env: THREE.Texture | null) {
@@ -49,61 +47,10 @@ export class ExteriorSet {
   }
 
   private buildSky(): void {
-    const rnd = seededRandom(91);
-    const pos: number[] = [];
-    const col: number[] = [];
-    for (let i = 0; i < 5200; i++) {
-      const u = rnd() * 2 - 1;
-      const a = rnd() * Math.PI * 2;
-      // Denser along a galactic band
-      const y = rnd() < 0.5 ? u * 0.22 + (rnd() - 0.5) * 0.1 : u;
-      const r = Math.sqrt(Math.max(0, 1 - y * y));
-      pos.push(Math.cos(a) * r, y, Math.sin(a) * r);
-      const b = Math.pow(rnd(), 5) * 1.1 + 0.16;
-      const warm = rnd();
-      col.push(b * (0.8 + warm * 0.3), b * 0.92, b * (1.15 - warm * 0.35));
-    }
-    const g = this.keep(new THREE.BufferGeometry());
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const dots = this.keep(
-      new THREE.ShaderMaterial({
-        vertexColors: true,
-        depthWrite: false,
-        vertexShader: `varying vec3 vC; void main(){ vC = color; ${SKY_POSITION} gl_PointSize = 2.6; }`,
-        fragmentShader: 'varying vec3 vC; void main(){ gl_FragColor = vec4(vC * (1. - smoothstep(.12, .5, length(gl_PointCoord - .5))), 1.0); }',
-      })
-    );
-    const stars = new THREE.Points(g, dots);
-
-    const nebula = this.keep(
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); ${SKY_POSITION} }`,
-        fragmentShader: `varying vec3 vD;
-          float h(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7))) * 43758.5453); }
-          float n(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
-            return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
-                       mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
-          float fbm(vec3 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.07+3.1; a*=.5; } return s; }
-          void main(){
-            vec3 d = normalize(vD);
-            float band = exp(-pow((d.y + 0.18*sin(d.x*2.0)) / 0.34, 2.0));
-            float f = fbm(d*3.2) , g = fbm(d*7.0 + 11.0);
-            float dust = smoothstep(.42,.72,f)*band;
-            vec3 c = mix(vec3(.03,.05,.11), vec3(.16,.07,.05), g) * dust * 1.1;
-            c *= 1.0 - .7*smoothstep(.5,.75,g)*band;
-            gl_FragColor = vec4(c * .3,1.0);
-          }`,
-      })
-    );
-    const sky = new THREE.Mesh(this.keep(new THREE.SphereGeometry(1, 32, 20)), nebula);
-    [sky, stars].forEach((o, i) => {
-      o.frustumCulled = false;
-      o.renderOrder = -10 + i;
-      this.scene.add(o);
-    });
+    this.sky = this.keep(new NightSky({ tint: 0x6f8cb8, lean: 0.15, clouds: 0.72, order: -10 }));
+    // The films and the title look past the ship to the north-west, a little down: that is where the band is brightest
+    this.sky.group.rotation.set(-0.12, 0.7, 0, 'YXZ');
+    this.scene.add(this.sky.group);
   }
 
   private buildPlanet(): void {
@@ -176,6 +123,7 @@ export class ExteriorSet {
     this.biscuit?.update(t);
     this.planetUniforms.uTime.value = t;
     this.ark.update(t);
+    this.sky.update(t);
   }
 
   public dispose(): void {

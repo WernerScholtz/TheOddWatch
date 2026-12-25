@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createSoftBeamMaterial } from '../graphics/softLight';
+import { NightSky } from './nightSky';
 import { getSectorTerrain } from './terrain';
 import type { AlienSpeciesId } from '../types';
 import type { TextureLibrary } from '../graphics/textures';
@@ -25,11 +26,7 @@ export interface SpaceExteriorSystem {
 }
 
 interface PaletteColors {
-  bg: number;
   nebulaA: number;
-  nebulaB: number;
-  core: number;
-  galaxyTint: number;
   planetA: string;
   planetB: string;
   planetC: string;
@@ -41,11 +38,7 @@ interface PaletteColors {
 
 const PALETTE_PRESETS: Record<SectorPalette['spacePalette'], PaletteColors> = {
   nebula_blue: {
-    bg: 0x020612,
     nebulaA: 0x1652b8,
-    nebulaB: 0x4b2ea8,
-    core: 0x8ae8ff,
-    galaxyTint: 0x70d8ff,
     planetA: '#2a588c',
     planetB: '#5da6d6',
     planetC: '#1a3357',
@@ -55,11 +48,7 @@ const PALETTE_PRESETS: Record<SectorPalette['spacePalette'], PaletteColors> = {
     nacelleColor: 0x46d8ff,
   },
   cryo_cyan: {
-    bg: 0x020a16,
     nebulaA: 0x0e6e94,
-    nebulaB: 0x26489a,
-    core: 0xb6f7ff,
-    galaxyTint: 0x62f0ff,
     planetA: '#3c7ea1',
     planetB: '#9fe6fa',
     planetC: '#1b3e59',
@@ -69,11 +58,7 @@ const PALETTE_PRESETS: Record<SectorPalette['spacePalette'], PaletteColors> = {
     nacelleColor: 0x5cf0ff,
   },
   amber_dust: {
-    bg: 0x08050a,
     nebulaA: 0xa84b1c,
-    nebulaB: 0x5a284c,
-    core: 0xffd07a,
-    galaxyTint: 0xffb35c,
     planetA: '#9a5430',
     planetB: '#e3a164',
     planetC: '#4a2618',
@@ -83,11 +68,7 @@ const PALETTE_PRESETS: Record<SectorPalette['spacePalette'], PaletteColors> = {
     nacelleColor: 0xffaa44,
   },
   bio_emerald: {
-    bg: 0x020d0c,
     nebulaA: 0x128a68,
-    nebulaB: 0x1b5c9e,
-    core: 0x9effc8,
-    galaxyTint: 0x4effb8,
     planetA: '#1d705c',
     planetB: '#66d6a8',
     planetC: '#113a38',
@@ -97,11 +78,7 @@ const PALETTE_PRESETS: Record<SectorPalette['spacePalette'], PaletteColors> = {
     nacelleColor: 0x4effc2,
   },
   violet_void: {
-    bg: 0x070312,
     nebulaA: 0x6a26a8,
-    nebulaB: 0xb82e8a,
-    core: 0xf4a8ff,
-    galaxyTint: 0xd06aff,
     planetA: '#542c78',
     planetB: '#a862c8',
     planetC: '#291540',
@@ -111,11 +88,7 @@ const PALETTE_PRESETS: Record<SectorPalette['spacePalette'], PaletteColors> = {
     nacelleColor: 0xc85eff,
   },
   starlight_gold: {
-    bg: 0x03081a,
     nebulaA: 0x1e5cb8,
-    nebulaB: 0xd98a2b,
-    core: 0xffe8a6,
-    galaxyTint: 0xffe08a,
     planetA: '#284d85',
     planetB: '#e6b86e',
     planetC: '#182b52',
@@ -338,215 +311,31 @@ export function createSpaceExterior(
   const halfW = (sector.cols * sector.tileSize) * 0.5;
   const halfD = (sector.rows * sector.tileSize) * 0.5;
 
-  // ================== 1. HUGE COSMIC SKY DOME (580m) ==================
-  const skyUniforms = {
-    uTime: { value: 0 },
-    uBgColor: { value: new THREE.Color(currentPreset.bg) },
-    uNebulaA: { value: new THREE.Color(currentPreset.nebulaA) },
-    uNebulaB: { value: new THREE.Color(currentPreset.nebulaB) },
-    uCoreColor: { value: new THREE.Color(currentPreset.core) },
-    uGalaxyTint: { value: new THREE.Color(currentPreset.galaxyTint) },
-  };
-  const skyMat = trackMat(
-    new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      fog: false,
-      depthWrite: false,
-      uniforms: skyUniforms,
-      vertexShader: `
-        varying vec3 vDir;
-        void main() {
-          vDir = normalize(position);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform float uTime;
-        uniform vec3 uBgColor;
-        uniform vec3 uNebulaA;
-        uniform vec3 uNebulaB;
-        uniform vec3 uCoreColor;
-        uniform vec3 uGalaxyTint;
-        varying vec3 vDir;
+  // ================== 1. THE MILKY WAY AND THE STARS, AT INFINITY ==================
+  // Drawn after everything solid, so that it costs nothing where a wall stands before it
+  const sky = new NightSky({ tint: currentPreset.nebulaA, order: 100 });
+  group.add(sky.group);
 
-        float hash31(vec3 p) {
-          p = fract(p * 0.1031);
-          p += dot(p, p.yzx + 33.33);
-          return fract((p.x + p.y) * p.z);
-        }
-
-        float noise3(vec3 p) {
-          vec3 i = floor(p);
-          vec3 f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          float n000 = hash31(i + vec3(0,0,0));
-          float n100 = hash31(i + vec3(1,0,0));
-          float n010 = hash31(i + vec3(0,1,0));
-          float n110 = hash31(i + vec3(1,1,0));
-          float n001 = hash31(i + vec3(0,0,1));
-          float n101 = hash31(i + vec3(1,0,1));
-          float n011 = hash31(i + vec3(0,1,1));
-          float n111 = hash31(i + vec3(1,1,1));
-          float nx00 = mix(n000, n100, f.x);
-          float nx10 = mix(n010, n110, f.x);
-          float nx01 = mix(n001, n101, f.x);
-          float nx11 = mix(n011, n111, f.x);
-          return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
-        }
-
-        float fbm(vec3 p) {
-          float s = 0.0;
-          float a = 0.5;
-          for (int i = 0; i < 4; i++) {
-            s += a * noise3(p);
-            p = p * 2.04 + vec3(1.7, 9.2, 4.1);
-            a *= 0.5;
-          }
-          return s;
-        }
-
-        void main() {
-          vec3 d = normalize(vDir);
-          // Subtle galactic drift so the ark visibly sails through deep space
-          vec3 drift = vec3(uTime * 0.008, 0.0, uTime * 0.004);
-
-          // Tilted Milky Way galactic plane
-          vec3 gDir = vec3(d.x, d.y * 0.86 - d.z * 0.51, d.y * 0.51 + d.z * 0.86);
-          float plane = exp(-abs(gDir.y) * 4.4);
-          float n1 = fbm(d * 2.6 + drift);
-          float n2 = fbm(d * 5.2 - drift * 1.4 + vec3(4.0));
-          float dustLane = smoothstep(0.36, 0.68, fbm(gDir * 6.5 + vec3(2.1, 0.0, 5.4)));
-
-          vec3 col = uBgColor;
-          // Volumetric multi-hue nebula ribbons
-          float nebMaskA = smoothstep(0.34, 0.78, n1) * (0.35 + 0.85 * plane);
-          float nebMaskB = smoothstep(0.42, 0.82, n2) * (0.28 + 0.72 * plane);
-          col += uNebulaA * nebMaskA * 0.72;
-          col += uNebulaB * nebMaskB * 0.62;
-          // Soft dark dust rift slicing through the bright galactic band
-          col *= (1.0 - dustLane * plane * 0.42);
-          col += uCoreColor * plane * smoothstep(0.48, 0.86, n1 * n2 * 1.8) * 0.58;
-
-          // Monumental rotating SPIRAL GALAXY in the upper sky dome!
-          vec3 galCenter = normalize(vec3(-0.32, 0.56, -0.76));
-          vec3 gUp = vec3(0.0, 1.0, 0.0);
-          vec3 gRight = normalize(cross(gUp, galCenter));
-          vec3 gOrthoUp = normalize(cross(galCenter, gRight));
-          float facing = dot(d, galCenter);
-          if (facing > 0.35) {
-            vec2 gp = vec2(dot(d, gRight), dot(d, gOrthoUp)) / max(0.2, facing);
-            // Flatten disk at an iconic tilted angle
-            gp.y *= 2.15;
-            float gr = length(gp);
-            if (gr < 0.72) {
-              float ga = atan(gp.y, gp.x) + uTime * 0.032;
-              float spiral = sin(ga * 2.0 - log(gr + 0.06) * 6.4);
-              float spiral2 = sin(ga * 4.0 - log(gr + 0.05) * 9.8 + 1.2);
-              float armMask = smoothstep(0.05, 0.9, spiral * 0.65 + spiral2 * 0.35 + 0.45);
-              float disk = exp(-gr * 5.2);
-              float bulge = exp(-gr * 16.5);
-              float knots = smoothstep(0.52, 0.82, fbm(vec3(gp * 14.0, uTime * 0.02)));
-              vec3 galCol = mix(uNebulaB, uGalaxyTint, smoothstep(0.48, 0.06, gr));
-              galCol = mix(galCol, uCoreColor, bulge * 0.85);
-              col += galCol * (disk * armMask * (0.72 + knots * 0.55) + bulge * 1.15) * 0.95;
-            }
-          }
-
-          // Multi-scale crisp twinkling starfield layers
-          vec3 cell1 = floor(d * 195.0);
-          float h1 = hash31(cell1);
-          if (h1 > 0.986) {
-            float tw = 0.72 + 0.28 * sin(uTime * 2.4 + h1 * 120.0);
-            float b = pow((h1 - 0.986) / 0.014, 1.8) * 1.65 * tw;
-            vec3 starCol = mix(vec3(0.75, 0.88, 1.0), vec3(1.0, 0.9, 0.72), fract(h1 * 37.3));
-            col += starCol * b;
-          }
-          vec3 cell2 = floor(d * 340.0 + vec3(13.7));
-          float h2 = hash31(cell2);
-          if (h2 > 0.992) {
-            float b = pow((h2 - 0.992) / 0.008, 1.5) * 1.15;
-            col += vec3(0.86, 0.94, 1.0) * b * (0.65 + 0.35 * plane);
-          }
-
-          // Subtle lower horizon atmospheric bounce glow from the ark hull
-          float horizon = exp(-abs(d.y + 0.18) * 6.0);
-          col += uNebulaA * horizon * 0.14;
-
-          gl_FragColor = vec4(col, 1.0);
-        }
-      `,
-    })
-  );
-  const skyDome = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(580, 48, 32)), skyMat);
-  skyDome.frustumCulled = false;
-  skyDome.renderOrder = -100;
-  group.add(skyDome);
-
-  // ================== 2. 3D PARALLAX STARFIELD & WARP STREAKS ==================
-  const starCount = 1400;
-  const starPositions = new Float32Array(starCount * 3);
-  const starColors = new Float32Array(starCount * 3);
-  const starSpeeds = new Float32Array(starCount);
+  // ================== 2. DUST THAT GLIDES PAST ==================
   const starRand = mulberry32(1337 + sector.index * 97);
   const shipSafeZ = halfD + 18;
-  const shipMinY = -20;
-  const shipMaxY = sector.ceilingHeight + 18;
-  const xWrapHalf = Math.max(430, halfW + 240);
-  const xWrapSpan = xWrapHalf * 2;
   const debrisWrapHalf = Math.max(340, halfW + 200);
   const debrisWrapSpan = debrisWrapHalf * 2;
 
-  for (let i = 0; i < starCount; i++) {
-    const sx = (starRand() - 0.5) * xWrapSpan;
-    const sy = (starRand() - 0.42) * 380;
-    let sz = (starRand() - 0.5) * 860;
-    // Keep stars strictly outside the ship's full X-drift corridor so none pass through the hull
-    if (Math.abs(sz) < shipSafeZ && sy > shipMinY && sy < shipMaxY) {
-      const side = sz >= 0 ? 1 : -1;
-      sz = side * (shipSafeZ + 25 + starRand() * 140);
-    }
-    starPositions[i * 3] = sx;
-    starPositions[i * 3 + 1] = sy;
-    starPositions[i * 3 + 2] = sz;
-    starSpeeds[i] = 14 + starRand() * 44;
-
-    const tint = starRand();
-    if (tint < 0.25) {
-      starColors[i * 3] = 0.68; starColors[i * 3 + 1] = 0.86; starColors[i * 3 + 2] = 1.0;
-    } else if (tint < 0.42) {
-      starColors[i * 3] = 1.0; starColors[i * 3 + 1] = 0.88; starColors[i * 3 + 2] = 0.66;
-    } else {
-      starColors[i * 3] = 0.96; starColors[i * 3 + 1] = 0.97; starColors[i * 3 + 2] = 1.0;
-    }
-  }
-  const starGeo = trackGeo(new THREE.BufferGeometry());
-  starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-  starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
-  const starPointsMat = trackMat(
-    new THREE.PointsMaterial({
-      size: 2.1,
-      sizeAttenuation: true,
-      map: tex.particleSoft,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.9,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      fog: false,
-    })
+  // Motes of dust drawn out by the speed of the ship, along -X. They fade out at both ends
+  const streakCount = 60;
+  const streakGeo = trackGeo(new THREE.BoxGeometry(1, 0.09, 0.09, 10));
+  const along = streakGeo.attributes.position;
+  streakGeo.setAttribute(
+    'color',
+    new THREE.Float32BufferAttribute(Array.from({ length: along.count * 3 }, (_, i) => Math.cos(along.getX(Math.floor(i / 3)) * Math.PI) ** 2), 3)
   );
-  const starPoints = new THREE.Points(starGeo, starPointsMat);
-  starPoints.frustumCulled = false;
-  group.add(starPoints);
-
-  // Stretched warp slipstream streaks gliding past in -X / -Z
-  const streakCount = 150;
-  const streakGeo = trackGeo(new THREE.BoxGeometry(1, 0.14, 0.14));
   const streakMat = trackMat(
     new THREE.MeshBasicMaterial({
       color: currentPreset.streakColor,
+      vertexColors: true,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.3,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
@@ -1111,11 +900,7 @@ export function createSpaceExterior(
 
   function setPalette(palette: SectorPalette['spacePalette']): void {
     currentPreset = PALETTE_PRESETS[palette];
-    skyUniforms.uBgColor.value.setHex(currentPreset.bg);
-    skyUniforms.uNebulaA.value.setHex(currentPreset.nebulaA);
-    skyUniforms.uNebulaB.value.setHex(currentPreset.nebulaB);
-    skyUniforms.uCoreColor.value.setHex(currentPreset.core);
-    skyUniforms.uGalaxyTint.value.setHex(currentPreset.galaxyTint);
+    sky.setTint(currentPreset.nebulaA);
     haloUniforms.uRimColor.value.setHex(currentPreset.rim);
     ringMat.color.setHex(currentPreset.ringColor);
     streakMat.color.setHex(currentPreset.streakColor);
@@ -1159,7 +944,7 @@ export function createSpaceExterior(
 
   function update(t: number, dt: number, eye?: THREE.Vector3): void {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
-    skyUniforms.uTime.value = t;
+    sky.update(t);
 
     // Drift & slowly rotate the ringed gas giant + moon across the horizon
     planetSphere.rotation.y = t * 0.025;
@@ -1168,15 +953,6 @@ export function createSpaceExterior(
     planetGroup.position.y = 52 + Math.cos(t * 0.01) * 8;
     moonMesh.position.x = -220 + Math.cos(t * 0.018) * 40;
     moonMesh.rotation.y = t * 0.04;
-
-    // Stream 3D parallax stars past the ship purely along -X outside the hull corridor
-    const sPos = starGeo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < starCount; i++) {
-      let sx = sPos.getX(i) - starSpeeds[i] * safeDt;
-      if (sx < -xWrapHalf) sx += xWrapSpan;
-      sPos.setX(i, sx);
-    }
-    sPos.needsUpdate = true;
 
     // Stream elongated warp slipstream streaks purely along -X outside the ship hull
     for (let i = 0; i < streakCount; i++) {
@@ -1367,6 +1143,7 @@ export function createSpaceExterior(
   }
 
   function dispose(): void {
+    sky.dispose();
     currentPlanetTex.dispose();
     for (const g of disposablesGeo) g.dispose();
     for (const m of disposablesMat) m.dispose();
