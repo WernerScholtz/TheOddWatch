@@ -1,0 +1,325 @@
+import { LayoutBuilder, circle, curve, ellipse, path, poly, type Pt, type SectorLayout } from '../../world/terrainShapes';
+import type { SiegePlan } from '../siege/types';
+import { FACING, group, ownWaves, type MapSpec } from './spec';
+
+/**
+ * The hill: three terraces, none of them round and none quite over the other, so that every street has its own width.
+ * `V` is the lower town, `U` the upper town, `T` the square on top.
+ */
+export interface Terrace {
+  c: number;
+  r: number;
+  y: number;
+  /** Radius, and how much it swells two and three times on the way round */
+  rad: number;
+  two: [number, number];
+  three: [number, number];
+}
+export const V: Terrace = { c: 63, r: 38.5, y: 4.8, rad: 19.9, two: [1, 0], three: [0.8, 40] };
+export const U: Terrace = { c: 64, r: 37.1, y: 9.6, rad: 12.7, two: [0.7, 60], three: [0.5, -20] };
+export const T: Terrace = { c: 64.8, r: 35.9, y: 14.4, rad: 6.9, two: [0.4, -30], three: [0.3, 0] };
+/** The gardens, and the terrace over them, lie a few steps lower */
+export const STEP = 1.2;
+/** How high the lake stands: at rest, and when it has taken the lower town */
+export const LAKE = -2.4;
+export const FLOOD = 7;
+const RAD = Math.PI / 180;
+
+/** How far the edge of a terrace is from its middle; angles in degrees, 0 = east, 90 = south */
+export const reach = (t: Terrace, deg: number): number => t.rad + t.two[0] * Math.cos((2 * deg + t.two[1]) * RAD) + t.three[0] * Math.cos((3 * deg + t.three[1]) * RAD);
+/** A point `off` tiles outside the edge of a terrace */
+export const rim = (t: Terrace, deg: number, off = 0): Pt => [t.c + Math.cos(deg * RAD) * (reach(t, deg) + off), t.r + Math.sin(deg * RAD) * (reach(t, deg) + off)];
+/** The way along the edge of a terrace */
+export const along = (t: Terrace, off: number, a0: number, a1: number): Pt[] => {
+  const n = Math.max(2, Math.ceil(Math.abs(a1 - a0) / 5));
+  return Array.from({ length: n + 1 }, (_, i) => rim(t, a0 + ((a1 - a0) * i) / n, off));
+};
+const outline = (t: Terrace) => poly(along(t, 0, 0, 355));
+const row = (t: Terrace, off: number, width: number, a0: number, a1: number) => path(along(t, off, a0, a1), width, true);
+const flight = (t: Terrace, deg: number, out: number, into: number): Pt[] => [rim(t, deg, out), rim(t, deg, -into)];
+const mid = ([a, b]: Pt[], k: number): Pt => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+
+/** Where the heart stands in every act, and the way of its wagon in between */
+export const HEART: Pt[] = [[25.4, 42], rim(V, 150, -4.2), rim(U, 206, -3.1), [T.c, T.r]];
+const CAUSEWAY = curve([[26.4, 42], [31.4, 42.9], [36.8, 42]]);
+const TO_TOWN: Pt[] = [HEART[0], ...CAUSEWAY.slice(3), rim(V, 172, 0.4), rim(V, 168, -3), HEART[1]];
+const TO_TERRACE: Pt[] = [HEART[1], rim(V, 139, -3.6), rim(U, 131, 5), rim(U, 131, -2.2), rim(U, 142, -3.1), ...along(U, -3.1, 152, 200), HEART[2]];
+const TO_SQUARE: Pt[] = [HEART[2], ...along(U, -3.1, 200, 122), rim(U, 110, -2.4), rim(T, 98, 5.6), rim(T, 98, -0.8), HEART[3]];
+/** The old aqueducts, from their towers on the far shore to the upper town */
+export const NORTH_AQUEDUCT = curve([[86.4, 11.2], [82.4, 15.4], [77, 20.4], rim(U, 300, -0.6)]);
+export const SOUTH_AQUEDUCT = curve([[96.6, 65.6], [89, 62.6], [79.4, 57], rim(U, 58, -0.4)]);
+/** Where the causeway breaks */
+const BREAK: Pt[] = [[29.4, 42.8], [35.6, 42.3]];
+
+/**
+ * Grand Atrium: a town on a hill under glass, in a lake. Built once, but the ground is not the same in every act:
+ * 1 the far shore, 2 the lower town with the causeway gone, 3 the upper town with the lower one under water, and the
+ * aqueducts open, 4 the square on top.
+ */
+function layout(act: 1 | 2 | 3 | 4): SectorLayout {
+  const L = new LayoutBuilder();
+  const drowned = act >= 3;
+  const lake = drowned ? FLOOD : LAKE;
+  // The town on the far shore, and the lake
+  L.solid(ellipse(54, 42, 53, 41), 8);
+  L.pit('water', lake, ellipse(61, 42, 34.6, 30.6), ellipse(44, 57, 17, 15), ellipse(82, 53, 14.6, 17));
+  L.solid(circle(36, 71.4, 4.6), 7.4);
+  L.solid(circle(90.6, 57.4, 4), 9);
+
+  // The shore: a promenade along the water, the hall of the terminus, and the two tunnels its trams came out of
+  const promenade = path(curve([[15, 8.4], [21, 17], [25.2, 29], [26.2, 42], [25.2, 55], [21, 67], [15, 75.6]]), 6.4);
+  const hall = ellipse(13.4, 42, 9, 11.4);
+  if (act === 1) {
+    L.floor('plaza', 0, promenade, circle(13, 8.6, 5), circle(13, 75.4, 5));
+    L.floor('smelter', 0, hall, path(curve([[11, 9], [7.4, 18], [7.8, 27], [10.6, 34]]), 4.8), path(curve([[11, 75], [6.6, 66], [7, 56], [10.6, 50]]), 4.8));
+    L.floor('plaza', 0, path([[20, 36.4], [25, 36.4]], 3.4), path([[20, 42], [26, 42]], 5.2), path([[20, 48], [25, 48]], 3.4));
+  } else L.pit('water', lake, promenade, hall, circle(13, 8.6, 5), circle(13, 75.4, 5));
+  L.floor('bridge', 0, path(CAUSEWAY, 5.4));
+  if (act > 1) L.pit('water', lake, path(BREAK, 7));
+  if (drowned) L.pit('water', lake, path(CAUSEWAY, 7));
+
+  // South: the quay of names and its bridge
+  const quay = ellipse(72, 77, 8.6, 4.4);
+  const southBridge = path(curve([[71, 75.2], [69.4, 69], [66.6, 63.2]]), 4.8);
+  // East: the garden shore and two footbridges round a pond of lilies
+  const shore = ellipse(99.4, 33, 5.6, 8.2);
+  const eye = [path(curve([[96.4, 28.8], [93, 26.8], [89.8, 29.6]]), 3), path(curve([[96.4, 36.2], [93, 36.8], [89.8, 33]]), 3), circle(89.4, 31.2, 2.7)];
+  // North: the goods yard at the foot of the hill, no water between
+  const yard = [path(curve([[47, 11.8], [55, 8.6], [65, 8.6], [73, 11.4], [77.4, 17]]), 6.4), circle(46, 12.6, 4.6), row(V, 5, 6.4, 258, 308)];
+  if (drowned) L.pit('water', lake, quay, southBridge, shore, ...eye, ...yard);
+  else {
+    L.floor('cryo', 0, quay);
+    L.floor('bridge', 0, southBridge, ...eye);
+    L.floor('hive', 0, shore);
+    L.floor('smelter', 0, ...yard);
+  }
+
+  // Lower town, with the gardens a few steps further down
+  if (drowned) L.pit('water', lake, outline(V), row(V, 1.9, 3.82, 262, 303));
+  else {
+    L.floor('plaza', V.y, outline(V));
+    L.floor('hive', V.y - STEP, row(V, -4, 8.02, -36, 58));
+    L.stairs('sanctum', V.y - STEP, V.y, along(V, -4, 57, 63), 8);
+    L.stairs('sanctum', V.y - STEP, V.y, along(V, -4, -35, -41), 8);
+    L.stairs('sanctum', 0, V.y, flight(V, 82, 5.6, 0.8), 5.2);
+    L.stairs('sanctum', 0, V.y - STEP, flight(V, -15.6, 4.6, 0.6), 4.6);
+    L.ramp('bridge', 0, V.y, along(V, 1.9, 300, 273), 3.8);
+    L.floor('bridge', V.y, row(V, 1.9, 3.82, 264, 273));
+  }
+  // The wagon needs a slope, not steps
+  L.ramp('bridge', 0, V.y, [CAUSEWAY[CAUSEWAY.length - 1], rim(V, 172, -0.4)], 5.4);
+  if (drowned) L.pit('water', lake, path([CAUSEWAY[CAUSEWAY.length - 1], rim(V, 172, 0.1)], 6));
+
+  // Upper town; its terrace over the gardens is lower too
+  L.floor('sanctum', U.y, outline(U));
+  L.floor('plaza', U.y - STEP, row(U, -3, 6.02, 14, 68));
+  L.stairs('sanctum', U.y - STEP, U.y, along(U, -3, 67, 74), 6);
+  L.stairs('sanctum', U.y - STEP, U.y, along(U, -3, 15, 8), 6);
+  L.stairs('sanctum', U.y, U.y - STEP, [rim(U, 58, 0.1), rim(U, 58, -2.2)], 4);
+  const market = flight(U, 131, 4.7, 0.8);
+  const garden = flight(U, 33, 4.4, 0.9);
+  const north = along(U, 1.5, 274, 248);
+  if (drowned) {
+    // Only the upper half of every flight is still above the water
+    L.stairs('bridge', V.y + 2.4, U.y, [mid(market, 0.5), market[1]], 5.6);
+    L.stairs('bridge', V.y + 2.4, U.y - STEP, [mid(garden, 0.75), garden[1]], 4.6);
+    L.stairs('bridge', V.y + 2.4, U.y, along(U, 1.5, 261, 248), 3);
+  } else {
+    L.stairs('bridge', V.y, U.y, market, 5.6);
+    L.stairs('bridge', V.y - STEP, U.y - STEP, garden, 4.6);
+    L.stairs('bridge', V.y, U.y, north, 3);
+  }
+  L.floor('bridge', U.y, row(U, 1.5, 3.02, 239, 248));
+
+  // The square on top
+  L.floor('sanctum', T.y, outline(T));
+  L.stairs('sanctum', U.y, T.y, flight(T, 98, 4.9, 0.5), 5.8);
+  L.stairs('bridge', U.y, T.y, along(T, 1.4, 256, 294), 2.8);
+  L.floor('sanctum', T.y, row(T, 1.4, 2.82, 294, 305));
+
+  // Houses built into the hill. The low ones end in a parapet of the street above, the others are a storey higher.
+  const built = (t: Terrace, a0: number, a1: number, over: number, off = 0.7, width = 1.4): void => void L.solid(row(t, off, width, a0, a1), t.y + over);
+  built(U, 70, 86, 1.05);
+  built(U, 86, 99, 3.4);
+  built(U, 99, 117, 1.05);
+  built(U, 146, 160, 3.9);
+  built(U, 160, 177, 1.05);
+  built(U, 192, 214, 1.05);
+  built(U, 214, 230, 3.6);
+  built(U, 320, 338, 4.2);
+  built(U, 344, 364, 1.05);
+  built(T, 24, 44, 1.05, 0.6, 1.2);
+  built(T, 52, 72, 1.05, 0.6, 1.2);
+  built(T, 126, 152, 1.05, 0.6, 1.2);
+  built(T, 166, 200, 4.6, 0.3, 1.8);
+  built(T, 200, 234, 3.7, 0.3, 1.8);
+  built(T, 316, 338, 4.2, 0.3, 1.8);
+  // Blocks of houses in the streets of the lower town, with an alley behind them and the promenade in front
+  L.solid(row(V, -3.6, 2.2, 97, 117), V.y + 5.8);
+  L.solid(row(V, -3.7, 2.2, 192, 212), V.y + 4.6);
+  if (!drowned) {
+    L.solid(row(V, -2.6, 1.1, 32, 50), V.y - 0.1);
+    L.solid(row(V, -2.6, 1.1, 2, 18), V.y - 0.1);
+  }
+  // Towers of the gate at the head of the causeway
+  for (const a of [181.6, 162.4]) L.solid(circle(...rim(V, a, -0.4), 1.5), V.y + 9);
+
+  if (act === 1) {
+    // In the hall: a tram that never left, the kiosk, and the pillars of the roof
+    L.solid(path([[9, 37.4], [9, 47.4]], 2.1), 3.5);
+    L.solid(circle(16.6, 42, 1.3), 3.4);
+    L.solid(path([[17.4, 33.8], [18.8, 35.2]], 1.4), 1.1);
+    L.columns(0.55, [13.4, 34.6], [13.4, 49.4], [17.2, 38], [17.2, 46]);
+    // Shelters along the promenade
+    L.solid(path([[23.4, 27.4], [24.4, 31.4]], 1.3), 3.1);
+    L.solid(path([[24.2, 53], [23, 57]], 1.3), 3.1);
+    L.roof(path(curve([[9.4, 13], [7.4, 18], [7.8, 27], [9, 30.6]]), 5.6), 5.4, 7.9);
+    L.roof(path(curve([[9, 70.6], [6.6, 66], [7, 56], [8.6, 53]]), 5.6), 5.4, 7.9);
+  }
+
+  // The aqueducts pass over streets and water until there is nothing left below them
+  const head = [circle(86.4, 11.2, 3.7), circle(96.6, 65.6, 3.7)];
+  const ducts = [path(NORTH_AQUEDUCT, 4, true), path(SOUTH_AQUEDUCT, 4, true)];
+  if (drowned) L.floor('bridge', U.y, ...ducts);
+  else for (const d of ducts) L.roof(d, U.y - 1.1, U.y, 'bridge');
+  L.floor('bridge', U.y, ...head);
+  return L.build();
+}
+
+const siege: SiegePlan = {
+  gates: [
+    { id: 'lake', at: rim(V, 172, -1.3), inward: 352, w: 17, h: 8 },
+    { id: 'market', at: rim(U, 131, -1), inward: 311, w: 17.4, h: 6.6 },
+    { id: 'garden', at: rim(U, 33, -1), inward: 213, w: 14.4, h: 6 },
+    { id: 'north', at: rim(U, 247, 1.5), inward: 150, w: 9.4, h: 6 },
+    { id: 'grand', at: rim(T, 98, -0.6), inward: 278, w: 18, h: 6.4 },
+    { id: 'back', at: rim(T, 295, 1.4), inward: 22, w: 9, h: 5.6 },
+  ],
+  acts: [
+    {
+      title: 'The far shore',
+      from: 1,
+      layout: layout(1),
+      heart: HEART[0],
+      start: [23.6, 44.4],
+      startYaw: FACING.east,
+      lanes: [
+        { name: 'north tunnel', points: curve([[11, 9], [7.4, 18], [7.8, 27], [11.4, 34], [15, 40], [21, 42]]), width: 4.8 },
+        { name: 'south tunnel', points: curve([[11, 75], [6.6, 66], [7, 56], [11.4, 50], [15, 44], [21, 42]]), width: 4.8 },
+      ],
+      open: ['lake'],
+      road: TO_TOWN,
+      cut: 0.74,
+      lit: { from: 99, far: false },
+      lake: LAKE,
+    },
+    {
+      title: 'The lower town',
+      from: 3,
+      layout: layout(2),
+      heart: HEART[1],
+      start: rim(V, 141, -3),
+      startYaw: FACING.east,
+      lanes: [
+        { name: 'north way round', points: along(V, -2, 262, 172), width: 4 },
+        { name: 'alley', points: along(V, -5.9, 86, 128), width: 3 },
+        { name: 'garden way', points: along(V, -4, -14, 60), width: 5 },
+        { name: 'round by the north', points: along(V, -3, -20, -96), width: 4 },
+      ],
+      open: ['market'],
+      road: TO_TERRACE,
+      cut: 0.5,
+      lit: { from: 0, far: false },
+      lake: LAKE,
+    },
+    {
+      title: 'The upper town',
+      from: 5,
+      layout: layout(3),
+      heart: HEART[2],
+      start: rim(U, 190, -3),
+      startYaw: FACING.east,
+      lanes: [
+        { name: 'under the walls', points: along(U, -1.4, 292, 214), width: 3.4 },
+        { name: 'terrace', points: along(U, -3, 48, 190), width: 4 },
+        { name: 'round by the north', points: along(U, -3, 60, -92), width: 4 },
+      ],
+      open: ['grand'],
+      road: TO_SQUARE,
+      cut: 0.8,
+      lit: { from: 0, far: false },
+      lake: FLOOD,
+    },
+    {
+      title: 'The square on top',
+      from: 7,
+      layout: layout(4),
+      heart: HEART[3],
+      start: rim(T, 92, -3.2),
+      startYaw: FACING.south,
+      lanes: [
+        { name: 'terrace', points: along(U, -3, 52, 98), width: 4 },
+        { name: 'round by the south', points: along(U, -3, 292, 104), width: 4 },
+      ],
+      open: ['grand', 'back'],
+      lit: { from: 0, far: true },
+      lake: FLOOD,
+    },
+  ],
+};
+
+export const hill: MapSpec = {
+  id: 'hill',
+  sector: 'atrium',
+  name: 'Lantern hill',
+  retired: true,
+  blurb: 'A town on a hill in a lake, and a siege in four acts. Nobody can hold the shore. Take the heart up the hill.',
+  cols: 108,
+  rows: 84,
+  ceilingHeight: 50,
+  openGates: [1],
+  lanes: siege.acts[0].lanes,
+  siege,
+  waves: ownWaves('atrium', [
+    { title: 'Last stop', entries: [group('drone', 26, 0.4, 0, [1]), group('stalker', 10, 0.9, 14, [1]), group('juggernaut', 4, 5, 26, [1]), group('drone', 26, 0.4, 44, [1])] },
+    { title: 'What lives in the lake', entries: [group('drone', 30, 0.35, 0, [1, 2]), group('stalker', 12, 0.8, 14, [2]), group('juggernaut', 6, 5, 24, [1, 2]), group('spitter', 8, 1.2, 40, [1, 2])] },
+    { title: 'The gate is shut', entries: [group('squid', 14, 1, 0, [3]), group('juggernaut', 5, 5, 14, [3]), group('spitter', 9, 1.4, 36, [3]), group('stalker', 16, 0.8, 50, [3, 4])] },
+    { title: 'High tide', entries: [group('drone', 40, 0.3, 0, [3, 4]), group('stalker', 16, 0.8, 14, [5]), group('juggernaut', 8, 5, 26, [4, 5]), group('squid', 14, 1, 58, [3, 5])] },
+    { title: 'Over the aqueducts', entries: [group('stalker', 18, 0.7, 0, [6]), group('juggernaut', 8, 4, 16, [6, 7]), group('squid', 16, 1, 48, [7]), group('spitter', 14, 1.2, 60, [6, 7])] },
+    { title: 'Nowhere is dry', entries: [group('drone', 50, 0.25, 0, [6, 7]), group('juggernaut', 10, 4, 14, [6, 7]), group('squid', 16, 1, 54, [6, 7]), group('stalker', 20, 0.7, 70, [6, 7])] },
+    { title: 'Every lantern', entries: [group('drone', 40, 0.3, 0, [6, 7, 8]), group('juggernaut', 10, 4, 12, [6, 7]), group('spitter', 14, 1.1, 50, [6, 7]), group('stalker', 20, 0.7, 64, [8])] },
+    { title: 'Three mothers', entries: [group('matriarch', 1, 1, 0, [6]), group('drone', 30, 0.4, 10, [6, 7]), group('matriarch', 1, 1, 40, [7]), group('juggernaut', 8, 4, 50, [6, 7]), group('matriarch', 1, 1, 84, [8]), group('stalker', 20, 0.7, 92, [6, 7])] },
+  ]),
+  plan: {
+    layout: siege.acts[0].layout,
+    spawnTiles: [
+      [10.2, 6.6], [11, 5.8],
+      [10.2, 77.4], [11, 78.2],
+      [103, 32.6], [103, 33.6],
+      [43.4, 12.4], [43.4, 13.4],
+      [74.6, 79.4], [75.6, 79.2],
+      [87.6, 9.8], [88.3, 10.6],
+      [98.2, 66.8], [98.8, 65.9],
+      rim(T, -8, 1.5), rim(T, -1, 1.5),
+    ],
+    coreTiles: [siege.acts[0].heart],
+    playerSpawnTile: siege.acts[0].start,
+    playerStartYaw: siege.acts[0].startYaw,
+    skylights: [{ col: T.c, row: T.r, radius: 9 }],
+    windows: [
+      { side: 'north', start: 26, end: 50, edge: 9, depth: 9, bottomY: 8, topY: 42, hero: true },
+      { side: 'north', start: 58, end: 82, edge: 9, depth: 9, bottomY: 8, topY: 42, hero: true },
+      { side: 'south', start: 26, end: 50, edge: 75, depth: 9, bottomY: 8, topY: 42, hero: true },
+      { side: 'south', start: 58, end: 82, edge: 75, depth: 9, bottomY: 8, topY: 42, hero: true },
+      { side: 'west', start: 28, end: 56, edge: 3, depth: 6, bottomY: 8, topY: 42, hero: true },
+      { side: 'east', start: 24, end: 58, edge: 104, depth: 6, bottomY: 8, topY: 42, hero: true },
+    ],
+    props: {
+      at_repair: { at: [28.4, 38.8], target: [26, 42] },
+      at_cryo: { at: rim(V, 250, -1), target: rim(V, 262, -2.6) },
+      at_drop: { at: rim(U, 288, -1), target: rim(U, 300, -1.4) },
+      at_decoy: { at: rim(V, 70, -1.2), target: rim(V, 80, -3) },
+    },
+    decor: [],
+  },
+};

@@ -10,6 +10,7 @@ import type {
   WeaponId,
 } from '../types';
 import type { MissionDef } from './missions/types';
+import type { SiegeDef } from './siege/types';
 import { rasterizeLayout, type SectorLayout } from '../world/terrainShapes';
 import { SECTOR_PLANS, type DecorPlacement, type SectorPlan } from './sectorPlans';
 
@@ -143,6 +144,8 @@ export interface SectorDef {
   palette: SectorPalette;
   /** Off the ship: what there is to do instead of holding on; see `missions/` */
   mission?: MissionDef;
+  /** A map that is held act by act; see `siege/` */
+  siege?: SiegeDef;
   /** Exact vector floor plan with elevation; see `world/terrain.ts` */
   layout: SectorLayout;
   decor: DecorPlacement[];

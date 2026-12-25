@@ -220,6 +220,8 @@ export interface TerrainRoof {
   y: number;
   /** Top of the roof slab */
   top: number;
+  /** A bridge rather than a roof: its top is decked like this and shows from above too */
+  zone?: TileZone;
 }
 
 export interface SectorLayout {
@@ -269,8 +271,8 @@ export class LayoutBuilder {
   }
 
   /** Low roof over whatever deck is painted there, turning it into a tunnel */
-  roof(shape: Shape, y: number, top: number): this {
-    this.roofs.push({ shape, y, top });
+  roof(shape: Shape, y: number, top: number, zone?: TileZone): this {
+    this.roofs.push({ shape, y, top, zone });
     return this;
   }
 

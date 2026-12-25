@@ -1,5 +1,6 @@
 import type { MapId, SectorId } from '../../types';
 import type { Pt } from '../../world/terrainShapes';
+import type { SiegePlan } from '../siege/types';
 import type { SectorPlan } from '../sectorPlans';
 import { SECTOR_MAP, type MapLane, type SectorPalette, type SectorWaveEntry, type WaveSpec } from '../sectors';
 
@@ -21,6 +22,8 @@ export interface MapSpec {
   /** Routes some aliens prefer over the shortest one; leave empty on a map with a single road */
   lanes: MapLane[];
   palette?: Partial<SectorPalette>;
+  /** The ground changes from act to act; `plan` is the first one */
+  siege?: SiegePlan;
   hasSpaceWindows?: boolean;
 }
 

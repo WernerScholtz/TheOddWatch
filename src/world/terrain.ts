@@ -378,6 +378,12 @@ export class SectorTerrain {
     return { ...base, nx: nx * s, ny: 0, nz: nz * s, kind: 'wall' };
   }
 
+  /** The ground has changed under everybody who holds on to this. What stands on it stays. */
+  public become(other: SectorTerrain): void {
+    const { obstacles, buckets } = this;
+    Object.assign(this, other, { obstacles, buckets });
+  }
+
   /** The props of a map, set once when it is built */
   public setObstacles(list: Obstacle[]): void {
     this.obstacles = list.map((o) => ({ ...o, cos: Math.cos(o.yaw), sin: Math.sin(o.yaw) }));
@@ -1006,8 +1012,22 @@ function splitPoly(points: Vec2[], f: (c: number, r: number) => number): [Vec2[]
 }
 
 const cache = new WeakMap<SectorDef, SectorTerrain>();
+const grounds = new WeakMap<SectorDef, SectorTerrain>();
 
-/** Built on first use and kept: layouts never change at runtime */
+/**
+ * The acts of a siege are one map whose ground changes: they share one terrain, and this makes it the ground of one of
+ * them. Whoever holds on to it has the new ground at once.
+ */
+export function layGround(acts: SectorDef[], act: number): SectorTerrain {
+  const live = getSectorTerrain(acts[0]);
+  let ground = grounds.get(acts[act]);
+  if (!ground) grounds.set(acts[act], (ground = new SectorTerrain(acts[act])));
+  live.become(ground);
+  for (const s of acts) cache.set(s, live);
+  return live;
+}
+
+/** Built on first use and kept: layouts change only from one act of a siege to the next */
 export function getSectorTerrain(sector: SectorDef): SectorTerrain {
   let t = cache.get(sector);
   if (!t) {

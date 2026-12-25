@@ -4,7 +4,8 @@ import { SECTOR_TILE_SIZE as T, type SectorDef } from '../../src/game/sectors';
 import { gateForSpawn, sectorGates } from '../../src/game/spawnGates';
 import type { AlienSpeciesId } from '../../src/types';
 import { dressBlind } from '../../src/world/dressing';
-import { SectorTerrain, getSectorTerrain } from '../../src/world/terrain';
+import { SectorTerrain, getSectorTerrain, layGround } from '../../src/world/terrain';
+import { actOfWave, gateObstacle } from '../../src/game/siege/ground';
 import { SKETCHES } from './sketches';
 
 /**
@@ -112,6 +113,46 @@ function waves(s: SectorDef, metres: number[]): void {
     );
   }
 }
+/** A siege: every act on its own ground, with its doors shut, from the gates its waves use. Also walks the wagon up its road. */
+function acts(s: SectorDef, terrain: SectorTerrain): number[] {
+  const { siege } = s;
+  const all: number[] = [];
+  const furniture = terrain.listObstacles();
+  const grounds = siege!.acts.map((a) => a.sector);
+  siege!.acts.forEach((act, i) => {
+    layGround(grounds, i);
+    terrain.setObstacles([...furniture, ...siege!.gates.filter((g) => !act.open.includes(g.id)).map((g) => gateObstacle(s, g, terrain.heightAt(...world(s, g.at))))]);
+    const used = new Set(s.waves.filter((w) => actOfWave(siege!, w.number) === i).flatMap((w) => w.gates));
+    const gates = sectorGates(s).filter((g) => used.has(g.number));
+    const metres = walk(`act ${i + 1}, gates ${gates.map((g) => g.number).join(' ')}`, s, gates.map((g): Pt => [g.col, g.row]), act.heart, [], terrain);
+    gates.forEach((g, k) => (all[g.number - 1] = metres[k]));
+    let length = 0;
+    let steepest = 0;
+    let tight = Infinity;
+    const road = act.road ?? [];
+    for (let k = 1; k < road.length; k++) {
+      const [x0, z0] = world(s, road[k - 1]);
+      const [x1, z1] = world(s, road[k]);
+      const d = Math.hypot(x1 - x0, z1 - z0);
+      length += d;
+      const n = Math.ceil(d);
+      for (let q = 0; q <= n; q++) {
+        const [x, z] = [x0 + ((x1 - x0) * q) / n, z0 + ((z1 - z0) * q) / n];
+        if (!terrain.isWalkable(x, z)) console.log(`  ! the wagon has no ground at ${((x / T) + (s.cols - 1) / 2).toFixed(1)}, ${((z / T) + (s.rows - 1) / 2).toFixed(1)}`);
+        tight = Math.min(tight, terrain.edgeDistance(x, z));
+        if (q > 0) steepest = Math.max(steepest, Math.abs(terrain.heightAt(x, z) - terrain.heightAt(x - (x1 - x0) / n, z - (z1 - z0) / n)) / (d / n));
+      }
+    }
+    if (road.length > 0) console.log(`  wagon: ${length.toFixed(0)} m, steepest ${(steepest * 100).toFixed(0)} %, ${tight.toFixed(1)} m of room at the narrowest`);
+  });
+  layGround(grounds, 0);
+  terrain.setObstacles(furniture);
+  // Gates of a cluster count twice in `waves`: one number per spawn tile
+  return s.spawnTiles.map(([c, r]) => all[(gateIndex(s, c, r) ?? 1) - 1]);
+}
+const world = (s: SectorDef, [c, r]: Pt): Pt => [(c - (s.cols - 1) / 2) * T, (r - (s.rows - 1) / 2) * T];
+const gateIndex = (s: SectorDef, c: number, r: number): number | undefined => sectorGates(s).find((g) => g.tiles.some(([a, b]) => a === c && b === r))?.number;
+
 const showWaves = process.argv.includes('--waves');
 const only = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 
@@ -120,10 +161,9 @@ for (const s of MAPS) {
   if (only.length > 0 && !only.includes(s.mapId)) continue;
   const stage = dressBlind(s);
   const terrain = getSectorTerrain(s);
-  const metres = walk(s.mapId, s, s.spawnTiles, s.coreTiles[0], [], terrain);
+  const metres = s.siege ? acts(s, terrain) : walk(s.mapId, s, s.spawnTiles, s.coreTiles[0], [], terrain);
   if (showWaves) waves(s, metres);
   if (!stage) continue;
-  const world = ([c, r]: Pt): Pt => [(c - (s.cols - 1) / 2) * T, (r - (s.rows - 1) / 2) * T];
   const keep: Array<[string, Pt, number]> = [
     ...s.spawnTiles.map((g, i): [string, Pt, number] => [`gate tile ${i + 1}`, g, 4]),
     ...s.coreTiles.map((g): [string, Pt, number] => ['the core', g, 6]),
@@ -131,7 +171,7 @@ for (const s of MAPS) {
     ['the player start', s.playerSpawnTile, 1.5],
   ];
   for (const [what, at, r] of keep) {
-    const [x, z] = world(at);
+    const [x, z] = world(s, at);
     const y = terrain.heightAt(x, z);
     const d = terrain.propDistance(x, z, y + 0.5, y + 2.2, r);
     if (d < r) console.log(`  ! furniture ${d.toFixed(1)} m from ${what} at ${at}, keep ${r} m clear`);

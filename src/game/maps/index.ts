@@ -5,6 +5,7 @@ import { BENCH, bench } from './bench';
 import { clover } from './clover';
 import { corner } from './corner';
 import { dock } from './dock';
+import { hill } from './hill';
 import { horseshoe } from './horseshoe';
 import { hourglass } from './hourglass';
 import { islands } from './islands';
@@ -25,26 +26,34 @@ import { switchback } from './switchback';
  * To retire a map, set `retired: true` in its file: it disappears from the deck plan, but `deployToMap` and
  * old saves still find it.
  */
-const SPECS: MapSpec[] = [dock, nautilus, switchback, clover, corner, hourglass, quarters, horseshoe, nest, islands, ...(BENCH ? [bench] : [])];
+const SPECS: MapSpec[] = [dock, nautilus, switchback, clover, corner, hourglass, quarters, horseshoe, nest, islands, hill, ...(BENCH ? [bench] : [])];
 
 function build(spec: MapSpec): SectorDef {
   const { id, sector, name, blurb, retired, plan, waves, palette, cols, rows, ceilingHeight, openGates, lanes } = spec;
   const base = SECTOR_MAP[sector];
-  return finalizeSector(
-    {
-      ...base,
-      cols,
-      rows,
-      ceilingHeight,
-      openGates,
-      lanes,
-      palette: { ...base.palette, ...palette },
-      hasSpaceWindows: spec.hasSpaceWindows ?? base.hasSpaceWindows,
-      waves: makeWaves(waves),
-    },
-    plan,
-    { id, name, blurb, retired }
-  );
+  const whole = {
+    ...base,
+    cols,
+    rows,
+    ceilingHeight,
+    openGates,
+    lanes,
+    palette: { ...base.palette, ...palette },
+    hasSpaceWindows: spec.hasSpaceWindows ?? base.hasSpaceWindows,
+    waves: makeWaves(waves),
+  };
+  const def = finalizeSector(whole, plan, { id, name, blurb, retired });
+  if (spec.siege) {
+    // Every act is the same map on other ground
+    const acts = spec.siege.acts.map((act, i) => {
+      if (i === 0) return { ...act, sector: def };
+      const ground = { ...plan, layout: act.layout, coreTiles: [act.heart], playerSpawnTile: act.start, playerStartYaw: act.startYaw };
+      return { ...act, sector: finalizeSector({ ...whole, lanes: act.lanes }, ground, { id, name, blurb, retired }) };
+    });
+    def.siege = { gates: spec.siege.gates, acts };
+    for (const act of acts) act.sector.siege = def.siege;
+  }
+  return def;
 }
 
 registerSectors(MISSIONS);

@@ -39,6 +39,7 @@ export type MapId =
   | 'hourglass'
   | 'islands'
   | 'quarters'
+  | 'hill'
   | 'gullet'
   | 'lowtide'
   | 'cradle';

@@ -419,7 +419,8 @@ export function buildSectorArchitecture(
     if (p.roof >= 0) {
       const roof = terrain.roofs[p.roof];
       undersides.deck(p.points, () => roof.y, false, 1 / T);
-      roofTops.deck(p.points, () => roof.top, true, 1 / (T * 1.5));
+      if (roof.zone) deckOf(roof.zone).deck(p.points, () => roof.top, true, 1 / T);
+      else roofTops.deck(p.points, () => roof.top, true, 1 / (T * 1.5));
     }
   };
   for (const [k, list] of byTile) {
