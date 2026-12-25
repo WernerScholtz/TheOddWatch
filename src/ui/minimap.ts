@@ -2,7 +2,7 @@ import type { MinimapMovers, MinimapSnapshot } from '../types';
 import type { SectorDef } from '../game/sectors';
 import { barricadeCorners, drawBarricadeFill, drawBarricadeRim, drawDefenseGlyph } from './defenseMarks';
 import { drawAlienMark, drawGateMark, drawJobMark, drawPatchMark, gateRadius, gatesInOrder, drawMissionMark, drawReelMark, missionInOrder } from './mapMarks';
-import { drawSectorBlueprint, framePlan, type PlanFrame } from './sectorPlanArt';
+import { framePlan, sectorBlueprint, type PlanFrame } from './sectorPlanArt';
 
 /** Canvas pixels per HUD pixel: enough for a dense display at the largest interface size */
 const U = 2.5;
@@ -15,7 +15,9 @@ const MAX_HEIGHT = 250;
 export class Minimap {
   public readonly el: HTMLDivElement;
   private readonly canvas = document.createElement('canvas');
-  private readonly base = document.createElement('canvas');
+  private base = document.createElement('canvas');
+  /** The ground of the next act of a siege, being drawn a little in every picture while the last one is still shown */
+  private drawing: Generator<void> | null = null;
   /** Defenses change rarely, so they are drawn once and reused until `signature` moves */
   private readonly defenses = document.createElement('canvas');
   private signature = '';
@@ -40,7 +42,12 @@ export class Minimap {
   /** The whole state, a few times a second */
   public update(map: MinimapSnapshot): void {
     this.map = map;
-    if (map.sector !== this.baseSector) this.drawBase(map);
+    if (map.sector !== this.baseSector) {
+      const another = map.sector.mapId !== this.baseSector?.mapId;
+      this.baseSector = map.sector;
+      this.drawing = this.drawBase(map);
+      if (another) while (this.drawing) this.drawOn();
+    }
     if (map.breached !== this.breached) {
       this.breached = map.breached;
       this.alert.textContent = map.sector.mission ? 'They have Crumb' : 'Portal breached';
@@ -54,6 +61,7 @@ export class Minimap {
   public move(movers: MinimapMovers): void {
     const { map } = this;
     if (!map) return;
+    this.drawOn();
     const ctx = this.canvas.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -107,13 +115,18 @@ export class Minimap {
     for (const w of walls) drawBarricadeFill(ctx, w.corners, w.damaged);
   }
 
+  private drawOn(): void {
+    if (this.drawing?.next().done) this.drawing = null;
+  }
+
   /** Floor plan and core only change with the map, so they are cached off-screen. The frame takes the shape of the map */
-  private drawBase(map: MinimapSnapshot): void {
-    this.baseSector = map.sector;
-    this.signature = '';
+  private *drawBase(map: MinimapSnapshot): Generator<void> {
     const { w, d } = framePlan(map.terrain, 1);
     const width = Math.min(Math.sqrt((SHOWN_AREA * w) / d), MAX_WIDTH, (MAX_HEIGHT * w) / d);
-    this.frame = drawSectorBlueprint(this.base, map.sector, map.terrain, Math.max(width, (width * d) / w) * U, false);
+    const canvas = document.createElement('canvas');
+    this.frame = yield* sectorBlueprint(canvas, map.sector, map.terrain, Math.max(width, (width * d) / w) * U, false);
+    this.base = canvas;
+    this.signature = '';
     this.canvas.width = this.base.width;
     this.canvas.height = this.base.height;
     this.el.style.width = `${width.toFixed(1)}px`;

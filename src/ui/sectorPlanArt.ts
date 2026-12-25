@@ -62,9 +62,9 @@ function deckColor(y: number, lo: number, hi: number, roofed: boolean): string {
 
 /**
  * Draws a sector's floor plan as a deck blueprint: terraces shaded by height, banded stairs, darkened
- * tunnels, pits, and bright hull lines.
+ * tunnels, pits, and bright hull lines. Stops for breath after every few hundred bundles.
  */
-function drawSectorPlan(ctx: PlanContext, terrain: SectorTerrain, frame: PlanFrame): void {
+function* drawSectorPlan(ctx: PlanContext, terrain: SectorTerrain, frame: PlanFrame): Generator<void> {
   let lo = Infinity;
   let hi = -Infinity;
   for (const l of terrain.layers) {
@@ -79,25 +79,42 @@ function drawSectorPlan(ctx: PlanContext, terrain: SectorTerrain, frame: PlanFra
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
+  // A few dozen neighbours of one colour at a time: a map has thousands of pieces
+  let color = '';
+  let held = 0;
+  let bundles = 0;
+  const paint = (): void => {
+    if (held === 0) return;
+    ctx.fillStyle = color;
+    ctx.fill();
+    // Cover the hairline seams between neighbouring cells
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    held = 0;
+    bundles++;
+  };
+  ctx.lineWidth = 0.12;
   for (const p of terrain.polys) {
     if (p.layer < 0) continue;
     const layer = terrain.layers[p.layer];
     if (layer.kind === 'solid') continue;
-    if (layer.kind === 'pit') {
-      ctx.fillStyle = PIT_COLORS[layer.fill ?? 'abyss'];
-    } else {
-      const [cx, cz] = p.points[0];
-      ctx.fillStyle = deckColor(terrain.polyHeight(p, cx, cz), lo, hi, p.roof >= 0);
+    const [first, ...rest] = p.points;
+    const own = layer.kind === 'pit' ? PIT_COLORS[layer.fill ?? 'abyss'] : deckColor(terrain.polyHeight(p, first[0], first[1]), lo, hi, p.roof >= 0);
+    if (own !== color || held >= 48) {
+      paint();
+      color = own;
+      if (bundles > 150) {
+        bundles = 0;
+        yield;
+      }
     }
-    ctx.beginPath();
-    p.points.forEach(([x, z], i) => (i === 0 ? ctx.moveTo(x, z) : ctx.lineTo(x, z)));
+    if (held++ === 0) ctx.beginPath();
+    ctx.moveTo(first[0], first[1]);
+    for (const [x, z] of rest) ctx.lineTo(x, z);
     ctx.closePath();
-    ctx.fill();
-    // Cover the hairline seams between neighbouring cells
-    ctx.strokeStyle = ctx.fillStyle;
-    ctx.lineWidth = 0.12;
-    ctx.stroke();
   }
+  paint();
+  yield;
 
   const lines = (kinds: Array<TerrainFace['kind']>, color: string, width: number) => {
     ctx.beginPath();
@@ -149,12 +166,21 @@ export function drawSectorBlueprint(
   longest: number,
   breaches = true
 ): PlanFrame {
+  const work = sectorBlueprint(canvas, sector, terrain, longest, breaches);
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
+}
+
+/** The same, a few milliseconds of it at a time */
+export function* sectorBlueprint(canvas: HTMLCanvasElement | OffscreenCanvas, sector: SectorDef, terrain: SectorTerrain, longest: number, breaches: boolean): Generator<void, PlanFrame> {
   const frame = framePlan(terrain, longest);
   canvas.width = Math.round(frame.w * frame.scale);
   canvas.height = Math.round(frame.d * frame.scale);
   const ctx = canvas.getContext('2d') as PlanContext | null;
   if (ctx) {
-    drawSectorPlan(ctx, terrain, frame);
+    yield* drawSectorPlan(ctx, terrain, frame);
     drawSectorMarkers(ctx, sector, frame, breaches);
   }
   return frame;
