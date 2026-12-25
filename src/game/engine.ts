@@ -1950,11 +1950,13 @@ export class XenocryptEngine {
       this.siegeFurniture = this.terrain.listObstacles();
       this.pathfinder.forgetFloors();
     }
-    if (map.mission && map.id !== 'shore') {
+    if (map.isFinale || (map.mission && map.id !== 'shore')) {
       // The end is seen from outside. Built now, while everybody is waiting anyway
       this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
-      this.exterior.guest();
-      this.exterior.hideGuest();
+      if (map.mission) {
+        this.exterior.guest();
+        this.exterior.hideGuest();
+      }
       void this.renderer.compileAsync(this.exterior.scene, this.camera);
     }
     this.builtAs = this.buildKey(map);
@@ -10949,12 +10951,20 @@ export class XenocryptEngine {
   private playMissionEnd(): void {
     const sector = this.activeSector;
     this.radio.clear();
-    this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
-    const set = this.exterior;
-    const biscuit = set.guest();
     // Until the scene is over. He mops before he says goodbye.
     this.sectorHeldTimer = 999;
     this.mopUp();
+    const over = (): void => {
+      this.sectorHeldTimer = 0.4;
+      this.endCinematic();
+    };
+    if (sector.id === 'shore') {
+      this.director.play(shoreEnding(this.cineHost, sector, over));
+      return;
+    }
+    this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
+    const set = this.exterior;
+    const biscuit = set.guest();
     const view: GuestView = {
       hold: (k) => void (biscuit.hold = k),
       named: (yes) => biscuit.named(yes),
@@ -10964,11 +10974,9 @@ export class XenocryptEngine {
     };
     const done = (): void => {
       set.hideGuest();
-      this.sectorHeldTimer = 0.4;
-      this.endCinematic();
+      over();
     };
     if (sector.id === 'guest') this.director.play(guestEnding(this.cineHost, sector, view, done));
-    else if (sector.id === 'shore') this.director.play(shoreEnding(this.cineHost, sector, done));
     else this.director.play(nurseryEnding(this.cineHost, sector, () => this.mission!.bucket.pos.clone(), view, done));
   }
 
