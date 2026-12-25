@@ -622,7 +622,10 @@
 }
 /* The work order of the map: a strip of the same paper as in the game */
 .dp-mend {
+  display: block;
+  grid-column: 1 / -1;
   margin-top: 10px;
+  text-align: left;
   padding: 7px 10px 6px;
   border-left: 5px solid #c0811c;
   background: #cfc7a8;
@@ -630,6 +633,7 @@
   font-size: 16px;
   line-height: 1.25;
 }
+.dp-maps .dp-mend { margin: -4px -4px 0 0; }
 .dp-mend b { display: block; font-weight: 600; }
 .dp-mend.done { border-left-color: #6f8f5c; background: #1b2320; color: #d9dcd6; }
 .dp-props {

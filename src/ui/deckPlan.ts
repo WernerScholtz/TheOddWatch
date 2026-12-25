@@ -49,9 +49,9 @@ const shortSpecies = (name: string): string => name.split(/[ -]/).pop() ?? name;
 
 const defenses = (n: number): string => `${n} ${n === 1 ? 'defense' : 'defenses'}`;
 
-/** The maps of a sector, one drawing each. The pressed one is where Deploy goes */
-function mapChooser(maps: MapSummaryHud[]): string {
-  if (maps.length < 2) return '';
+/** The maps of a sector, one drawing each. The pressed one is where Deploy goes, and carries its big repair */
+function mapChooser(maps: MapSummaryHud[], mend: string): string {
+  if (maps.length < 2) return mend;
   const row = (m: MapSummaryHud): string => {
     const facts = [
       m.bestGrade ? `<b class="g-${m.bestGrade}">Grade ${m.bestGrade}</b>` : '',
@@ -61,6 +61,7 @@ function mapChooser(maps: MapSummaryHud[]): string {
     return `<li><button data-map="${m.id}" aria-pressed="${m.chosen}" class="${m.chosen ? 'on' : ''}">
       <span class="dp-art" data-plan="${m.id}"></span>
       <span class="dp-map-text"><strong>${esc(m.name)}</strong><span class="dp-facts">${facts.join('')}</span><span class="dp-blurb">${esc(m.blurb)}</span></span>
+      ${m.chosen ? mend : ''}
     </button></li>`;
   };
   return `<h4>Choose a map</h4><ul class="dp-maps">${maps.map(row).join('')}</ul>`;
@@ -70,9 +71,9 @@ function mapChooser(maps: MapSummaryHud[]): string {
 function mendLine(map: MapId): string {
   const job = MEND_MAP[map];
   if (!job) return '';
-  if (isMended(map)) return `<p class="dp-mend done"><b>Mended: ${esc(job.name)}</b><span>${esc(job.brief)}</span></p>`;
+  if (isMended(map)) return `<span class="dp-mend done"><b>Mended: ${esc(job.name)}</b><span>${esc(job.brief)}</span></span>`;
   const wait = job.last && mendsLeft() > 0 ? `When the other ${mendsLeft() === 1 ? 'one is' : `${mendsLeft()} are`} done` : `${num(job.cost)} scrap. ${esc(job.brief)}`;
-  return `<p class="dp-mend"><b>To be mended: ${esc(job.name)}</b><span>${wait}</span></p>`;
+  return `<span class="dp-mend"><b>To be mended: ${esc(job.name)}</b><span>${wait}</span></span>`;
 }
 
 /** `orders` is the panel that takes the place of the briefing, as long as it is open */
@@ -173,8 +174,7 @@ export function deckPlanMarkup(snap: HudSnapshot, everything: SectorSummaryHud[]
       ${orders ?? `<aside class="dp-brief">
         <h2>${esc(sel.name)}</h2>
         <p class="dp-line">${isMission(sel.id) ? MISSION_BRIEF[sel.id] : BRIEF[sel.id]}</p>
-        ${isMission(sel.id) ? stageList(sel.id) : mapChooser(sel.maps)}
-        ${open(sel) ? mendLine(sel.mapId) : ''}
+        ${isMission(sel.id) ? stageList(sel.id) : mapChooser(sel.maps, open(sel) ? mendLine(sel.mapId) : '')}
         <div class="dp-kit">
           <section><h4>Expect</h4><ul class="dp-foes">${sel.enemyPreview.filter((id) => !ALIEN_SPECIES[id].rooted).map((id) => `<li title="${esc(ALIEN_SPECIES[id].name)}">${iconImg(id)}<span>${esc(shortSpecies(ALIEN_SPECIES[id].name))}</span></li>`).join('')}</ul></section>
           ${gear.length > 0 ? `<section><h4>You get</h4><ul class="dp-gear">${gear.map(([i, n]) => `<li>${i}<span>${esc(n)}</span></li>`).join('')}</ul></section>` : ''}
