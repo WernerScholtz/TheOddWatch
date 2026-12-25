@@ -242,6 +242,12 @@ const OVERLAY_FONT = "'DIN Condensed', 'Bahnschrift Condensed', 'Bahnschrift', '
 /** Wall fittings deeper than this leave no room for a trap (metres) */
 const MAX_WALL_RELIEF = 0.5;
 
+/** The grounds of a map of several acts: the one it is built on, then one for each act */
+const groundsOf = (s: SiegeDef): SectorDef[] => [s.built, ...s.acts.map((a) => a.sector)];
+
+/** The ground a map is built on */
+const groundOf = (map: SectorDef): SectorTerrain => (map.siege ? layGround(groundsOf(map.siege), map.siege.built) : getSectorTerrain(map));
+
 export class XenocryptEngine {
   private canvas: HTMLCanvasElement;
   private overlayCanvas: HTMLCanvasElement;
@@ -264,9 +270,9 @@ export class XenocryptEngine {
   private tex: TextureLibrary;
   private sound = new SoundEngine();
   private pathfinder = new DungeonPathfinder();
-  private dungeon: DungeonVisuals;
+  private dungeon!: DungeonVisuals;
   private sectorDungeon: SectorDungeonVisuals | null = null;
-  private shipProps: ShipPropsSystem;
+  private shipProps!: ShipPropsSystem;
   private sectorProps: SectorShipPropsSystem | null = null;
   private lab: SpecimenLab;
   /** The body of whoever is on shift; bodies that have been on shift are kept */
@@ -289,7 +295,7 @@ export class XenocryptEngine {
 
   // 8-Sector colossal campaign state & persistent per-sector fortresses
   private activeSector: SectorDef = titleMap();
-  private terrain: SectorTerrain = getSectorTerrain(this.activeSector);
+  private terrain: SectorTerrain = groundOf(this.activeSector);
   /** Off the ship: the bucket, the nests and what there is to do. Null on every map of chapter one. */
   private mission: Mission | null = null;
   /** What Patch's boots stand on: the deck, or the crate he has climbed */
@@ -312,7 +318,7 @@ export class XenocryptEngine {
   private savedGameSummary: SavedGameSummary | null = null;
   /** Saved run whose progress is showing in the menus while its sector is still not loaded */
   private pendingRun: SaveGameData | null = null;
-  /** The atrium and its skirmish are exactly as the title built them, so going back there costs nothing */
+  /** The map stands as the title built it and nobody has played on it: going back there costs nothing, and a run takes it over */
   private titleWorldReady = false;
   /** Until when the 3D scene is still drawn while the game is paused */
   private backdropRedrawUntil = 0;
@@ -741,16 +747,8 @@ export class XenocryptEngine {
     this.sound.setSceneMix(this.mode);
     // Behind the title is the place where somebody left off, as they left it
     setMended(loadSaveGame()?.mended ?? []);
-    this.applySectorMood();
-    this.sectorDungeon = buildSectorDungeon(this.tex, this.activeSector);
-    this.dungeon = this.sectorDungeon;
-    this.sound.setHums(this.sectorDungeon.hums);
-    this.sectorDungeon.bindLighting();
-    this.scene.add(this.dungeon.group);
-
-    this.sectorProps = createSectorProps(this.tex, this.activeSector);
-    this.shipProps = this.sectorProps;
-    this.dungeon.group.add(this.shipProps.group);
+    this.refreshMods();
+    this.raiseMap(this.activeSector);
     this.pathfinder.configureForSector(this.activeSector);
 
     this.lab = new SpecimenLab(this.tex);
@@ -763,7 +761,7 @@ export class XenocryptEngine {
 
     this.gameplayGroup.name = 'GameplayEntities';
     this.gameplayGroup.add(this.crewNotes.group);
-    this.crewNotes.place(this.activeSector.mapId, this.sectorDungeon.notes);
+    this.crewNotes.place(this.activeSector.mapId, this.sectorDungeon!.notes);
     this.scene.add(this.gameplayGroup);
     this.scene.add(this.laserSights.group, this.casings.mesh);
     this.launchTraps = this.createLaunchTraps();
@@ -984,6 +982,7 @@ export class XenocryptEngine {
     this.lightPool.captureLights(this.dungeon.group, { excludeRoot: this.lab.group });
     this.chartFlightSpace();
     const existingSave = loadSaveGame();
+    this.layOutSiege(existingSave?.activeSectorWave ?? 1);
     // Always open on the title: audio needs a click anyway, and "Continue" is one press away
     if (existingSave) this.savedGameSummary = buildSaveSummary(existingSave);
     this.resetShowcaseLayout();
@@ -1683,16 +1682,8 @@ export class XenocryptEngine {
     this.movePlayerOnTerrain(this.playerPos.x, this.playerPos.z);
     this.playerRig.root.position.copy(this.playerPos);
 
-    if (data.mode === 'play' && this.waveActive) {
-      this.paused = true;
-      this.redrawBackdrop();
-      this.sound.setPaused(true);
-      this.showBanner(`${this.whereAbouts()}, wave ${this.activeSectorWave}`, '#4effc6');
-    } else if (data.mode === 'play') {
-      this.showBanner(this.whereAbouts(), '#4effc6');
-    } else {
-      this.showBanner('Welcome back', '#4effc6');
-    }
+    const place = this.waveActive ? `${this.whereAbouts()}, wave ${this.activeSectorWave}` : this.whereAbouts();
+    this.showBanner(data.mode === 'play' ? place : 'Welcome back', '#4effc6');
   }
 
   /** What to call this place: a siege goes by the name of the ground it stands on now */
@@ -1782,6 +1773,8 @@ export class XenocryptEngine {
     this.sectorHeldTimer = 0;
     this.cineSealed = false;
     this.pendingRun = null;
+    // What stands behind the title is taken over as it is: building a map takes seconds
+    const standing = this.titleWorldReady && this.builtAs === this.buildKey(nextSector);
     this.titleWorldReady = false;
 
     if (savePrev && this.mode === 'play') {
@@ -1790,9 +1783,11 @@ export class XenocryptEngine {
 
     this.clearRemoveHighlight();
     this.mission?.dispose();
-    this.siege?.dispose();
     this.mission = null;
-    this.siege = null;
+    if (!standing) {
+      this.siege?.dispose();
+      this.siege = null;
+    }
     this.clearActiveCombatEntities();
     for (const tw of this.towers) {
       this.gameplayGroup.remove(tw.rig.root);
@@ -1806,55 +1801,34 @@ export class XenocryptEngine {
     this.removeMode = false;
     this.hideBuildPreviews();
 
-    // Release virtual lights & dispose old colossal sector GPU resources cleanly
-    if (this.dungeon) {
-      this.lightPool.releaseRoot(this.dungeon.group);
-      this.scene.remove(this.dungeon.group);
-    }
-    if (this.sectorProps) {
-      this.sectorProps.dispose();
-      this.sectorProps = null;
-    }
-    if (this.sectorDungeon) {
-      this.sectorDungeon.dispose();
-      this.sectorDungeon = null;
-    }
-
-    this.activeSector = nextSector;
-    const { siege } = nextSector;
-    this.terrain = siege ? layGround(this.groundsOf(siege), siege.built) : getSectorTerrain(nextSector);
     this.overview = null;
-
-    this.sectorDungeon = buildSectorDungeon(this.tex, nextSector);
-    this.dungeon = this.sectorDungeon;
-    this.sound.setHums(this.sectorDungeon.hums);
+    // On a map of several acts it is the present act that stands
+    if (standing) nextSector = this.activeSector;
+    else {
+      this.razeMap();
+      this.activeSector = nextSector;
+      this.raiseMap(nextSector);
+    }
     this.gateKey = '';
     this.openNote = null;
     this.openJob = false;
     this.dropReel();
     this.interactTarget = null;
-    this.crewNotes.place(nextSector.mapId, this.sectorDungeon.notes);
-    this.applySectorMood();
-    this.scene.add(this.dungeon.group);
-
-    this.sectorProps = createSectorProps(this.tex, nextSector, this.gains.levers);
-    this.shipProps = this.sectorProps;
-    this.dungeon.group.add(this.shipProps.group);
+    this.crewNotes.place(nextSector.mapId, this.sectorDungeon!.notes);
     this.layOutLoose();
     this.settleLife();
     this.settleGuests();
 
-    this.lightPool.captureLights(this.dungeon.group, {
-      excludeRoot: this.lab.group,
-    });
-    this.chartFlightSpace();
-    if (siege) {
-      this.siegeFurniture = this.terrain.listObstacles();
-      this.pathfinder.forgetFloors();
-      this.siege = new Siege(this.createSiegeHost(siege));
-      this.siege.prepare(opts?.wave ?? 1, true);
-      nextSector = this.activeSector;
-    } else this.pathfinder.configureForSector(nextSector);
+    if (standing) {
+      this.freshenMap();
+      this.siege?.prepare(opts?.wave ?? 1, false);
+    } else {
+      this.lightPool.captureLights(this.dungeon.group, { excludeRoot: this.lab.group });
+      this.chartFlightSpace();
+      if (nextSector.siege) this.layOutSiege(opts?.wave ?? 1);
+      else this.pathfinder.configureForSector(nextSector);
+    }
+    nextSector = this.activeSector;
 
     // Position Patch cleanly at this sector's spawn terrace
     const [px, pz] = sectorGridToWorld(nextSector, nextSector.playerSpawnTile[0], nextSector.playerSpawnTile[1]);
@@ -1933,29 +1907,78 @@ export class XenocryptEngine {
       this.mission = new Mission(this.createMissionHost());
       this.mission.prepare(1, true);
       this.standAtCamp();
-      if (nextSector.id !== 'shore') {
-        // The end is seen from outside. Built now, while everybody is waiting anyway
-        this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
-        this.exterior.guest();
-        this.exterior.hideGuest();
-        void this.renderer.compileAsync(this.exterior.scene, this.camera);
-      }
     }
     this.updateBuildSurfaceVisuals();
+  }
+
+  /** What the map that stands was built as; another map, or the same one after a repair, has to be built anew */
+  private builtAs = '';
+
+  private buildKey(map: SectorDef): string {
+    return `${map.mapId} ${isMended(map.mapId)} ${this.gains.levers}`;
+  }
+
+  /** Builds a map with everything that belongs to it for good. This is what takes seconds. */
+  private raiseMap(map: SectorDef): void {
+    this.terrain = groundOf(map);
+    this.sectorDungeon = buildSectorDungeon(this.tex, map);
+    this.dungeon = this.sectorDungeon;
+    this.sound.setHums(this.sectorDungeon.hums);
+    this.applySectorMood();
+    this.scene.add(this.dungeon.group);
+    this.sectorProps = createSectorProps(this.tex, map, this.gains.levers);
+    this.shipProps = this.sectorProps;
+    this.dungeon.group.add(this.shipProps.group);
+    if (map.siege) {
+      this.siegeFurniture = this.terrain.listObstacles();
+      this.pathfinder.forgetFloors();
+    }
+    if (map.mission && map.id !== 'shore') {
+      // The end is seen from outside. Built now, while everybody is waiting anyway
+      this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
+      this.exterior.guest();
+      this.exterior.hideGuest();
+      void this.renderer.compileAsync(this.exterior.scene, this.camera);
+    }
+    this.builtAs = this.buildKey(map);
+  }
+
+  /** Hands back everything the map held on the graphics card */
+  private razeMap(): void {
+    this.lightPool.releaseRoot(this.dungeon.group);
+    this.scene.remove(this.dungeon.group);
+    this.sectorProps?.dispose();
+    this.sectorProps = null;
+    this.sectorDungeon?.dispose();
+    this.sectorDungeon = null;
+  }
+
+  /** The skirmish behind the title leaves nothing behind in the map it was fought in */
+  private freshenMap(): void {
+    this.shipProps.reset();
+    this.sectorDungeon!.forgetHarm();
+    this.cleanupSwarm.setHatches(this.dungeon.droneHatches, this.flightSpace);
+    this.pathfinder.forgetFights();
   }
 
   private siege: Siege | null = null;
   /** What stands about on a map of several acts, doors not counted */
   private siegeFurniture: Obstacle[] = [];
 
-  private readonly groundsOf = (s: SiegeDef): SectorDef[] => [s.built, ...s.acts.map((a) => a.sector)];
+  /** On a map of several acts: the ground, the heart and the lights as they are before this wave */
+  private layOutSiege(wave: number): void {
+    const { siege } = this.activeSector;
+    if (!siege) return;
+    this.siege = new Siege(this.createSiegeHost(siege));
+    this.siege.prepare(wave, true);
+  }
 
   /** The ground of another act of a siege. What stood on ground that is gone is paid back in full. */
   private layAct(act: number, shut: TownGate[]): void {
     const siege = this.activeSector.siege!;
     const { sector } = siege.acts[act];
     this.activeSector = sector;
-    layGround(this.groundsOf(siege), sector);
+    layGround(groundsOf(siege), sector);
     this.furnish(this.terrain, siege, sector, shut);
     this.pathfinder.configureForSector(sector);
     this.overview = null;
@@ -2584,6 +2607,8 @@ export class XenocryptEngine {
   }
 
   private spawnDemoSkirmish(): void {
+    // Off the ship they belong to the mission, and stay where they are
+    if (this.activeSector.mission) return;
     const cx = Math.floor(this.activeSector.cols * 0.5);
     const cz = Math.floor(this.activeSector.rows * 0.5);
     const demoLineup: Array<{ sp: AlienSpeciesId; dc: number; dr: number }> = [
@@ -3318,7 +3343,7 @@ export class XenocryptEngine {
     this.dungeon.setShutterClosed(false);
     this.pathfinder.setShutterClosed(false);
     this.applyCryoWingState(false, true, true);
-    this.loadSectorWorld(titleMap().mapId, { savePrevious: false, restoreTowers: false, unlockGear: false });
+    this.loadSectorWorld(titleMap().mapId, { savePrevious: false, restoreTowers: false, unlockGear: false, wave: loadSaveGame()?.activeSectorWave });
     this.spawnDemoSkirmish();
     this.titleWorldReady = true;
   }
@@ -3699,14 +3724,12 @@ export class XenocryptEngine {
   public setMode(newMode: GameMode): void {
     this.sound.unlock();
     if (newMode === 'play') {
-      this.titleWorldReady = false;
       if (this.pendingRun) {
         this.restoreFromSave({ ...this.pendingRun, mode: 'play' });
-        this.paused = false;
-        this.sound.setPaused(false);
         this.emitHud();
         return;
       }
+      this.titleWorldReady = false;
     }
     const prevMode = this.mode;
     const wasCovered = this.menuCoversScene();
@@ -6453,7 +6476,7 @@ export class XenocryptEngine {
     if (this.mode === 'title' || this.mode === 'staging') {
       if (this.mode === 'title') {
         this.demoSkirmishTimer += dt;
-        if (this.demoSkirmishTimer > 3.2 && this.aliens.filter((a) => !a.dead).length < 10) {
+        if (this.demoSkirmishTimer > 3.2 && !this.activeSector.mission && this.aliens.filter((a) => !a.dead).length < 10) {
           this.demoSkirmishTimer = 0;
           const pool: AlienSpeciesId[] = ['drone', 'stalker', 'squid', 'spitter', 'juggernaut'];
           this.spawnAlien(pool[Math.floor(Math.random() * pool.length)]);
@@ -6742,7 +6765,7 @@ export class XenocryptEngine {
       this.camera.updateProjectionMatrix();
       return;
     }
-    // The first maps, from the deck plan: a wide circle round the middle of the hall
+    // A map without a view of its own: a wide circle round the middle of the hall
     const isAtrium = this.activeSector.isFinale;
     const radius = isAtrium ? 66 : 44;
     const angle = this.elapsed * 0.085;

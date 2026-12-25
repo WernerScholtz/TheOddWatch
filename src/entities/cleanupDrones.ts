@@ -211,14 +211,16 @@ export class CleanupDroneSwarm {
     this.rig.warmup(renderer, camera, scene);
   }
 
-  private createDrone(id: number, hatch: DroneHatchHandle, idx: number): CleanupDrone {
+  /** Off the ship there are no doorways. Its drones stay docked, and get one with the next map that has any (`setHatches`) */
+  private createDrone(id: number, hatch: DroneHatchHandle | undefined, idx: number): CleanupDrone {
+    const at = hatch?.position ?? new THREE.Vector3();
     return {
       id,
-      homeHatch: hatch,
-      targetHatch: hatch,
+      homeHatch: hatch!,
+      targetHatch: hatch!,
       state: 'docked',
       visible: false,
-      pos: hatch.position.clone(),
+      pos: at.clone(),
       vel: new THREE.Vector3(),
       yaw: 0,
       deployDelay: 0,
@@ -230,7 +232,7 @@ export class CleanupDroneSwarm {
       lost: false,
       stuck: 0,
       clock: 0,
-      claw: hatch.position.clone(),
+      claw: at.clone(),
       cable: 0,
       cargo: null,
       sling: null,
@@ -282,7 +284,7 @@ export class CleanupDroneSwarm {
       d.routed = false;
       d.lost = false;
       d.vel.set(0, 0, 0);
-      d.pos.copy(d.homeHatch.position);
+      if (this.hatches.length > 0) d.pos.copy(d.homeHatch.position);
       d.beamIntensity = 0;
       d.beamFloorY = 0;
     }

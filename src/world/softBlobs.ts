@@ -41,6 +41,7 @@ export class SoftBlobs {
   }
 
   dispose(): void {
+    this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
     this.mesh.dispose();

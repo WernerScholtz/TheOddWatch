@@ -66,6 +66,8 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   moveCore: (at: THREE.Vector3, turn: THREE.Quaternion, size: number, round: number, beam: boolean) => void;
   /** The core flares as an alien is drawn into it. Returns how many pieces of it broke loose. */
   absorbAlien: (weight: number) => number;
+  /** From the next frame on the core is simply as its health says, without a piece breaking off for it */
+  forgetHarm: () => void;
   /** The core's colour at its present health */
   coreTint: THREE.Color;
   /** Makes this sector's baked lamps the ones every material samples */
@@ -924,6 +926,7 @@ export function buildSectorDungeon(tex: TextureLibrary, sector: SectorDef): Sect
     puppets: stage?.puppets ?? new Map(),
     moveCore,
     absorbAlien: core.absorb,
+    forgetHarm: core.forget,
     coreTint: core.tint,
     bindLighting: lamps.bind,
     ceilingMountable: !IS_TALL && !without.has('ceiling'),

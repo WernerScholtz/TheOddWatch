@@ -1,4 +1,4 @@
-import { MAP_MAP, mainMap } from './maps';
+import { MAP_MAP } from './maps';
 import { loadSaveGame } from './save';
 import type { MapId } from '../types';
 import type { SectorDef } from './sectors';
@@ -32,18 +32,28 @@ const VIEWS: Partial<Record<MapId, TitleView>> = {
   horseshoe: { from: [56.4, 9.8, 4.4], to: [52.4, 11, 6], look: [55.6, 28, 3.4], fov: 58 },
   nest: { from: [51.6, 28.6, 4], to: [47, 32.4, 6], look: [41, 27.6, 4], lookTo: [40.4, 25.6, 4], fov: 60 },
   islands: { from: [63, 35.8, 7], to: [63.6, 34.8, 8], look: [48, 47, 3], fov: 60 },
+  // From the far shore over the lake: there is a town to be seen in every act
+  hill: { from: [28.6, 47.5, 5], to: [28.6, 45.6, 7], look: [54, 34, 13], lookTo: [54, 33, 13], fov: 58 },
+  // The landings
+  gullet: { from: [9.5, 15, 4], to: [9, 12.6, 5.6], look: [24, 9.5, 4], lookTo: [24, 9, 4], fov: 60 },
+  lowtide: { from: [8.4, 25.4, 3.6], to: [8.8, 28.2, 5.2], look: [24, 24.4, 3.2], lookTo: [24, 25, 3.2], fov: 60 },
+  cradle: { from: [13, 25, 5], to: [13.4, 27.4, 7], look: [31, 28.5, -3], lookTo: [31, 29.5, -3], fov: 62 },
+  // The first maps, from above and well clear of roofs and pillars
+  airlock: { from: [37.4, 36.3, 13.1], to: [41.5, 35.4, 14.9], look: [34.8, 22.1, 7.9], lookTo: [33.4, 22.5, 7.9], fov: 62 },
+  cryo: { from: [22.6, 23.1, 10.7], to: [21.8, 26.2, 12.5], look: [40, 28, 5.5], lookTo: [40.3, 26.7, 5.5], fov: 62 },
+  smelter: { from: [37.4, 36.3, 12.9], to: [41.1, 35.5, 14.7], look: [34.8, 22.1, 7.7], lookTo: [33.5, 22.4, 7.7], fov: 62 },
+  hydroponics: { from: [22.6, 23.1, 10.6], to: [21.8, 26.2, 12.4], look: [40, 28, 5.4], lookTo: [40.3, 26.7, 5.4], fov: 62 },
+  commons: { from: [36.9, 36.3, 11.2], to: [41.5, 35.4, 13], look: [35, 22.1, 6], lookTo: [33.4, 22.5, 6], fov: 62 },
+  bridge: { from: [37.4, 36.3, 10.7], to: [41.1, 35.5, 12.5], look: [34.8, 22.1, 5.5], lookTo: [33.5, 22.4, 5.5], fov: 62 },
+  xenocrypt: { from: [36.9, 36.3, 10.7], to: [42, 35.2, 12.5], look: [35, 22.1, 5.5], lookTo: [33.2, 22.6, 5.5], fov: 62 },
+  atrium: { from: [45.7, 50.3, 17.2], to: [53.2, 48.6, 19], look: [42.7, 28.9, 17], lookTo: [40.1, 29.6, 17], fov: 68 },
 };
 const FIRST: MapId = 'corner';
 
-/** The map that is built for the title */
+/** The map that is built for the title. Always the one of the saved run: "Continue" takes it over instead of building it */
 export function titleMap(): SectorDef {
   const save = loadSaveGame();
-  const at = save && MAP_MAP[save.activeMapId];
-  if (!at) return MAP_MAP[FIRST];
-  if (VIEWS[at.mapId]) return at;
-  // Somebody plays one of the first maps: another place in the same part of the ship
-  const near = mainMap(at.id);
-  return MAP_MAP[VIEWS[near.mapId] ? near.mapId : FIRST];
+  return (save && MAP_MAP[save.activeMapId]) || MAP_MAP[FIRST];
 }
 
 export interface TitleShot {

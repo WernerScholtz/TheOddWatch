@@ -313,6 +313,7 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 
 ## The title
 
-- Behind the menu stood the old atrium. Now it is the map of the saved run (repairs included), or Corner of Main without one: `titleMap` and `VIEWS` in `src/game/titleViews.ts`. Lantern hill has no view of its own (it would have to start a siege for it), a run that stands there shows Corner of Main; one on an original map shows the main map of the same sector. After chapter two it is still the two ships from outside.
+- Behind the menu stood the old atrium. Now it is the map of the saved run (repairs included), or Corner of Main without one: `titleMap` and `VIEWS` in `src/game/titleViews.ts`. Every map has a view, Lantern hill (in the act of the run), the landings (without the mission: no nests, no aliens) and the originals too. After chapter two it is still the two ships from outside.
 - To look at one: `--map NAME`, then `X.setMode('title')` and set `E.elapsed` (one drift there and back takes 70 s).
 - The start takes as long as before (8.1 s against 7.8 s on the built game, headless, page load included).
+- "Continue" takes the map over as it stands: 0.2 to 0.4 s to the first frame, against 3.7 s (Long dock), 4.9 s (Corner of Main) and 8.5 s (Lantern hill) when it was built a second time. It no longer opens on the pause menu. A run taken over and one built anew were compared on all maps (pathfinder, obstacles, gates, loose things, lights, puppets): the same.

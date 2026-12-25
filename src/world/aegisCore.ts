@@ -34,6 +34,8 @@ export interface AegisCore {
    * here on. Returns how many pieces of the machine that broke loose.
    */
   absorb: (weight: number) => number;
+  /** Meets the health it is told next as if for the first time */
+  forget: () => void;
 }
 
 /**
@@ -370,6 +372,9 @@ export function buildAegisCore(opts: {
     absorb: (weight) => {
       flare = Math.min(1.4, Math.max(flare, 0.55 + weight * 0.3));
       return settle();
+    },
+    forget: () => {
+      lastT = -1;
     },
     update: (t, shieldRatio, hpRatio) => {
       const dt = lastT < 0 ? 0 : THREE.MathUtils.clamp(t - lastT, 0, 0.1);

@@ -643,13 +643,17 @@ export class DungeonPathfinder {
     const ahead = this.ahead.get(sector);
     if (ahead?.done) this.takeFloor(ahead.nav);
     else this.rebuildStaticNav();
+    this.paintLanes(sector);
+    this.forgetFights();
+  }
 
+  /** Nobody has died here, and nothing has been built: the floor itself stays as it was worked out */
+  public forgetFights(): void {
     this.obstacles = [];
     this.threatSources = [];
     this.threatField.fill(0);
     this.deathHeat.fill(0);
     this.deathHeatAccum = 0;
-    this.paintLanes(sector);
     this.primeSwarmFlow();
   }
 
