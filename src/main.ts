@@ -7,6 +7,7 @@ import './ui/orders.css';
 import './ui/cinema.css';
 import './ui/photo.css';
 import './ui/pad.css';
+import { cookSounds } from './audio/soundBank';
 import { openAlbum } from './game/album';
 import { XenocryptEngine } from './game/engine';
 import { HudRenderer } from './ui/hud';
@@ -19,6 +20,7 @@ const overlayCanvas = document.createElement('canvas');
 overlayCanvas.id = 'overlay-canvas';
 app.insertBefore(overlayCanvas, hudRoot);
 
+cookSounds();
 await openAlbum();
 
 let hud: HudRenderer | null = null;

@@ -23,6 +23,7 @@ node tools/shoot.mjs [options] [shot ...]
   --store K=V      put a value in localStorage before the game starts (repeatable)
   --wait MS        settle time after deploying (default 1500)
   --hud            keep the HUD in the pictures (hidden by default)
+  --trace FILE     write down what the browser does while the evals run (open it in chrome://tracing)
   --perf           print FPS and render cost at every shot
   --bench NAME     lay out a prop library (src/world/props/library.ts) on the workbench and photograph every row
   --shots FILE     read shots from a file, one per line, # for comments
@@ -39,7 +40,7 @@ Other shots:
 `;
 
 const args = process.argv.slice(2);
-const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], store: [], wait: 1500, hud: false, perf: false, bench: null, shots: [] };
+const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], store: [], wait: 1500, hud: false, perf: false, trace: null, bench: null, shots: [] };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--help' || a === '-h') {
@@ -55,6 +56,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--wait') opt.wait = Number(args[++i]);
   else if (a === '--hud') opt.hud = true;
   else if (a === '--perf') opt.perf = true;
+  else if (a === '--trace') opt.trace = args[++i];
   else if (a === '--bench') opt.bench = args[++i];
   else if (a === '--shots') opt.shots.push(...readFileSync(args[++i], 'utf8').split('\n').map((l) => l.replace(/(^|\s)#.*$/, '').trim()).filter(Boolean));
   else opt.shots.push(a);
@@ -175,6 +177,7 @@ const PLAN = `
   return cv.toDataURL('image/png').split(',')[1];`;
 
 const errors = [];
+const tracing = { events: [], done: null };
 let ws;
 let seq = 0;
 const waiting = new Map();
@@ -229,6 +232,11 @@ try {
       waiting.delete(d.id);
       if (d.error) w?.reject(new Error(d.error.message));
       else w?.resolve(d.result);
+    } else if (d.method === 'Tracing.dataCollected') {
+      // A few seconds of a game are millions of events: keep what took a while, names and marks
+      for (const e of d.params.value) if (e.ph === 'M' || (e.dur ?? 0) > 700 || e.cat?.includes('user_timing')) tracing.events.push(e);
+    } else if (d.method === 'Tracing.tracingComplete') {
+      tracing.done?.();
     } else if (d.method === 'Runtime.bindingCalled') {
       void input(JSON.parse(d.params.payload));
     } else if (d.method === 'Runtime.exceptionThrown') {
@@ -271,9 +279,17 @@ try {
     }
   }
   await sleep(opt.wait);
+  if (opt.trace) await send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordAsMuchAsPossible', includedCategories: ['devtools.timeline', 'v8', 'gpu', 'gpu.angle', 'cc', 'blink.user_timing', 'toplevel'] } });
   for (const e of opt.evals) {
     const out = await run(`${X}\n${e}`);
     if (out !== undefined) console.log(typeof out === 'string' ? out : JSON.stringify(out, null, 1));
+  }
+  if (opt.trace) {
+    const over = new Promise((r) => (tracing.done = r));
+    await send('Tracing.end');
+    await over;
+    writeFileSync(opt.trace, JSON.stringify({ traceEvents: tracing.events }));
+    console.log(opt.trace);
   }
   if (!opt.hud) await run(`const s = document.createElement('style'); s.textContent = '#hud-root, #app > *:not(#game-canvas) { visibility: hidden !important }'; document.head.appendChild(s);`);
   if (opt.bench) {
