@@ -23,8 +23,8 @@ The same scripted fight, last wave, 26 defenses, 1500 pictures at 2560 x 1440, p
 | Lantern hill | 13.5 | 10.6 | 28.3 | 18.8 | 273 | 27 |
 | The harps | 9.7 | 8.8 | 39.7 | 18.3 | 74 | 18 |
 
-At a steady 60 a second (without `--perf`) the coil used to miss 87 pictures of 1500; now the coil, Corner of Main,
-Lantern hill and the casting line miss 0 or 1. Going back to the game from a pause took up to 107 ms and takes about 20.
+At a steady 60 a second (without `--perf`) the coil used to miss 87 pictures of 1500. Now every map on board misses 0 or 1.
+Going back to the game from a pause took up to 107 ms and takes about 20.
 The first alien, defense or drone of a kind after a new version stopped the game for 60 to 280 ms, now nearly always for
 less than 40, if the title was open for eight or nine seconds (after two seconds some of it is still to come).
 
