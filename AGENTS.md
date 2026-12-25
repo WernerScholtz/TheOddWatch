@@ -19,7 +19,7 @@
 - **Tech Stack**: Three.js, TypeScript, Vite, procedural canvas PBR texture/normal synthesis, procedural Web Audio SFX, custom HTML/CSS/SVG tactical HUD. Zero runtime external asset dependencies.
 
 ## Showcase Features
-- Live animated title backdrop inside the active dungeon.
+- Live title backdrop: the map the saved run stands on, as it was left, or Corner of Main for somebody new (`src/game/titleViews.ts`: one slow drift of the camera per map, what is worth seeing to the right of the menu). A new main map needs a view there.
 - Playable 3rd-person combat with pointer-lock AND fallback cursor/drag aiming (smoothly usable in embedded browsers).
 - Pre-built showcase killbox demonstrating barricades, traps, and every tower type in action, plus live placement/upgrade/selling.
 - Dedicated **Specimen Lab** turntable inspector inside the live 3D scene to examine all 6 alien species up close with animation and lighting toggles.

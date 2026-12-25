@@ -310,3 +310,9 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - An actor may move its hum about: `train` in `src/audio/ambience.ts` follows the engines.
 - `stage.keepOut` is air that the salvage drones keep out of because something runs through it (posts in world metres).
 - 137 to 200 fps in the pictures, nothing solid was added, interface check clean, 7 notes, camera check shows only older furniture.
+
+## The title
+
+- Behind the menu stood the old atrium. Now it is the map of the saved run (repairs included), or Corner of Main without one: `titleMap` and `VIEWS` in `src/game/titleViews.ts`. Lantern hill has no view of its own (it would have to start a siege for it), a run that stands there shows Corner of Main; one on an original map shows the main map of the same sector. After chapter two it is still the two ships from outside.
+- To look at one: `--map NAME`, then `X.setMode('title')` and set `E.elapsed` (one drift there and back takes 70 s).
+- The start takes as long as before (8.1 s against 7.8 s on the built game, headless, page load included).

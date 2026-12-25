@@ -43,7 +43,6 @@ import {
   WEAPON_MAP,
   WEAPONS,
   loadout,
-  gridToWorld,
 } from './data';
 import {
   SECTORS,
@@ -57,6 +56,7 @@ import {
   type SectorDef,
 } from './sectors';
 import { MAPS, MAP_MAP, mainMap, mapsOf, placeName } from './maps';
+import { titleMap, titleShot } from './titleViews';
 import { actionCap, padInHand } from './pad/caps';
 import { PadControl, type PadHost, type PadTarget } from './pad/control';
 import { PhotoMode } from './photoMode';
@@ -284,8 +284,8 @@ export class XenocryptEngine {
   public mods!: ComputedModifiers;
 
   // 8-Sector colossal campaign state & persistent per-sector fortresses
-  private activeSector: SectorDef = SECTOR_MAP.atrium;
-  private terrain: SectorTerrain = getSectorTerrain(SECTOR_MAP.atrium);
+  private activeSector: SectorDef = titleMap();
+  private terrain: SectorTerrain = getSectorTerrain(this.activeSector);
   /** Off the ship: the bucket, the nests and what there is to do. Null on every map of chapter one. */
   private mission: Mission | null = null;
   /** What Patch's boots stand on: the deck, or the crate he has climbed */
@@ -507,10 +507,9 @@ export class XenocryptEngine {
   /** Room PATCH needs under a tunnel roof */
   private static readonly PLAYER_HEADROOM = 2.5;
 
-  // Player state: spawns in East Sanctum overlooking the Gatehouse Bridge!
-  private playerPos = new THREE.Vector3(...(() => {
-    const [x, z] = gridToWorld(27, 8.5);
-    return [x, 0, z] as [number, number, number];
+  private playerPos = new THREE.Vector3(...((): [number, number, number] => {
+    const [x, z] = sectorGridToWorld(this.activeSector, ...this.activeSector.playerSpawnTile);
+    return [x, this.terrain.heightAt(x, z), z];
   })());
   private playerVelY = 0;
   private playerGrounded = true;
@@ -519,9 +518,9 @@ export class XenocryptEngine {
   private doubleJumpUnlocked = false;
   private airJumpAvailable = false;
   private coyoteTimer = 0;
-  private camYaw = Math.PI / 2; // look WEST down the bridges & themed rooms!
+  private camYaw = this.activeSector.playerStartYaw;
   private camPitch = THREE.MathUtils.degToRad(this.settings.gameplay.cameraDefaultPitch);
-  private playerYaw = -Math.PI / 2; // matches camera forward direction (-sin, -cos)
+  private playerYaw = -this.activeSector.playerStartYaw; // matches camera forward direction (-sin, -cos)
   private playerHp = 150;
   /** Seconds until PATCH reboots at the core; 0 while standing */
   private playerDownTimer = 0;
@@ -741,8 +740,8 @@ export class XenocryptEngine {
     this.scene.add(rimDir);
 
     this.sound.setSceneMix(this.mode);
-    this.activeSector = SECTOR_MAP.atrium;
-    this.terrain = getSectorTerrain(this.activeSector);
+    // Behind the title is the place where somebody left off, as they left it
+    setMended(loadSaveGame()?.mended ?? []);
     this.applySectorMood();
     this.sectorDungeon = buildSectorDungeon(this.tex, this.activeSector);
     this.dungeon = this.sectorDungeon;
@@ -3299,7 +3298,7 @@ export class XenocryptEngine {
     if (rebuild) this.compileBackdrop();
   }
 
-  /** After a sector has been played: a fresh atrium with the title's skirmish in it */
+  /** After a sector has been played: a fresh map for the title, with its skirmish in it */
   private rebuildTitleWorld(): void {
     this.clearAliens();
     this.resetShowcaseLayout();
@@ -3315,7 +3314,7 @@ export class XenocryptEngine {
     this.dungeon.setShutterClosed(false);
     this.pathfinder.setShutterClosed(false);
     this.applyCryoWingState(false, true, true);
-    this.loadSectorWorld('atrium', { savePrevious: false, restoreTowers: false, unlockGear: false });
+    this.loadSectorWorld(titleMap().mapId, { savePrevious: false, restoreTowers: false, unlockGear: false });
     this.spawnDemoSkirmish();
     this.titleWorldReady = true;
   }
@@ -6660,9 +6659,19 @@ export class XenocryptEngine {
   private updateTitleCamera(): void {
     if (this.companyOutside) return this.updateOutsideCamera();
     this.exterior?.hideGuest();
-    // Sweeping dramatic interior glide inside the colossal sector (default: 50m Grand Starlight Atrium!)
-    // keeping rafters & soaring panoramic space windows visible so galaxies, planets & hull aliens shine!
     this.dungeon.raftersGroup.visible = true;
+    this.laserBeamMesh.visible = false;
+    this.laserBeamCore.visible = false;
+    this.hideBuildPreviews();
+    const shot = titleShot(this.activeSector, this.terrain, this.elapsed);
+    if (shot) {
+      this.camera.position.set(shot.x, shot.y, shot.z);
+      this.camera.lookAt(shot.lookX, shot.lookY, shot.lookZ);
+      this.camera.fov = shot.fov;
+      this.camera.updateProjectionMatrix();
+      return;
+    }
+    // The first maps, from the deck plan: a wide circle round the middle of the hall
     const isAtrium = this.activeSector.isFinale;
     const radius = isAtrium ? 66 : 44;
     const angle = this.elapsed * 0.085;
@@ -6676,9 +6685,6 @@ export class XenocryptEngine {
     this.camera.lookAt(-cx * 0.35, lookY, -cz * 0.45);
     this.camera.fov = isAtrium ? 68 : 62;
     this.camera.updateProjectionMatrix();
-    this.laserBeamMesh.visible = false;
-    this.laserBeamCore.visible = false;
-    this.hideBuildPreviews();
   }
 
   private isCameraPointBlocked(x: number, y: number, z: number, pad = 0.45): boolean {
