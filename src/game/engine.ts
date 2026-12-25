@@ -14,6 +14,7 @@ import type {
   GameMode,
   HudSnapshot,
   InteractPrompt,
+  MinimapMovers,
   MinimapSnapshot,
   DefenseMark,
   MountKind,
@@ -160,8 +161,8 @@ import { DIFFICULTY_MAP } from './difficulty';
 import { STRAINS, strainForSpawn, styleStrain } from './strains';
 import { LaunchTraps } from './launchTraps';
 import { CorePortals } from '../world/corePortals';
-import { AmmoCounter, CasingPool, LaserSights } from '../entities/sentryKit';
 import { createShot, shotOf, shotOfSentry } from '../entities/shotLooks';
+import { AmmoCounter, CasingPool, LaserSights } from '../entities/sentryKit';
 import { photographArsenal, photographCrew } from '../graphics/iconStudio';
 import { AirPass } from '../graphics/airPass';
 import { GlowPass } from '../graphics/glowPass';
@@ -387,6 +388,8 @@ export class XenocryptEngine {
   /** What to press, until everybody has pressed it once */
   public readonly guide = new Guide();
   private onHudUpdate: (snap: HudSnapshot) => void;
+  /** Gets what moves on the minimap in every frame that brings no new HUD state */
+  public onMinimapFrame: ((movers: MinimapMovers) => void) | null = null;
   private rafId = 0;
   private lastTime = 0;
   private elapsed = 0;
@@ -6676,6 +6679,8 @@ export class XenocryptEngine {
     if (this.hudEmitTimer >= 0.08) {
       this.hudEmitTimer = 0;
       this.emitHud();
+    } else if (this.mode === 'play' && !this.paused && !this.tacticalCam && !this.director.active) {
+      this.onMinimapFrame?.(this.minimapMovers());
     }
   }
 
@@ -12700,19 +12705,25 @@ export class XenocryptEngine {
     };
   }
 
-  private buildMinimapSnapshot(): MinimapSnapshot {
+  private minimapMovers(): MinimapMovers {
     const enemies: MinimapSnapshot['enemies'] = [];
     for (const a of this.aliens) {
       if (!a.dead && !ALIEN_SPECIES[a.species].rooted) enemies.push({ x: a.pos.x, z: a.pos.z, boss: a.species === 'matriarch' });
     }
     return {
-      sector: this.activeSector,
-      terrain: this.terrain,
       player: { x: this.playerPos.x, z: this.playerPos.z, yaw: this.playerYaw },
       enemies,
+      mission: (this.mission ?? this.siege)?.hud().marks ?? null,
+    };
+  }
+
+  private buildMinimapSnapshot(): MinimapSnapshot {
+    return {
+      ...this.minimapMovers(),
+      sector: this.activeSector,
+      terrain: this.terrain,
       defenses: this.buildDefenseMarks(),
       gates: this.gateMarks(),
-      mission: (this.mission ?? this.siege)?.hud().marks ?? null,
       job: this.jobHere()?.at ?? null,
       reel: this.reelHere(),
       breached: this.coreBreachTimer > 0,

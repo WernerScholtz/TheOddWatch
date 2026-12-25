@@ -101,6 +101,7 @@ export class HudRenderer {
     fit();
     window.addEventListener('resize', fit);
     this.engine = engine;
+    engine.onMinimapFrame = (movers) => this.play?.moveMinimap(movers);
     this.showFps = this.engine.settings.graphics.showFps || this.loadShowFps();
 
     this.contentEl = document.createElement('div');

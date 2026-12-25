@@ -401,18 +401,22 @@ export interface DefenseMark {
   damaged: boolean;
 }
 
-export interface MinimapSnapshot {
-  sector: SectorDef;
-  terrain: SectorTerrain;
+/** What moves about on the minimap: sent every frame, or the marks would hop */
+export interface MinimapMovers {
   player: { x: number; z: number; yaw: number };
   enemies: Array<{ x: number; z: number; boss: boolean }>;
+  /** Off the ship: nests, goals and the bucket. In a siege: the heart, shut gates and what there is to do. */
+  mission: MissionMark[] | null;
+}
+
+export interface MinimapSnapshot extends MinimapMovers {
+  sector: SectorDef;
+  terrain: SectorTerrain;
   defenses: DefenseMark[];
   /** Hive breaches: `open` ones have been torn already, `role` says whether this or the coming wave uses them */
   gates: Array<{ x: number; z: number; number: number; open: boolean; role: 'idle' | 'next' | 'active' }>;
   /** True for a short while after a hostile reaches the defended portal */
   breached: boolean;
-  /** Off the ship: nests, goals and the bucket. In a siege: the heart, shut gates and what there is to do. */
-  mission: MissionMark[] | null;
   /** Where the work order of a big repair is waiting */
   job: { x: number; z: number } | null;
   /** A camera whose recording nobody has watched, once Patch knows that there are such things */

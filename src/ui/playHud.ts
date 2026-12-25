@@ -1,5 +1,5 @@
 import type { GuideView } from '../game/guide';
-import type { HudSnapshot, PatchMood, TowerType, WeaponId, WeaponSpec } from '../types';
+import type { HudSnapshot, MinimapMovers, PatchMood, TowerType, WeaponId, WeaponSpec } from '../types';
 import { ALIEN_SPECIES, TOWERS, TOWER_MAP, WEAPON_MAP, loadout } from '../game/data';
 import { CHARACTER_MAP } from '../game/characters/roster';
 import { SECTORS } from '../game/sectors';
@@ -174,6 +174,11 @@ export class PlayHud {
 
   private css(name: string, prop: string, v: string): void {
     this.set(`c:${name}:${prop}`, v, () => this.el(name).style.setProperty(prop, v));
+  }
+
+  /** Between two updates only the marks on the minimap move */
+  public moveMinimap(movers: MinimapMovers): void {
+    this.minimap.move(movers);
   }
 
   public update(s: HudSnapshot): void {

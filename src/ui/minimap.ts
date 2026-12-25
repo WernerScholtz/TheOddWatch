@@ -1,4 +1,4 @@
-import type { MinimapSnapshot } from '../types';
+import type { MinimapMovers, MinimapSnapshot } from '../types';
 import type { SectorDef } from '../game/sectors';
 import { barricadeCorners, drawBarricadeFill, drawBarricadeRim, drawDefenseGlyph } from './defenseMarks';
 import { drawAlienMark, drawGateMark, drawJobMark, drawPatchMark, gateRadius, gatesInOrder, drawMissionMark, drawReelMark, missionInOrder } from './mapMarks';
@@ -23,6 +23,8 @@ export class Minimap {
   private baseSector: SectorDef | null = null;
   private frame: PlanFrame = { x0: 0, z0: 0, w: 1, d: 1, scale: 1, weight: 1 };
   private breached = false;
+  /** The last full state: everything on it but the movers holds until the next one */
+  private map: MinimapSnapshot | null = null;
 
   constructor() {
     this.el = document.createElement('div');
@@ -35,19 +37,27 @@ export class Minimap {
   private readonly toX = (x: number): number => (x - this.frame.x0) * this.frame.scale;
   private readonly toY = (z: number): number => (z - this.frame.z0) * this.frame.scale;
 
+  /** The whole state, a few times a second */
   public update(map: MinimapSnapshot): void {
+    this.map = map;
     if (map.sector !== this.baseSector) this.drawBase(map);
     if (map.breached !== this.breached) {
       this.breached = map.breached;
       this.alert.textContent = map.sector.mission ? 'They have Crumb' : 'Portal breached';
       this.el.classList.toggle('breached', map.breached);
     }
+    this.drawDefenses(map);
+    this.move(map);
+  }
 
+  /** Draws the map with everybody where they are now. Called every frame, so that the marks glide */
+  public move(movers: MinimapMovers): void {
+    const { map } = this;
+    if (!map) return;
     const ctx = this.canvas.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.drawImage(this.base, 0, 0);
-    this.drawDefenses(map);
     ctx.drawImage(this.defenses, 0, 0);
 
     const t = performance.now() / 1000;
@@ -62,11 +72,11 @@ export class Minimap {
         t
       );
     }
-    for (const m of missionInOrder(map.mission ?? [])) drawMissionMark(ctx, m, this.toX(m.x), this.toY(m.z), U, t);
+    for (const m of missionInOrder(movers.mission ?? [])) drawMissionMark(ctx, m, this.toX(m.x), this.toY(m.z), U, t);
     if (map.reel) drawReelMark(ctx, this.toX(map.reel.x), this.toY(map.reel.z), U);
     if (map.job) drawJobMark(ctx, this.toX(map.job.x), this.toY(map.job.z), U);
-    for (const e of map.enemies) drawAlienMark(ctx, this.toX(e.x), this.toY(e.z), e.boss, U);
-    const { x, z, yaw } = map.player;
+    for (const e of movers.enemies) drawAlienMark(ctx, this.toX(e.x), this.toY(e.z), e.boss, U);
+    const { x, z, yaw } = movers.player;
     drawPatchMark(ctx, this.toX(x), this.toY(z), Math.atan2(Math.cos(yaw), Math.sin(yaw)), U);
   }
 
