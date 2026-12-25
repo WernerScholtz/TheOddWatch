@@ -520,7 +520,8 @@ export interface HudSnapshot {
     lockedByTree: boolean;
   } | null;
   tacticalCam: boolean;
-  pointerLocked: boolean;
+  /** The mouse is out of sight, so nothing on the screen can be clicked */
+  mouseAway: boolean;
   /** The controller in the player's hands, if it is one */
   pad: PadBrand | null;
   paused: boolean;

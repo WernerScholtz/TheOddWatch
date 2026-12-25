@@ -58,6 +58,11 @@ body,
   pointer-events: auto;
 }
 
+/* While somebody is played nobody sees the mouse, and nobody may press a button with it by accident */
+.mouse-away,
+.mouse-away * { cursor: none !important; }
+.mouse-away .interactive { pointer-events: none; }
+
 /* ============ TOP-RIGHT TOGGLABLE FPS COUNTER ============ */
 .fps-corner {
   position: fixed;

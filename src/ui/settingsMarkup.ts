@@ -94,7 +94,7 @@ function controls(snap: HudSnapshot, view: SettingsView): string {
     (snap.pad ? controller(snap) + '<h3>Mouse</h3>' : '') +
     row('Mouse speed', 'Applies with and without the cursor captured.', slider('mouseSensitivity', 25, 250, 5, m.sensitivity * 100, `${m.sensitivity.toFixed(2)}×`)) +
     row('Invert vertical look', 'Push the mouse away to look down.', toggle('data-toggle="invertY"', m.invertY, 'Invert vertical look')) +
-    row('Capture the cursor when you fire', 'Lets you turn without running out of screen.', toggle('data-toggle="pointerLockOnClick"', m.pointerLockOnClick, 'Capture the cursor')) +
+    row('Capture the cursor while you play', 'Lets you turn without running out of screen. It is out of sight either way.', toggle('data-toggle="pointerLockOnClick"', m.pointerLockOnClick, 'Capture the cursor')) +
     row('Mouse wheel changes weapon', 'While building, the wheel turns the trap instead.', toggle('data-toggle="scrollWeaponSwap"', m.scrollWeaponSwap, 'Mouse wheel changes weapon')) +
     `${keys}
     <h3>Fixed keys</h3>

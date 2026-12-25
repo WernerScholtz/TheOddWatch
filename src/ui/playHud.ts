@@ -185,7 +185,7 @@ export class PlayHud {
   public update(s: HudSnapshot): void {
     const kb = s.settings.keyboard;
     const over = s.gameOver || s.victory;
-    this.set('mode', `${over ? 'over ' : ''}${s.pointerLocked ? 'locked ' : ''}${s.waveActive ? 'fight ' : 'prep '}${s.tacticalCam ? 'tactical ' : ''}${s.selectedBuild ? 'building ' : ''}${s.playerDown > 0 ? 'downed' : ''}`, (v) => (this.root.className = `ph ${v}`));
+    this.set('mode', `${over ? 'over ' : ''}${s.mouseAway ? 'hands-on ' : ''}${s.waveActive ? 'fight ' : 'prep '}${s.tacticalCam ? 'tactical ' : ''}${s.selectedBuild ? 'building ' : ''}${s.playerDown > 0 ? 'downed' : ''}`, (v) => (this.root.className = `ph ${v}`));
 
     this.updateScreen(s);
     this.updateCore(s);

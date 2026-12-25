@@ -184,10 +184,7 @@
 .ph-tools button:hover {
   color: var(--amber);
 }
-.ph.locked .ph-tools {
-  opacity: 0;
-  pointer-events: none;
-}
+.ph.hands-on .ph-tools { opacity: 0; }
 
 /* Wave, top centre */
 .ph-wave {

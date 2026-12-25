@@ -61,6 +61,7 @@ import { MAPS, MAP_MAP, mainMap, mapsOf, placeName } from './maps';
 import { titleMap, titleShot } from './titleViews';
 import { actionCap, padInHand } from './pad/caps';
 import { PadControl, type PadHost, type PadTarget } from './pad/control';
+import { MouseHold } from './mouseHold';
 import { PhotoMode } from './photoMode';
 import { SurfaceHits } from '../entities/surfaceHits';
 import type { SurfaceTouch } from '../world/drawnSurfaces';
@@ -608,6 +609,9 @@ export class XenocryptEngine {
   private camTmpB = new THREE.Vector3();
   private camDir = new THREE.Vector3();
   private pointerLocked = false;
+  private readonly mouse: MouseHold;
+  /** When the window came back to the front */
+  private focusedAt = -Infinity;
   private rightMouseDown = false;
   private leftMouseDown = false;
   private labDrag = false;
@@ -700,6 +704,7 @@ export class XenocryptEngine {
   constructor(canvas: HTMLCanvasElement, overlayCanvas: HTMLCanvasElement, onHudUpdate: (snap: HudSnapshot) => void) {
     this.canvas = canvas;
     this.overlayCanvas = overlayCanvas;
+    this.mouse = new MouseHold(canvas);
     this.overlayCtx = overlayCanvas.getContext('2d')!;
     this.onHudUpdate = onHudUpdate;
 
@@ -1606,6 +1611,7 @@ export class XenocryptEngine {
   }
 
   private restoreFromSave(data: SaveGameData): void {
+    if (data.mode === 'play') this.headIn();
     this.pendingRun = null;
     this.gameOver = false;
     this.victory = false;
@@ -2274,6 +2280,7 @@ export class XenocryptEngine {
       return;
     }
 
+    this.headIn();
     this.chosenMaps.set(sectorId, mapId);
     const switchingSector = this.activeSector.mapId !== mapId || this.mode !== 'play' || order !== this.order;
     this.gameOver = false;
@@ -3162,6 +3169,20 @@ export class XenocryptEngine {
     }
   }
 
+  /** Hides and holds the mouse while somebody is played, and gives it back for everything that can be pointed at */
+  private tendMouse(): void {
+    const running = this.mode === 'play' && !this.paused && !this.photo;
+    const playing = running && !this.tacticalCam && !this.gameOver && !this.victory;
+    if (this.pointerLocked && !playing) this.exitPointerLockSafely();
+    this.mouse.tend(playing || (running && this.director.active), playing && this.settings.mouse.pointerLockOnClick);
+  }
+
+  /** On the way onto a map. Asks for the mouse on the click itself, or the pointer stands there for as long as the map is being built */
+  private headIn(): void {
+    this.tacticalCam = false;
+    if (this.settings.mouse.pointerLockOnClick) this.mouse.ask();
+  }
+
   private releaseInputForEndScreen(): void {
     this.leftMouseDown = false;
     this.rightMouseDown = false;
@@ -3187,6 +3208,7 @@ export class XenocryptEngine {
 
   public pauseGame(): void {
     if (this.director.active) {
+      this.escapeSpentAt = performance.now();
       this.skipCinematic();
       return;
     }
@@ -3764,6 +3786,7 @@ export class XenocryptEngine {
 
   public startFreshGame(difficulty: DifficultyId = 'custodian'): void {
     this.sound.unlock();
+    this.headIn();
     this.director.abort();
     this.paused = false;
     this.sound.setPaused(false);
@@ -5084,12 +5107,8 @@ export class XenocryptEngine {
 
   public requestPointerLock(): void {
     this.sound.unlock();
-    if (this.mode !== 'play' || this.paused || this.gameOver || this.victory) return;
-    try {
-      this.canvas.requestPointerLock?.();
-    } catch {
-      // embedded browsers may block pointer lock: continuous mouse steering still works!
-    }
+    if (this.mode !== 'play' || this.paused || this.tacticalCam || this.gameOver || this.victory) return;
+    this.mouse.ask();
   }
 
   public setLabSpecies(sp: AlienSpeciesId): void {
@@ -5537,6 +5556,7 @@ export class XenocryptEngine {
     });
     this.canvas.addEventListener('wheel', this.handleWheel, { passive: false });
     window.addEventListener('blur', this.handleWindowBlur);
+    window.addEventListener('focus', this.handleWindowFocus);
     // The title theme starts with whatever the player touches first
     const wake = (e: Event): void => {
       // Keys made up by the controller do not count
@@ -5651,7 +5671,15 @@ export class XenocryptEngine {
     }
   };
 
+  private handleWindowFocus = (): void => {
+    this.focusedAt = performance.now();
+    this.hasLastPointer = false;
+    this.emitHud();
+  };
+
   private handleWindowBlur = (): void => {
+    // A key let go of in another window is never heard of here
+    this.keys.clear();
     this.leftMouseDown = false;
     this.rightMouseDown = false;
     this.sound.updatePlayerLaser(false, false, 1);
@@ -5661,6 +5689,7 @@ export class XenocryptEngine {
   public dispose(): void {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('blur', this.handleWindowBlur);
+    window.removeEventListener('focus', this.handleWindowFocus);
     window.removeEventListener('pagehide', this.handlePageHide);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     window.removeEventListener('resize', this.handleResize);
@@ -5762,6 +5791,8 @@ export class XenocryptEngine {
     if (this.director.active) {
       if (['Space', 'Enter', 'Escape'].includes(e.code)) {
         e.preventDefault();
+        // The browser frees the mouse on the same press, which is not to pause the game as well
+        if (e.code === 'Escape') this.escapeSpentAt = performance.now();
         if (!e.repeat) this.skipCinematic();
       }
       return;
@@ -5890,6 +5921,11 @@ export class XenocryptEngine {
       return;
     }
     if (this.mode !== 'play' || this.paused || this.gameOver || this.victory || this.director.active) return;
+    // The click that brings the window back to the front is not meant for the game: it must not place or sell anything
+    if (performance.now() - this.focusedAt < 200) {
+      if (this.settings.mouse.pointerLockOnClick) this.requestPointerLock();
+      return;
+    }
 
     if (e.button === 2) {
       if (this.tacticalCam) this.rightMouseDown = true;
@@ -6397,6 +6433,7 @@ export class XenocryptEngine {
     this.lastTime = now;
     this.wall += dt;
     this.pad.update(Math.min(0.1, rawDt));
+    this.tendMouse();
     if (this.recoilShake > this.shakeFelt + 0.03) this.pad.shake(this.recoilShake * 0.85);
     this.shakeFelt = this.recoilShake;
 
@@ -12703,7 +12740,7 @@ export class XenocryptEngine {
       })(),
       aimedTowerInfo,
       tacticalCam: this.tacticalCam,
-      pointerLocked: this.pointerLocked,
+      mouseAway: this.mouse.away,
       pad: padInHand(),
       paused: this.paused && !this.photo,
       runActive: this.hasActiveRun,
@@ -12830,6 +12867,7 @@ export class XenocryptEngine {
   }
 
   private emitHud(): void {
+    this.tendMouse();
     this.onHudUpdate(this.buildHudSnapshot());
   }
 }

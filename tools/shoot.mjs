@@ -24,6 +24,7 @@ node tools/shoot.mjs [options] [shot ...]
   --log            print warnings as they come, also those of the browser itself, such as hints about WebGL
   --store K=V      put a value in localStorage before the game starts (repeatable)
   --wait MS        settle time after deploying (default 1500)
+  --front          really in front instead of only thinking so: the browser then lets the page hold the mouse
   --hud            keep the HUD in the pictures (hidden by default)
   --trace FILE     write down what the browser does while the evals run (open it in chrome://tracing)
   --trace-from US  leave out of it whatever took less than this many microseconds (700)
@@ -71,7 +72,7 @@ function printProfile({ nodes, samples, timeDeltas }) {
 }
 
 const args = process.argv.slice(2);
-const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], before: [], store: [], wait: 1500, hud: false, log: false, profile: false, perf: false, trace: null, traceFrom: 700, bench: null, shots: [] };
+const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], before: [], store: [], wait: 1500, hud: false, front: false, log: false, profile: false, perf: false, trace: null, traceFrom: 700, bench: null, shots: [] };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--help' || a === '-h') {
@@ -88,6 +89,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--store') opt.store.push(args[++i]);
   else if (a === '--wait') opt.wait = Number(args[++i]);
   else if (a === '--hud') opt.hud = true;
+  else if (a === '--front') opt.front = true;
   else if (a === '--perf') opt.perf = true;
   else if (a === '--profile') opt.profile = true;
   else if (a === '--trace') opt.trace = args[++i];
@@ -288,7 +290,8 @@ try {
   if (opt.log) await send('Log.enable');
   for (const source of opt.before) await send('Page.addScriptToEvaluateOnNewDocument', { source });
   // Counts as looked at, or the page may stand still as soon as another window takes the stage
-  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  if (opt.front) await send('Page.bringToFront');
+  else await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   // The profile is kept, the saved game is not
   await send('Storage.clearDataForOrigin', { origin: new URL(opt.url).origin, storageTypes: 'local_storage,indexeddb' });
