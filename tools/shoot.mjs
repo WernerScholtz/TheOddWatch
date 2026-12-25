@@ -24,6 +24,7 @@ node tools/shoot.mjs [options] [shot ...]
   --wait MS        settle time after deploying (default 1500)
   --hud            keep the HUD in the pictures (hidden by default)
   --trace FILE     write down what the browser does while the evals run (open it in chrome://tracing)
+  --trace-from US  leave out of it whatever took less than this many microseconds (700)
   --perf           print FPS and render cost at every shot
   --bench NAME     lay out a prop library (src/world/props/library.ts) on the workbench and photograph every row
   --shots FILE     read shots from a file, one per line, # for comments
@@ -40,7 +41,7 @@ Other shots:
 `;
 
 const args = process.argv.slice(2);
-const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], store: [], wait: 1500, hud: false, perf: false, trace: null, bench: null, shots: [] };
+const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], store: [], wait: 1500, hud: false, perf: false, trace: null, traceFrom: 700, bench: null, shots: [] };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--help' || a === '-h') {
@@ -57,6 +58,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--hud') opt.hud = true;
   else if (a === '--perf') opt.perf = true;
   else if (a === '--trace') opt.trace = args[++i];
+  else if (a === '--trace-from') opt.traceFrom = Number(args[++i]);
   else if (a === '--bench') opt.bench = args[++i];
   else if (a === '--shots') opt.shots.push(...readFileSync(args[++i], 'utf8').split('\n').map((l) => l.replace(/(^|\s)#.*$/, '').trim()).filter(Boolean));
   else opt.shots.push(a);
@@ -234,7 +236,7 @@ try {
       else w?.resolve(d.result);
     } else if (d.method === 'Tracing.dataCollected') {
       // A few seconds of a game are millions of events: keep what took a while, names and marks
-      for (const e of d.params.value) if (e.ph === 'M' || (e.dur ?? 0) > 700 || e.cat?.includes('user_timing')) tracing.events.push(e);
+      for (const e of d.params.value) if (e.ph === 'M' || (e.dur ?? 0) > opt.traceFrom || e.cat?.includes('user_timing')) tracing.events.push(e);
     } else if (d.method === 'Tracing.tracingComplete') {
       tracing.done?.();
     } else if (d.method === 'Runtime.bindingCalled') {

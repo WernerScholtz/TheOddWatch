@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { giveShadowMap } from '../graphics/sectorLight';
 import { ArkShip } from './arkShip';
 import { Biscuit } from './biscuit';
 import { NightSky } from './nightSky';
@@ -9,6 +10,8 @@ import { NightSky } from './nightSky';
  */
 export class ExteriorSet {
   public readonly scene = new THREE.Scene();
+  /** Throws the shadows out here */
+  public readonly sun: THREE.DirectionalLight;
   private readonly trash: Array<{ dispose(): void }> = [];
   private readonly ark = new ArkShip();
   private sky!: NightSky;
@@ -23,7 +26,7 @@ export class ExteriorSet {
     const sun = new THREE.DirectionalLight(0xfff1e2, 4.4);
     sun.position.set(0.62, 0.62, 0.24).setLength(420);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(4096, 4096);
+    this.sun = sun;
     sun.shadow.normalBias = 0.35;
     sun.shadow.bias = -0.0004;
     const lens = sun.shadow.camera;
@@ -31,6 +34,7 @@ export class ExteriorSet {
     lens.right = lens.top = 250;
     lens.near = 80;
     lens.far = 760;
+    giveShadowMap(sun, 4096);
     // Blue light coming back up off the planet
     const bounce = new THREE.DirectionalLight(0x6f93b8, 0.6);
     bounce.position.set(-60, -200, 120);

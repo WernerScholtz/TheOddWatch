@@ -9,7 +9,8 @@
  * Nothing else may use the graphics card meanwhile. Options: map, wave (the last one), frames (1500), towers (26),
  * `sync` waits for the card after every frame, which tells what a frame costs but not how many there are a second;
  * `pin` (seconds) keeps Patch looking one way; `keep` returns the list of all frames; `before(E, X)` runs once the
- * fight stands, to switch something off. `probe`: { name: (E, X) => undo } stops the fight at every place and tells how much
+ * fight stands, to switch something off. `snaps`: [87] takes a picture of these frames. `hold`: [frame, seconds] draws one picture
+ * over and over for a profiler. `probe`: { name: (E, X) => undo } stops the fight at every place and tells how much
  * faster the very same picture is drawn with a thing switched off.
  */
 (() => {
@@ -71,7 +72,7 @@
 
   window.__frameRun = (async () => {
     Math.random = dice;
-    if (opt.map && E.activeSector.mapId !== opt.map) X.deployToMap(opt.map);
+    if (opt.map && (E.mode !== 'play' || E.activeSector.mapId !== opt.map)) X.deployToMap(opt.map);
     while (E.director.active || E.mode !== 'play') { if (E.director.active) E.skipCinematic(); await wait(50); }
     await wait(800);
     const loop = E.loop;
@@ -82,15 +83,18 @@
     const wave = opt.wave || E.activeSector.waves.length;
     X.sendWave(wave);
     opt.before?.(E, X);
+    // Lamps that pulse and signs that blink start at the same moment too
+    E.elapsed = E.wall = 100;
     let clock = E.lastTime;
     const gl = E.renderer.getContext();
     const px = new Uint8Array(4);
     const one = [], js = [], gaps = [], calls = [], tris = [], render = [], sim = [], heads = [];
     let shown = performance.now();
     const probes = {};
-    const guns = ['shotgun', 'rifle', 'laser', 'frost', 'nova', 'pistol'].filter((g) => { try { return E.isWeaponUnlocked(g); } catch { return false; } });
+    const guns = ['shotgun', 'plasma', 'laser', 'cryo', 'singularity', 'pistol'].filter((g) => { try { return E.isWeaponUnlocked(g); } catch { return false; } });
     for (let f = -opt.warm; f < opt.frames; f++) {
       await new Promise((r) => raf(r));
+      window.__frameNo = f;
       const t0 = performance.now();
       if (f > 0) gaps[f - 1] = t0 - shown;
       const t = (f + opt.warm) / 60;
@@ -118,6 +122,13 @@
         render.push(E.perfRenderMs); sim.push(E.perfSimMs); heads.push(E.aliens.length);
       }
       shown = t0;
+      if (opt.snaps?.includes(f)) { await window.__shootAsk({ snap: `${opt.map}_${f}` }); shown = performance.now(); }
+      if (opt.hold?.[0] === f) {
+        // The same picture over and over, for a look from outside with a profiler of the system
+        console.warn('holding');
+        for (const until = performance.now() + opt.hold[1] * 1000; performance.now() < until; ) { await new Promise((r) => raf(r)); E.renderFrame(); }
+        return 'held';
+      }
       if (opt.probe && f >= 0 && (f + opt.warm) % 240 === 150) {
         // What the graphics card itself says it worked on this picture. Without a pause between them, or it slows down
         const card = async () => {
@@ -142,13 +153,13 @@
         };
         const time = () => {
           const l = [];
-          for (let i = 0; i < 9; i++) {
+          for (let i = 0; i < 21; i++) {
             const a = performance.now();
             E.renderFrame();
             gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
             l.push(performance.now() - a);
           }
-          return l.slice(2).sort((a, b) => a - b)[2];
+          return l.slice(3).sort((a, b) => a - b)[7];
         };
         const full = time();
         const fullCard = await card();

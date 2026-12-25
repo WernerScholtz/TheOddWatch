@@ -148,6 +148,7 @@ export function buildSectorLamps(
 
   const field = bakeLights(sector, terrain, own.rooms, lights, own.lanterns !== undefined);
   track.tex(field.texture);
+  track.tex(field.way);
 
   // ---------------------------------------------------------------- draw
   const lensMat = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -215,6 +216,7 @@ export function buildSectorLamps(
     overhead,
     bind: () => {
       sectorLight.uSlMap.value = field.texture;
+      sectorLight.uSlWay.value = field.way;
       sectorLight.uSlRange.value.copy(field.range);
       sectorLight.uSlSize.value.set(terrain.halfW * 2, terrain.halfD * 2);
       sectorLight.uSlFront.value.set(0, 0, 1e5, 1e5);

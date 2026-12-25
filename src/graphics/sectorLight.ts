@@ -16,6 +16,10 @@ import * as THREE from 'three';
  */
 export const sectorLight = {
   uSlMap: { value: null as THREE.Texture | null },
+  /** Where that light comes from: lamps in the lower half of the layers, beacons or lanterns in the upper */
+  uSlWay: { value: null as THREE.Texture | null },
+  /** Depth seen from the one light that throws shadows, see `giveShadowMap` */
+  uSlShadow: { value: null as THREE.Texture | null },
   uSlSize: { value: new THREE.Vector2(1, 1) },
   /** Bottom of the grid, and one over its height */
   uSlRange: { value: new THREE.Vector2(0, 1) },
@@ -45,18 +49,47 @@ float slLit( vec3 p ) {
 `;
 
 const FRAGMENT_PARS = `
+#define SL_LIT
 varying vec3 vSlPos;
 uniform highp sampler3D uSlMap;
+uniform highp sampler3D uSlWay;
+uniform highp sampler2DShadow uSlShadow;
 uniform vec2 uSlSize;
 uniform vec2 uSlRange;
 uniform float uSlPower;
 uniform vec3 uSlAlarm;
 ${LANTERNS}
+/**
+ * Three by three soft shadow steps, each blended with its neighbours: four looks with the filter of the graphics card
+ * give exactly what sixteen without it do
+ */
+float slShadow( float bias, float strength, vec4 at ) {
+  vec3 p = at.xyz / at.w;
+  p.z += bias;
+  if ( any( lessThan( p.xy, vec2( 0.0 ) ) ) || any( greaterThan( p, vec3( 1.0 ) ) ) ) return 1.0;
+  vec2 size = vec2( textureSize( uSlShadow, 0 ) );
+  vec2 q = p.xy * size + 0.5;
+  vec2 f = fract( q );
+  vec2 base = floor( q ) - 0.5;
+  vec4 near = vec4( 2.0 - f, 1.0 + f );
+  vec4 from = vec4( base - 1.0 + 1.0 / near.xy, base + 1.0 + f / near.zw ) / size.xyxy;
+  float lit = near.x * near.y * texture( uSlShadow, vec3( from.xy, p.z ) )
+    + near.z * near.y * texture( uSlShadow, vec3( from.zy, p.z ) )
+    + near.x * near.w * texture( uSlShadow, vec3( from.xw, p.z ) )
+    + near.z * near.w * texture( uSlShadow, vec3( from.zw, p.z ) );
+  return mix( 1.0, lit / 9.0, strength );
+}
+vec3 slCell( vec3 p ) { return vec3( p.x / uSlSize.x + 0.5, p.z / uSlSize.y + 0.5, ( p.y - uSlRange.x ) * uSlRange.y ); }
+/** Light at a point in the air */
 vec3 slSample( vec3 p ) {
-  vec4 s = texture( uSlMap, vec3( p.x / uSlSize.x + 0.5, p.z / uSlSize.y + 0.5, ( p.y - uSlRange.x ) * uSlRange.y ) );
+  vec4 s = texture( uSlMap, slCell( p ) );
   return s.rgb * uSlPower + s.a * uSlAlarm * slLit( p );
 }
-float slLevel( vec3 p ) { return dot( slSample( p ), vec3( 0.333 ) ); }
+/** A direction out of the grid, up to 1.8 long. part: 0 for the lamps, 0.5 for beacons and lanterns */
+vec3 slWay( vec3 cell, float part ) {
+  float rim = 1.0 / float( textureSize( uSlWay, 0 ).z );
+  return ( texture( uSlWay, vec3( cell.xy, clamp( cell.z * 0.5, rim * 0.5, 0.5 - rim * 0.5 ) + part ) ).xyz * 2.0 - 1.0 ) * 1.8;
+}
 `;
 
 const FRAGMENT_LIGHT = `
@@ -65,14 +98,17 @@ vec3 slAmbient = vec3( 0.0 );
 {
   vec3 slN = ( vec4( geometryNormal, 0.0 ) * viewMatrix ).xyz;
   vec3 slP = vSlPos + vec3( slN.x * 0.75, slN.y * 0.5, slN.z * 0.75 );
-  vec3 slL = slSample( slP );
-  float slLum = dot( slL, vec3( 0.333 ) );
-  vec3 slG = vec3(
-    slLevel( slP + vec3( 1.1, 0.0, 0.0 ) ) - slLevel( slP - vec3( 1.1, 0.0, 0.0 ) ),
-    slLevel( slP + vec3( 0.0, 1.5, 0.0 ) ) - slLevel( slP - vec3( 0.0, 1.5, 0.0 ) ),
-    slLevel( slP + vec3( 0.0, 0.0, 1.1 ) ) - slLevel( slP - vec3( 0.0, 0.0, 1.1 ) )
-  ) / ( slLum + 0.03 ) * 1.6;
-  slG /= max( 1.0, length( slG ) / 1.8 );
+  vec3 slAt = slCell( slP );
+  vec4 slRaw = texture( uSlMap, slAt );
+  vec3 slL = slRaw.rgb * uSlPower;
+  vec3 slG = slWay( slAt, 0.0 );
+  if ( slRaw.a > 0.0 && uSlAlarm.r + uSlAlarm.g + uSlAlarm.b > 0.0 ) {
+    vec3 more = slRaw.a * uSlAlarm * slLit( slP );
+    float a = dot( slL, vec3( 0.333 ) ) + 0.03;
+    float b = dot( more, vec3( 0.333 ) );
+    slG = ( slG * a + slWay( slAt, 0.5 ) * b ) / ( a + b );
+    slL += more;
+  }
   // Above the grid only spill arrives
   float slHigh = smoothstep( 0.0, 9.0, vSlPos.y - uSlRange.x - 1.0 / uSlRange.y );
   vec3 slDir = normalize( vec3( slG.x, 0.5 + slG.y, slG.z ) );
@@ -100,15 +136,31 @@ export function injectSectorLight(shader: Shader): void {
 
 /**
  * A light that does not reach a pixel, is off or stands behind the surface adds nothing, but the library works out its
- * whole reflection all the same, for nine lamps in every pixel. Asking first gives the same picture for a third less.
+ * whole reflection all the same, for nine lamps in every pixel. Asking first gives the same picture for a third less,
+ * and a lamp is asked before anything at all is worked out about it.
  */
 function leanLights(): void {
+  const must = (from: string, to: string): void => {
+    const before = THREE.ShaderChunk.lights_fragment_begin;
+    THREE.ShaderChunk.lights_fragment_begin = before.replaceAll(from, to);
+    if (before === THREE.ShaderChunk.lights_fragment_begin) console.error(`Lighting: the library no longer has "${from}"`);
+  };
   const add = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
   const faces = 'lampFaces( directLight.direction, geometryNormal, geometryClearcoatNormal )';
-  const chunk = THREE.ShaderChunk.lights_fragment_begin;
-  THREE.ShaderChunk.lights_fragment_begin = chunk
-    .replaceAll(add, `if ( directLight.visible && ${faces} ) { ${add} }`)
-    .replaceAll('( directLight.visible && receiveShadow )', `( directLight.visible && receiveShadow && ${faces} )`);
+  must(add, `if ( directLight.visible && ${faces} ) { ${add} }`);
+  must('( directLight.visible && receiveShadow )', `( directLight.visible && receiveShadow && ${faces} )`);
+  const info = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
+  must(info, `directLight.visible = false;
+		if ( lampReaches( pointLight.position - geometryPosition, pointLight.distance, geometryNormal, geometryClearcoatNormal ) ) { ${info} }`);
+  const sun =
+    'getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] )';
+  must(sun, `
+#ifdef SL_LIT
+slShadow( directionalLightShadow.shadowBias, directionalLightShadow.shadowIntensity, vDirectionalShadowCoord[ i ] )
+#else
+${sun}
+#endif
+`);
   THREE.ShaderChunk.lights_pars_begin += `
 bool lampFaces( const in vec3 l, const in vec3 n, const in vec3 coat ) {
   #ifdef USE_CLEARCOAT
@@ -117,7 +169,27 @@ bool lampFaces( const in vec3 l, const in vec3 n, const in vec3 coat ) {
     return dot( n, l ) > 0.0;
   #endif
 }
+bool lampReaches( const in vec3 l, const in float reach, const in vec3 n, const in vec3 coat ) {
+  return ( reach == 0.0 || dot( l, l ) < reach * reach ) && lampFaces( l, n, coat );
+}
 `;
+}
+
+/**
+ * Shadows of a directional light as a depth texture the graphics card compares and blends by itself. Every light that
+ * throws shadows on lit materials needs one: hand its `depthTexture` to `sectorLight.uSlShadow` before drawing. Set the
+ * camera of the shadow first, it is only read here.
+ */
+export function giveShadowMap(light: THREE.DirectionalLight, size: number): void {
+  const { shadow } = light;
+  shadow.map?.dispose();
+  shadow.mapSize.set(size, size);
+  const depth = new THREE.DepthTexture(size, size);
+  depth.compareFunction = THREE.LessEqualCompare;
+  depth.minFilter = depth.magFilter = THREE.LinearFilter;
+  shadow.map = new THREE.WebGLRenderTarget(size, size, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: depth });
+  // The library does this when it makes the map itself
+  shadow.camera.updateProjectionMatrix();
 }
 
 let installed = false;
@@ -129,6 +201,9 @@ export function installSectorLighting(): void {
   const dark = new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1);
   dark.needsUpdate = true;
   sectorLight.uSlMap.value = dark;
+  const nowhere = new THREE.Data3DTexture(new Uint8Array([128, 128, 128, 255, 128, 128, 128, 255]), 1, 1, 2);
+  nowhere.needsUpdate = true;
+  sectorLight.uSlWay.value = nowhere;
 
   THREE.Material.prototype.onBeforeCompile = function sectorLit(this: THREE.Material, shader) {
     if ((this as THREE.MeshStandardMaterial).isMeshStandardMaterial) injectSectorLight(shader);

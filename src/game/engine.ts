@@ -169,7 +169,7 @@ import { photographArsenal, photographCrew } from '../graphics/iconStudio';
 import { AirPass } from '../graphics/airPass';
 import { GlowPass } from '../graphics/glowPass';
 import { CinematicPass } from '../graphics/cinematicPass';
-import { installSectorLighting, sectorLight } from '../graphics/sectorLight';
+import { giveShadowMap, installSectorLighting, sectorLight } from '../graphics/sectorLight';
 import type { PatchGround } from '../entities/patchGait';
 import { moodOf } from '../world/dressing';
 import { MOBILE_AT } from './maps/nest';
@@ -727,7 +727,6 @@ export class XenocryptEngine {
     const keyDir = new THREE.DirectionalLight(0xd8f0ff, 2.15);
     keyDir.position.set(22, 46, 30);
     keyDir.castShadow = true;
-    keyDir.shadow.mapSize.set(2048, 2048);
     keyDir.shadow.camera.near = 2;
     keyDir.shadow.camera.far = 190;
     keyDir.shadow.camera.left = -64;
@@ -735,6 +734,7 @@ export class XenocryptEngine {
     keyDir.shadow.camera.top = 64;
     keyDir.shadow.camera.bottom = -64;
     keyDir.shadow.bias = -0.0005;
+    giveShadowMap(keyDir, 2048);
     this.keyDirLight = keyDir;
     this.scene.add(keyDir);
     this.scene.add(keyDir.target);
@@ -3468,11 +3468,7 @@ export class XenocryptEngine {
       this.keyDirLight.castShadow = enabled && this.mode !== 'lab';
       if (enabled) {
         const size = s.graphics.shadows === 'high' ? 2048 : 1024;
-        if (this.keyDirLight.shadow.mapSize.x !== size || this.keyDirLight.shadow.mapSize.y !== size) {
-          this.keyDirLight.shadow.map?.dispose();
-          this.keyDirLight.shadow.map = null;
-          this.keyDirLight.shadow.mapSize.set(size, size);
-        }
+        if (this.keyDirLight.shadow.mapSize.x !== size) giveShadowMap(this.keyDirLight, size);
       }
       this.renderer.shadowMap.needsUpdate = true;
     }
@@ -6646,6 +6642,7 @@ export class XenocryptEngine {
       const outside = (this.director.exterior || this.companyOutside) && this.exterior !== null;
       if (outside) this.exterior!.update(this.elapsed);
       this.renderPass.scene = outside ? this.exterior!.scene : this.scene;
+      sectorLight.uSlShadow.value = (outside ? this.exterior!.sun : this.keyDirLight).shadow.map?.depthTexture ?? null;
       if (this.airPass) {
         const g = this.settings.graphics;
         // The light grid belongs to the dungeon, and from overhead haze only hides it

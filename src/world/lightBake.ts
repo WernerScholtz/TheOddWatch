@@ -26,6 +26,8 @@ export interface BakedLight {
 /** The lamps of one sector as light in the air: x and z over the floor plan, y in layers */
 export interface LightField {
   texture: THREE.Data3DTexture;
+  /** Where the light at every point comes from (`directions`) */
+  way: THREE.Data3DTexture;
   /** Height of the lowest layer, and one over the height from there to the end of the highest */
   range: THREE.Vector2;
 }
@@ -248,7 +250,69 @@ export function bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fit
   texture.minFilter = THREE.LinearFilter;
   texture.unpackAlignment = 1;
   texture.needsUpdate = true;
-  return { texture, range: new THREE.Vector2(y0 - LAYER / 2, 1 / (n * LAYER)) };
+  return { texture, way: directions(data, w, h, n, step), range: new THREE.Vector2(y0 - LAYER / 2, 1 / (n * LAYER)) };
+}
+
+/** Longest direction a texel can hold, see `slWay` in graphics/sectorLight.ts */
+const LONGEST = 1.8;
+
+/**
+ * Where the light gets brighter, and how fast against how bright it is: that is where it seems to come from. Worked out
+ * here once instead of with six looks into the grid for every pixel of every picture. The lower half of the layers is
+ * for the lamps, the upper half for the beacons or lanterns.
+ */
+function directions(data: Float32Array, w: number, h: number, n: number, step: number): THREE.Data3DTexture {
+  const plane = w * h;
+  const levels = [new Float32Array(plane * n), new Float32Array(plane * n)];
+  for (let i = 0; i < plane * n; i++) {
+    levels[0][i] = (Math.min(60, data[i * 4]) + Math.min(60, data[i * 4 + 1]) + Math.min(60, data[i * 4 + 2])) / 3;
+    levels[1][i] = Math.min(60, data[i * 4 + 3]) / 3;
+  }
+  const out = new Uint8Array(plane * n * 2 * 4);
+  // How far to either side is looked, in cells
+  const across = 1.1 / step;
+  const up = 1.5 / LAYER;
+  for (let half = 0; half < 2; half++) {
+    const L = levels[half];
+    const slope = (i: number, at: number, len: number, stride: number, reach: number): number => {
+      const look = (to: number): number => {
+        const q = Math.min(len - 1, Math.max(0, to));
+        const a = Math.floor(q);
+        const b = Math.min(len - 1, a + 1);
+        const la = L[i + (a - at) * stride];
+        return la + (L[i + (b - at) * stride] - la) * (q - a);
+      };
+      return look(at + reach) - look(at - reach);
+    };
+    for (let k = 0; k < n; k++) {
+      for (let r = 0; r < h; r++) {
+        for (let c = 0; c < w; c++) {
+          const i = k * plane + r * w + c;
+          const o = (half * plane * n + i) * 4;
+          const s = 1.6 / (L[i] + 0.03);
+          let x = slope(i, c, w, 1, across) * s;
+          let y = slope(i, k, n, plane, up) * s;
+          let z = slope(i, r, h, w, across) * s;
+          const m = 127.5 / Math.max(LONGEST, Math.hypot(x, y, z));
+          x *= m;
+          y *= m;
+          z *= m;
+          out[o] = Math.round(127.5 + x);
+          out[o + 1] = Math.round(127.5 + y);
+          out[o + 2] = Math.round(127.5 + z);
+          out[o + 3] = 255;
+        }
+      }
+    }
+  }
+  const texture = new THREE.Data3DTexture(out, w, h, n * 2);
+  texture.format = THREE.RGBAFormat;
+  texture.type = THREE.UnsignedByteType;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 /** Share of the light on the deck that comes back up from it */
