@@ -49,6 +49,7 @@ import { samples as loads } from './loads';
 import { samples as lostStreet } from './lostStreet';
 import { samples as showdeck } from './showdeck';
 import { samples as harbour } from './harbour';
+import { samples as littleOnes } from './littleOnes';
 import { samples as swallowed } from './swallowed';
 import { samples as tender } from './tender';
 import { samples as underKeel } from './underKeel';
@@ -122,6 +123,7 @@ export const LIBRARIES: Record<string, Library> = {
   loft: { samples: loft },
   showdeck: { samples: showdeck },
   harbour: { samples: harbour },
+  'little-ones': { samples: littleOnes },
   swallowed: { samples: swallowed },
   tender: { samples: tender },
   'under-keel': { samples: underKeel },

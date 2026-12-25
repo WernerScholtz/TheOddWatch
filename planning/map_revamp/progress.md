@@ -255,3 +255,12 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - **The far light**: across the sea stands another lighthouse, and it shows every six seconds. Solaris has been counting. They made it.
 - **Four painted stones** by the hunters: queens, harp, a very large mouth with people and an umbrella coming out of it, and everybody waving. Walks-After explains them to Solaris (`lowtide_stones`).
 - Three backs of something large go round in the bay, one big and two small. Shells as large as sheds, flowers that are animals.
+
+## The Nursery, second visit
+
+- It was one colour from top to bottom, and the shaft in the middle was only honey. Everything new is in `src/world/props/littleOnes.ts` (`--bench little-ones`), placed by `shaft` and `school` in `src/world/dressing/cradle.ts`.
+- **Towers of cradles** stand in the honey from the bottom to the roof (`combTower`), every cradle made up with something else. **The washing** hangs between them: blankets of deck four, single socks, and rompers with six sleeves. **Night lights** in jars, in the colour each of them asked for.
+- **Somebody who has not stopped growing** lies in a cradle seven metres long, is rocked all the same, and wears a night cap.
+- **A mobile fifteen metres across** turns over the First Mother and over the one empty cradle: bicycles, parasols, a tuba, moons and stars.
+- **Lessons**: slabs of wax with drawings. On the first, right at the top, Patch is the monster that comes for those who do not tidy up. On the last, by the door of her hall, somebody small has drawn him with a heart. This belongs together with the twenty-six drawings of class 4b inside the Guest.
+- `tube` of a `Model` makes five segments for every point unless `segments` or `corner` is given: count before using it a thousand times.

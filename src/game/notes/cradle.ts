@@ -60,4 +60,30 @@ THEY HAVE BEEN DARNED.
 
 I AM NOT TAKING THEM BACK.`,
   },
+  {
+    id: 'cradle_teeth',
+    kind: 'sticky',
+    title: 'Note beside a drawing on a slab of wax',
+    from: 'PATCH',
+    when: 'Today',
+    body: `SOMEBODY HERE HAS DRAWN ME.
+
+THE MOP IS CORRECT. THE BUCKET IS MISSING. I DO NOT HAVE TEETH.
+
+I THINK I AM WHAT COMES IF THEY DO NOT TIDY UP.
+
+I HAVE THOUGHT ABOUT IT. THAT IS FAIR.`,
+  },
+  {
+    id: 'cradle_heart',
+    kind: 'sticky',
+    title: 'Note beside another drawing, much further down',
+    from: 'PATCH',
+    when: 'Today',
+    body: `THIS ONE IS ALSO OF ME. NO TEETH THIS TIME.
+
+THERE IS A HEART ON IT. OR A BUCKET. IT IS HARD TO TELL WITH CLAWS.
+
+I AM GOING TO SAY THAT IT IS A BUCKET, SO THAT I CAN GO ON WORKING.`,
+  },
 ];

@@ -333,6 +333,8 @@ const TALK: Record<MissionId, Talk> = {
       [
         ['solaris', 'Nobody has woken up. One of them turned over.'],
         ['patch', 'I tucked it in again.', 'happy'],
+        ['patch', 'There are drawings on the wall, Solaris. One of them is me. I have a great many teeth.', 'idle'],
+        ['solaris', 'All sorts of people tell their children about you, Patch. It seems to depend on who is telling it.'],
       ],
       [
         ['patch', 'Crumb has stopped humming. He is listening.', 'idle'],
