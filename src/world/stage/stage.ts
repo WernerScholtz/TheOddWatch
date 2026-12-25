@@ -397,8 +397,8 @@ export class Stage {
   private readonly pendingActors: Array<{ model: Model; m: THREE.Matrix4; update: Actor['update']; over: boolean; name?: string }> = [];
   /** Things the game itself moves about, by name; there once the stage is finished */
   readonly puppets = new Map<string, THREE.Group>();
-  /** Places on the open floor that want to be seen: no scene is put over them */
-  readonly keepSeen: Array<{ x: number; z: number; r: number }> = [];
+  /** Places on the open floor that want to be seen: no scene is put over them. `high`: nor a lamp hung in front of what is up there */
+  readonly keepSeen: Array<{ x: number; z: number; r: number; high?: boolean }> = [];
   /** Where the others stand when there is a party, and which way they look */
   readonly guests: Array<{ x: number; y: number; z: number; yaw: number }> = [];
   /** The camera nobody ordered, if the map has one */

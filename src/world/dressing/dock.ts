@@ -4,17 +4,23 @@ import { LIVERY, bollard, cableDrum, cargoNet, carton, container, containerHome,
 import { cagedLadder, conveyor, conveyorBend, craneRail, gantryBridge, gantryCab, gantryLeg, gantryTrolley, girderHeight, hookBlock, jibCrane, platformScale, riggingRack, spreader } from '../props/freightCranes';
 import { bayNumber, bunting, clockingIn, dockDoor, dockLeveller, firePoint, foremanBooth, gangway, hoseReel, keepClear, keyCabinet, loadingLamp, noticeBoard, shuttleNose, shuttleSide, tripodLamp } from '../props/freightDock';
 import { duchess, flatTrailer, forklift, gasTrolley, handTruck, luggageBarrow, magsCard, palletJack, tarpaulin } from '../props/freightVehicles';
+import { BOARD, type FlapLine, askingRope, boxPlace, canoe, caseFrame, checkIn, confetti, departures, flagTable, flapLine, fourPoster, grandPiano, heapBlock, longClock, plushGiraffe, queuePlate, signalLine, streamers, tooLargeSign } from '../props/embarkation';
+import { gramophone, rowingBoat } from '../props/garden';
 import { pottedPlant } from '../props/gardenGrowing';
+import { swanBoat } from '../props/hillLife';
+import { teddyBear } from '../props/hiveNests';
+import { bicycle } from '../props/streetFurniture';
+import { tuba } from '../props/band';
 import { armchair, bookcase, crewBed, floorLamp, rug, sideTable, sofa, wallShelf } from '../props/home';
 import { bottle } from '../props/homeKitchen';
 import { bowlingLane } from '../props/markingsPlay';
 import { forkliftSkid, waterPuddle } from '../props/markingsWear';
 import { archiveShelves, companyCamera, companyLamp, metalDesk, officeFiling, forgottenCamera } from '../props/office';
-import { label, mopAndBucket, polishTin } from '../props/patch';
+import { label, mopAndBucket, polishTin, wetFloorSign } from '../props/patch';
 import { bowlingGear, crewMug, paperRocket } from '../props/people';
 import { scrapAnimal } from '../props/scrapAnimals';
 import { depthMarks, dockArm, fender, tender, trenchLamp } from '../props/tender';
-import { deckChair } from '../props/foundry';
+import { deckChair, engineersBath } from '../props/foundry';
 import { bulbString, lanternString } from '../props/streetOverhead';
 import type { Spot, Stage } from '../stage/stage';
 import { sectorGridToWorld } from '../../game/sectors';
@@ -254,6 +260,67 @@ function bays(stage: Stage): void {
   for (const x of [-11, 0, 11]) row.light(x, 2.6, 1.4, 0xffc080, 1.4, 7);
 }
 
+/** The day everybody came aboard: the board, the flags, the hours on the floor, three desks, and what was too large */
+function embarked(stage: Stage): void {
+  const up = { solid: false, over: true } as const;
+  // Over the top of the stairs, so that it is the first thing anybody reads. The lower line knows more than Solaris.
+  stage.spot(19.3, 14.55, -90, (s) => {
+    const foot = 8.5;
+    s.put(departures(3.9), 0, 0, 0, { ...up, abs: foot });
+    const before = s.world(0, 0, 8);
+    stage.keepSeen.push({ x: before.x, z: before.z, r: 9, high: true });
+    const turn = (k: FlapLine, y: number, shown: (t: number, alert: number) => boolean): void => {
+      let open = -1;
+      s.actor(flapLine(k), 0, 0.27, 0, (o, t, dt, view) => {
+        const want = shown(t, view.alert) ? 1 : 0;
+        open = open < 0 ? want : open + Math.max(-dt * 3, Math.min(dt * 3, want - open));
+        // The one that goes is out of the way before the next one falls
+        const k = Math.max(0, open * 2 - 1);
+        o.visible = k > 0.01;
+        o.scale.y = Math.max(0.01, k);
+      }, { ...up, abs: foot + y });
+    };
+    turn('calm', BOARD.arrivals, (_t, a) => a < 0.5);
+    turn('alarm', BOARD.arrivals, (_t, a) => a >= 0.5);
+    for (const i of [0, 1, 2] as const) turn(`puffin${i}`, BOARD.puffin, (t) => Math.floor(t / 7) % 3 === i);
+  });
+  // Mags hung them. They were meant to say something else.
+  for (const [c, r, words, len, size] of [
+    [27.4, 13.9, 'MIND THE STEP', 38, 1.7], [39.4, 13.7, 'ONE CASE EACH', 38, 1.7], [66.2, 17.4, 'TOMAS OWES ME TEN', 45, 1.7], [73.4, 18.4, 'I MEAN IT TOMAS', 31, 1.5],
+    [86.8, 16.6, 'SEE YOU THERE', 37, 1.7], [101, 16.8, 'WIPE YOUR FEET', 38, 1.7],
+  ] as const) stage.spot(c, r, -90).put(signalLine(words, len, 2, size), 0, 0, 0, { ...up, abs: 13.4 });
+  for (const [i, [c, r, y]] of ([[24.4, 11.4, 14], [30.6, 9.4, 14.6], [33.4, 17.6, 14.4], [36.8, 10.2, 14.8], [41.8, 16.4, 14], [22.2, 16.8, 13.4], [57, 20.2, 12.3], [57, 23.4, 12.3], [62.4, 21.6, 14.8], [70.2, 17.6, 14.4], [64.6, 28.6, 13], [84.6, 17.8, 14.4], [90.6, 11.2, 14.8]] as const).entries()) stage.spot(c, r, i * 50).put(streamers(16, 5.4, i % 5), 0, 0, 0, { ...up, abs: y });
+  // Nine hours, from the hatch to the desks
+  for (const [k, c, r, a] of [[0, 107.6, 19.4, -96], [1, 87, 19.7, -84], [2, 77, 18.7, -92], [3, 64.4, 22.8, -88], [4, 46.6, 16.4, -70], [5, 37.2, 18.7, -86]] as const) {
+    const p = stage.spot(c, r, 0).lay(queuePlate(k), 0, 0, 5.8, a).world(0, 0, 0);
+    stage.keepSeen.push({ x: p.x, z: p.z, r: 3 });
+  }
+  for (const [k, c, r, a] of [[0, 71, 22.6, 62], [1, 61.2, 20.4, 4], [2, 99.8, 13.6, 78], [3, 84.4, 16.8, 96], [4, 35, 8.7, 2]] as const) stage.spot(c, r, 0).lay(boxPlace(k), 0, 0, 6.2, a);
+  for (const [i, [c, r, w]] of ([[24.2, 11.2, 5], [30.4, 9.2, 5.6], [33.6, 18.2, 6], [36.6, 9.6, 4.6], [42, 16.6, 5], [57, 22.2, 6.4], [62.4, 21.8, 5], [70, 18, 5.4], [64.6, 28.4, 5.6], [84.6, 18.4, 5], [90.4, 11.6, 5.8], [17.4, 14.6, 5]] as const).entries()) stage.spot(c, r, i * 77).lay(confetti(i % 3), 0, 0, w);
+  stage.spot(25.6, 11.4, 0).put(wetFloorSign(2), 0, 0, -30).put(label('IT IS STILL COMING DOWN. I GAVE UP IN YEAR 40. PATCH', 0.5, 0), 0, 0.22, -30, { y: 0.44, tip: -14, solid: false });
+  for (const [k, c, r] of [[0, 26, 8.6], [1, 28.6, 7.2], [2, 31.4, 6.4]] as const) stage.wall(c, r, 3.2, (w) => {
+    w.put(checkIn(k), 0, 1.6);
+    if (k === 1) w.put(caseFrame(), 2.1, 2.5, -14, { solid: false });
+    if (k === 2) w.put(label('CLOSED. NO QUESTIONS SO FAR. PATCH', 0.5, 2), -0.6, 1.94, 0, { y: 0.62, solid: false });
+  });
+  stage.wall(32.8, 21.5, 2, (w) => w.put(flagTable(), 0, 0.34, 0, { y: 0.72, solid: false }).note('dock_flags', 1.15, 0.38, { wall: true, y: 1.5 }).light(0, 3, 1.5, 0xffd8a8, 1.4, 5));
+
+  // What did not fit in the frame
+  stage.wall(90.4, 8.9, 9, (w) => {
+    const loose = { solid: false } as const;
+    w.put(heapBlock(9.6, 3.5), 0, 0.2);
+    w.put(woodenCrate(1.9, 1.5, 1.3, 'Too large'), -0.8, 1.1, 3, loose).put(woodenCrate(1.7, 1.4, 1.3, 'Sent on'), 1.3, 1, -4, loose).put(woodenCrate(1.2, 0.9, 1, ''), 1.1, 1, 14, { ...loose, y: 1.4 });
+    w.put(plushGiraffe(), -0.9, 1.1, 24, { ...loose, y: 1.5 }).put(fourPoster(), -3.4, 1.4, 8, loose).put(bicycle(0, 0x35586a), -3.4, 0.9, 12, { ...loose, y: 2.16 });
+    w.put(canoe(), 3.1, 0.62, 0, { ...loose, y: 2.32, roll: 81 }).put(longClock(), 4.1, 1, -14, { ...loose, roll: -4 }).put(swanBoat(), 1.5, 1.2, 18, { ...loose, y: 2.42, roll: 6 });
+    w.put(grandPiano(), 2.2, 2.5, -16, loose).put(tuba(), 2.4, 2.2, 40, { ...loose, y: 0.98 }).put(gramophone(), 1.8, 1.8, -24, { ...loose, y: 0.98 });
+    w.put(engineersBath(), -2.1, 2.9, 12, loose).put(pottedPlant('palm', 0.36, 0x7a4a2c, 2), -2.3, 2.9, 0, { ...loose, y: 0.26, scale: 1.5 }).put(teddyBear(0x6a4a30, 3), 0.3, 2.7, 6, { ...loose, scale: 4 });
+    w.put(rowingBoat(), -4.8, 0.6, 90, { ...loose, y: 2, tip: 0, roll: 74 });
+    w.put(askingRope([[-5.4, 1.2], [-4.6, 3.4], [-2.2, 4.3], [0.6, 4.5], [3.2, 4.2], [5, 3], [5.4, 1.2]]), 0, 0, 0, loose).put(tooLargeSign(), -0.6, 4.9, 6, loose);
+    w.note('dock_large', 0.7, 4.9, { y: 0.03 });
+    w.light(-2.6, 3.4, 4.2, 0xffd0a0, 3, 8, [0, -0.5, -1]).light(2.4, 3.4, 4.2, 0xffd0a0, 3, 8, [0, -0.5, -1]).light(-0.4, 6.6, 3.4, 0xffd8b0, 2.4, 8, [0, -0.6, -1]);
+  });
+}
+
 /** Side berth: the Swallow came in, hung out the bunting and never undocked */
 function berth(stage: Stage): void {
   stage.wall(60.8, 32.4, 8.4, (w) => {
@@ -293,7 +360,7 @@ function ends(stage: Stage): void {
 
 function lamps(stage: Stage): void {
   const sodium = 0xffa850;
-  for (const [i, [c, r]] of [[24.6, 13.8], [33, 9], [33, 18.6], [41.4, 14.6], [47, 16.6], [52.6, 21], [63, 22.6], [70.6, 20.4], [66, 11.4], [58.6, 11.4], [77.6, 18], [84, 15], [94, 11], [94, 21.8], [103.6, 17], [109.6, 19.6], [16.6, 15], [8, 10.8], [8, 19.2]].entries()) {
+  for (const [i, [c, r]] of [[24.6, 13.8], [33, 9], [33, 18.6], [41.4, 14.6], [47, 16.6], [52.6, 21], [63, 22.6], [70.6, 20.4], [66, 11.4], [58.6, 11.4], [77.6, 18], [84, 15], [94, 11], [94, 21.8], [103.6, 17], [109.6, 19.6], [15.6, 12.4], [8, 10.8], [8, 19.2]].entries()) {
     const s = stage.spot(c, r, (c * 40) % 90);
     // One in three is a cold replacement: Patch ran out of the orange ones in year 90
     const cold = i % 3 === 1;
@@ -349,6 +416,7 @@ export const dock: Dressing = {
     upstairsWindows(stage, UP, 0.34);
     crane(stage);
     bays(stage);
+    embarked(stage);
     berth(stage);
     ends(stage);
     lamps(stage);

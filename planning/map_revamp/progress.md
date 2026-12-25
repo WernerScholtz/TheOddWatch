@@ -272,3 +272,12 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - **The eight ships called Aegis before this one** hang over the upper gallery in the order in which they sailed, with a board each, and a ninth hook that is empty.
 - **Eight new constellations** in brass in the floor of the lower gallery, because by year 9 the old ones had come apart. Three notes (`horseshoe_ships`, `horseshoe_sky`, `horseshoe_chart`).
 - A decal wins against anything less than about 1 cm above it: brass on a print has to stand 2 cm proud, or it only shows in flakes.
+
+## Long dock, second visit
+
+- The first map anybody plays had the barest floors and nothing in the air. Everything new is in `src/world/props/embarkation.ts` (`--bench embarkation`), placed by `embarked` in `src/world/dressing/dock.ts`. It is the day forty thousand people came aboard.
+- **The board** over the stairs is the first thing a new player reads. One line turns every seven seconds (Puffin: ready, still ready, any Tuesday), and the line under Arrivals changes from `Nobody expected` to `Several. No tickets.` while a wave runs. An actor may read `view.alert` for that.
+- **Signal flags** across the bays are the real international ones and can be read with the table on the wall of bay one: MIND THE STEP, ONE CASE EACH, TOMAS OWES ME TEN, I MEAN IT TOMAS, SEE YOU THERE, WIPE YOUR FEET.
+- **The queue** on the floor reads differently from both ends. Three desks, a frame a case had to fit in, streamers, confetti that is still coming down.
+- **Too large**: piano, four-poster, swan, bath, clock, and a giraffe of plush. Two notes (`dock_flags`, `dock_large`).
+- `stage.keepSeen` with `high: true` also keeps the lamps of the truss ceiling out of the way.

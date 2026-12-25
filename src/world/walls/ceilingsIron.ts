@@ -124,6 +124,7 @@ export function trussCeiling(stage: Stage, opts: TrussOptions = {}): Underside {
         if (stage.terrain.kindAt(q[0], q[2]) === 'pit') continue;
         const drop = Math.round(Math.max(1.2, Math.min(high + low - 9.6, 6)) * 5) / 5;
         if (!level.clear(q[0], q[2], 0.6, drop - low)) continue;
+        if (stage.keepSeen.some((k) => k.high && Math.hypot(q[0] - k.x, q[2] - k.z) < k.r)) continue;
         const v = hash(q[0], q[2]);
         const state: LampState = v > 0.92 ? 'dead' : v > 0.84 ? 'faulty' : 'lit';
         over.hang(highBay(drop, state, opts.foundry ? 0x3a3632 : 0x5b605c, glow), q[0], q[2], v * 90, low - 0.09);

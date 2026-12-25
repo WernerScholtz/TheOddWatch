@@ -95,4 +95,43 @@ ENGINE: STARTS. I START IT ONCE A YEAR, ON MAGS'S BIRTHDAY. SHE TAUGHT ME HOW. I
 SHE COULD SAIL TONIGHT. THERE IS NOWHERE TO GO FOR ANOTHER 128 YEARS.
 I KEEP HER READY ANYWAY. SOMEBODY SHOULD BE.`,
   },
+  {
+    id: 'dock_flags',
+    kind: 'paper',
+    title: 'Stuck behind the table of flags',
+    from: 'Mags',
+    when: 'Year 0, the evening before',
+    body: `The office wants WELCOME ABOARD VALUED COLONIST across all three bays by six in the morning.
+They have sent six ropes and two boxes of flags, and in two boxes of flags there are not enough letters L.
+
+So I have hung what I had to say anyway.
+
+Forty thousand people are going to walk under it tomorrow with their heads back, going aah. I will buy a drink for the first one who can read.
+
+(Under it, in block capitals:)
+I CAN READ. IT TOOK ME UNTIL YEAR 14 TO FIND THE TABLE.
+TOMAS HAS PAID. IT IS IN HIS DRAWER, IN AN ENVELOPE. IT SAYS MAGS ON IT. HE WAS WAITING FOR HER TO ASK NICELY.`,
+  },
+  {
+    id: 'dock_large',
+    kind: 'printout',
+    title: 'Items too large, page 1 of 1',
+    from: 'Tomas Vel',
+    when: 'Year 0, embarkation day',
+    body: `1. Piano, grand. Owner says it folds. It does not fold.
+2. Bed, four posts, with roof.
+3. Boat. Boat. Boat, in the shape of a swan. We are a ship. I have explained this three times.
+4. Clock, tall. Stopped when it was put down. Not our fault.
+5. Bath, with palm.
+6. Giraffe, plush, 4.4 m. Owner is four years old. Owner asked when it would be sent on. I said soon.
+
+All items will be sent on.
+T. Vel
+
+(Pinned to it, typed, no date:)
+7. I should not have said soon.
+
+(And in block capitals:)
+I DUST HIM ON FRIDAYS. THE OWNER IS IN BERTH 22,107. I HAVE TOLD HER HE IS WELL.`,
+  },
 ];
