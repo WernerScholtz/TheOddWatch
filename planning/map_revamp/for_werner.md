@@ -35,14 +35,14 @@ Not sure about:
 |---|---|---|---|
 | Long dock (airlock) | `dock` | Give up a bay at a time. Knock things off the crane platform. Look up at Mags' container over bay two | It is the longest walk of all first maps: is wave 1 too quiet for a first sector? |
 | The coil (cryo) | `nautilus` | The frost door: barricade it and they walk the whole spiral, or leave it open and fight in the short cut. Follow the blue scarf down | Whether closing the door is always the better choice |
-| Casting line (smelter) | `switchback` | The two crane bridges: every one you do not barricade saves them minutes. The ladle that stopped in mid-pour | Big aliens that take the long run need over four minutes. The field is never empty, but it is a long wave |
+| Casting line (smelter) | `switchback` | The two crane bridges: every one you do not barricade saves them minutes. The ladle that stopped in mid-pour. Read the wall over the last run: it says WELCOME HOM, and the E lies on the floor below it | Big aliens that take the long run need over four minutes. The field is never empty, but it is a long wave |
 | Three domes (hydroponics) | `clover` | Three different fights: pond, hill, hedge maze. Then hold the stem where they meet | The maze: fun, or in the way? |
 | Corner of Main (commons) | `corner` | Two attacks at right angles, and the metro station that opens late | The most triangles of all maps, together with `clover`. Tell me if your laptop gets warm |
 | Hourglass (commons) | `hourglass` | Hold the neck, and find the two ducts that go round it | |
 | Crew quarters (commons) | `quarters` | The small one, for a short game. Walk past the cabins before you start the wave | Routes are 80 to 95 m, so there is little time |
 | Window well (bridge) | `horseshoe` | They see the core across the void and must walk round on two tiers. Look down through the floor, and up at the paper stars | |
 | The burrows (xenocrypt) | `nest` | No front line, five holes. Stay close to the core | White halls next to dark burrows is a hard contrast, on purpose |
-| Broken deck (xenocrypt) | `islands` | Mag plates, rams and grenades: anything you knock sideways is gone. Find the train, and the part of the scenery nobody was paid to paint | Whether throwing them off is too easy |
+| Broken deck (xenocrypt) | `islands` | Mag plates, rams and grenades: anything you knock sideways is gone. The whole show street floats in the gaps, and one house still has its lights on: go to the sign that says WAVE HERE. Find the train, and the part of the scenery nobody was paid to paint | Whether throwing them off is too easy |
 
 ## Old maps, furnished anew
 

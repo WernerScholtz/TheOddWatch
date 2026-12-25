@@ -5,7 +5,7 @@ import { chair, stool } from '../props/basics';
 import { observationBench, wallFlag } from '../props/commandFittings';
 import { telescope } from '../props/commandNavigation';
 import { brokenFurniture, rubbleHeap, shellCasings, sparkingCables, warningTape } from '../props/damage';
-import { engineersBath } from '../props/foundry';
+import { deckChair, engineersBath } from '../props/foundry';
 import { luggagePile, suitcase } from '../props/freight';
 import { foldingSeat } from '../props/band';
 import { birdBath, gramophone } from '../props/garden';
@@ -18,6 +18,7 @@ import { wardrobe } from '../props/homeClothes';
 import { cooker, fridge, kitchenUnit, kitchenette } from '../props/homeKitchen';
 import { label, mopAndBucket } from '../props/patch';
 import { chargingNook, notABridge } from '../props/patchNook';
+import { lostHome, modelTown, strayDoor, waveSign } from '../props/lostStreet';
 import { crewMug, paperRocket, uprightPiano } from '../props/people';
 import { birch, hedge, tree } from '../props/plantTrees';
 import { scrapAnimal } from '../props/scrapAnimals';
@@ -76,6 +77,43 @@ function edges(stage: Stage): void {
   }
 }
 
+/**
+ * The show street, adrift: the same house over and over, lawn and all, wherever the plates left room. Tile, height of
+ * the lawn, which way it faces, how it hangs, lit windows. They keep under or over the lines of fire.
+ */
+const STREET: Array<{ at: [number, number]; y: number; yaw: number; tip: number; roll: number; lamps: number; moves?: boolean }> = [
+  { at: [69.4, 22.6], y: 0.6, yaw: -28, tip: 7, roll: -9, lamps: 9, moves: true },
+  { at: [43.4, 20.6], y: 23.2, yaw: 40, tip: 168, roll: 12, lamps: 4, moves: true },
+  { at: [55.4, 29.4], y: -11.4, yaw: 150, tip: -14, roll: 16, lamps: 0 },
+  { at: [52.6, 47.6], y: -6.4, yaw: 38, tip: 22, roll: 24, lamps: 2 },
+  { at: [23.4, 21], y: -8.6, yaw: 70, tip: 12, roll: -26, lamps: 0 },
+  { at: [27, 41.4], y: -10.6, yaw: -60, tip: -18, roll: -12, lamps: 3 },
+];
+
+function street(stage: Stage): void {
+  for (const [k, { at, y, yaw, tip, roll, lamps, moves }] of STREET.entries()) {
+    const lit = stage.mended ? Math.max(lamps, 7) : lamps;
+    const model = lostHome(k + 1, lit, k < 2);
+    const pose = { abs: y, tip, roll, solid: false, over: true };
+    stage.spot(...at, 0, (s) => {
+      if (!moves) return void s.put(model, 0, 0, yaw, pose);
+      s.actor(model, 0, 0, yaw, (o, t) => {
+        o.position.y = Math.sin(t * 0.16 + k * 2.4) * 0.4;
+        o.rotation.x = Math.sin(t * 0.11 + k) * 0.026;
+        o.rotation.z = Math.sin(t * 0.13 + k * 1.7) * 0.022;
+      }, pose);
+      // An actor brings no light of its own
+      const up = Math.abs(tip) < 90 ? 1 : -1;
+      const a = (yaw * Math.PI) / 180;
+      for (const [x, h, z] of [[-2.4, 2, 3.4], [2.4, 2, 3.4], [0, 4.4, 3.6], [5, 3, -1.6]] as const) if (lit > 3) s.light(Math.cos(a) * x + Math.sin(a) * z, y + up * h, Math.cos(a) * z - Math.sin(a) * x, 0xffc478, 1.1, 9);
+    });
+  }
+  // The front doors went their own way: from the edge of the home plate towards the house that is still lit
+  const doors: Array<[number, number, number, number, number]> = [[70.6, 30.2, 2.9, 20, 0], [71.2, 28.7, 4.1, -14, 62], [69.8, 27.8, 2.2, 34, 0], [72.2, 27.1, 5.6, -30, 0], [66.4, 28.6, 0.8, 50, 24], [73, 25.2, 3.4, -52, 78], [65.2, 26.2, 3.8, 64, 0]];
+  const colors = [0x8a3a2c, 0x3f5e66, 0xb0842c, 0x5a6b38, 0x6a4460, 0xa85a2c, 0x2f4a6a];
+  for (const [i, [c, r, y, yaw, open]] of doors.entries()) stage.spot(c, r).put(strayDoor(colors[i], open, i + 1), 0, 0, yaw, { abs: y, tip: (i % 3) * 8 - 8, roll: ((i * 5) % 7) * 5 - 14, solid: false, over: true });
+}
+
 /** Furniture that nobody will get back: it drifts between the plates, and it does not fall */
 function drifting(stage: Stage): void {
   const { map, terrain, rnd } = stage;
@@ -88,7 +126,7 @@ function drifting(stage: Stage): void {
     const [c, r] = [6 + rnd() * 66, 6 + rnd() * 46];
     const [x, z] = sectorGridToWorld(map, c, r);
     if (terrain.heightAt(x, z) > -4) continue;
-    let close = false;
+    let close = STREET.some(({ at }) => Math.hypot(c - at[0], r - at[1]) < 4.6);
     for (let a = 0; a < 6.2; a += 0.8) close ||= terrain.isWalkable(x + Math.cos(a) * 3.4, z + Math.sin(a) * 3.4);
     if (close) continue;
     const y = -4 + rnd() * 12;
@@ -96,7 +134,7 @@ function drifting(stage: Stage): void {
     placed++;
   }
   // A few that turn while one looks
-  for (const [k, [c, r, y, model]] of ([[43, 20, 4, armchair(0x8a4a2a, true)], [31, 23, 3, pram(0x2c3a52, 1)], [57, 29, 5.4, parasol(1.3, 0xb8a987, 0x8a3a30)], [22, 18, 4.6, paperRocket(0xb8573a)], [53, 42, 3.4, scrapAnimal('octopus')], [25, 44, 2.4, wardrobe(0x5a3a22, 'open')]] as Array<[number, number, number, Model]>).entries()) {
+  for (const [k, [c, r, y, model]] of ([[43, 20, 4, armchair(0x8a4a2a, true)], [31, 23, 3, pram(0x2c3a52, 1)], [57, 28, 6.4, parasol(1.3, 0xb8a987, 0x8a3a30)], [22, 18, 4.6, paperRocket(0xb8573a)], [53, 42, 3.4, scrapAnimal('octopus')], [25, 44, 2.4, wardrobe(0x5a3a22, 'open')]] as Array<[number, number, number, Model]>).entries()) {
     stage.spot(c, r).actor(model, 0, 0, k * 60, (o, t) => spin(o, t, k), { abs: y, over: true, scale: k === 3 ? 3 : k === 4 ? 2.4 : 1 }).light(0, y, 0, 0xffd8a8, 1.6, 6);
   }
 }
@@ -195,6 +233,13 @@ function home(stage: Stage): void {
     s.put(deckChunk(2.1, 5), 0, 5.8, 0, { abs: 2.38, solid: false, over: true }).put(armchair(0x8a4a2a, true), 0.2, 6, 10, at).put(telescope(24), -1, 6.4, 20, at).put(tableLamp(0xb08a4a, 'brass'), 1.1, 5.6, 0, at).put(mopAndBucket(0), 1.2, 6.6, 0, at);
     s.light(0.8, 4, 5.6, 0xffc880, 3, 7);
   });
+  // The whole town they were promised, on a table
+  stage.spot(70.1, 35.4, -62, (s) => s.put(modelTown(), 0, 0).put(label('SOMETHING ATE THE STATION.', 0.42, 1), 1.7, 1.66, 45, { y: 0.62, solid: false }).put(stool(0x7a3a2a), -2.7, 0.9, 30));
+  // The best view of house number one, the one with its lights on
+  stage.spot(67.2, 33.3, 176, (s) => {
+    s.put(deckChair(), 0, 0, 0).put(crewMug('Pim', false), 0.6, 0.1, 30).put(mopAndBucket(0), -1, -0.1, 20).put(waveSign(), 1.3, 0.3, 188);
+    s.note('islands_lights', 0.9, 0.7, { y: 0.03 });
+  });
   stage.spot(61.6, 41.8, 90).put(rug(4, 2.8, 'kilim'), 1, 0, 0, { solid: false });
   stage.spot(58, 37.4, 0).put(shellCasings(2), 0, 0, 0, { solid: false });
 }
@@ -242,6 +287,7 @@ export const islands: Dressing = {
     doors(stage);
     home(stage);
     lamps(stage);
+    street(stage);
     drifting(stage);
     const over = skyCeiling(stage, { mood: 'evening', fall: 0.5, faults: 0.34, rooftops: false });
     burrowGrowth(stage);

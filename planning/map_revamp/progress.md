@@ -206,6 +206,12 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - What went wrong on the way: a big alien pushed against the foot of a wall stood in a cell of the nav grid whose middle lies on the deck above, and tried to walk through the wall for ever. `footing` and `wayBack` in `pathfinding.ts` look after that now, on every map.
 - Tested: saving and loading between waves, in a wave and on the road; losing in a wave, on the road and at the very end; endless (stays on the square); odd orders; the pad; the camera in all four acts.
 
+## Broken deck, second visit
+
+- The plates were well furnished, but the gaps held only chairs and lamps. Now the show street hangs in them: `src/world/props/lostStreet.ts` (`--bench lost-street`), placed by `STREET` in `src/world/dressing/islands.ts`. Six times the house that is painted on the hills, lawn and fence and washing included. One near the core has its lights on, one hangs upside down under the sky; both move a little. Once the scenery is painted (the big repair) the lights are on in all of them.
+- Front doors in the air between the home plate and the lit house, a deck chair with a sign to wave from, a note, and the town on a table (scale 1:400) with a bite out of it.
+- `stage.keepSeen` only worked on siege maps; it works everywhere now.
+
 ## Casting line, second visit
 
 - It was the darkest and barest of the main maps. The three furnaces stood sunk in the deck (`stage.spot` on a solid tile uses deck 0): give an absolute height there. They have peep holes and cracks that glow all round now.

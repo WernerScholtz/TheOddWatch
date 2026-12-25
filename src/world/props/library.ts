@@ -46,6 +46,7 @@ import { samples as egg } from './egg';
 import { samples as foundry } from './foundry';
 import { samples as castings } from './castings';
 import { samples as loads } from './loads';
+import { samples as lostStreet } from './lostStreet';
 import { samples as showdeck } from './showdeck';
 import { samples as well } from './well';
 import { samples as band } from './band';
@@ -116,6 +117,7 @@ export const LIBRARIES: Record<string, Library> = {
   life: { samples: life, row: 1.7 },
   loft: { samples: loft },
   showdeck: { samples: showdeck },
+  'lost-street': { samples: lostStreet },
   well: { samples: well },
   band: { samples: band },
   boarding: { samples: boarding },

@@ -69,6 +69,10 @@ stage.eachWall((bay, w) => {...}, 3.2);     // every bay of every wall, for wall
 - `without: [...]` switches off parts of the plain ship (`ribs`, `pipes`, `band`, `skirting`, `neon`, `machines`, `worklights`, `sconces`, `ceiling ribs`). A good dressing replaces most of them.
 - `decks`, `wall`, `ceiling` choose coverings from `surfaces.ts`; `mood` changes lamp colour, haze and grade. `mood.haze` is how much the air catches the light (0.008 normal, 0.02 steam): every lamp you place glows in the air around it by itself, so never build a beam.
 
+**A thing on the floor that wants to be seen** (the E in the sand on the casting line): `stage.keepSeen.push({ x, z, r })` keeps the scenes of `openFloors.ts` off it.
+
+**Something big in a gap** (the show street of the Broken deck) goes well under the decks or well over them, `solid: false, over: true`, so that it stands in nobody's line of fire. One that moves is an `actor` and brings no light: put its lights beside it with `s.light`.
+
 **Things that are not nailed down** go through `stage.loose(kind, x, z, { yaw, y, tip })`, with a kind from `LOOSE_KINDS` (`src/world/props/looseKinds.ts`). Most of them are scattered by rule: `LOOSE_THINGS` in `src/world/dressing/loose.ts` lists the piles of a map and its game. A new kind needs a model whose origin is where it stands, the height of its centre of mass, and what it touches the floor with (`ball`, `rings` or `points`). They are small things: nothing a player would expect to hide behind.
 
 ## Composition

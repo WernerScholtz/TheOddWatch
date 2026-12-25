@@ -63,4 +63,15 @@ I HAVE COUNTED 102 THINGS. I WAVE AT THE ARMCHAIR.`,
 03:17 I have asked myself what is under the show deck. I have told myself that I may not say. I did not know I could do that.
 03:18 PATCH, please do not step on anything that is moving.`,
   },
+  {
+    id: 'islands_lights',
+    kind: 'sticky',
+    title: 'Note tied to a cut cable',
+    from: 'PATCH',
+    body: `ONE OF THE HOUSES STILL HAS ITS LIGHTS ON.
+
+IT IS NOT CONNECTED TO ANYTHING. I KNOW BECAUSE I AM HOLDING THE CABLE.
+
+AT NINE THE LIGHT UPSTAIRS GOES OUT. AT SEVEN IT COMES ON AGAIN. I HAVE DECIDED THAT THIS IS NICE.`,
+  },
 ];
