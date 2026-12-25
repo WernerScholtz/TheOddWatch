@@ -4,6 +4,7 @@ import type { AlienVisualRig } from '../aliens';
 import { createAuntie } from './auntie';
 import { createBroodNest } from './broodNest';
 import { createFirstMother } from './firstMother';
+import { createHeronArm } from './heron';
 import { createLash } from './lash';
 import type { RootedMaker, RootedRig } from './rooted';
 import { createSporeStalk } from './sporeStalk';
@@ -15,6 +16,7 @@ const MAKERS: Record<RootedId, RootedMaker> = {
   lash: createLash,
   auntie: createAuntie,
   mother: createFirstMother,
+  heron: createHeronArm,
 };
 
 export const isRooted = (species: AlienSpeciesId): species is RootedId => species in MAKERS;

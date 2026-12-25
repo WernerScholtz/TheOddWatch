@@ -51,7 +51,7 @@ const G = 13;
 const TAU = Math.PI * 2;
 
 /** Splash size of each species */
-const BULK: Record<AlienSpeciesId, number> = { drone: 0.88, stalker: 1.18, squid: 1.24, spitter: 1.38, juggernaut: 1.85, matriarch: 2.4, brood: 2, stalk: 1, lash: 1, auntie: 1.4, mother: 4 };
+const BULK: Record<AlienSpeciesId, number> = { drone: 0.88, stalker: 1.18, squid: 1.24, spitter: 1.38, juggernaut: 1.85, matriarch: 2.4, brood: 2, stalk: 1, lash: 1, auntie: 1.4, mother: 4, heron: 4 };
 
 interface LiquidLook {
   /** 0 clear liquid, 1 molten rock */

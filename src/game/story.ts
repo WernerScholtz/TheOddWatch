@@ -227,6 +227,7 @@ export const PATCH_FIELD_NOTES: Record<AlienSpeciesId, string> = {
   lash: 'Not a hose. I repeat, not a hose. It lies still for a moment after it has missed, and I do not.',
   auntie: 'She does not bite and she does not run. She only wants the bucket, and she is quite sure that she is right. I know that feeling. It is mine.',
   mother: 'She is very large and very sad. I have been one of those for two hundred years. We might get on.',
+  heron: 'For two hundred years I have written "carp missing again, suspect heron". I would like to apologise to herons.',
 };
 
 export class RadioQueueController {

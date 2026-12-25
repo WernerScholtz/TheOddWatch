@@ -27,6 +27,8 @@ export const sectorLight = {
   uSlFront: { value: new THREE.Vector4(0, 0, 1e5, 1e5) },
   /** The same for those that were lit before */
   uSlKept: { value: new THREE.Vector4(0, 0, 0, -1e5) },
+  /** How bright those that burn are: 1 as usual. Read by whoever sets `uSlAlarm`. */
+  uSlFeast: { value: 1 },
 };
 
 type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string };

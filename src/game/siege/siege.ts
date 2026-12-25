@@ -6,7 +6,10 @@ import type { AlienEntity } from '../combatTypes';
 import type { MissionMark } from '../missions/types';
 import type { MissionOffer } from '../missions/mission';
 import { sectorGridToWorld } from '../sectors';
-import { bridgeFilm, floodFilm, lanternFilm } from './films';
+import { createSoftBeamMaterial } from '../../graphics/softLight';
+import { type SkyLanterns, createSkyLanterns } from '../../world/skyLanterns';
+import { bridgeFilm, dawnFilm, floodFilm, headFilm, lanternFilm } from './films';
+import { EYES, Heron } from './heron';
 import { SWING, actOfWave, gateYaw } from './ground';
 import type { SiegeHost } from './host';
 import type { SiegeDef, SiegeHud, TownGate } from './types';
@@ -26,6 +29,10 @@ type Phase =
   | 'roll'
   /** The way back is being cut */
   | 'cut'
+  /** The last of them is dead, and what lives in the lake has come for the lanterns */
+  | 'dusk'
+  /** Every light there is */
+  | 'dawn'
   | 'done';
 
 const HUSH = 3.6;
@@ -45,6 +52,13 @@ const BED = 1.05;
 const NEWS = 4;
 /** Middle of the lake with the hill in it, and how far light runs over it a second */
 const LIGHT_SPEED = 34;
+/** How long it takes to put out every lantern but the last few, and how many tiles of them it leaves */
+const DUSK = 34;
+const LAST_LIGHTS = 4.5;
+/** How often it goes for somebody: seconds between two arms, some more by chance, and how many may be busy at a time. By wave. */
+const TEMPER: Record<number, [number, number, number]> = { 5: [16, 8, 1], 6: [12, 6, 1], 7: [11, 5, 2], 8: [8, 4, 2] };
+/** The head comes up so many seconds into the last wave */
+const SHOWS = 3;
 
 /** Who comes when a place is given up, and through which breaches */
 const HORDES: Array<{ gates: number[]; who: AlienSpeciesId[] }> = [
@@ -83,6 +97,14 @@ export class Siege {
   private readonly v = new THREE.Vector3();
   private readonly q = new THREE.Quaternion();
   private readonly mid: [number, number];
+  readonly heron: Heron;
+  private sky: SkyLanterns | null = null;
+  private beam: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
+  /** Where the light of the big lantern points, and where it wants to */
+  private readonly shine = new THREE.Vector3();
+  private readonly shineTo = new THREE.Vector3();
+  /** It has been seen in this wave */
+  private seen = false;
 
   constructor(private readonly host: SiegeHost) {
     this.wagon = new Wagon(host.terrain);
@@ -97,6 +119,7 @@ export class Siege {
       this.spans.push({ o, at: o.position.clone(), turn: o.quaternion.clone(), v: new THREE.Vector3(), spin: new THREE.Vector3(), falls: -1 });
     }
     this.mid = this.at(this.def.acts[this.def.acts.length - 1].heart);
+    this.heron = new Heron(host, { mid: this.mid, head: this.at(this.def.heron.head) });
   }
 
   private get def(): SiegeDef {
@@ -128,6 +151,11 @@ export class Siege {
     this.running = false;
     this.phase = 'hold';
     this.t = 0;
+    this.seen = false;
+    this.heron.still();
+    this.heron.mood([Infinity, 0], 0);
+    if (!this.host.ends() && wave > this.host.sector.waves.length) this.heron.rise(1, true);
+    this.dim();
     const act = actOfWave(this.def, wave);
     if (!fresh && act === this.act) return;
     this.act = act;
@@ -168,9 +196,32 @@ export class Siege {
     return this.def.gates.filter((g) => !this.plan.open.includes(g.id));
   }
 
+  /** The big lantern is out, and nothing flies */
+  private dim(): void {
+    sectorLight.uSlFeast.value = 1;
+    this.burn(false);
+    this.beam?.removeFromParent();
+    this.sky?.dispose();
+    this.sky = this.beam = null;
+  }
+
+  private burn(lit: boolean): void {
+    const [out, on] = [0, 1].map((i) => this.host.dungeon.puppets.get(`lantern_${i}`));
+    if (out) out.visible = !lit;
+    if (on) on.visible = lit;
+  }
+
   begin(): void {
     this.running = true;
     this.sent = 0;
+    this.t = 0;
+    const temper = TEMPER[Math.min(this.wave, this.host.sector.waves.length)];
+    if (temper) this.heron.mood([temper[0], temper[1]], temper[2]);
+  }
+
+  /** The wave after which the ship is safe */
+  private get final(): boolean {
+    return this.last && this.wave === this.host.sector.waves.length && this.host.ends();
   }
 
   /** The wave that cannot be won */
@@ -189,8 +240,10 @@ export class Siege {
     this.clock += dt;
     this.t += dt;
     this.run(dt, coming, alive);
+    this.heron.update(dt);
+    if (this.act < 3 && this.phase === 'hold') this.heron.yawn(dt, this.deep);
     this.show(dt);
-    if (this.phase === 'hold') return this.doomed && this.running ? 'busy' : 'free';
+    if (this.phase === 'hold') return (this.doomed || this.final) && this.running ? 'busy' : 'free';
     return this.phase === 'done' ? 'won' : 'busy';
   }
 
@@ -210,6 +263,16 @@ export class Siege {
         host.shake(0.7, host.player.x, host.player.z);
         host.say(`siege_hush_${this.act + 1}`);
       }
+      if (this.last && this.wave >= host.sector.waves.length && !this.seen && this.t > SHOWS && !host.filming()) this.appear();
+      if (this.final && coming === 0 && alive === 0 && !host.filming()) this.dusk();
+      return;
+    }
+    if (this.phase === 'dusk') {
+      // It puts them out, one ring after the other
+      const { tileSize } = host.sector;
+      const k = Math.min(1, this.t / DUSK);
+      sectorLight.uSlKept.value.z = THREE.MathUtils.lerp(this.plan.lit[0], LAST_LIGHTS, k * (2 - k)) * tileSize;
+      sectorLight.uSlFeast.value = 0.82 + 0.3 * Math.sin(this.clock * 13) * Math.sin(this.clock * 5.3) * (1 - k * 0.4);
       return;
     }
     if (this.phase === 'hush') {
@@ -244,6 +307,14 @@ export class Siege {
       }
       // The causeway goes by itself. Everything after that is done by hand
       if (!this.plan.work && this.through(wagon.pos, 3.4) && this.through(host.player, 1.4) && !host.playerDown()) this.cut();
+      return;
+    }
+    if (this.phase === 'dawn') {
+      while (this.beats.length > 0 && this.beats[0][0] <= this.t) this.beats.shift()![1]();
+      if (this.beats.length === 0 && !host.filming()) {
+        this.enter('done');
+        this.running = false;
+      }
       return;
     }
     if (this.phase === 'cut') {
@@ -318,6 +389,7 @@ export class Siege {
     const mid = at.length > 0 ? at[at.length >> 1] : this.wagon.pos;
     lake.unrest = 1;
     host.sound.playCineSting('rumble', true);
+    if (at.length > 1) this.heron.take(at[0], at[at.length - 1], 4.3);
     this.beats = [
       [0.4, () => lake.ring(mid.x, mid.z + 9, 0.7)],
       [1.2, () => lake.ring(mid.x + 3, mid.z - 9, 0.9)],
@@ -410,6 +482,115 @@ export class Siege {
     host.film(lanternFilm(this.mid, this.wagon.pos.y));
   }
 
+  // ------------------------------------------------------------------ the last evening
+
+  private readonly deepWater: Array<[number, number]> = [];
+
+  private get deep(): Array<[number, number]> {
+    if (this.deepWater.length === 0) this.deepWater.push(...this.def.heron.deep.map((p) => this.at(p)));
+    return this.deepWater;
+  }
+
+  /** The last wave has begun, and it wants to know who is making all that noise */
+  private appear(): void {
+    const { host } = this;
+    this.seen = true;
+    this.heron.rise(1);
+    host.dungeon.lake!.unrest = 0.8;
+    host.shake(1.2, host.player.x, host.player.z);
+    host.film(headFilm(this.headAt(), EYES, this.mid, host.terrain.heightAt(...this.mid)));
+  }
+
+  private headAt(): THREE.Vector3 {
+    const [x, z] = this.at(this.def.heron.head);
+    return new THREE.Vector3(x, this.host.dungeon.lake!.level, z);
+  }
+
+  /** Nothing of the hive is left. It is still there, and it does not like the light. */
+  private dusk(): void {
+    const { host } = this;
+    this.enter('dusk');
+    this.heron.mood([3.4, 1.6], 2);
+    host.dungeon.lake!.unrest = 1;
+    host.sound.playCineSting('roar', true);
+    host.sound.playCineSting('rumble', true);
+    host.shake(1.6, host.player.x, host.player.z);
+    host.banner('It is putting out the lanterns', '#8fe8ff');
+    host.say('siege_dusk');
+    // Built now, so that nothing stutters when they rise
+    this.sky ??= createSkyLanterns(host.terrain, [(host.sector.cols * host.sector.tileSize) / 2, (host.sector.rows * host.sector.tileSize) / 2], host.dungeon.lake!.level, host.sector.ceilingHeight);
+    host.parent.add(this.sky.mesh);
+  }
+
+  /** Two hundred years of candles, all at once */
+  private dawn(): void {
+    const { host } = this;
+    const lake = host.dungeon.lake!;
+    const head = this.headAt();
+    const [lx, lz] = this.at(this.def.heron.lantern);
+    const lamp = new THREE.Vector3(lx, this.def.heron.light, lz);
+    const eyes = head.clone().setY(head.y + EYES);
+    this.enter('dawn');
+    this.heron.mood([Infinity, 0], 0);
+    host.sound.playCineSting('riser');
+    this.beats = [
+      [1.7, () => {
+        this.burn(true);
+        sectorLight.uSlFeast.value = 1.2;
+        this.light = { x: lx, z: lz, r: 4, to: this.plan.lit[0] * host.sector.tileSize + 40, speed: 30 };
+        sectorLight.uSlFront.value.set(lx, lz, 4, 99);
+        host.sound.playCineSting('power', true);
+        host.ring(lx, this.def.heron.light, lz, 30, '#ffd9a0', 1.2);
+        this.aim(lamp, eyes);
+      }],
+      [3.3, () => {
+        this.heron.dazzle(1);
+        this.heron.leave();
+        host.sound.playCineSting('roar', true);
+        lake.ring(head.x, head.z, 1.2);
+      }],
+      [5.7, () => {
+        this.heron.rise(0);
+        lake.ring(head.x, head.z, 1.8);
+        host.splash(head.x, lake.level, head.z, 6);
+        host.sound.playCineSting('rumble', true);
+      }],
+      [8.2, () => {
+        lake.unrest = 0.1;
+        host.sound.playCineSting('title');
+        // And now the rest of the ship
+        sectorLight.uSlKept.value.set(...this.mid, this.plan.lit[0] * host.sector.tileSize, 99);
+        this.light = { x: this.mid[0], z: this.mid[1], r: this.plan.lit[0] * host.sector.tileSize, to: 330, speed: 24 };
+        sectorLight.uSlFront.value.set(...this.mid, this.light.r, 99);
+        this.sky?.release(...this.mid);
+        this.shineTo.set(this.mid[0], this.def.heron.light + 34, this.mid[1] - 60);
+      }],
+      [26, () => undefined],
+    ];
+    host.film(dawnFilm({ lamp, head: eyes, mid: this.mid, floor: host.terrain.heightAt(...this.mid) }));
+  }
+
+  /** A beam from the big lantern, swung round until it looks somebody in the eye */
+  private aim(from: THREE.Vector3, to: THREE.Vector3): void {
+    const long = 78;
+    const geo = new THREE.CylinderGeometry(1.1, 9.5, long, 48, 1, true).translate(0, -long / 2, 0).rotateX(-Math.PI / 2);
+    this.beam = new THREE.Mesh(geo, createSoftBeamMaterial({ color: 0xffca80, opacity: 0, source: 'top', sourceFade: 0.02, tailFade: 0.75, tailLevel: 0.3, edgeSoftness: 1.9 }));
+    this.beam.frustumCulled = false;
+    this.beam.position.copy(from);
+    this.shine.set(from.x + 40, from.y + 14, from.z + 50);
+    this.shineTo.copy(to);
+    this.host.parent.add(this.beam);
+  }
+
+  dispose(): void {
+    sectorLight.uSlFeast.value = 1;
+    this.heron.dispose();
+    this.sky?.dispose();
+    this.beam?.geometry.dispose();
+    this.beam?.material.dispose();
+    this.beam?.removeFromParent();
+  }
+
   private gatePoint(id: string): { at: THREE.Vector3; into: THREE.Vector3 } {
     const g = this.def.gates.find((x) => x.id === id)!;
     const [x, z] = this.at(g.at);
@@ -471,6 +652,14 @@ export class Siege {
       sectorLight.uSlFront.value.z = this.light.r;
       if (this.light.r >= this.light.to) this.light = null;
     }
+    this.sky?.update(dt);
+    if (this.beam) {
+      const { uniforms } = this.beam.material;
+      uniforms.uTime.value += dt;
+      uniforms.uOpacity.value += (0.5 - uniforms.uOpacity.value) * Math.min(1, dt * 2);
+      this.shine.lerp(this.shineTo, 1 - Math.exp(-dt * (this.phase === 'dawn' && this.t < 8 ? 2.6 : 0.35)));
+      this.beam.lookAt(this.shine);
+    }
     this.showHeart(dt);
   }
 
@@ -515,8 +704,10 @@ export class Siege {
   /** What there is to do by hand, if the time has come */
   private get work(): { x: number; z: number; label: string; step: string } | null {
     const { work } = this.plan;
-    if (!work || this.phase !== 'roll') return null;
-    if (this.act === 1 ? !this.through(this.wagon.pos, 2.4) : !this.wagon.arrived) return null;
+    if (!work || this.phase !== (this.last ? 'dusk' : 'roll')) return null;
+    if (this.last) {
+      if (this.t < 2.5) return null;
+    } else if (this.act === 1 ? !this.through(this.wagon.pos, 2.4) : !this.wagon.arrived) return null;
     const [x, z] = this.at(work.at);
     return { x, z, label: work.label, step: work.step };
   }
@@ -528,7 +719,9 @@ export class Siege {
   }
 
   interact(): void {
-    if (this.offer()) this.cut();
+    if (!this.offer()) return;
+    if (this.last) this.dawn();
+    else this.cut();
   }
 
   hud(): SiegeHud {
@@ -542,7 +735,10 @@ export class Siege {
     const w = this.work;
     if (w) marks.push({ kind: 'goal', x: w.x, y: this.host.terrain.heightAt(w.x, w.z), z: w.z, asleep: false, wanted: true });
     let leaving: SiegeHud['leaving'] = null;
-    if (this.phase === 'cut') {
+    if (this.phase === 'dusk') {
+      leaving = { title: 'It is putting out the lanterns', task: 'It cannot bear bright light', step: w?.step ?? '', progress: 1 - Math.min(1, this.t / DUSK) };
+    } else if (this.phase === 'dawn') leaving = null;
+    else if (this.phase === 'cut') {
       if (!this.wagon.arrived) leaving = { title: this.plan.title, task: 'The heart is nearly there', step: `${Math.round(this.wagon.progress * 100)} % of the way`, progress: this.wagon.progress };
     } else if (this.phase !== 'hold' && this.phase !== 'done') {
       const texts = TEXTS[Math.min(this.act, TEXTS.length - 1)];
@@ -593,6 +789,29 @@ export class Siege {
 
   /** How dangerous it is right now, for the music */
   get grim(): boolean {
-    return this.phase === 'call' || this.phase === 'roll' || this.phase === 'cut';
+    return this.phase === 'call' || this.phase === 'roll' || this.phase === 'cut' || this.phase === 'dusk';
+  }
+
+  // ------------------------------------------------------------------ what is rooted: only ever the Heron
+
+  /** False once there is nothing left of it */
+  drive(): boolean {
+    return true;
+  }
+
+  worth(a: AlienEntity): number {
+    return this.heron.worth(a);
+  }
+
+  exposed(a: AlienEntity): boolean {
+    return a.species !== 'heron' || this.heron.exposed(a);
+  }
+
+  asleep(): boolean {
+    return false;
+  }
+
+  strikeDown(a: AlienEntity): 'dead' | 'spared' | 'sent' {
+    return this.heron.strikeDown(a);
   }
 }

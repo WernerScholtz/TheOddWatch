@@ -57,3 +57,38 @@ export function lanternFilm(mid: [number, number], floor: number): Cutscene {
     { dur: 3.4, fadeOut: 0.4, cam: (k) => ({ pos: V(m.x - 100 - k * 8, floor + 13 - k * 2, m.z + 62 + k * 4), look: V(m.x + 6, floor - 6, m.z), fov: 48 }), caption: says('patch', 'Good evening, everybody.') },
   ]);
 }
+
+/** The last wave has begun, and something wants to know who is making that noise. `head`: where it comes out of the water, its eyes `up` metres over it */
+export function headFilm(head: THREE.Vector3, up: number, mid: [number, number], floor: number): Cutscene {
+  const m = V(mid[0], floor, mid[1]);
+  const into = m.clone().sub(head).setY(0).normalize();
+  const side = V(-into.z, 0, into.x);
+  const roof = m.clone().addScaledVector(into, -12).addScaledVector(side, 6);
+  const near = head.clone().addScaledVector(into, 34).addScaledVector(side, -13);
+  return film([
+    { dur: 3.2, fadeIn: 0.25, cam: (k) => ({ pos: roof.clone().setY(floor + 2.2).addScaledVector(into, 4 - k), look: head.clone().setY(head.y + 6 + ease(k) * up), fov: 56 }) },
+    { dur: 3, cam: (k) => ({ pos: near.clone().setY(head.y + up - 1.5 + k * 1.5).addScaledVector(side, k * 6), look: head.clone().setY(head.y + up + 2.4), fov: 58 }), caption: says('patch', 'You used to fit in a tea cup.') },
+    { dur: 3, fadeOut: 0.3, cam: (k) => ({ pos: head.clone().addScaledVector(into, -34).addScaledVector(side, 24).setY(head.y + up * 2 + 9 + k * 2), look: m.clone().setY(floor + 2), fov: 50 }), caption: says('solaris', 'Patch. What have you been feeding it?') },
+  ]);
+}
+
+/** The big lantern is lit: `lamp` is its light, `head` the eyes of what does not like it */
+export function dawnFilm({ lamp, head, mid, floor }: { lamp: THREE.Vector3; head: THREE.Vector3; mid: [number, number]; floor: number }): Cutscene {
+  const m = V(mid[0], floor, mid[1]);
+  const in1 = m.clone().sub(lamp).setY(0).normalize();
+  const s1 = V(-in1.z, 0, in1.x);
+  const into = m.clone().sub(head).setY(0).normalize();
+  const side = V(-into.z, 0, into.x);
+  const far = V(m.x - 104, floor + 9, m.z + 66);
+  return film([
+    // The lamp from the square
+    { dur: 3, fadeIn: 0.25, cam: (k) => ({ pos: lamp.clone().addScaledVector(in1, 17 - k * 1.5).addScaledVector(s1, 6).setY(floor + 2.2), look: lamp.clone().setY(lamp.y - 2.4 + k), fov: 54 }) },
+    // It sees the light
+    { dur: 2.9, cam: (k) => ({ pos: head.clone().addScaledVector(into, 34 - k * 4).addScaledVector(side, -12).setY(head.y + 1), look: head.clone().setY(head.y + 2), fov: 54 }), caption: says('patch', 'Yes. It is past your bedtime as well.') },
+    { dur: 3, cam: (k) => ({ pos: V(m.x, floor + 13, m.z).addScaledVector(into, 9).addScaledVector(side, 7 + k * 2), look: head.clone().setY(head.y - 1 - k * 6), fov: 56 }) },
+    // Every lantern there is
+    { dur: 5, cam: (k) => ({ pos: V(m.x - 9 + k * 4, floor + 2, m.z + 12), look: V(m.x + 2, floor + 6 + ease(k) * 13, m.z - 8), fov: 62 }), caption: says('patch', 'One for everybody who walked up here. I have read out every name. Twice, some of them.') },
+    { dur: 6.5, cam: (k) => ({ pos: far.clone().add(V(k * 16, ease(k) * 14, k * 14)), look: V(m.x + 8, floor + 4 + k * 5, m.z - 4), fov: 50 }), caption: says('solaris', 'Forty thousand lights, Patch. There is not one missing.') },
+    { dur: 6, fadeOut: 1.1, cam: (k) => ({ pos: V(m.x + 30 - k * 10, floor + 26 + k * 4, m.z + 44 + k * 8), look: V(m.x, floor + 8 + k * 6, m.z - 20), fov: 58 }), caption: says('patch', 'Good night, everybody.') },
+  ]);
+}

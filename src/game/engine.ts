@@ -216,6 +216,7 @@ const SPECIES_TAGLINES: Record<AlienSpeciesId, string> = {
   lash: 'It has been lying there all day, waiting for somebody to walk by.',
   auntie: 'She is not here for you. She is here for the bucket.',
   mother: 'You have her child. She has noticed.',
+  heron: 'It is not with the hive. It is not with anybody.',
 };
 
 /** From higher up, aliens walk out from under the slab before it lands */
@@ -1442,7 +1443,7 @@ export class XenocryptEngine {
     const inWave = this.waveActive && !this.mission;
     if (this.mode === 'play' && inWave) {
       for (const a of this.aliens) {
-        if (a.dead) continue;
+        if (a.dead || ALIEN_SPECIES[a.species].rooted) continue;
         aliens.push({
           species: a.species,
           x: a.pos.x,
@@ -1782,6 +1783,7 @@ export class XenocryptEngine {
 
     this.clearRemoveHighlight();
     this.mission?.dispose();
+    this.siege?.dispose();
     this.mission = null;
     this.siege = null;
     this.clearActiveCombatEntities();
@@ -1978,6 +1980,8 @@ export class XenocryptEngine {
     if (this.hoveredRemoveTowerId === t.id) this.hoveredRemoveTowerId = null;
   }
 
+  private readonly sightDir = new THREE.Vector3();
+
   private createSiegeHost(def: SiegeDef): SiegeHost {
     const m = this.createMissionHost();
     return {
@@ -1993,6 +1997,9 @@ export class XenocryptEngine {
         a.hp = a.maxHp;
         return a;
       },
+      grow: (species, x, z) => this.spawnAlien(species, x, z),
+      sight: () => ({ from: this.camera.position, dir: this.camera.getWorldDirection(this.sightDir) }),
+      ends: () => !this.endless,
       cheapen: (share) => {
         this.activeWaveBountyScale *= share;
       },
@@ -4608,7 +4615,7 @@ export class XenocryptEngine {
 
   /** Growths of a mission that are asleep, under ground or not to be hurt yet are nothing to aim at */
   private exposed(a: AlienEntity): boolean {
-    return !this.mission || this.mission.exposed(a);
+    return (this.mission ?? this.siege)?.exposed(a) ?? true;
   }
 
   private createShift(): Shift {
@@ -6367,7 +6374,7 @@ export class XenocryptEngine {
     if (this.mode === 'play') this.shift.update(this.director.active ? 0 : sdt);
     this.caretaker.update(sdt, this.playerPos, this.waveActive);
     if (this.mission && this.mode === 'play' && !this.gameOver && this.mission.update(sdt)) this.stageWon = true;
-    this.siegeSays = this.siege && this.mode === 'play' && !this.gameOver ? this.siege.update(sdt, this.spawnQueue.length, this.aliens.reduce((n, a) => n + (a.dead ? 0 : 1), 0)) : 'free';
+    this.siegeSays = this.siege && this.mode === 'play' && !this.gameOver ? this.siege.update(sdt, this.spawnQueue.length, this.walkingAliens()) : 'free';
     if (this.mode === 'play' && !this.gameOver && !this.director.active) {
       if (this.waveActive) this.guide.did('start');
       this.guide.update(sdt, this.playerPos.x, this.playerPos.z, this.leftMouseDown && !this.selectedBuild && !this.removeMode);
@@ -7619,6 +7626,13 @@ export class XenocryptEngine {
   /** Whether a siege lets the wave end */
   private siegeSays: 'free' | 'busy' | 'won' = 'free';
 
+  /** Those a wave waits for: what is rooted stays */
+  private walkingAliens(): number {
+    let n = 0;
+    for (const a of this.aliens) if (!a.dead && !ALIEN_SPECIES[a.species].rooted) n++;
+    return n;
+  }
+
   /** Set by the mission in the frame in which its stage is won */
   private stageWon = false;
 
@@ -7634,7 +7648,7 @@ export class XenocryptEngine {
       const next = this.spawnQueue.shift()!;
       this.spawnAlien(next.species, undefined, undefined, next.strain ?? null, next.gate);
     }
-    if (this.siegeSays !== 'busy' && this.spawnQueue.length === 0 && this.aliens.filter((a) => !a.dead).length === 0 && !this.corePortals.busy) this.finishWave();
+    if (this.siegeSays !== 'busy' && this.spawnQueue.length === 0 && this.walkingAliens() === 0 && !this.corePortals.busy) this.finishWave();
   }
 
   /** Nothing is left of the wave, or the stage has been won: pay, save, and on to the next, or to the report */
@@ -8945,7 +8959,7 @@ export class XenocryptEngine {
         this.tickStatus(a, dt);
         // Rooted ones are met when somebody comes near them, not from the other end of the map
         if (!a.dead && !this.introCooldown && Math.hypot(a.pos.x - this.playerPos.x, a.pos.z - this.playerPos.z) < 44) this.maybeIntroduce(a);
-        if (this.mission?.drive(a, dt) ?? true) continue;
+        if ((this.mission ? this.mission.drive(a, dt) : this.siege?.drive()) ?? true) continue;
         this.lightPool.releaseRoot(a.rig.root);
         this.gameplayGroup.remove(a.rig.root);
         disposeAlienRig(a.rig);
@@ -10221,7 +10235,7 @@ export class XenocryptEngine {
     if (a.dead) return;
     const rooted = ALIEN_SPECIES[a.species].rooted ?? false;
     /** What gets through the horn of something rooted, at this moment */
-    const worth = rooted ? (this.mission?.worth(a, source === 'tower') ?? 0) : 1;
+    const worth = rooted ? ((this.mission ?? this.siege)?.worth(a, source === 'tower') ?? 0) : 1;
     if (worth === 0) {
       if (source === 'player' && this.mission?.asleep(a)) this.hintAsleep();
       return;
@@ -10293,8 +10307,8 @@ export class XenocryptEngine {
 
     if (a.hp <= 0 && rooted) {
       a.hp = 0;
-      const end = this.mission?.strikeDown(a) ?? 'dead';
-      if (end === 'sent') this.sewing.reach('excuse', 1);
+      const end = (this.mission ?? this.siege)?.strikeDown(a) ?? 'dead';
+      if (end === 'sent' && a.species === 'auntie') this.sewing.reach('excuse', 1);
       if (end === 'spared') return;
       this.payFor(a, hitKey, sourceTower);
       if (end === 'dead') {
@@ -10756,7 +10770,7 @@ export class XenocryptEngine {
     // Not before there is something to be seen
     if (this.mission && !this.mission.exposed(a)) return;
     if (a.age < 1.5 || this.mode !== 'play' || this.director.active || this.introCooldown > 0) return;
-    if (this.gameOver || this.victory || this.paused || this.playerDownTimer > 0 || this.tacticalCam || a.launch || !this.waveActive || this.siege?.leaving) return;
+    if (this.gameOver || this.victory || this.paused || this.playerDownTimer > 0 || this.tacticalCam || a.launch || !this.waveActive || this.siege?.leaving || a.species === 'heron') return;
     const key = a.strain ? `strain:${a.strain}` : a.species;
     if (this.seenIntros.has(key)) return;
     this.seenIntros.add(key);
@@ -12403,7 +12417,7 @@ export class XenocryptEngine {
       waveActive: this.waveActive || this.sectorHeldTimer > 0,
       wavePrepRemaining: this.wavePrepRemaining,
       wavePrepDuration: this.wavePrepDuration,
-      enemiesAlive: this.aliens.filter((a) => !a.dead).length,
+      enemiesAlive: this.siege ? this.walkingAliens() : this.aliens.filter((a) => !a.dead).length,
       enemiesRemainingToSpawn: this.spawnQueue.length,
       coreHp: Math.round(this.coreHp),
       coreMaxHp: this.coreMaxHp,

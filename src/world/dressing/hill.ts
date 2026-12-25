@@ -1,4 +1,4 @@
-import { BLOCKS, BREAK, GATES, HOUSES, type HouseRow, NORTH_AQUEDUCT, SOUTH_AQUEDUCT, T, TOWERS, U, V, rim } from '../../game/maps/hill';
+import { BLOCKS, BREAK, GATES, HOUSES, type HouseRow, LANTERN, LANTERN_FOOT, NORTH_AQUEDUCT, SOUTH_AQUEDUCT, T, TOWERS, U, V, rim } from '../../game/maps/hill';
 import { gateYaw } from '../../game/siege/ground';
 import type { Pt } from '../terrainShapes';
 import { aqueductBay, farHouse, greatLantern, houseRoof, towerCap } from '../props/hillTown';
@@ -94,7 +94,9 @@ function roofs(stage: Stage): void {
   HOUSES.forEach(lay);
   BLOCKS.forEach((b, i) => lay(b, i + 20));
   TOWERS.forEach((p, i) => stage.spot(...p, i * 40).put(towerCap(4.8, i + 1), 0, 0, 0, { abs: V.y + 9, solid: false }));
-  stage.spot(...rim(T, 183, 0.3), 90 - 183).put(greatLantern(), 0, 0, 0, { abs: T.y + 4.6, solid: false });
+  // Two of it: one dark, one that burns
+  const big = stage.spot(...LANTERN, 0).world(0, 0, 0);
+  [0, 1].forEach((lit) => stage.puppet(`lantern_${lit}`, greatLantern(lit === 1), [big.x, LANTERN_FOOT, big.z], (90 - 183) * RAD));
 }
 
 /** The aqueducts, bay by bay */

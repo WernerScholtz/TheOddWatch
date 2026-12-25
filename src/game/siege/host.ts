@@ -1,3 +1,4 @@
+import type { Vector3 } from 'three';
 import type { SectorDungeonVisuals } from '../../world/sectorDungeon';
 import type { AlienSpeciesId } from '../../types';
 import type { AlienEntity } from '../combatTypes';
@@ -18,6 +19,12 @@ export interface SiegeHost extends Omit<MissionHost, 'stage' | 'spawn' | 'mortar
   send(species: AlienSpeciesId, gate: number, tough: number): AlienEntity;
   /** From now on the dead of this wave are worth so much of what they were */
   cheapen(share: number): void;
+  /** Something that is rooted, at this place. It is there until it is told otherwise, and no wave waits for it. */
+  grow(species: AlienSpeciesId, x: number, z: number): AlienEntity;
+  /** Where whoever plays looks from, and which way */
+  sight(): { from: Vector3; dir: Vector3 };
+  /** The map is held for good after this wave: not so in endless play */
+  ends(): boolean;
   pay(scrap: number): void;
   /** Picks up what stands in the way of the wagon, and pays for it */
   makeWay(x: number, z: number, r: number): void;

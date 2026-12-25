@@ -174,6 +174,7 @@ const SPECIES_TEMP: Record<AlienSpeciesId, number> = {
   lash: 0.3,
   auntie: 0.3,
   mother: 0.3,
+  heron: 0,
 };
 
 function clamp(v: number, lo: number, hi: number): number {

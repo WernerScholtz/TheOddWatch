@@ -484,6 +484,28 @@ export const ALIEN_SPECIES: Record<AlienSpeciesId, AlienSpeciesSpec> = {
     description: 'Every queen that ever knocked on the ark is a daughter of hers. She does not know that somebody came to give something back. To her these are the people with the stolen child and a lot of guns, and she has a point.',
     traits: ['Cannot be killed', 'Can be made to listen'],
   },
+  heron: {
+    id: 'heron',
+    name: 'The Heron',
+    subtitle: 'What has been eating the carp',
+    threatClass: 'APEX',
+    hp: 2600,
+    speed: 0,
+    armor: 0,
+    bounty: 60,
+    coreDamage: 0,
+    flying: false,
+    ranged: false,
+    rooted: true,
+    radius: 2.2,
+    height: 3,
+    weakSpotOffset: [0, 1, 0],
+    weakSpotRadius: 0.8,
+    acidColor: '#7fd8f0',
+    bioColor: '#3fd8ff',
+    description: 'Somebody brought it aboard in a tea cup. The lake is large, the carp were slow, and nobody told it to stop growing. It is not with the hive. It is not with anybody. Step aside when an arm goes up, and shoot it while it lies there: it takes the arm away for a good while.',
+    traits: ['Cannot be killed', 'Crushes friend and foe', 'Does not like bright light'],
+  },
 };
 
 /** Everything that walks, swims or crawls through a breach */

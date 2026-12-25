@@ -51,7 +51,7 @@ function build(spec: MapSpec): SectorDef {
       return { ...act, sector: finalizeSector({ ...whole, lanes: act.lanes }, ground, { id, name, blurb, retired }) };
     });
     const built = finalizeSector(whole, { ...plan, layout: spec.siege.built }, { id, name, blurb, retired });
-    def.siege = { built, gates: spec.siege.gates, acts };
+    def.siege = { ...spec.siege, built, acts };
     for (const sector of [built, ...acts.map((a) => a.sector)]) sector.siege = def.siege;
   }
   return def;

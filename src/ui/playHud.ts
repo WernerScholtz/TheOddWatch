@@ -219,8 +219,9 @@ export class PlayHud {
 
   private updateCore(s: HudSnapshot): void {
     this.text('order', s.order ? ORDER_MAP[s.order].title : '');
-    const act = s.siege ? `. ${s.siege.title}` : '';
-    this.text('sector', s.mission ? `Crumb, ${s.placeName ?? s.playerZone}` : `${s.placeName ?? s.playerZone}${act}`);
+    const place = s.placeName ?? s.playerZone;
+    // On a siege the act says more than the sector
+    this.text('sector', s.mission ? `Crumb, ${place}` : s.siege ? `${place.split(': ').pop()}. ${s.siege.title}` : place);
     this.text('coreNum', num(s.coreHp));
     const k = s.coreHp / Math.max(1, s.coreMaxHp);
     this.fill('coreFill', k);

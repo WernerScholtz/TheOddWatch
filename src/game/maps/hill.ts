@@ -79,6 +79,13 @@ export const HOUSES: HouseRow[] = [
 export const BLOCKS: HouseRow[] = [houses(V, 97, 117, 5.8, -3.6, 2.2), houses(V, 192, 212, 4.6, -3.7, 2.2)];
 /** Towers of the gate at the head of the causeway */
 export const TOWERS: Pt[] = [rim(V, 181.6, -0.4), rim(V, 162.4, -0.4)];
+/** The big lantern on the roofs of the square, and the height of its foot */
+export const LANTERN: Pt = rim(T, 183, 0.3);
+export const LANTERN_FOOT = T.y + 4.6;
+/** Where the thing in the lake looks over the roofs */
+const HERON: Pt = rim(U, 142, 5);
+/** Open water, where one sees it from the hill */
+const DEEP: Pt[] = [rim(V, 20, 11), rim(V, 62, 9), rim(V, 105, 10), rim(V, 140, 11), rim(V, 205, 9), rim(V, 228, 8), rim(V, 335, 11)];
 /** Where the causeway breaks */
 export const BREAK: Pt[] = [[29.4, 42.8], [35.6, 42.3]];
 
@@ -213,6 +220,7 @@ export const GATES: TownGate[] = [
 ];
 
 const siege: SiegePlan = {
+  heron: { head: HERON, deep: DEEP, lantern: LANTERN, light: LANTERN_FOOT + 10.2 },
   built: layout(0),
   gates: GATES,
   acts: [
@@ -281,7 +289,7 @@ const siege: SiegePlan = {
         { name: 'round by the south', points: along(U, -3, 292, 104), width: 4 },
       ],
       open: ['grand', 'back'],
-      lit: [90, 99],
+      lit: [24, 99],
       work: { at: rim(T, 183, -2.2), label: 'Light the big lantern', step: 'Light the big lantern' },
       lake: FLOOD,
     },

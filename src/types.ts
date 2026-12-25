@@ -135,7 +135,7 @@ export type AlienSpeciesId =
   | RootedId;
 
 /** What a mission moves by itself: the defenses the hive has growing on its own ground, and the one who comes for the bucket */
-export type RootedId = 'brood' | 'stalk' | 'lash' | 'auntie' | 'mother';
+export type RootedId = 'brood' | 'stalk' | 'lash' | 'auntie' | 'mother' | 'heron';
 
 /** Everything that comes through a breach */
 export type WalkingId = Exclude<AlienSpeciesId, RootedId>;

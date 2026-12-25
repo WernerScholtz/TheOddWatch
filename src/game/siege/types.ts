@@ -39,11 +39,23 @@ export interface ActPlan {
   lake: number;
 }
 
+/** What lives in the lake, and what it cannot bear to look at */
+export interface HeronPlan {
+  /** Where its head comes up in the end */
+  head: Pt;
+  /** Open water, where an arm is seen now and then */
+  deep: Pt[];
+  /** The big lantern, and the height of its light */
+  lantern: Pt;
+  light: number;
+}
+
 /** A map that is held act by act, and given up behind you as you go */
 export interface SiegePlan {
   /** The ground the map is drawn from: the first act without what falls down later, which the siege puts there itself */
   built: SectorLayout;
   gates: TownGate[];
+  heron: HeronPlan;
   acts: ActPlan[];
 }
 
@@ -60,5 +72,6 @@ export interface SiegeHud {
 export interface SiegeDef {
   built: SectorDef;
   gates: TownGate[];
+  heron: HeronPlan;
   acts: Array<ActPlan & { sector: SectorDef }>;
 }

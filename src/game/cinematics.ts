@@ -641,6 +641,7 @@ const WEAKNESS: Record<AlienSpeciesId, string> = {
   lash: 'Step aside when it rears up. Cut it while it lies there.',
   auntie: 'Shoot until she puts the bucket down. Or shut the nest she came from, and she has nowhere to take it.',
   mother: 'She cannot be killed. She can be made to hold still.',
+  heron: 'Get out from under the shadow. When the arm lies on the deck, it can be hurt.',
 };
 
 /** Slow motion introduction for a creature nobody has met yet */

@@ -21,6 +21,7 @@ const THROW: Record<AlienEntity['species'], number> = {
   lash: 0,
   auntie: 0,
   mother: 0,
+  heron: 0,
 };
 
 export interface LaunchHost {

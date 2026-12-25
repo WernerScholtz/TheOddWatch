@@ -228,7 +228,7 @@ export function buildSectorLamps(
       const sweep = 0.5 + 0.5 * Math.sin(t * 3.1);
       const pulse = alertLevel * (0.22 + 0.95 * sweep * sweep);
       sectorLight.uSlPower.value = power;
-      if (paper) sectorLight.uSlAlarm.value.copy(paper);
+      if (paper) sectorLight.uSlAlarm.value.copy(paper).multiplyScalar(sectorLight.uSlFeast.value);
       else sectorLight.uSlAlarm.value.copy(alarmColor).multiplyScalar(pulse);
       lensMat.color.setScalar(1.7 * power);
       beaconMat.color.setRGB(0.16 + pulse * 2.6, 0.02 + pulse * 0.16, 0.02 + pulse * 0.08);
