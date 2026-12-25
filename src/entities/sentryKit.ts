@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SectorTerrain } from '../world/terrain';
 
 // ---------------------------------------------------------------------------
@@ -79,6 +80,31 @@ let digitMat: THREE.MeshBasicMaterial | null = null;
 let housingMat: THREE.MeshStandardMaterial | null = null;
 let housingGeo: THREE.BufferGeometry | null = null;
 
+/**
+ * Where the counter hangs on the head. The tail of the gun swings through 0.87 m round its pivot and reaches down in
+ * front of the power pack when the gun looks up, so the counter stands clear behind all of that, on two arms. Any
+ * closer and the tail covers the digits.
+ */
+const COUNTER = { y: 0.33, z: -1.02, tilt: 0.35 };
+
+/** The box round the digits and the two arms that carry it, in the frame of the counter */
+function counterHousing(): THREE.BufferGeometry {
+  const box = new THREE.BoxGeometry(0.66, 0.38, 0.09);
+  box.translate(0, 0, 0.05);
+  // Level arms from the power pack to the sides of the box, wide enough apart for the tail to pass between them
+  const from = -0.46;
+  const to = COUNTER.z - 0.02;
+  const arms = [-1, 1].map((side) => {
+    const arm = new THREE.BoxGeometry(0.05, 0.11, from - to);
+    arm.translate(side * 0.352, 0.25 - COUNTER.y, (from + to) / 2 - COUNTER.z);
+    arm.rotateX(-COUNTER.tilt);
+    return arm;
+  });
+  const all = mergeGeometries([box, ...arms])!;
+  for (const g of [box, ...arms]) g.dispose();
+  return all;
+}
+
 export class AmmoCounter {
   public readonly root = new THREE.Group();
   private readonly geo = new THREE.BufferGeometry();
@@ -90,10 +116,7 @@ export class AmmoCounter {
   constructor() {
     digitMat ??= new THREE.MeshBasicMaterial({ map: getDigitAtlas(), vertexColors: true, fog: false });
     housingMat ??= new THREE.MeshStandardMaterial({ color: 0x14171d, roughness: 0.5, metalness: 0.7 });
-    if (!housingGeo) {
-      housingGeo = new THREE.BoxGeometry(0.66, 0.38, 0.09);
-      housingGeo.translate(0, 0, 0.05);
-    }
+    housingGeo ??= counterHousing();
     const pos: number[] = [];
     const idx: number[] = [];
     const w = 0.185;
@@ -114,8 +137,8 @@ export class AmmoCounter {
     const housing = new THREE.Mesh(housingGeo, housingMat);
     housing.castShadow = false;
     this.root.add(housing, new THREE.Mesh(this.geo, digitMat));
-    this.root.position.set(0, 0.35, -0.67);
-    this.root.rotation.x = 0.16;
+    this.root.position.set(0, COUNTER.y, COUNTER.z);
+    this.root.rotation.x = COUNTER.tilt;
     this.show('---', 0);
   }
 
