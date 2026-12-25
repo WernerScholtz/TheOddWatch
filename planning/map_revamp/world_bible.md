@@ -121,7 +121,7 @@ For each: what the place was, what it looks like, the one picture people should 
 
 ### Bridge
 
-**Window well** (`horseshoe`). Two tiers of galleries round a huge window in the floor of space. Brass, navy, dark wood, green instruments, starlight. *Picture:* thousands of Ilse's paper stars on threads hanging in the void in the middle, turning slowly. Scenes: a chess board by the glass with a letter under it. The captain's cabin, and a safe that is open and empty. Radio desks still listening on Earth's channel, and a chair Patch sits in on Sundays. The chart that ends eleven years ago.
+**Window well** (`horseshoe`). Two tiers of galleries round a huge window in the floor of space. Brass, navy, dark wood, green instruments, starlight. *Picture:* thousands of Ilse's paper stars on threads hanging in the void in the middle, turning slowly. Scenes: a chess board by the glass with a letter under it. The captain's cabin, and a safe that is open and empty. Radio desks still listening on Earth's channel, and a chair Patch sits in on Sundays. The chart that ends eleven years ago. On the wall across the window hangs the long chart: the whole crossing in brass, 340 lamps, 212 of them lit, a ship that moves half a millimetre a day, and at the far end the picture the office never sent, painted by Patch. Over the upper gallery hang the eight ships that were called Aegis before this one (all eight came home) and a ninth hook, empty. In the floor lie the constellations the night watch had to make up in year 9.
 
 **Command Bridge** (`bridge`). The working bridge and its officers.
 

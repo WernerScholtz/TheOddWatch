@@ -10,6 +10,7 @@ import { paperLitter } from '../props/markingsWear';
 import { cardIndexCabinet, coatStand, coffeeCorner, companyCamera, ghostHandle, libraryCorner, mapCabinet, meetingTable, shipBlueprint, umbrellaStand, woodenDesk, forgottenCamera } from '../props/office';
 import { label } from '../props/patch';
 import { crewMug, paperRocket, pimCorner } from '../props/people';
+import { CHART, CLOCKWORK, chartWheel, chartWorks, longChart, longPendulum, polishingCradle, skyInlay, votiveShip } from '../props/longVoyage';
 import { fern } from '../props/plants';
 import { scrapAnimal } from '../props/scrapAnimals';
 import { globeLamp, lanternPost } from '../props/streetFurniture';
@@ -132,6 +133,40 @@ function brass(stage: Stage): void {
   rail([[56.2, 32.7], [56.2, 36]]);
 }
 
+/** The wall across the window: the whole crossing in brass, the works that drive it, and the plank it is polished from */
+function chart(stage: Stage): void {
+  const FOOT = 5.2;
+  stage.spot(35.8, 8, 0, (s) => {
+    const flat = { solid: false, over: true } as const;
+    s.put(longChart(), 0, 0.24, 0, { ...flat, abs: FOOT });
+    const [x, y] = [-13.4, 1.1];
+    s.put(chartWorks(), x, 0.4, 0, { ...flat, abs: FOOT + y });
+    // One tooth a second, and a moment to think in between
+    const ticks = (t: number): number => Math.floor(t) + Math.min(1, (t % 1) * 7);
+    CLOCKWORK.forEach((w, i) => s.actor(chartWheel(i), x + w.x, 0.62, 0, (o, t) => void (o.rotation.z = -ticks(t) * w.ratio * 0.262), { ...flat, abs: FOOT + y + w.y }));
+    s.actor(longPendulum(9.6), x, 1.1, 0, (o, t) => void (o.rotation.z = Math.sin(t * 1.01) * 0.13), { ...flat, abs: FOOT + y + 0.3 });
+    // The bob comes past in front of the dark part of the wall
+    const deck = s.world(0, 0, 0).y;
+    s.light(x, -1.5 - deck, 3.4, 0xffd49a, 3, 8, [0, -0.1, -1]).light(x, 3 - deck, 3, 0xffd49a, 1.6, 7, [0, -0.3, -1]);
+    s.put(polishingCradle(CHART.h - 3), 12.2, 1.7, 0, { ...flat, abs: FOOT + 3.4 }).hum('clock', x, 3, 1);
+  });
+}
+
+/** The eight that had the name before, over the upper gallery in the order in which they sailed, and a hook */
+function namesakes(stage: Stage): void {
+  const ABOVE = 6.4;
+  const LARGE = 1.45;
+  const hang = (k: number, c: number, r: number, yaw: number): void => void stage.spot(c, r, yaw).put(votiveShip(k, Number(((21.6 - ABOVE) / LARGE).toFixed(1))), 0, 0, 54, { abs: ABOVE, scale: LARGE, solid: false, over: true });
+  hang(0, 13, 18.4, 90);
+  hang(1, 13, 25.6, 90);
+  [157, 135, 113, 91, 69, 47, 25].forEach((d, i) => hang(i + 2, ...bend(23, d), inward(d)));
+}
+
+/** By year nine nothing up there looked like itself any more, so the night watch began again */
+function newSky(stage: Stage): void {
+  for (const [k, d, r] of [[0, 6, 17.2], [1, 29, 17], [2, 48, 17.2], [3, 68, 16.5], [4, 112, 16.5], [5, 132, 17.2], [6, 150, 17], [7, 165, 17.2]] as const) stage.spot(...bend(r, d), 180 - d).put(skyInlay(k, 5.2), 0, 0, 0, { solid: false });
+}
+
 /** Lower gallery: benches, glasses and quiet corners along the rail, the ship's collections along the back */
 function lower(stage: Stage): void {
   for (const [i, d] of [170, 146, 128, 104, 76, 52, 34, 10].entries()) stage.spot(...bend(15.62, d), inward(d), (s) => {
@@ -161,7 +196,7 @@ function lower(stage: Stage): void {
   // Behind the bend, against the foot of the upper gallery
   for (const [d, k] of [[139, 0], [131, 1], [49, 2], [41, 3]] as const) stage.spot(...bend(19.2, d), inward(d), (s) => {
     if (k === 0) s.put(shipModelCase(), 0, 0.2);
-    if (k === 1) s.put(mapCabinet(), 0, -0.1).put(bankersLamp(), 0.4, -0.1, 0, { y: 1.02, solid: false });
+    if (k === 1) s.put(mapCabinet(), 0, -0.1).put(bankersLamp(), 0.4, -0.1, 0, { y: 1.02, solid: false }).note('horseshoe_sky', -0.25, 0, { y: 1.05, yaw: 12 });
     if (k === 2) s.put(curvedSettee(), 0, 0.4);
     if (k === 3) s.put(trophyCabinet(), 0, -0.2);
   });
@@ -193,6 +228,7 @@ function catwalk(stage: Stage): void {
     s.put(telescope(-18), 0, 0.6, 0).put(starBox('STARS', 3), 1.9, -0.6, 20).put(rug(3, 2.2, 'persian'), 0, -0.4);
     s.put(label('PLEASE DO NOT JUMP. I DID. IT WAS FINE. PLEASE DO NOT. PATCH', 0.6, 0), -2.6, 1.6, 0, { y: 0.9, solid: false });
   });
+  stage.spot(30, 25.36, 0).note('horseshoe_chart', 0, 0.1, { y: 0.92, wall: true });
   stage.spot(41, 27, -90, (s) => s.put(starGlobe(20), 0, 0.6).put(observationBench(2), 0, -1.8));
   for (const [c, yaw] of [[24.6, 0], [47.4, 0]] as const) for (const r of [25.66, 28.34]) stage.spot(c, r, yaw).put(lanternPost(3.2, 0x2a3444), 0, 0);
 }
@@ -212,7 +248,7 @@ function upper(stage: Stage): void {
   stage.wall(...bend(26, 8), 3, (w) => w.put(statusBoard(), -0.8, 0.32, 0, { y: 1.5, solid: false }).put(voicePipes(4, 4), 1.1, 0.32));
   stage.wall(...bend(26, 20), 3, (w) => w.put(suitLocker(3), 0, 0.6));
   stage.wall(...bend(26, 31.5), 3, (w) => w.put(sleeperWall(3, 1.8, 2), 0, 0.32, 0, { y: 1.8, solid: false }).put(plaque(['Forty thousand', 'One lamp for every ten. Say good night.'], 0.8), 0, 0.32, 0, { y: 0.85, solid: false }));
-  stage.wall(...bend(26, 66), 3, (w) => w.put(inOutBoard(), -0.8, 0.32, 0, { y: 1.7, solid: false }).put(coatStand(), 0.7, 0.7).put(umbrellaStand(), 1.3, 0.6));
+  stage.wall(...bend(26, 66), 3, (w) => w.put(inOutBoard(), -0.8, 0.32, 0, { y: 1.7, solid: false }).put(coatStand(), 0.7, 0.7).put(umbrellaStand(), 1.3, 0.6).note('horseshoe_ships', 0.12, 0.34, { y: 1.45, wall: true }));
   stage.wall(...bend(26, 114), 3, (w) => w.put(weaponsLocker(), 0, 0.6));
   stage.wall(...bend(26, 131), 2, (w) => w.put(shipBlueprint(false), 0, 0.34, 0, { y: 1.8, solid: false }));
   // Navigation school
@@ -307,6 +343,9 @@ export const horseshoe: Dressing = {
     rooms(stage);
     galaxy(stage);
     brass(stage);
+    chart(stage);
+    namesakes(stage);
+    newSky(stage);
     lower(stage);
     islands(stage);
     catwalk(stage);

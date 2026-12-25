@@ -264,3 +264,11 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - **A mobile fifteen metres across** turns over the First Mother and over the one empty cradle: bicycles, parasols, a tuba, moons and stars.
 - **Lessons**: slabs of wax with drawings. On the first, right at the top, Patch is the monster that comes for those who do not tidy up. On the last, by the door of her hall, somebody small has drawn him with a heart. This belongs together with the twenty-six drawings of class 4b inside the Guest.
 - `tube` of a `Model` makes five segments for every point unless `segments` or `corner` is given: count before using it a thousand times.
+
+## Window well, second visit
+
+- The galleries were furnished, but the wall across the window (80 x 20 m, the first thing everybody sees over the void) was blank panels. Everything new is in `src/world/props/longVoyage.ts` (`--bench long-voyage`), placed by `chart`, `namesakes` and `newSky` in `src/world/dressing/horseshoe.ts`.
+- **The long chart**: the crossing in brass and enamel, a lamp for every year, 212 of 340 lit, clockwork behind a window with a pendulum of ten metres that swings over the glass, and the plank Patch polishes it from. The picture of the other end never came, so he has painted one.
+- **The eight ships called Aegis before this one** hang over the upper gallery in the order in which they sailed, with a board each, and a ninth hook that is empty.
+- **Eight new constellations** in brass in the floor of the lower gallery, because by year 9 the old ones had come apart. Three notes (`horseshoe_ships`, `horseshoe_sky`, `horseshoe_chart`).
+- A decal wins against anything less than about 1 cm above it: brass on a print has to stand 2 cm proud, or it only shows in flakes.
