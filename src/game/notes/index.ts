@@ -11,6 +11,7 @@ import { cradle } from './cradle';
 import { cryo } from './cryo';
 import { dock } from './dock';
 import { gullet } from './gullet';
+import { hill } from './hill';
 import { horseshoe } from './horseshoe';
 import { hourglass } from './hourglass';
 import { hydroponics } from './hydroponics';
@@ -43,6 +44,7 @@ export const NOTES: Partial<Record<MapId, CrewNote[]>> = {
   horseshoe: [...horseshoe, ...reelNote('horseshoe')],
   nest: [...nest, ...reelNote('nest')],
   islands: [...islands, ...reelNote('islands')],
+  hill,
   gullet,
   lowtide,
   cradle,

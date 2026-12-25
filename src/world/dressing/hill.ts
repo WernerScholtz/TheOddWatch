@@ -2,7 +2,7 @@ import { BLOCKS, BREAK, GATES, HOUSES, type HouseRow, LANTERN, LANTERN_FOOT, NOR
 import { gateYaw } from '../../game/siege/ground';
 import type { Pt } from '../terrainShapes';
 import { aqueductBay, farHouse, greatLantern, houseRoof, towerCap } from '../props/hillTown';
-import { causewaySpan, gateFrame, gateLeaf, heartWagon, lanternDrop, lanternLine, parapet, parapetPost, sluiceWheel, wagonWheel } from '../props/hillWorks';
+import { causewaySpan, gateFrame, gateLeaf, heartWagon, lanternLine, parapet, parapetPost, sluiceWheel, wagonWheel } from '../props/hillWorks';
 import { ledges } from '../stage/ledges';
 import type { Stage, WallBay } from '../stage/stage';
 import { cabinWalls } from '../walls/streetCabins';
@@ -13,6 +13,7 @@ import { type MetroPaint, metroWalls } from '../walls/metro';
 import { officerWalls } from '../walls/officer';
 import { type HousePaint, streetWalls } from '../walls/street';
 import type { Dressing } from './dressing';
+import { quarters } from './hillQuarters';
 
 const RAD = Math.PI / 180;
 const TILE = 3.2;
@@ -131,7 +132,8 @@ function farTown(stage: Stage): void {
       const p: Pt = [54 + Math.cos(deg * RAD) * 46.4 * k, 42 + Math.sin(deg * RAD) * 35.2 * k];
       const [x, z] = [(p[0] - (stage.map.cols - 1) / 2) * TILE, (p[1] - (stage.map.rows - 1) / 2) * TILE];
       if (p[0] < 24 || Math.hypot(p[0] - 54, (p[1] - 42) * 1.3) > 53.5) continue;
-      if (stage.terrain.isWalkable(x, z) || k === 1 && [0, 1, 2, 3, 4, 5].some((q) => stage.terrain.isWalkable(x + Math.cos(q) * 5, z + Math.sin(q) * 5))) continue;
+      if (stage.terrain.kindAt(x, z) !== 'solid') continue;
+      if (k === 1 && [0, 1, 2, 3, 4, 5].some((q) => stage.terrain.isWalkable(x + Math.cos(q) * 5, z + Math.sin(q) * 5))) continue;
       const yaw = Math.atan2(U.c - p[0], U.r - p[1]) / RAD;
       const floors = 1 + Math.floor(rnd() * 2.6);
       stage.spotAt(x, z, yaw + rnd() * 14 - 7).put(farHouse(Math.round(8 + rnd() * 6) / 2, floors, Math.floor(rnd() * 9)), 0, 0, 0, { abs: tiers - 0.4, solid: false });
@@ -184,7 +186,7 @@ export const hill: Dressing = {
     roofs(stage);
     aqueducts(stage);
     farTown(stage);
-    void lanternDrop;
+    quarters(stage);
     // Lines over the streets
     for (let a = 6; a < 360; a += 15) {
       const [p, q] = [rim(V, a, -0.3), rim(U, a + 3, 1.2)].map((k) => stage.spot(...k).world(0, 0, 0));

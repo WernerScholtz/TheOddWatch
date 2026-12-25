@@ -46,6 +46,7 @@ const STEP = 1.6;
 const KEEP_GATE = 10;
 const KEEP_CORE = 9.5;
 const KEEP_PROP = 4;
+const KEEP_ROAD = 3.4;
 const HIVE_REACH = 34;
 const CORE_REACH = 34;
 
@@ -66,6 +67,17 @@ const keepOuts = (map: SectorDef, gates: Array<{ x: number; z: number }>): Keep[
     ...map.props.map((p) => at(p.col, p.row, KEEP_PROP)),
     ...map.props.filter((p) => p.kind === 'cargo_drop').map((p) => at(p.targetCol, p.targetRow, KEEP_PROP + 1.5)),
     at(...map.playerSpawnTile, KEEP_PROP + 0.5),
+    ...(map.siege?.acts ?? []).flatMap((act) => [
+      at(...act.heart, KEEP_CORE),
+      at(...act.start, KEEP_PROP + 0.5),
+      ...(act.work ? [at(...act.work.at, KEEP_PROP)] : []),
+      // The road of the wagon, metre by metre
+      ...(act.road ?? []).flatMap((p, i, road) => {
+        const q = road[Math.min(i + 1, road.length - 1)];
+        const n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) * 2));
+        return Array.from({ length: n }, (_, k) => at(p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n, KEEP_ROAD));
+      }),
+    ]),
   ];
 };
 
@@ -95,7 +107,9 @@ export function furnishFloor(stage: Stage, floor: OpenFloor, gates: Array<{ x: n
   const hive = (x: number, z: number): number => Math.min(...gates.map((g) => Math.hypot(g.x - x, g.z - z)));
   const fits = (where: Island['where'], x: number, z: number): boolean =>
     where === 'hive' ? hive(x, z) < HIVE_REACH : where === 'core' ? Math.hypot(x - cx, z - cz) < CORE_REACH : hive(x, z) > KEEP_GATE + 4;
-  if (floor.years !== false) yearRing(stage, cx, cz);
+  // In a siege the heart moves about; the years lie where it comes home
+  const home = map.siege?.acts.at(-1)?.heart ?? map.coreTiles[0];
+  if (floor.years !== false) yearRing(stage, ...sectorGridToWorld(map, ...home));
 
   // How much room there is round every bit of deck
   terrain.setObstacles(stage.obstacles);

@@ -225,6 +225,16 @@ export const OPEN_FLOORS: Partial<Record<MapId, OpenFloor>> = {
     ],
     flats: [o.dryLeaves('autumn'), o.lostThing, o.confetti, o.dryLeaves('garden'), o.strewnStars, o.chalked, o.cover('GARDENS'), o.lostToo, o.puddle, ...o.hiveFlats],
   },
+  // A town that was built for one evening and then kept
+  hill: {
+    islands: [
+      o.block(o.hallOfPrints(['atrium', 'pond', 'skating'], 0x1d4646), [o.waitingBenches(), o.porter, o.lostChild, o.waitingBenches((s) => s.put(personalBit('postcard'), 0.3, 0.3, 20, seat))], { lights: 'bulbs' }),
+      o.block(o.bigTree(6.4, 'blossom'), [o.cafe(0x5e1c16, 0xb8a987, 0x1d4646, 'Lou'), o.waitingBenches(), o.busker, o.stillInLine], { lights: 'lanterns' }),
+      o.fountainHeart, o.roundTheTree(5, 'copper', 0x1d4646), o.stillInLine, o.kioskIsland('Programmes', 'one hill, one evening', 0x5e1c16), o.barrow, o.roundTheTree(4.6, 'blossom', 0x5e1c16), o.stall('fruit'), o.flowersForSale,
+      o.busker, o.porter, o.chess, o.trio, o.waitingBenches(), o.popcorn, o.bikes, o.pramStop, o.benches(), o.roundTheTree(4.6, 'gold', 0x1d4646), o.lostChild, o.bakersTrike, o.canes, o.clipped('swan'), o.mopping, o.birdTable, o.swallowed, o.waterStop, o.hoovering, o.suitcaseBed,
+    ],
+    flats: [o.litter('tickets'), o.puddle, o.confetti, o.lostThing, o.drain, o.chalked, o.cover('SLUICE'), o.lostToo, o.dryLeaves('autumn'), o.strewnStars, o.puddle, ...o.hiveFlats],
+  },
   // Rooms without walls, with a card that says what they will be
   islands: {
     start: [o.picnic(), o.parlour(0x8a5a3a)],

@@ -1,5 +1,5 @@
 import type { MapId } from '../../types';
-import { deckChess, floorRing, foundrySeal, housePlan, mopSweeps, nautilusInlay, sandDrawing, sunflowerMosaic } from '../props/inlays';
+import { carpMosaic, deckChess, floorRing, foundrySeal, housePlan, mopSweeps, nautilusInlay, sandDrawing, sunflowerMosaic } from '../props/inlays';
 import { bayNumber, hazardHatch, laneLine, wardNumber } from '../props/markingsDeck';
 import { childChalk, compassRose, hopscotch, runner, shipCrest, shuffleboard } from '../props/markingsPlay';
 import { bootPrints, forkliftSkid, frostPatch, leaves, paperLitter, stain } from '../props/markingsWear';
@@ -69,6 +69,8 @@ const FIRST: Partial<Record<MapId, (s: Spot) => void>> = {
     s.put(bootPrints(3.2, 'mud', 2), 3.6, -4, 70, flat).put(bootPrints(3, 'mud', 5), -3.4, -6.4, 110, flat);
   },
   atrium: (s) => s.put(compassRose(6.8), 1.6, -4.8, 0, flat),
+  // Where forty thousand people stood in line, on top of the only two carp that are never missing
+  hill: (s) => s.put(carpMosaic(6.4), 2.4, -5.6, 0, flat),
   // The company let people walk round in it before they signed
   islands: (s) => s.put(housePlan(8.6), 1.9, -5, 0, flat).put(bootPrints(3, 'mud', 3), -4.4, -1.6, 96, flat),
   // At a landing he has walked a little from the ship by the time the player takes over

@@ -134,6 +134,58 @@ const SEEDS = (): ReturnType<typeof print> => print('sunflower-seeds', 192, 192,
   }
 });
 
+type V2 = [number, number];
+/** Two carp that go round each other in stone chips and gold wire, `d` across. There were four hundred */
+export const carpMosaic = prop((m, d: number = 6.4) => {
+  const R = d / 2;
+  const water = [0x1c3a40, 0x224850, 0x183038].map((c) => M.stone(c, { rough: 0.3, wear: 0.35 }));
+  const gold = M.polished(0xb08a3c, { rough: 0.3, wear: 0.4 });
+  m.cyl(R, 0.012, M.stone(0x9a9484, { rough: 0.5, wear: 0.5 }), { sides: 56, bevel: 0.004 }).cyl(R * 0.955, 0.0135, gold, { sides: 56, bevel: 0 }).cyl(R * 0.94, 0.0145, water[0], { sides: 56, bevel: 0 });
+  // Rings on the water
+  for (let i = 0; i < 5; i++) m.lathe([[R * (0.86 - i * 0.17), 0], [R * (0.86 - i * 0.17) - 0.05, 0.001]], water[1 + (i % 2)], { at: [0, 0.0155, 0], sides: 56 });
+  const flat = (pts: V2[], c: ReturnType<typeof M.stone>, y: number, turn: number): void => void m.plate(pts, 0.002, c, { at: [0, y, 0], rot: [-90, turn, 0], bevel: 0 });
+  for (const [turn, body, spots] of [[0, 0xb4aa92, 0xb0401c], [180, 0xc0601c, 0x1c1c20]] as const) {
+    const skin = M.stone(body, { rough: 0.3, wear: 0.3 });
+    const patch = M.stone(spots, { rough: 0.3, wear: 0.3 });
+    // The back follows a circle; the body is thick behind the head and thin at the tail
+    const spine = (u: number): [number, number, number] => {
+      const a = (-62 + u * 128) * (Math.PI / 180);
+      const r = R * (0.54 + 0.03 * Math.sin(u * 9));
+      return [Math.cos(a) * r, Math.sin(a) * r, a];
+    };
+    const wide = (u: number): number => R * 0.155 * Math.sin(Math.min(1, u * 1.9 + 0.22) * Math.PI * 0.5) * (1 - u) ** 0.62 + R * 0.018;
+    const side = (u: number, k: number): V2 => {
+      const [x, y, a] = spine(u);
+      return [x + Math.cos(a) * wide(u) * k, y + Math.sin(a) * wide(u) * k];
+    };
+    const n = 18;
+    const outline: V2[] = [...Array.from({ length: n + 1 }, (_, i) => side(i / n, 1)), ...Array.from({ length: n + 1 }, (_, i) => side(1 - i / n, -1))];
+    flat(outline, gold, 0.0165, turn);
+    flat(outline.map(([x, y], i) => { const [cx, cy] = spine(i <= n ? i / n : 1 - (i - n - 1) / n); return [cx + (x - cx) * 0.88, cy + (y - cy) * 0.88] as V2; }), skin, 0.0178, turn);
+    // Tail and fins, in two blades each
+    const fan = (u: number, k: number, back: number, out: number, c: typeof skin): void => {
+      const [x, y] = side(u, k * 0.7);
+      const [, , a] = spine(u);
+      const [tx, ty] = [-Math.sin(a), Math.cos(a)];
+      const [ox, oy] = [Math.cos(a) * k, Math.sin(a) * k];
+      flat([[x, y], [x + tx * back * 0.5 + ox * out, y + ty * back * 0.5 + oy * out], [x + tx * back + ox * out * 0.8, y + ty * back + oy * out * 0.8], [x + tx * back * 0.7 + ox * out * 0.1, y + ty * back * 0.7 + oy * out * 0.1]], c, 0.0172, turn);
+    };
+    for (const k of [-1, 1]) {
+      fan(0.24, k, R * 0.26, R * 0.17, patch);
+      fan(0.62, k, R * 0.16, R * 0.09, skin);
+      fan(0.98, k, R * 0.3, R * 0.15, k > 0 ? patch : skin);
+    }
+    for (const [u, k, r] of [[0.16, 0.2, 0.07], [0.36, -0.25, 0.062], [0.53, 0.2, 0.05], [0.72, -0.1, 0.034]] as const) {
+      const [x, y] = side(u, k);
+      flat(Array.from({ length: 12 }, (_, i): V2 => [x + Math.cos((i * Math.PI) / 6) * R * r * (1 + 0.24 * Math.sin(i * 2.6 + u * 9)), y + Math.sin((i * Math.PI) / 6) * R * r]), patch, 0.0192, turn);
+    }
+    for (const k of [-1, 1]) {
+      const [x, y] = side(0.07, k * 0.55);
+      flat(Array.from({ length: 10 }, (_, i): V2 => [x + Math.cos((i * Math.PI) / 5) * R * 0.018, y + Math.sin((i * Math.PI) / 5) * R * 0.018]), M.stone(0x0e0e10, { rough: 0.2 }), 0.0205, turn);
+    }
+  }
+});
+
 // ------------------------------------------------------------------ cast and painted
 
 const SEAL = (): ReturnType<typeof print> => print('foundry-seal', 448, 448, (g, w, h, rnd) => {
@@ -362,6 +414,7 @@ export const samples = (): Samples => ({
   'mop sweeps': mopSweeps(7, 2.6),
   nautilus: nautilusInlay(6),
   sunflower: sunflowerMosaic(5),
+  carp: carpMosaic(6.4),
   'foundry seal': foundrySeal(4.4),
   'deck chess': deckChess(6.4),
   'floor ring': floorRing(),

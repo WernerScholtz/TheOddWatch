@@ -38,6 +38,7 @@ const LOOSE_THINGS: Partial<Record<MapId, Loose>> = {
   nest: { piles: [['cone'], ['carton'], ['hardHat'], ['fish', 'beans'], ['paperCup'], ['wheel']], n: 14 },
   islands: { game: 'tins', piles: [['bottle', 'bottle'], ['peaches', 'fish'], ['pail'], ['duck'], ['football'], ['jerrycan'], ['melon']] },
   atrium: { game: 'goal', piles: [['paperCup', 'paperCup'], ['beachBall'], ['bottle'], ['pot', 'emptyPot'], ['orange', 'apple'], ['mug'], ['football']] },
+  hill: { game: 'goal', ball: 'beachBall', piles: [['paperCup', 'paperCup', 'paperCup'], ['duck'], ['orange', 'apple'], ['bottle', 'bottle'], ['pail'], ['pot', 'emptyPot'], ['football'], ['beans', 'peaches'], ['mug'], ['duck']], n: 26 },
   // Away from home: what was swallowed, what was washed up, and what a very large nursery lets lie about
   gullet: { piles: [['cone'], ['beans', 'fish'], ['hardHat'], ['duck'], ['bottle'], ['jerrycan'], ['football']], n: 16 },
   lowtide: { game: 'goal', ball: 'beachBall', piles: [['shell'], ['shell', 'shell'], ['pail'], ['bottle'], ['duck'], ['melon']], n: 20 },

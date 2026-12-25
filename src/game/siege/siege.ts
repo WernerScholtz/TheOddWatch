@@ -90,6 +90,8 @@ export class Siege {
   private readonly heard = new THREE.Vector3(1e6, 0, 0);
   private readonly doors: Array<{ gate: TownGate; leaves: THREE.Object3D[]; base: number[]; open: number; want: number }> = [];
   private readonly spans: Array<{ o: THREE.Object3D; at: THREE.Vector3; turn: THREE.Quaternion; v: THREE.Vector3; spin: THREE.Vector3; falls: number }> = [];
+  /** Boats: they ride on the lake, wherever it stands */
+  private readonly fleet: Array<{ o: THREE.Object3D; x: number; z: number; yaw: number; phase: number }> = [];
   /** What happens in the scene that runs, by its second */
   private beats: Array<[number, () => void]> = [];
   private level: { from: number; to: number; t: number; seconds: number } | null = null;
@@ -118,6 +120,11 @@ export class Siege {
       const o = puppets.get(`span_${i}`);
       if (!o) break;
       this.spans.push({ o, at: o.position.clone(), turn: o.quaternion.clone(), v: new THREE.Vector3(), spin: new THREE.Vector3(), falls: -1 });
+    }
+    for (let i = 0; ; i++) {
+      const o = puppets.get(`float_${i}`);
+      if (!o) break;
+      this.fleet.push({ o, x: o.position.x, z: o.position.z, yaw: o.rotation.y, phase: i * 2.1 });
     }
     this.mid = this.at(this.def.acts[this.def.acts.length - 1].heart);
     this.heron = new Heron(host, { mid: this.mid, head: this.at(this.def.heron.head) });
@@ -244,8 +251,21 @@ export class Siege {
     this.heron.update(dt);
     if (this.act < 3 && this.phase === 'hold') this.heron.yawn(dt, this.deep);
     this.show(dt);
+    this.float();
     if (this.phase === 'hold') return (this.doomed || this.final) && this.running ? 'busy' : 'free';
     return this.phase === 'done' ? 'won' : 'busy';
+  }
+
+  /** The boats: a slow bob, more of it when the lake is restless */
+  private float(): void {
+    const { lake } = this.host.dungeon;
+    if (!lake) return;
+    const k = 1 + lake.unrest * 3;
+    for (const b of this.fleet) {
+      const t = this.clock * (0.7 + 0.5 * lake.unrest) + b.phase;
+      b.o.position.set(b.x + Math.sin(t * 0.31) * 0.5 * k, lake.level + Math.sin(t) * 0.05 * k, b.z + Math.cos(t * 0.27) * 0.5 * k);
+      b.o.rotation.set(Math.sin(t * 0.9) * 0.02 * k, b.yaw + Math.sin(t * 0.19) * 0.14, Math.cos(t * 0.7) * 0.025 * k);
+    }
   }
 
   private enter(phase: Phase): void {

@@ -42,7 +42,7 @@ const mid = ([a, b]: Pt[], k: number): Pt => [a[0] + (b[0] - a[0]) * k, a[1] + (
 /** Where the heart stands in every act, and the way of its wagon in between */
 export const HEART: Pt[] = [[25.4, 42], rim(V, 150, -4.2), rim(U, 206, -3.1), [T.c, T.r]];
 const CAUSEWAY = curve([[26.4, 42], [31.4, 42.9], [36.8, 42]]);
-const TO_TOWN: Pt[] = [HEART[0], ...CAUSEWAY.slice(3), rim(V, 172, 0.4), rim(V, 168, -3), HEART[1]];
+const TO_TOWN: Pt[] = [HEART[0], ...CAUSEWAY.slice(3), rim(V, 172, 0.4), rim(V, 171.4, -4.1), rim(V, 163, -5), HEART[1]];
 const TO_TERRACE: Pt[] = [HEART[1], rim(V, 145, -2.3), rim(V, 138, -1.7), rim(V, 131.5, -2.6), rim(U, 131, 1.6), rim(U, 131, -2.2), rim(U, 142, -3.1), ...along(U, -3.1, 152, 200), HEART[2]];
 const TO_SQUARE: Pt[] = [HEART[2], ...along(U, -3.1, 200, 122), rim(U, 110, -2.4), rim(T, 98, 5.6), rim(T, 98, -0.8), HEART[3]];
 /** The old aqueducts, from their towers on the far shore to the upper town */
@@ -102,6 +102,8 @@ function layout(act: 0 | 1 | 2 | 3 | 4): SectorLayout {
   // The town on the far shore, and the lake
   L.solid(ellipse(54, 42, 53, 41), 8);
   L.pit('water', lake, ellipse(61, 42, 34.6, 30.6), ellipse(44, 57, 17, 15), ellipse(82, 53, 14.6, 17));
+  // Up to the promenade on the far shore, with a headland at either end
+  L.pit('water', lake, ellipse(38, 42, 14, 26), path(curve([[24.4, 18], [29.6, 29], [30.6, 42], [29.6, 55], [24.4, 66]]), 9));
   L.solid(circle(36, 71.4, 4.6), 7.4);
   L.solid(circle(90.6, 57.4, 4), 9);
 
@@ -188,14 +190,6 @@ function layout(act: 0 | 1 | 2 | 3 | 4): SectorLayout {
   for (const p of TOWERS) L.solid(circle(...p, 1.5), V.y + 9);
 
   if (act <= 1) {
-    // In the hall: a tram that never left, the kiosk, and the pillars of the roof
-    L.solid(path([[9, 37.4], [9, 47.4]], 2.1), 3.5);
-    L.solid(circle(16.6, 42, 1.3), 3.4);
-    L.solid(path([[17.4, 33.8], [18.8, 35.2]], 1.4), 1.1);
-    L.columns(0.55, [13.4, 34.6], [13.4, 49.4], [17.2, 38], [17.2, 46]);
-    // Shelters along the promenade
-    L.solid(path([[23.4, 27.4], [24.4, 31.4]], 1.3), 3.1);
-    L.solid(path([[24.2, 53], [23, 57]], 1.3), 3.1);
     L.roof(path(curve([[9.4, 13], [7.4, 18], [7.8, 27], [9, 30.6]]), 5.6), 5.4, 7.9);
     L.roof(path(curve([[9, 70.6], [6.6, 66], [7, 56], [8.6, 53]]), 5.6), 5.4, 7.9);
   }
@@ -333,7 +327,7 @@ export const hill: MapSpec = {
     coreTiles: [siege.acts[0].heart],
     playerSpawnTile: siege.acts[0].start,
     playerStartYaw: siege.acts[0].startYaw,
-    skylights: [{ col: T.c, row: T.r, radius: 9 }],
+    skylights: [],
     windows: [
       { side: 'north', start: 26, end: 50, edge: 9, depth: 9, bottomY: 8, topY: 42, hero: true },
       { side: 'north', start: 58, end: 82, edge: 9, depth: 9, bottomY: 8, topY: 42, hero: true },

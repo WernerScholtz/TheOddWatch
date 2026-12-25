@@ -46,7 +46,7 @@ export const MAP_LINES: Record<string, RadioLine[]> = {
   map_hill_w1: [['solaris', 'They are in the north tunnel. Last stop, everybody change. We hold this shore for as long as we can, and I do not think that will be long.']],
   map_hill_w2: [
     ['solaris', 'Both tunnels now. If we have to go, the wagon goes over the causeway, and you go with it. What you have built here is paid back.'],
-    ['patch', 'Carp missing again. Eleven this week. Suspect heron.', 'idle'],
+    ['patch', 'Carp missing again. Two since Monday. Suspect heron.', 'idle'],
     ['solaris', 'There are no herons aboard, Patch.'],
   ],
   map_hill_w3: [['solaris', 'The gate is shut and the causeway is gone, so they come round by the gardens and by the goods yard. The lanterns down here are lit. I had forgotten how many there are.']],

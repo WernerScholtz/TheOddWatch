@@ -41,6 +41,7 @@ const LIVES: Partial<Record<MapId, Lives>> = {
   nest: { runners: { lampbug: 8 }, lamps: { glowfly: 14 } },
   islands: { flocks: [{ pigeon: 4, piedPigeon: 1 }], runners: { lampbug: 3 }, lamps: { glowfly: 6, moth: 4 } },
   atrium: { flocks: [PIGEONS, PIGEONS, { sparrow: 7 }], runners: { mouse: 3 }, lamps: { moth: 6 }, plants: { whiteButterfly: 4 } },
+  hill: { flocks: [PIGEONS, { pigeon: 4, piedPigeon: 1 }, { sparrow: 7 }], runners: { mouse: 4, greyMouse: 1 }, lamps: { moth: 12 }, plants: { whiteButterfly: 5, butterfly: 3 } },
   gullet: { runners: { lampbug: 9 }, lamps: { glowfly: 16 } },
   lowtide: { flocks: [{ skimmer: 7 }, { skimmer: 6 }], runners: { shoreCrab: 9 } },
   cradle: { runners: { lampbug: 8 }, lamps: { glowfly: 18 } },
