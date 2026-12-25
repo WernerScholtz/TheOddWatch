@@ -171,10 +171,11 @@ function shotMaterial(): THREE.ShaderMaterial {
         vAir = aAir.xyz;
         vNormalView = normalMatrix * normal;
         vUp = normalize(mat3(modelMatrix) * normal).y;
-        // However far away and thin, a shot stays a few pixels thick, or nobody would see it travel
+        // A thin shot shrinks on its way like everything else, only half as eagerly, so that one can follow it, and
+        // never to less than a pixel or two, or it would flicker
         float away = -(modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).z;
         vec3 p = position;
-        p.xy *= max(1.0, away * 0.0032 / aAir.w);
+        p.xy *= max(max(1.0, sqrt(max(0.0, away) * 0.0032 / aAir.w)), away * 0.0009 / aAir.w);
         // Seen along the axis, for the trail: the player looks at it nearly from behind, and there it must not vanish
         vRound = normal.xy;
         vEyeRound = (transpose(mat3(modelMatrix)) * (cameraPosition - modelMatrix[3].xyz)).xy - p.xy;
