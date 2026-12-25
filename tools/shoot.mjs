@@ -21,7 +21,7 @@ node tools/shoot.mjs [options] [shot ...]
                    press, mouse(x, y) to move the pointer (a third argument of true clicks there) and
                    click('css selector'), and snap('name') for a picture right now, in the middle of things
   --before FILE    script that runs in the page before anything of the game does
-  --log            print what the browser itself has to say too, such as hints about WebGL
+  --log            print warnings as they come, also those of the browser itself, such as hints about WebGL
   --store K=V      put a value in localStorage before the game starts (repeatable)
   --wait MS        settle time after deploying (default 1500)
   --hud            keep the HUD in the pictures (hidden by default)
@@ -280,6 +280,7 @@ try {
       errors.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text);
     } else if (d.method === 'Runtime.consoleAPICalled' && (d.params.type === 'error' || d.params.type === 'warning')) {
       errors.push(`${d.params.type}: ${d.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 600)}`);
+      if (opt.log) console.log(errors.at(-1));
     }
   };
   await send('Runtime.enable');

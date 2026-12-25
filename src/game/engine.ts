@@ -171,6 +171,7 @@ import { AirPass } from '../graphics/airPass';
 import { sceneTarget } from '../graphics/sceneTarget';
 import { uploadLive } from '../graphics/liveTextures';
 import { OutOfSight } from '../graphics/outOfSight';
+import { FramePace } from '../graphics/framePace';
 import { GlowPass } from '../graphics/glowPass';
 import { CinematicPass } from '../graphics/cinematicPass';
 import { giveShadowMap, installSectorLighting, sectorLight } from '../graphics/sectorLight';
@@ -681,6 +682,7 @@ export class XenocryptEngine {
   private damageFlash = 0;
   private gameOver = false;
   private readonly shaderKeep: ShaderKeep;
+  private readonly pace: FramePace;
   private victory = false;
 
   private tmpV1 = new THREE.Vector3();
@@ -707,6 +709,7 @@ export class XenocryptEngine {
       powerPreference: 'high-performance',
     });
     this.shaderKeep = new ShaderKeep(this.renderer);
+    this.pace = new FramePace(this.renderer.getContext() as WebGL2RenderingContext);
     this.renderer.info.autoReset = false;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
@@ -6356,6 +6359,7 @@ export class XenocryptEngine {
 
   private loop = (now: number): void => {
     this.rafId = requestAnimationFrame(this.loop);
+    this.pace.catchUp();
     const frameStart = performance.now();
     const rawDt = Math.max(0.001, (now - this.lastTime) / 1000);
     const { photo } = this;
@@ -6643,6 +6647,7 @@ export class XenocryptEngine {
     uploadLive(this.renderer);
     if (this.composer) this.drawScene(this.composer);
     else this.renderer.render(this.scene, this.camera);
+    this.pace.drawn();
     this.shaderKeep.hold();
   }
 

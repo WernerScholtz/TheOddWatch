@@ -94,6 +94,8 @@
     const guns = ['shotgun', 'plasma', 'laser', 'cryo', 'singularity', 'pistol'].filter((g) => { try { return E.isWeaponUnlocked(g); } catch { return false; } });
     for (let f = -opt.warm; f < opt.frames; f++) {
       await new Promise((r) => raf(r));
+      // The wait for the card belongs to the picture before
+      E.pace?.catchUp();
       window.__frameNo = f;
       const t0 = performance.now();
       if (f > 0) gaps[f - 1] = t0 - shown;
