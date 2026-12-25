@@ -4300,8 +4300,9 @@ export class XenocryptEngine {
     };
 
     for (const tw of this.towers) {
-      if (tw.type !== 'sentry' || (tw.reloadTimer <= 0 && tw.ammo > tw.ammoMax * 0.85)) continue;
-      if (Math.hypot(tw.pos.x - p.x, tw.pos.z - p.z) < 4.2 && Math.abs(tw.pos.y - p.y) < 2.5) offer({ kind: 'sentry', tower: tw }, tw.pos.x, tw.pos.y + 1.2, tw.pos.z);
+      if (tw.type !== 'sentry') continue;
+      // One round short is reason enough. A full one only says so, when there is nothing else to do here
+      if (Math.hypot(tw.pos.x - p.x, tw.pos.z - p.z) < 4.2 && Math.abs(tw.pos.y - p.y) < 2.5) offer({ kind: 'sentry', tower: tw }, tw.pos.x, tw.pos.y + 1.2, tw.pos.z, this.needsRounds(tw) ? 0 : 20);
     }
 
     const prop = this.shipProps.getNearestProp(p.x, p.z, 5.6, ['airlock', 'atrium', 'cryo']);
@@ -4358,7 +4359,7 @@ export class XenocryptEngine {
   private interactPrompt(): InteractPrompt | null {
     const t = this.interactTarget;
     if (!t || this.openNote || this.openJob || this.mode !== 'play') return null;
-    if (t.kind === 'sentry') return { kind: 'sentry', label: "Swap the sentry's magazine", ready: true };
+    if (t.kind === 'sentry') return this.needsRounds(t.tower) ? { kind: 'sentry', label: "Swap the sentry's magazine", ready: true } : { kind: 'sentry', label: "The sentry's magazine is full", ready: false };
     if (t.kind === 'mission') return { kind: 'mission', ...t.offer };
     if (t.kind === 'note') return { kind: 'note', label: `Read: ${t.note.title}`, ready: true };
     if (t.kind === 'job') return { kind: 'note', label: `Work order: ${t.job.name}`, ready: true };
@@ -4382,7 +4383,10 @@ export class XenocryptEngine {
     const t = this.interactTarget;
     if (!t) return;
     if (t.kind === 'mission') (this.mission ?? this.siege)?.interact();
-    else if (t.kind === 'sentry') this.rearmSentry(t.tower);
+    else if (t.kind === 'sentry') {
+      if (this.needsRounds(t.tower)) this.rearmSentry(t.tower);
+      else this.sound.playError();
+    }
     else if (t.kind === 'note') this.readNote(t.note, t.spot);
     else if (t.kind === 'job') this.readJob();
     else if (t.kind === 'reel') this.playReel(t.rec);
@@ -8709,6 +8713,10 @@ export class XenocryptEngine {
     tw.reloadTimer = 0;
     tw.ammo = tw.ammoMax;
     this.sound.playSentryReload(tw.pos);
+  }
+
+  private needsRounds(tw: TowerEntity): boolean {
+    return tw.reloadTimer > 0 || tw.ammo < tw.ammoMax;
   }
 
   /** Hand-loading a magazine next to the gun is much faster than the automatic feed */
