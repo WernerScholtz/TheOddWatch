@@ -310,8 +310,8 @@ export const hill: MapSpec = {
   waves: ownWaves('atrium', [
     { title: 'Last stop', entries: [group('drone', 26, 0.4, 0, [1]), group('stalker', 10, 0.9, 14, [1]), group('juggernaut', 4, 5, 26, [1]), group('drone', 26, 0.4, 44, [1])] },
     { title: 'What lives in the lake', entries: [group('drone', 30, 0.35, 0, [1, 2]), group('stalker', 12, 0.8, 14, [2]), group('juggernaut', 6, 5, 24, [1, 2]), group('spitter', 8, 1.2, 40, [1, 2])] },
-    { title: 'The gate is shut', entries: [group('squid', 14, 1, 0, [3]), group('juggernaut', 5, 5, 14, [3]), group('spitter', 9, 1.4, 36, [3]), group('stalker', 16, 0.8, 50, [3, 4])] },
-    { title: 'High tide', entries: [group('drone', 40, 0.3, 0, [3, 4]), group('stalker', 16, 0.8, 14, [5]), group('juggernaut', 8, 5, 26, [4, 5]), group('squid', 14, 1, 58, [3, 5])] },
+    { title: 'The gate is shut', entries: [group('stalker', 8, 0.8, 0, [4]), group('juggernaut', 5, 5, 2, [3]), group('squid', 14, 1, 6, [3]), group('spitter', 9, 1.4, 34, [3]), group('drone', 20, 0.4, 52, [3, 4]), group('stalker', 10, 0.8, 66, [3, 4])] },
+    { title: 'High tide', entries: [group('drone', 40, 0.3, 0, [3, 4]), group('stalker', 16, 0.8, 14, [5]), group('juggernaut', 8, 5, 6, [4, 5]), group('squid', 14, 1, 44, [3, 5])] },
     { title: 'Over the aqueducts', entries: [group('stalker', 18, 0.7, 0, [6]), group('juggernaut', 8, 4, 16, [6, 7]), group('squid', 16, 1, 48, [7]), group('spitter', 14, 1.2, 60, [6, 7])] },
     { title: 'Nowhere is dry', entries: [group('drone', 50, 0.25, 0, [6, 7]), group('juggernaut', 10, 4, 14, [6, 7]), group('squid', 16, 1, 54, [6, 7]), group('stalker', 20, 0.7, 70, [6, 7])] },
     { title: 'Every lantern', entries: [group('drone', 40, 0.3, 0, [6, 7, 8]), group('juggernaut', 10, 4, 12, [6, 7]), group('spitter', 14, 1.1, 50, [6, 7]), group('stalker', 20, 0.7, 64, [8])] },

@@ -52,6 +52,8 @@ const ON_WAGON = 0.42;
 const BED = 1.05;
 /** They look again for the heart when it has moved this far */
 const NEWS = 4;
+/** Where the camera stands when the names go up (`dawnFilm`), from the middle of the square: no lantern through the lens */
+const NAMES_FROM = [[-9, 12], [-5, 12]];
 /** Middle of the lake with the hill in it, and how far light runs over it a second */
 const LIGHT_SPEED = 34;
 /** How long it takes to put out every lantern but the last few, and how many tiles of them it leaves */
@@ -235,7 +237,7 @@ export class Siege {
 
   private paperSky(): SkyLanterns {
     const { terrain, sector, dungeon } = this.host;
-    return createSkyLanterns(terrain, [(sector.cols * sector.tileSize) / 2, (sector.rows * sector.tileSize) / 2], dungeon.lake!.level, sector.ceilingHeight, dungeon.guests);
+    return createSkyLanterns(terrain, [(sector.cols * sector.tileSize) / 2, (sector.rows * sector.tileSize) / 2], dungeon.lake!.level, sector.ceilingHeight, [...dungeon.guests, ...NAMES_FROM.map(([x, z]) => ({ x: this.mid[0] + x, z: this.mid[1] + z }))]);
   }
 
   private burn(lit: boolean): void {

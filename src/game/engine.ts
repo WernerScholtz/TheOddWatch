@@ -1684,15 +1684,18 @@ export class XenocryptEngine {
       this.paused = true;
       this.redrawBackdrop();
       this.sound.setPaused(true);
-      this.showBanner(
-        `${this.activeSector.shortName}, wave ${this.activeSectorWave}`,
-        '#4effc6'
-      );
+      this.showBanner(`${this.whereAbouts()}, wave ${this.activeSectorWave}`, '#4effc6');
     } else if (data.mode === 'play') {
-      this.showBanner(this.activeSector.shortName, '#4effc6');
+      this.showBanner(this.whereAbouts(), '#4effc6');
     } else {
       this.showBanner('Welcome back', '#4effc6');
     }
+  }
+
+  /** What to call this place: a siege goes by the name of the ground it stands on now */
+  private whereAbouts(): string {
+    const siege = this.activeSector.siege;
+    return siege && !this.endless ? siege.acts[actOfWave(siege, this.activeSectorWave)].title : this.activeSector.shortName;
   }
 
   public continueSavedGame(): void {
@@ -4420,7 +4423,9 @@ export class XenocryptEngine {
   private jobHere(): { def: MendDef; at: { x: number; y: number; z: number } } | null {
     const def = MEND_MAP[this.activeSector.mapId];
     const at = this.sectorDungeon?.job;
-    return def && at && !this.order && !this.endless && !isMended(def.map) ? { def, at } : null;
+    // In a siege the ground it stands on may be gone
+    const stands = at && this.terrain.isWalkable(at.x, at.z);
+    return def && stands && !this.order && !this.endless && !isMended(def.map) ? { def, at } : null;
   }
 
   private readJob(): void {

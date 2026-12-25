@@ -650,14 +650,16 @@ export function specimenScene(host: CineHost, species: AlienSpeciesId, strain: A
   const spec = ALIEN_SPECIES[species];
   const def = strain ? STRAINS[strain] : null;
   const boss = species === 'matriarch' || species === 'mother';
-  const size = spec.height * (def?.scale ?? 1);
+  const scale = def?.scale ?? 1;
+  const size = spec.height * scale;
   let last: SubjectView = subject() ?? { pos: V(0, 0, 0), yaw: 0 };
-  /** Turned by this much to the side where there is room for a camera */
+  /** Turned by this much to the side where there is room for a camera, and lifted this many bodies higher */
   let turn = 0;
+  let lift = 0;
   const stand = (ang: number, dist: number, up: number, aim: number): { mid: THREE.Vector3; pos: THREE.Vector3 } => {
     const mid = last.pos.clone().add(V(0, size * aim, 0));
     const a = last.yaw + ang + turn;
-    const want = last.pos.clone().add(V(Math.sin(a) * dist, size * up, Math.cos(a) * dist));
+    const want = last.pos.clone().add(V(Math.sin(a) * dist, size * (up + lift), Math.cos(a) * dist));
     return { mid, pos: clearSpot(host.terrain(), mid, want) };
   };
   const view = (ang: number, dist: number, up: number, aim: number): { pos: THREE.Vector3; look: THREE.Vector3 } => {
@@ -669,7 +671,7 @@ export function specimenScene(host: CineHost, species: AlienSpeciesId, strain: A
     const right = V(-away.z, 0, away.x).normalize();
     return { pos, look: mid.addScaledVector(right, shift) };
   };
-  const reach = 2.2 + size * 1.25 + spec.radius;
+  const reach = 2.2 + (size * 1.25 + spec.radius) * (scale > 1 ? 1.15 : 1);
   const caption: Omit<CineCaption, 'id'> = {
     kind: 'species',
     kicker: def ? def.tag : boss ? 'Apex threat' : `Threat: ${spec.threatClass.toLowerCase()}`,
@@ -678,19 +680,21 @@ export function specimenScene(host: CineHost, species: AlienSpeciesId, strain: A
     color: def ? '#' + def.tint.toString(16).padStart(6, '0') : spec.bioColor,
   };
   const side = Math.random() < 0.5 ? 1 : -1;
-  // From the front if there is room, otherwise from wherever there is
+  // From the front if there is room, otherwise from wherever there is, and over the heads of a crowd if need be
   let best = -Infinity;
-  let free = 0;
-  for (const t of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2, Math.PI]) {
-    turn = t;
-    const room = Math.min(...(boss ? [0.5, -0.35, -0.7] : [0.62, 0.12]).map((ang) => {
-      const { mid, pos } = stand(ang * side, reach, 0.5, 0.55);
-      return pos.distanceTo(mid) / reach;
-    }));
-    const score = Math.min(1, room) - Math.abs(t) * 0.1;
-    if (score > best) [best, free] = [score, t];
+  let free = [0, 0];
+  for (const over of [0, 0.7, 1.4]) {
+    for (const t of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2, Math.PI]) {
+      [turn, lift] = [t, over];
+      const room = Math.min(...(boss ? [0.5, -0.35, -0.7] : [0.62, 0.12]).map((ang) => {
+        const { mid, pos } = stand(ang * side, reach, 0.5, 0.55);
+        return pos.distanceTo(mid) / reach;
+      }));
+      const score = Math.min(1, room) - Math.abs(t) * 0.1 - over * 0.2;
+      if (score > best) [best, free] = [score, [t, over]];
+    }
   }
-  turn = free;
+  [turn, lift] = free;
   const shots: Shot[] = boss
     ? [
         {
