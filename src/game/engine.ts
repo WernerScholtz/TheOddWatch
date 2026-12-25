@@ -161,6 +161,7 @@ import { STRAINS, strainForSpawn, styleStrain } from './strains';
 import { LaunchTraps } from './launchTraps';
 import { CorePortals } from '../world/corePortals';
 import { AmmoCounter, CasingPool, LaserSights } from '../entities/sentryKit';
+import { createShot, shotOf, shotOfSentry } from '../entities/shotLooks';
 import { photographArsenal, photographCrew } from '../graphics/iconStudio';
 import { AirPass } from '../graphics/airPass';
 import { GlowPass } from '../graphics/glowPass';
@@ -462,13 +463,6 @@ export class XenocryptEngine {
   private geoSaw = new THREE.CylinderGeometry(0.55, 0.55, 0.09, 14);
   private geoFlame = new THREE.SphereGeometry(0.55, 8, 8);
   private geoAcid = createGobGeometry(0.24);
-  private geoProjSingularity = new THREE.SphereGeometry(0.46, 12, 12);
-  private geoProjCryo = new THREE.SphereGeometry(0.28, 10, 10);
-  private geoProjPlasma = new THREE.SphereGeometry(0.16, 8, 8);
-  private geoProjBolt = new THREE.BoxGeometry(0.09, 0.09, 0.72);
-  private geoProjRivet = new THREE.CylinderGeometry(0.075, 0.055, 0.34, 8).rotateX(Math.PI / 2);
-  private geoProjThorn = new THREE.ConeGeometry(0.055, 1.25, 7).rotateX(Math.PI / 2);
-  private geoProjSentry = new THREE.CylinderGeometry(0.022, 0.052, 1.55, 6);
   private projectileMatCache = new Map<number, THREE.MeshBasicMaterial>();
   private acidProjMatCache = new Map<GooEffectKind, THREE.MeshPhysicalMaterial>();
   private tmpOverlayProj = new THREE.Vector3();
@@ -684,7 +678,6 @@ export class XenocryptEngine {
     this.overlayCanvas = overlayCanvas;
     this.overlayCtx = overlayCanvas.getContext('2d')!;
     this.onHudUpdate = onHudUpdate;
-    this.geoProjSentry.rotateX(Math.PI / 2);
 
     installSectorLighting();
     this.refreshMods();
@@ -3679,7 +3672,9 @@ export class XenocryptEngine {
     const pool = new THREE.Mesh(createGooSplatterGeometry(1, 0.4), createGooFlowMaterial('damage', 1));
     pool.position.copy(at);
     pool.receiveShadow = true;
-    this.gameplayGroup.add(goo, pool);
+    const shot = createShot('slug');
+    shot.position.copy(at);
+    this.gameplayGroup.add(goo, pool, shot);
     const others = this.scene.children.filter((o) => o.visible && o !== this.gameplayGroup && !(o as THREE.Light).isLight && !(o as THREE.Points).isPoints && !(o as THREE.Sprite).isSprite);
     for (const o of others) o.visible = false;
     cam.position.copy(at).add(new THREE.Vector3(0, 5, 6));
@@ -3688,7 +3683,7 @@ export class XenocryptEngine {
     this.renderer.setRenderTarget(target);
     this.renderer.render(this.scene, cam);
     this.renderer.setRenderTarget(null);
-    this.gameplayGroup.remove(goo, pool);
+    this.gameplayGroup.remove(goo, pool, shot);
     goo.geometry.dispose();
     pool.geometry.dispose();
     pool.material.dispose();
@@ -7572,19 +7567,7 @@ export class XenocryptEngine {
         dir.z += (Math.random() - 0.5) * spec.spread * 2;
         dir.normalize();
       }
-      const geo =
-        spec.id === 'singularity'
-          ? this.geoProjSingularity
-          : spec.id === 'cryo'
-          ? this.geoProjCryo
-          : spec.id === 'plasma'
-          ? this.geoProjPlasma
-          : spec.id === 'rivet'
-          ? this.geoProjRivet
-          : spec.id === 'thornbow'
-          ? this.geoProjThorn
-          : this.geoProjBolt;
-      const mesh = new THREE.Mesh(geo, this.getProjectileMat(color.getHex()));
+      const mesh = createShot(shotOf(spec.id));
       mesh.position.copy(muzzle);
       mesh.quaternion.setFromUnitVectors(this.zAxis, dir);
       this.gameplayGroup.add(mesh);
@@ -8283,8 +8266,8 @@ export class XenocryptEngine {
           shotDir.normalize();
         }
 
-        // Fast kinetic/plasma tracer projectile: a little quicker than the Pulse Pistol
-        const sentrySpeed = 336;
+        // A little quicker than the Pulse Pistol
+        const sentrySpeed = 430;
         const spawnPos = muzzlePos.clone();
         if (barrels > 1 && tw.rig.barrelGroup) {
           const ringRad = barrels >= 6 ? 0.165 : 0.125;
@@ -8298,7 +8281,7 @@ export class XenocryptEngine {
           }
         }
 
-        const boltMesh = new THREE.Mesh(this.geoProjSentry, this.getProjectileMat(tracerHexNum));
+        const boltMesh = createShot(shotOfSentry(tw.tier));
         boltMesh.position.copy(spawnPos);
         boltMesh.quaternion.setFromUnitVectors(this.zAxis, shotDir);
         this.gameplayGroup.add(boltMesh);
