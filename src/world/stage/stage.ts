@@ -18,7 +18,7 @@ import { type PrintRef, buildAtlas } from './prints';
 import { type FittedRoom, type WallFrame, type WallRun, frameOnWall } from './wallRuns';
 
 /** Size of a culling chunk (metres) */
-const CHUNK = 30;
+const CHUNK = 16;
 /** A part is left out once half its longest side looks smaller than this (metres per metre of distance) */
 const DETAIL = 0.0036;
 /** ... but never nearer than this */
