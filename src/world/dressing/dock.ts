@@ -1,4 +1,4 @@
-import { crawlerMoult, eggCluster, resinFloor, slimePool } from '../props/hive';
+import { crawlerMoult, eggCluster, resinColumn, resinFloor, resinStrand, slimePool } from '../props/hive';
 import { brokenFurniture, fallenGirder, rubbleHeap, shellCasings, sparkingCables } from '../props/damage';
 import { LIVERY, bollard, cableDrum, cargoNet, carton, container, containerHome, containerStack, foldingBarrier, gasRack, hoseCoil, loadedPallet, luggagePile, palletStack, ropeCoil, sackPile, suitcase, trafficCone, wallNet, wheelStop, woodenCrate } from '../props/freight';
 import { cagedLadder, conveyor, conveyorBend, craneRail, gantryBridge, gantryCab, gantryLeg, gantryTrolley, girderHeight, hookBlock, jibCrane, platformScale, riggingRack, spreader } from '../props/freightCranes';
@@ -10,12 +10,14 @@ import { bottle } from '../props/homeKitchen';
 import { bowlingLane } from '../props/markingsPlay';
 import { forkliftSkid, waterPuddle } from '../props/markingsWear';
 import { archiveShelves, companyCamera, companyLamp, metalDesk, officeFiling, forgottenCamera } from '../props/office';
-import { label } from '../props/patch';
+import { label, mopAndBucket, polishTin } from '../props/patch';
 import { bowlingGear, crewMug, paperRocket } from '../props/people';
 import { scrapAnimal } from '../props/scrapAnimals';
+import { depthMarks, dockArm, fender, tender, trenchLamp } from '../props/tender';
 import { deckChair } from '../props/foundry';
 import { bulbString, lanternString } from '../props/streetOverhead';
 import type { Spot, Stage } from '../stage/stage';
+import { sectorGridToWorld } from '../../game/sectors';
 import type { RoomWish } from '../stage/wallRuns';
 import { M } from '../stage/matter';
 import { Model } from '../stage/model';
@@ -139,14 +141,48 @@ function home(stage: Stage): void {
   });
 }
 
-/** A hold full of boxes under the edge of a bay */
-function hold(stage: Stage, col: number, row: number, n: number, seed: number): void {
+/** What hangs on the wall of a trench: tyres, lamps, depths, rungs. `n` times round, `lit` lamps out of ten. */
+function trench(stage: Stage, col: number, row: number, rx: number, ry: number, n: number, lit: number, bare: (i: number) => boolean = () => false): void {
+  const { map, terrain } = stage;
   for (let i = 0; i < n; i++) {
-    const x = col + (i - (n - 1) / 2) * 2.15;
-    if ((i + seed) % 4 === 2) continue;
-    stage.spot(x, row, 0).put(containerStack(6, 2 + ((i + seed) % 3 === 0 ? 1 : 0), seed + i), 0, 0, (i % 2) * 180, { abs: -13.9, solid: false, over: true });
+    const a = ((i + 0.5) / n) * Math.PI * 2;
+    // Outwards from inside the trench until there is deck
+    let k = 0.86;
+    while (k < 1.2 && terrain.heightAt(...sectorGridToWorld(map, col + Math.cos(a) * rx * k, row + Math.sin(a) * ry * k)) < -4) k += 0.002;
+    const [c, r] = [col + Math.cos(a) * rx * k, row + Math.sin(a) * ry * k];
+    const yaw = (Math.atan2(-Math.cos(a) / rx, -Math.sin(a) / ry) * 180) / Math.PI;
+    const hang = { solid: false, over: true };
+    stage.spot(c, r, yaw, (s) => {
+      if (i % 3 === 1) s.put(trenchLamp((i * 7) % 10 < lit ? 0xffb868 : 0x4a1c14), 0, 0.02, 0, { ...hang, abs: -1.5 });
+      else if (!bare(i)) s.put(fender(0.9 + (i % 4) * 0.12), 0, 0.02, 0, { ...hang, abs: -0.2, roll: ((i * 5) % 7) - 3 });
+      if (i % 8 === 2) s.put(depthMarks(11), 1.1, 0.03, 0, { ...hang, abs: 0 });
+    });
   }
-  for (const d of [-1, 1]) stage.spot(col + d * n * 0.8, row, 0, (s) => s.light(0, -4.4, 0, 0x8fc4e0, 5, 14));
+}
+
+/** The tenders in their trenches: number one, which somebody has kept ready for two hundred years, and number four */
+function ships(stage: Stage): void {
+  const over = { solid: false, over: true };
+  trench(stage, 33, 13.4, 6.6, 2.4, 30, 9);
+  stage.spot(33, 13.4, 180, (s) => {
+    s.put(tender('Puffin', 1), 0, 0, 0, { ...over, abs: -3.3 });
+    const hemp = M.cloth(0x8f7d58);
+    for (const [x, z, wx, wz] of [[12, 1.9, 15.4, 5.1], [12, -1.9, 15.4, -5.1], [7.6, 2.9, 2.6, 7.4], [7.6, -2.9, 2.6, -7.4]] as const) s.cable([[x, -2.6, z], [wx, -0.4, wz]], 0.05, hemp, 0.5);
+    for (const x of [-7, 4.6]) for (const q of [-1, 1]) s.put(dockArm(3.5), x, q * 7.3, q > 0 ? 180 : 0, { ...over, abs: -5.4 });
+  });
+  // Tuesdays
+  stage.spot(30.2, 16.3, 8, (s) => s.put(mopAndBucket(0), 0, 0).put(polishTin(), 0.5, 0.25).put(label('TUESDAY: PUFFIN', 0.4, 2), 0, -0.36, 0, { y: 0.55, solid: false }).note('dock_puffin', 1, 0.2, { y: 0.03 }));
+
+  trench(stage, 94, 16.6, 7.6, 2.7, 34, 3, (i) => i % 4 === 0);
+  // Number four was in when it came up from below. It did not go round.
+  stage.spot(94, 16.6, 0, (s) => {
+    s.put(tender('Curlew', 4, 'fore'), 6, 0.6, 7, { ...over, abs: -1.5, roll: -21, tip: 14 });
+    s.put(tender('Curlew', 4, 'aft'), -5.2, -0.5, -6, { ...over, abs: -1.9, roll: 17, tip: -12 });
+    for (const [x, z, h, r, k] of [[0.4, 0.6, 12.4, 1.5, 1], [-1.8, -1.6, 11, 1, 2], [2.4, -2.2, 10.2, 0.9, 5]] as const) s.put(resinColumn(h, r, k), x, z, k * 50, { ...over, abs: -13.6 });
+    for (const [x, y, z, k, size] of [[0.2, -1.5, 0.8, 1, 1.7], [-1.8, -2.9, -1.6, 2, 1.3], [2.4, -3.6, -2.2, 4, 1.2], [9, -4.6, 0.4, 3, 1.4]] as const) s.put(eggCluster(5, k), x, z, k * 70, { ...over, abs: y, scale: size });
+    for (const [i, [x, y, z, wx, wy, wz]] of ([[0.6, -1.6, 1.4, 3.4, -0.5, 8.2], [-1.4, -2, -1.6, -4.4, -0.6, -8], [5, -0.9, 3.4, 9.4, -0.6, 7.7], [-6, -2, 3, -10.6, -0.6, 7.4], [2.4, -2.4, -2.4, 5.4, -0.6, -8], [-0.4, -1.8, 1.4, -2.6, -0.7, 8.4], [0.4, -1.4, 0, 5, -1.4, 2.4], [-0.6, -1.6, 0, -6, -1.9, -1.6]] as const).entries()) s.put(resinStrand([x, y, z], [wx, wy, wz], 0.22 + (i % 3) * 0.1, 0.5, i + 3), 0, 0, 0, { ...over, abs: 0 });
+    s.light(0.4, -0.2, 0, 0xff9a50, 4, 10).light(0.4, -7, 0, 0xff7a40, 6, 13).light(-10, -1.4, 2.4, 0x8fc4e0, 2.4, 9).light(11, -2, 2, 0x8fc4e0, 2.4, 9);
+  });
 }
 
 /** Boxes on the quay against a wall */
@@ -163,8 +199,7 @@ function bays(stage: Stage): void {
   const isle: Array<[number, number, number]> = stage.mended ? [[64.7, 16.05, 2], [66.7, 16.3, 1]] : [[60.7, 16, 2], [62.7, 15.9, 1], [64.7, 16.05, 2], [66.7, 16.3, 1]];
   for (const [i, [c, r, high]] of isle.entries()) stage.spot(c, r, 0).put(containerStack(6, high, 11 + i * 3), 0, 0, i % 2 ? 0 : 180 + 2, { abs: 4 });
   stage.spot(68.2, 16.5, 0, (s) => s.put(jibCrane(4.4, 4, 0.8, 2), 0, 0, 160, { abs: 4 }).light(0, 8, 0, 0xffb060, 2.4, 9));
-  hold(stage, 33, 13.4, 5, 3);
-  hold(stage, 94, 16.6, 6, 8);
+  ships(stage);
 
   // At the ends of the holds, where the two quays part: boxes that were next in line, and what was fetching them
   stage.spot(24.7, 13.7, 0, (s) => s.put(containerStack(6, 2, 21), 0, 0, 3).put(forklift(0xb07c22, '3', 0.14), 1.6, 2.6, 160).put(woodenCrate(0.9, 0.8, 0.8, '417'), -1.8, 1.9, 12).light(0, 3.2, 2.6, 0xffb060, 1.6, 7));

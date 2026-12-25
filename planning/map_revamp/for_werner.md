@@ -33,7 +33,7 @@ Not sure about:
 
 | Map | Command id | Try this | Not sure about |
 |---|---|---|---|
-| Long dock (airlock) | `dock` | Give up a bay at a time. Knock things off the crane platform. Look up at Mags' container over bay two | It is the longest walk of all first maps: is wave 1 too quiet for a first sector? |
+| Long dock (airlock) | `dock` | Give up a bay at a time. Knock things off the crane platform, or into the trench onto the deck of the Puffin. Look up at Mags' container over bay two | It is the longest walk of all first maps: is wave 1 too quiet for a first sector? |
 | The coil (cryo) | `nautilus` | The frost door: barricade it and they walk the whole spiral, or leave it open and fight in the short cut. Follow the blue scarf down | Whether closing the door is always the better choice |
 | Casting line (smelter) | `switchback` | The two crane bridges: every one you do not barricade saves them minutes. The ladle that stopped in mid-pour. Read the wall over the last run: it says WELCOME HOM, and the E lies on the floor below it | Big aliens that take the long run need over four minutes. The field is never empty, but it is a long wave |
 | Three domes (hydroponics) | `clover` | Three different fights: pond, hill, hedge maze. Then hold the stem where they meet | The maze: fun, or in the way? |

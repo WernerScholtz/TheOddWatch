@@ -8793,6 +8793,17 @@ export class XenocryptEngine {
   }
 
   /** Where a body comes to rest: the deck, or the bottom of a pit */
+  /** Where something ends that falls from height `y` into a pit: at the bottom, or on the ship, the roof or the boxes that lie there */
+  private pitFloor(x: number, y: number, z: number): number {
+    const bottom = this.terrain.heightAt(x, z);
+    if (this.liquidSplash.fillAt(x, z)) return bottom;
+    const from = this.pitFrom.set(x, y + 0.9, z);
+    const touch = this.sectorDungeon?.surfaces?.touch(from, this.pitDown, from.y - bottom);
+    return touch && touch.stuff !== 'leaf' && touch.stuff !== 'cloth' ? Math.max(bottom, touch.point.y) : bottom;
+  }
+  private readonly pitFrom = new THREE.Vector3();
+  private readonly pitDown = new THREE.Vector3(0, -1, 0);
+
   private corpseFloorY(x: number, z: number): number {
     return this.terrain.kindAt(x, z) === 'solid' ? 0 : this.terrain.heightAt(x, z);
   }
@@ -9071,7 +9082,7 @@ export class XenocryptEngine {
           }
           // Nothing piles up in a pit
           const overPit = this.terrain.kindAt(a.pos.x, a.pos.z) === 'pit';
-          if (overPit) a.corpseRestY = this.corpseFloorY(a.pos.x, a.pos.z);
+          if (overPit) a.corpseRestY = this.pitFloor(a.pos.x, a.corpseY, a.pos.z);
           const fallSpeed = a.corpseVelY;
           // Smooth gravity settle onto the floor or corpse pile below (also reacts when drones lift a corpse underneath!)
           if (a.corpseY < a.corpseRestY) {
@@ -10587,12 +10598,14 @@ export class XenocryptEngine {
       hazard: (x, z, w) => this.pathfinder.recordHazardHitAt(x, z, w),
       grenadeDone: (x, y, z) => this.shift.grenadeWentOff(x, y, z),
       wallTrapSees: (tw, a) => this.wallTrapReaches(tw, a),
+      pitFloor: (x, y, z) => this.pitFloor(x, y, z),
       swallowed: (a) => {
         const by = a.launch?.by;
         const fromPlayer = a.launch?.fromPlayer ?? false;
         const liquid = this.liquidSplash.fillAt(a.pos.x, a.pos.z);
         const speed = -(a.launch?.vy ?? 0);
         if (!liquid) this.sound.playAlienFall(a.pos);
+        if (a.pos.y > this.terrain.heightAt(a.pos.x, a.pos.z) + 0.5) this.sound.playBodySlam(a.pos);
         this.damageAlien(a, a.hp + a.maxHp * 2, true, false, fromPlayer ? 'player' : 'tower', by, { kind: 'burn', key: 'pit', drowned: liquid !== null });
         if (liquid) this.liquidSplash.swallow(a, liquid, speed);
       },

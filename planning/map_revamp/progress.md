@@ -206,6 +206,12 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - What went wrong on the way: a big alien pushed against the foot of a wall stood in a cell of the nav grid whose middle lies on the deck above, and tried to walk through the wall for ever. `footing` and `wayBack` in `pathfinding.ts` look after that now, on every map.
 - Tested: saving and loading between waves, in a wave and on the road; losing in a wave, on the road and at the very end; endless (stays on the square); odd orders; the pad; the camera in all four acts.
 
+## Long dock, second visit
+
+- The two trenches were holes with grey walls and boxes far down that nobody saw. Now a tender lies in each: `src/world/props/tender.ts` (`--bench tender`), `ships` and `trench` in `src/world/dressing/dock.ts`. Puffin is whole and lit, her mast and flags show from the far end of the bay. Curlew has a broken back with resin coming up through the middle. Tyres, lamps, rungs and depths on the walls.
+- What is thrown into a pit lands on what lies there (`pitFloor` in the engine): a ship's deck, the roof of a house on the Broken deck. It bursts there instead of falling through.
+- `tools/shoot.mjs` keeps its page awake (focus emulation): a page that is not looked at stands still. Do not attach a second debugger to a running bot, that puts it to sleep.
+
 ## Broken deck, second visit
 
 - The plates were well furnished, but the gaps held only chairs and lamps. Now the show street hangs in them: `src/world/props/lostStreet.ts` (`--bench lost-street`), placed by `STREET` in `src/world/dressing/islands.ts`. Six times the house that is painted on the hills, lawn and fence and washing included. One near the core has its lights on, one hangs upside down under the sky; both move a little. Once the scenery is painted (the big repair) the lights are on in all of them.

@@ -239,6 +239,8 @@ try {
   };
   await send('Runtime.enable');
   await send('Page.enable');
+  // Counts as looked at, or the page may stand still as soon as another window takes the stage
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   // The profile is kept, the saved game is not
   await send('Storage.clearDataForOrigin', { origin: new URL(opt.url).origin, storageTypes: 'local_storage,indexeddb' });

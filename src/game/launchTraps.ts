@@ -48,6 +48,8 @@ export interface LaunchHost {
   wallTrapSees(tw: TowerEntity, a: AlienEntity): boolean;
   /** An alien left the ship */
   swallowed(a: AlienEntity): void;
+  /** How far down it goes in a pit: to its bottom, or onto whatever lies in it */
+  pitFloor(x: number, y: number, z: number): number;
 }
 
 interface Grenade {
@@ -154,7 +156,8 @@ export class LaunchTraps {
       if (a.dead) return true;
     }
 
-    const ground = terrain.heightAt(a.pos.x, a.pos.z);
+    const pit = f.vy < 0 && terrain.kindAt(a.pos.x, a.pos.z) === 'pit';
+    const ground = pit ? this.host.pitFloor(a.pos.x, a.pos.y - f.vy * dt, a.pos.z) : terrain.heightAt(a.pos.x, a.pos.z);
     if (f.vy < 0 && a.pos.y <= ground + 0.02) {
       a.pos.y = ground;
       if (terrain.kindAt(a.pos.x, a.pos.z) === 'solid') {
@@ -164,7 +167,7 @@ export class LaunchTraps {
         f.vy = 4;
         return true;
       }
-      if (terrain.kindAt(a.pos.x, a.pos.z) === 'pit') {
+      if (pit) {
         this.host.mark(a, 'pit');
         this.host.swallowed(a);
         return true;
