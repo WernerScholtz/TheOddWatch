@@ -121,7 +121,7 @@ import {
   signedDistToOBB,
   type ThreatSource,
 } from '../world/pathfinding';
-import { MAX_STEP_UP, getSectorTerrain, layGround, type Obstacle, type SectorTerrain, type TerrainHit } from '../world/terrain';
+import { MAX_STEP_UP, getSectorTerrain, layGround, readyGround, type Obstacle, type SectorTerrain, type TerrainHit } from '../world/terrain';
 import {
   applyAlienRallyBuff,
   createAlienAIState,
@@ -6380,6 +6380,8 @@ export class XenocryptEngine {
     if (this.mode === 'play') this.shift.update(this.director.active ? 0 : sdt);
     this.caretaker.update(sdt, this.playerPos, this.waveActive);
     if (this.mission && this.mode === 'play' && !this.gameOver && this.mission.update(sdt)) this.stageWon = true;
+    // The ground of the later acts is laid out while nobody needs it yet
+    for (const act of this.activeSector.siege?.acts ?? []) if (!readyGround(act.sector, 3)) break;
     this.siegeSays = this.siege && this.mode === 'play' && !this.gameOver ? this.siege.update(sdt, this.spawnQueue.length, this.walkingAliens()) : 'free';
     if (this.mode === 'play' && !this.gameOver && !this.director.active) {
       if (this.waveActive) this.guide.did('start');

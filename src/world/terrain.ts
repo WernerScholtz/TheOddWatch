@@ -106,13 +106,17 @@ export class SectorTerrain {
   private readonly nc: number;
   private readonly nr: number;
   /** To the nearest wall; negative inside bulkheads */
-  private readonly wallD: Float32Array;
+  private wallD!: Float32Array;
   /** To the nearest wall, ledge or pit rim; negative where nobody can stand */
-  private readonly edgeD: Float32Array;
+  private edgeD!: Float32Array;
   /** To any vertical face at all (ray marching) */
-  private readonly faceD: Float32Array;
+  private faceD!: Float32Array;
 
-  constructor(sector: SectorDef) {
+  /** What is left of building it, for ground that is laid out a little at a time */
+  private work: Generator<void> | null = null;
+
+  /** `later`: only begins; `step` does the rest */
+  constructor(sector: SectorDef, later = false) {
     this.T = sector.tileSize;
     this.cols = sector.cols;
     this.rows = sector.rows;
@@ -129,15 +133,31 @@ export class SectorTerrain {
     this.nc = this.cc + 1;
     this.nr = this.cr + 1;
 
-    this.partition();
-    this.buildFaces();
+    this.work = this.build();
+    if (!later) this.step(Infinity);
+  }
+
+  private *build(): Generator<void> {
+    yield* this.partition();
+    yield* this.buildFaces();
     this.closeCracks();
-    this.wallD = this.distanceField((f) => f.kind === 'hull' || f.kind === 'bulkhead', (k) => k === 'solid');
-    this.edgeD = this.distanceField(
+    yield;
+    this.wallD = yield* this.distanceField((f) => f.kind === 'hull' || f.kind === 'bulkhead', (k) => k === 'solid');
+    this.edgeD = yield* this.distanceField(
       (f) => f.kind !== 'riser' && f.kind !== 'lintel',
       (k) => k === 'solid' || k === 'pit'
     );
-    this.faceD = this.distanceField(() => true, () => false);
+    this.faceD = yield* this.distanceField(() => true, () => false);
+  }
+
+  /** Goes on building for so many milliseconds; true once it is done */
+  public step(ms: number): boolean {
+    const until = performance.now() + ms;
+    while (this.work) {
+      if (this.work.next().done) this.work = null;
+      else if (performance.now() >= until) return false;
+    }
+    return true;
   }
 
   // ---------------------------------------------------------------- queries
@@ -680,11 +700,12 @@ export class SectorTerrain {
   }
 
   /** Cuts every cell along the shape outlines, so curved walls stay curved */
-  private partition(): void {
+  private *partition(): Generator<void> {
     const reach = 0.3; // tiles; safely more than half a cell diagonal
     const half = 0.5 / SUB;
 
     for (let r = 0; r < this.cr; r++) {
+      yield;
       for (let c = 0; c < this.cc; c++) {
         const cellIdx = r * this.cc + c;
         const tc = (c + 0.5) / SUB - 0.5;
@@ -845,9 +866,11 @@ export class SectorTerrain {
   }
 
   /** Whichever side of a polygon edge stands higher owns the vertical face there */
-  private buildFaces(): void {
+  private *buildFaces(): Generator<void> {
     const eps = 0.05;
+    let done = 0;
     for (const p of this.polys) {
+      if (++done % 200 === 0) yield;
       const n = p.points.length;
       for (let i = 0; i < n; i++) {
         const [x0, z0] = p.points[i];
@@ -899,7 +922,7 @@ export class SectorTerrain {
     return li >= 0 && this.layers[li].kind !== 'solid';
   }
 
-  private distanceField(pick: (f: TerrainFace) => boolean, blocked: (k: GroundKind) => boolean): Float32Array {
+  private *distanceField(pick: (f: TerrainFace) => boolean, blocked: (k: GroundKind) => boolean): Generator<void, Float32Array> {
     const { nc, nr, cell } = this;
     const segs = this.faces.filter(pick);
     const dist = new Float32Array(nc * nr).fill(1e6);
@@ -926,10 +949,12 @@ export class SectorTerrain {
         for (let c = c0; c <= c1; c++) offer(r * nc + c, c * cell - this.halfW, r * cell - this.halfD, si);
       }
     });
+    yield;
     // Sweep the nearest-segment owner outwards in both directions
     for (let pass = 0; pass < 4; pass++) {
       const fwd = pass % 2 === 0;
       for (let i = 0; i < nc * nr; i++) {
+        if (i % (nc * 8) === 0) yield;
         const idx = fwd ? i : nc * nr - 1 - i;
         const c = idx % nc;
         const r = (idx - c) / nc;
@@ -945,6 +970,7 @@ export class SectorTerrain {
       }
     }
     for (let r = 0; r < nr; r++) {
+      if (r % 16 === 0) yield;
       for (let c = 0; c < nc; c++) {
         if (blocked(this.kindAt(c * cell - this.halfW, r * cell - this.halfD))) dist[r * nc + c] *= -1;
       }
@@ -1022,9 +1048,17 @@ export function layGround(all: SectorDef[], which: SectorDef): SectorTerrain {
   const live = getSectorTerrain(all[0]);
   let ground = grounds.get(which);
   if (!ground) grounds.set(which, (ground = new SectorTerrain(which)));
+  ground.step(Infinity);
   live.become(ground);
   for (const s of all) cache.set(s, live);
   return live;
+}
+
+/** Lays out the ground of a later act, `ms` at a time, so that nothing stands still when it is needed. True once it is ready. */
+export function readyGround(which: SectorDef, ms: number): boolean {
+  let ground = grounds.get(which);
+  if (!ground) grounds.set(which, (ground = new SectorTerrain(which, true)));
+  return ground.step(ms);
 }
 
 /** Built on first use and kept: layouts change only from one act of a siege to the next */
