@@ -1847,6 +1847,7 @@ export class XenocryptEngine {
     this.chartFlightSpace();
     if (siege) {
       this.siegeFurniture = this.terrain.listObstacles();
+      this.pathfinder.forgetFloors();
       this.siege = new Siege(this.createSiegeHost(siege));
       this.siege.prepare(opts?.wave ?? 1, true);
       nextSector = this.activeSector;
@@ -1952,11 +1953,7 @@ export class XenocryptEngine {
     const { sector } = siege.acts[act];
     this.activeSector = sector;
     layGround(this.groundsOf(siege), sector);
-    const doors = siege.gates.flatMap((g) => {
-      const [x, z] = sectorGridToWorld(sector, ...g.at);
-      return gateObstacles(sector, g, this.terrain.heightAt(x, z), !shut.includes(g));
-    });
-    this.terrain.setObstacles([...this.siegeFurniture, ...doors]);
+    this.furnish(this.terrain, siege, sector, shut);
     this.pathfinder.configureForSector(sector);
     this.overview = null;
     this.gateKey = '';
@@ -1973,6 +1970,24 @@ export class XenocryptEngine {
     }
     this.syncPathfinder();
     this.recomputeCorpsePileHeights();
+  }
+
+  /** What stands about on the ground of an act, and its doors */
+  private furnish(ground: SectorTerrain, siege: SiegeDef, sector: SectorDef, shut: TownGate[]): SectorTerrain {
+    const doors = siege.gates.flatMap((g) => {
+      const [x, z] = sectorGridToWorld(sector, ...g.at);
+      return gateObstacles(sector, g, ground.heightAt(x, z), !shut.includes(g));
+    });
+    ground.setObstacles([...this.siegeFurniture, ...doors]);
+    return ground;
+  }
+
+  /** The ground of the later acts, and the ways over it, are worked out while nobody needs them yet: a little in every frame */
+  private layAhead(siege: SiegeDef): void {
+    for (const { sector, open } of siege.acts) {
+      const ground = readyGround(sector, 3);
+      if (!ground || !this.pathfinder.readyFloor(sector, () => this.furnish(ground, siege, sector, siege.gates.filter((g) => !open.includes(g.id))), 3)) return;
+    }
   }
 
   private dropTower(t: TowerEntity): void {
@@ -6388,8 +6403,7 @@ export class XenocryptEngine {
     if (this.mode === 'play') this.shift.update(this.director.active ? 0 : sdt);
     this.caretaker.update(sdt, this.playerPos, this.waveActive);
     if (this.mission && this.mode === 'play' && !this.gameOver && this.mission.update(sdt)) this.stageWon = true;
-    // The ground of the later acts is laid out while nobody needs it yet
-    for (const act of this.activeSector.siege?.acts ?? []) if (!readyGround(act.sector, 3)) break;
+    if (this.activeSector.siege) this.layAhead(this.activeSector.siege);
     this.siegeSays = this.siege && this.mode === 'play' && !this.gameOver ? this.siege.update(sdt, this.spawnQueue.length, this.walkingAliens()) : 'free';
     if (this.mode === 'play' && !this.gameOver && !this.director.active) {
       if (this.waveActive) this.guide.did('start');

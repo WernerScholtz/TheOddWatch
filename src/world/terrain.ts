@@ -1054,11 +1054,11 @@ export function layGround(all: SectorDef[], which: SectorDef): SectorTerrain {
   return live;
 }
 
-/** Lays out the ground of a later act, `ms` at a time, so that nothing stands still when it is needed. True once it is ready. */
-export function readyGround(which: SectorDef, ms: number): boolean {
+/** Lays out the ground of a later act, `ms` at a time, so that nothing stands still when it is needed. Null until it is ready. */
+export function readyGround(which: SectorDef, ms: number): SectorTerrain | null {
   let ground = grounds.get(which);
   if (!ground) grounds.set(which, (ground = new SectorTerrain(which, true)));
-  return ground.step(ms);
+  return ground.step(ms) ? ground : null;
 }
 
 /** Built on first use and kept: layouts change only from one act of a siege to the next */

@@ -532,6 +532,9 @@ export class DungeonPathfinder {
   private deathHeat = new Float32Array(NAV_COUNT);
   private deathHeatAccum = 0;
 
+  /** The floors of the later acts of a siege, worked out beforehand */
+  private ahead = new WeakMap<SectorDef, { nav: DungeonPathfinder; work: Generator<void>; done: boolean }>();
+
   constructor() {
     this.reset();
   }
@@ -585,9 +588,10 @@ export class DungeonPathfinder {
     this.deathHeat = new Float32Array(n);
   }
 
-  public configureForSector(sector: SectorDef): void {
+  /** The size of a sector and its fixed parts, before anything is worked out */
+  private survey(sector: SectorDef, terrain: SectorTerrain): void {
     this.sectorMode = true;
-    this.terrain = getSectorTerrain(sector);
+    this.terrain = terrain;
     this.staticProps = sector.decor.flatMap((d) =>
       decorColliders(d, ...sectorGridToWorld(sector, d.col, d.row))
     );
@@ -629,11 +633,16 @@ export class DungeonPathfinder {
     for (const [c, r] of this.pillarList) {
       if (this.inBounds(c, r)) this.pillarMask[r][c] = true;
     }
+  }
 
+  public configureForSector(sector: SectorDef): void {
+    this.survey(sector, getSectorTerrain(sector));
     this.findCoreNav();
     this.rebuildSpawnNavIndices();
     this.rebuildLockedMask();
-    this.rebuildStaticNav();
+    const ahead = this.ahead.get(sector);
+    if (ahead?.done) this.takeFloor(ahead.nav);
+    else this.rebuildStaticNav();
 
     this.obstacles = [];
     this.threatSources = [];
@@ -642,6 +651,41 @@ export class DungeonPathfinder {
     this.deathHeatAccum = 0;
     this.paintLanes(sector);
     this.primeSwarmFlow();
+  }
+
+  /**
+   * A siege: works out the floor of another act, `ms` at a time, so that nothing stands still when its ground is laid.
+   * `ground` is that of the act, with everything that will stand on it. True once it is ready.
+   */
+  public readyFloor(sector: SectorDef, ground: () => SectorTerrain, ms: number): boolean {
+    let ahead = this.ahead.get(sector);
+    if (!ahead) {
+      const nav = new DungeonPathfinder();
+      nav.survey(sector, ground());
+      this.ahead.set(sector, (ahead = { nav, work: nav.staticNav(), done: false }));
+      return false;
+    }
+    const until = performance.now() + ms;
+    while (!ahead.done && performance.now() < until) ahead.done = ahead.work.next().done === true;
+    return ahead.done;
+  }
+
+  /** Something else stands on those floors now */
+  public forgetFloors(): void {
+    this.ahead = new WeakMap();
+  }
+
+  private takeFloor(of: DungeonPathfinder): void {
+    for (const k of ['staticBlocked', 'cutLinks', 'airCutLinks'] as const) this[k].set(of[k]);
+    for (const k of ['staticClearance', 'cellY', 'clearance', 'safeX', 'safeZ', 'bareClearance', 'bareX', 'bareZ'] as const) this[k].set(of[k]);
+    this.airBlocked = of.airBlocked.slice();
+    this.airClearance = of.airClearance.slice();
+    this.towerOwner.fill(-1);
+    for (const tier of TIER_ORDER) {
+      this.necks[tier].set(of.necks[tier]);
+      this.bareNecks[tier].set(of.bareNecks[tier]);
+    }
+    this.floorDone();
   }
 
   private findCoreNav(): void {
@@ -783,7 +827,7 @@ export class DungeonPathfinder {
     return d;
   }
 
-  private rebuildTerrainNav(terrain: SectorTerrain): void {
+  private *terrainNav(terrain: SectorTerrain): Generator<void> {
     const n = this.navCount;
     this.airBlocked = new Uint8Array(n);
     this.airClearance = new Float32Array(n);
@@ -792,6 +836,7 @@ export class DungeonPathfinder {
     for (let idx = 0; idx < n; idx++) {
       const nc = idx % this.navCols;
       const nr = (idx - nc) / this.navCols;
+      if (nc === 0) yield;
       const x = this.navToWorldX(nc);
       const z = this.navToWorldZ(nr);
       const kind = terrain.kindAt(x, z);
@@ -806,6 +851,7 @@ export class DungeonPathfinder {
       this.cellY[idx] = terrain.heightAt(x, z);
     }
     for (let nr = 0; nr < this.navRows; nr++) {
+      yield;
       for (let nc = 0; nc < this.navCols; nc++) {
         const idx = nr * this.navCols + nc;
         const x = this.navToWorldX(nc);
@@ -832,9 +878,19 @@ export class DungeonPathfinder {
   }
 
   private rebuildStaticNav(): void {
-    if (this.terrain) this.rebuildTerrainNav(this.terrain);
+    const work = this.staticNav();
+    while (!work.next().done);
+    this.floorDone();
+  }
+
+  /** The floor and what never moves on it, a row of cells at a time */
+  private *staticNav(): Generator<void> {
+    if (this.terrain) yield* this.terrainNav(this.terrain);
     else this.rebuildFlatNav();
-    this.measureBareFloor();
+    yield* this.measureBareFloor();
+  }
+
+  private floorDone(): void {
     this.findOnFoot();
     for (const f of Object.values(this.fields)) f.toCore.stale = f.breach.stale = f.detour.stale = true;
   }
@@ -1372,7 +1428,7 @@ export class DungeonPathfinder {
       if (!this.terrain.isWalkable(wx, wz)) return 0;
       const y = this.deckY(wx, wz);
       let d = Math.min(3.2, this.terrain.edgeDistance(wx, wz), this.propDistance(wx, wz));
-      // Furniture, in the same band of heights as `rebuildTerrainNav`
+      // Furniture, in the same band of heights as `terrainNav`
       if (d > 0) d = Math.min(d, this.terrain.propDistance(wx, wz, y + 0.35, y + 2.4, d));
       for (let i = 0; i < this.obstacles.length; i++) {
         const obs = this.obstacles[i];
@@ -1420,14 +1476,20 @@ export class DungeonPathfinder {
   }
 
   /** Runs the refinement once without any tower, so a new tower only has to redo its surroundings */
-  private measureBareFloor(): void {
+  private *measureBareFloor(): Generator<void> {
     const obstacles = this.obstacles;
     this.obstacles = [];
     this.clearance.set(this.staticClearance);
     this.towerOwner.fill(-1);
-    for (let idx = 0; idx < this.navCount; idx++) this.refineCell(idx);
+    for (let idx = 0; idx < this.navCount; idx++) {
+      if (idx % this.navCols === 0) yield;
+      this.refineCell(idx);
+    }
     for (const tier of TIER_ORDER) this.necks[tier].set(this.cutLinks);
-    for (let idx = 0; idx < this.navCount; idx++) this.measureNecks(idx, NECK_LINKS);
+    for (let idx = 0; idx < this.navCount; idx++) {
+      if (idx % this.navCols === 0) yield;
+      this.measureNecks(idx, NECK_LINKS);
+    }
     for (const tier of TIER_ORDER) this.bareNecks[tier].set(this.necks[tier]);
     this.bareClearance.set(this.clearance);
     this.bareX.set(this.safeX);
