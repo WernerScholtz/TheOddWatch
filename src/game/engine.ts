@@ -34,6 +34,7 @@ import { drawAlienMark, drawCoreMark, drawGateMark, drawJobMark, drawPatchMark, 
 import { coreCentre } from '../ui/sectorPlanArt';
 import { OVERVIEW_FOV, fitOverview, hudZoom, type Overview } from './overview';
 import {
+  ACROSS_THE_MAP,
   ALIEN_SPECIES,
   ALIEN_SPECIES_ORDER,
   CRYO_SPAWN_TILES,
@@ -7447,7 +7448,7 @@ export class XenocryptEngine {
       }
     }
 
-    const reach = this.tacticalCam ? this.getOverview().reach : 110;
+    const reach = this.tacticalCam ? this.getOverview().reach : ACROSS_THE_MAP;
     const surfHit = this.raycastWorldSurface(ro, rd, reach);
     if (bestT < reach && (!surfHit || bestT <= surfHit.distance)) {
       return ro.clone().addScaledVector(rd, bestT);
@@ -7469,7 +7470,7 @@ export class XenocryptEngine {
       if (this.tacticalCam) hit.y = 1.25;
       return hit;
     }
-    return ro.clone().addScaledVector(rd, 36);
+    return ro.clone().addScaledVector(rd, reach);
   }
 
   private fireContinuousLaser(dt: number, muzzle: THREE.Vector3, aimPoint: THREE.Vector3): void {

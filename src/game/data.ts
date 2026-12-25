@@ -521,6 +521,9 @@ export const ALIEN_SPECIES_ORDER: AlienSpeciesId[] = [
 /** What has grown where it stands, on the landings of chapter two */
 export const ROOTED_ORDER: RootedId[] = ['brood', 'stalk', 'lash', 'auntie', 'mother'];
 
+/** Metres from corner to corner of the largest map (Lantern hill, 438) and a little more: a shot only stops at what it hits */
+export const ACROSS_THE_MAP = 460;
+
 export const WEAPONS: WeaponSpec[] = [
   {
     id: 'pistol',
@@ -534,7 +537,7 @@ export const WEAPONS: WeaponSpec[] = [
     projectileSpeed: 380,
     spread: 0.01,
     pellets: 1,
-    range: 64,
+    range: ACROSS_THE_MAP,
     color: '#7fe2ff',
     emissive: '#38c8ff',
     unlockCost: 0,
@@ -553,9 +556,9 @@ export const WEAPONS: WeaponSpec[] = [
     damage: 30,
     fireRate: 1.6,
     projectileSpeed: 340,
-    spread: 0.088,
+    spread: 0.05,
     pellets: 7,
-    range: 34,
+    range: ACROSS_THE_MAP,
     color: '#ffb85c',
     emissive: '#ff8a24',
     unlockCost: 120,
@@ -576,7 +579,7 @@ export const WEAPONS: WeaponSpec[] = [
     projectileSpeed: 330,
     spread: 0.022,
     pellets: 1,
-    range: 66,
+    range: ACROSS_THE_MAP,
     color: '#4effc6',
     emissive: '#10e8a4',
     unlockCost: 240,
@@ -597,7 +600,7 @@ export const WEAPONS: WeaponSpec[] = [
     projectileSpeed: 460,
     spread: 0,
     pellets: 1,
-    range: 70,
+    range: ACROSS_THE_MAP,
     color: '#ff4f7a',
     emissive: '#ff1f5a',
     unlockCost: 360,
@@ -619,7 +622,7 @@ export const WEAPONS: WeaponSpec[] = [
     projectileSpeed: 225,
     spread: 0.015,
     pellets: 1,
-    range: 56,
+    range: ACROSS_THE_MAP,
     color: '#80f0ff',
     emissive: '#2bd4ff',
     unlockCost: 480,
@@ -642,7 +645,7 @@ export const WEAPONS: WeaponSpec[] = [
     projectileSpeed: 150,
     spread: 0.008,
     pellets: 1,
-    range: 62,
+    range: ACROSS_THE_MAP,
     color: '#c975ff',
     emissive: '#9b3bff',
     unlockCost: 650,
@@ -668,7 +671,7 @@ export const PERSONAL_WEAPONS: WeaponSpec[] = [
     projectileSpeed: 270,
     spread: 0.02,
     pellets: 1,
-    range: 54,
+    range: ACROSS_THE_MAP,
     color: '#ffb066',
     emissive: '#ff7a2a',
     unlockCost: 0,
@@ -714,7 +717,7 @@ export const PERSONAL_WEAPONS: WeaponSpec[] = [
     projectileSpeed: 250,
     spread: 0,
     pellets: 1,
-    range: 96,
+    range: ACROSS_THE_MAP,
     color: '#c79bff',
     emissive: '#9b5bff',
     unlockCost: 0,
