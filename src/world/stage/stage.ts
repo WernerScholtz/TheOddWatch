@@ -7,6 +7,7 @@ import { LIFE, type LifeName, type LifePart } from '../props/creatures';
 import type { LooseKind } from '../props/looseKinds';
 import { type AirBody, Balloon } from '../balloons';
 import { Rain, type RainPlace } from '../rain';
+import { Snow, type SnowPlace } from '../snow';
 import type { Obstacle, SectorTerrain } from '../terrain';
 import type { LifePlan, LifeSet } from './lifeSet';
 import type { LooseItem, LooseSet, PlannedGame } from './looseSet';
@@ -51,7 +52,7 @@ export interface Fixture {
   depth: number;
 }
 
-export const HUMS = ['fridge', 'fan', 'server', 'transformer', 'neon', 'steam', 'water', 'drip', 'radio', 'clock', 'fire', 'creak', 'hive', 'wind', 'jukebox', 'projector', 'pump', 'lullaby', 'song', 'rain'] as const;
+export const HUMS = ['fridge', 'fan', 'server', 'transformer', 'neon', 'steam', 'water', 'drip', 'radio', 'clock', 'fire', 'creak', 'hive', 'wind', 'jukebox', 'projector', 'pump', 'lullaby', 'song', 'rain', 'waltz'] as const;
 export type HumKind = (typeof HUMS)[number];
 
 export interface StageHum {
@@ -408,6 +409,8 @@ export class Stage {
   reel: ReelPlace | null = null;
   /** Domes that have rain now and then */
   readonly showers: RainPlace[] = [];
+  /** Where it snows, all the time */
+  readonly snows: SnowPlace[] = [];
   /** Birds, mice and moths */
   life: LifePlan | null = null;
   private readonly looseItems = new Map<LooseKind, LooseItem[]>();
@@ -740,6 +743,8 @@ export class Stage {
     const life = moving && this.finishLife(moving, mesh);
     const rain = this.showers.length ? new Rain(this.showers, this.terrain, this.rnd, this.hums, track) : null;
     if (rain) this.overhead.add(rain.group);
+    const snow = this.snows.length ? new Snow(this.snows, this.terrain, this.rnd, track) : null;
+    if (snow) this.overhead.add(snow.group);
     return {
       still,
       deckShade,
@@ -758,6 +763,7 @@ export class Stage {
           a.balloon?.settle(dt);
         }
         rain?.update(t);
+        snow?.update(t);
       },
     };
   }

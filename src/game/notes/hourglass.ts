@@ -56,4 +56,18 @@ Leave it round the rink with your name on it. The little robot has offered to lo
 
 Good night. I will be the one with the blue scarf.`,
   },
+  {
+    id: 'hourglass_skaters',
+    kind: 'paper',
+    title: 'Instructions for the skating clock',
+    from: 'Oona, and somebody who types',
+    when: 'Year 12, winter',
+    body: `Wind it once a year. Everybody is on it, so nobody can say they were not asked to dance.
+If there is noise they go inside. That is not a fault. That is sense.
+
+[Typed]
+ONE CAME OFF HIS PEG THE NIGHT THEY ALL WENT TO BED. HE LEFT HIS SHOES. VERY CLEAN SHOES. I HAVE LOOKED ON THE ROOF AND UNDER IT.
+THERE IS ONE MORE NOW THAN THERE WAS. I DID NOT MAKE IT. IT IS SMALL AND YELLOW, AND IT IS HOLDING THE SCARF.
+I WIND IT EVERY DAY.`,
+  },
 ];

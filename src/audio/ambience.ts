@@ -355,6 +355,31 @@ const RECIPES: Record<HumKind, Recipe> = {
       air(t, 900, 4000, 0.014);
     },
   },
+  waltz: {
+    // Oona's skating clock: a comb of brass and a drum with pins, wound up once a year. The second time round it shows off
+    seconds: 35.52,
+    gain: 0.13,
+    reach: 24,
+    render: (t) => {
+      const beat = 0.37;
+      const chords = [[55, 71, 74], [52, 67, 71], [57, 72, 76], [50, 66, 72], [55, 71, 74], [52, 67, 71], [50, 66, 72], [55, 67, 71], [48, 67, 72], [55, 67, 71], [50, 66, 72], [55, 67, 71], [48, 67, 76], [55, 71, 74], [50, 66, 72], [55, 71, 74]];
+      const line: Array<[number, number]> = [[0, 79], [1, 83], [2, 86], [3, 88], [5, 86], [6, 84], [7, 86], [8, 84], [9, 81], [11, 78], [12, 79], [13, 83], [14, 86], [15, 91], [17, 88], [18, 86], [19, 84], [20, 81], [21, 79], [24, 88], [25, 88], [26, 91], [27, 86], [29, 83], [30, 84], [31, 84], [32, 88], [33, 83], [35, 79], [36, 88], [37, 88], [38, 91], [39, 93], [40, 91], [41, 86], [42, 90], [43, 86], [44, 84], [45, 91]];
+      for (const turn of [0, 1]) {
+        const from = turn * 48 * beat;
+        chords.forEach((c, bar) => {
+          note(t, from + bar * 3 * beat, c[0], 0.34, 1.1, MUSIC_BOX);
+          for (const b of [1, 2]) for (const m of c.slice(1)) note(t, from + (bar * 3 + b) * beat, m, 0.13, 0.5, MUSIC_BOX);
+        });
+        for (const [b, m] of line) {
+          note(t, from + b * beat, m, 0.62, 1.1, MUSIC_BOX);
+          if (turn && b % 2 === 0) note(t, from + (b + 0.5) * beat, m + (b % 4 ? 5 : 12), 0.17, 0.6, MUSIC_BOX);
+        }
+        // The wheels underneath
+        for (let i = 0; i < 48; i++) struck(t, { at: from + i * beat, lo: 1800, hi: 5200, modes: 3, decay: 0.005, level: i % 3 ? 0.05 : 0.09 });
+      }
+      echo(t, 0.19, 0.32, 3600);
+    },
+  },
   song: {
     // The same with the horn mended, and all of it: the half that nobody has heard for two hundred years, and home again
     seconds: 64,
@@ -458,7 +483,7 @@ export class Ambience {
     src.buffer = buffer;
     src.loop = true;
     // Two of a kind a few metres apart must not run in step. Music keeps its pitch and its bar
-    const music = hum.kind === 'lullaby' || hum.kind === 'song' || hum.kind === 'jukebox';
+    const music = hum.kind === 'lullaby' || hum.kind === 'song' || hum.kind === 'jukebox' || hum.kind === 'waltz';
     src.playbackRate.value = music ? 1 : 0.97 + (Math.abs(hum.x * 7.3 + hum.z * 3.1) % 1) * 0.06;
     const tone = ctx.createBiquadFilter();
     tone.type = 'lowpass';

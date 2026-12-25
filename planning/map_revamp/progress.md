@@ -295,3 +295,10 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - `stage.keepSeen` with `high: 'only'` keeps the lamps of the sky and truss ceilings away from something that hangs, and lets scenes stand below it.
 - 125 to 250 fps in the pictures, routes 211 to 221 m not blocked, interface check clean, 5 notes, 2 of 700 places hide the camera.
 
+## Hourglass, second visit
+
+- The winter party in the Winter Hall: `src/world/props/winter.ts` (`--bench winter`), placed by `winterHall` in `src/world/dressing/hourglass.ts`. What it means is in `world_bible.md`.
+- **Snow** (`src/world/snow.ts`): `stage.snows.push({ x, z, r, top, roof })`. Always on, a few flakes to a proper fall and back in two minutes, one instanced draw.
+- **A tune that belongs to a thing**: the hum `waltz` in `src/audio/ambience.ts`. An actor may change the `level` of its hum, which is how the clock falls silent in a wave.
+- 150 to 300 fps in the pictures, routes 224 to 257 m not blocked, interface check clean, 6 notes.
+

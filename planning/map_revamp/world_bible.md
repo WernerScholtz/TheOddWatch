@@ -196,3 +196,11 @@ In the game now, year 212, Patch can finish the list (`src/game/mending.ts`). Ea
 - The large cat looks at the tram all day. The small one lies on the roof of the tram. Patch does not know why.
 - **The pump** and the order of the parade stand by the wall on the south side of Main. Patch has pumped them up again every week for two hundred years, with the hair dryer from the barber's: Sundays the duck, Thursdays himself. One note (`corner_parade`).
 
+## Hourglass, second visit
+
+- The Winter Hall had an ice rink and a round green summer tree. Now it is the evening after the last winter party. Everything new is in `src/world/props/winter.ts` (`--bench winter`), placed by `winterHall` in `src/world/dressing/hourglass.ts`.
+- **The skating clock** by Oona on the roof of the kiosk: the whole First Watch in tin, each with a key in the back, skating round a fir with everybody's mugs on it. Outer ring grown-ups, inner ring children, against each other, to a waltz of its own. Mags leads and Eddo follows, on one peg. When there is shooting they all go in under the floor and the music stops.
+- **One peg is empty**, right behind Tomas with his list: only a pair of grey, very clean shoes. That is Crane, and it belongs to the recording on this map, in which Tomas counts sixty-three.
+- **There is one more than there was**: small, yellow, on the inner ring behind Pim, holding a blue scarf. Patch did not make it. Nobody has said who did.
+- **It snows**, and does not listen when it is switched off. Four snowmen by the boards: Tomas, Lou, the captain with her move, and a robot. One note (`hourglass_skaters`).
+

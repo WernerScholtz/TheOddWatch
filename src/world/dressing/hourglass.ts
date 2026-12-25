@@ -8,8 +8,7 @@ import { brokenGlass, paperLitter, stain } from '../props/markingsWear';
 import { companyCamera, umbrellaStand, forgottenCamera } from '../props/office';
 import { broom, label, longDuster, sweptHeap, wetFloorSign } from '../props/patch';
 import { dutyChart, sparePartsTray } from '../props/patchNook';
-import { crewMug, farewellBanner, paperRocket, paperStar, personalBit, pimCorner, pimDrawing } from '../props/people';
-import { tree } from '../props/plantTrees';
+import { crewMug, farewellBanner, paperRocket, personalBit, pimCorner, pimDrawing } from '../props/people';
 import { advertColumn, flowerTower, kiosk, marketPavilion } from '../props/plaza';
 import { noticeBoard, posterCase } from '../props/posters';
 import { TEAMS, type Team, clockLadder, clockHand, clockMiddle, greatClock, iceMachine, porterCart, rinkBoards, skateAid, skatePair, teamBanner } from '../props/rink';
@@ -18,6 +17,7 @@ import { barStool, departures, marketStall, popcornCart } from '../props/shops';
 import { lullabySpeaker } from '../props/speaker';
 import { cafeChair, cafeChairStack, cafeTable, drinkingFountain, globeLamp, lanternPost, litterBin, parkBench, pavementBoard, photoBooth, planter, platformBench, sortingBins, streetSign } from '../props/streetFurniture';
 import { bulbString, bunting, lanternString, spanLamp } from '../props/streetOverhead';
+import { skatersIn, skatersOut, skatingFloor, snowBlower, snowman, winterFir } from '../props/winter';
 import type { Spot, Stage } from '../stage/stage';
 import type { RoomWish } from '../stage/wallRuns';
 import { freightWalls } from '../walls/freight';
@@ -61,11 +61,28 @@ const UPSTAIRS: RoomWish[] = [
   ...[[57, 16.6], [57, 29.6], [87.6, 21], [87.6, 25.4], [84.6, 11.8], [84.6, 34.6]].map(([c, r], i) => upstairs(`k${i}`, c, r, i % 3 === 2 ? 2.6 : 2)),
 ];
 
+const at3 = (s: Spot): { x: number; z: number } => { const p = s.world(0, 0, 0); return { x: p.x, z: p.z }; };
+
 function winterHall(stage: Stage): void {
   const mid = stage.spot(26, 23, 0);
-  // The round kiosk in the middle of the ice carries the tree of the last winter party
-  mid.put(tree(8.4, 'green', 5), 0, 0, 0, { y: 7, solid: false });
-  mid.put(paperStar('single'), 0, 0, 0, { y: 15.4, scale: 3, solid: false });
+  // The round kiosk in the middle of the ice carries the tree of the last winter party, and the whole watch skates round it
+  mid.put(skatingFloor(), 0, 0, 0, { y: 7, solid: false }).put(winterFir(8.2), 0, 0, 0, { y: 7.48, solid: false });
+  mid.hum('waltz', 0, 0, 1);
+  const music = stage.hums[stage.hums.length - 1];
+  for (const [ring, way] of [[skatersOut(), 1], [skatersIn(), -1]] as const) {
+    let down = 0;
+    let turn = 0;
+    mid.actor(ring, 0, 0, 0, (o, _t, dt, view) => {
+      // When there is shooting they go in under the floor, and the music stops
+      down += Math.sign((view.alert > 0.5 ? 1 : 0) - down) * Math.min(dt * 0.4, Math.abs((view.alert > 0.5 ? 1 : 0) - down));
+      turn += dt * 0.13 * way * (1 - down);
+      o.rotation.y = turn;
+      o.position.y = -2.4 * down * down * (3 - 2 * down);
+      o.visible = down < 0.995;
+      music.level = 1 - down;
+    }, { y: 7.48, over: true });
+  }
+  stage.snows.push({ ...at3(mid), r: 31, top: 17.4, roof: { r: 6.2, y: 7.5 } });
   for (let i = 0; i < 10; i++) {
     const a = i * 36 + 12;
     const rad = (a * Math.PI) / 180;
@@ -94,6 +111,10 @@ function winterHall(stage: Stage): void {
       if (i % 3 === 2) t.put(mug([0x9a4a30, 0x4a6a72][i % 2]), -0.5, 0, 0, { y: 0.48, solid: false });
     });
   }
+  // Four of the watch in snow, along the boards. The last one has been made again every winter
+  for (const [k, d] of [[0, 112], [1, 122], [2, 133], [3, 322]] as const) arc(mid, 24.2, d, d, 1, (t) => t.put(snowman(k), 0, 0, 8 - k * 5));
+  arc(mid, 21.8, 127, 127, 1, (t) => t.note('hourglass_skaters', 0, 0, { y: 0.03 }));
+  arc(mid, 24, 254, 254, 1, (t) => t.put(snowBlower(), 0, 0, 12).put(label('SNOW IS SWITCHED OFF EVERY MORNING. IT DOES NOT LISTEN. PATCH', 0.7, 1), 1.1, 0.5, 6, { y: 0.03, tip: -76, solid: false }));
   // Two seats, one blanket, nobody else that evening
   arc(mid, 34, 182, 182, 1, (t) => t.put(cushion(0x8a4a34, 'button'), 0, 0.2));
 }
