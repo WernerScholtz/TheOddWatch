@@ -1,6 +1,6 @@
 import type { GuideView } from '../game/guide';
 import type { HudSnapshot, MinimapMovers, PatchMood, TowerType, WeaponId, WeaponSpec } from '../types';
-import { ALIEN_SPECIES, TOWERS, TOWER_MAP, WEAPON_MAP, loadout } from '../game/data';
+import { ALIEN_SPECIES, TOWERS, TOWER_MAP, WEAPON_MAP } from '../game/data';
 import { CHARACTER_MAP } from '../game/characters/roster';
 import { SECTORS } from '../game/sectors';
 import { hudZoom } from '../game/overview';
@@ -414,7 +414,7 @@ export class PlayHud {
     this.text('status', st);
   }
 
-  /** Pictures, words and the gun in slot 1 of whoever is on shift */
+  /** Pictures and words of whoever is on shift */
   private meet(who: HudSnapshot['character']): void {
     const c = CHARACTER_MAP[who];
     this.el('picAbility').innerHTML = abilityGlyph(c.ability.id);
@@ -422,11 +422,6 @@ export class PlayHud {
     this.el('picDash').innerHTML = abilityGlyph(c.dash.kind);
     this.el('skDash').title = `${c.dash.name}. ${c.dash.does}`;
     this.text('downTitle', c.downTitle);
-    this.rack = loadout(c.weapon);
-    const list = this.el('gunList');
-    list.innerHTML = this.rack.map((w, i) => `<button class="ph-gun" data-weapon="${w.id}" title="${esc(w.name)}">${iconImg('w:' + w.id)}<kbd>${i + 1}</kbd></button>`).join('');
-    this.rack.forEach((_, i) => this.cache.delete('w' + i));
-    this.bind(list);
   }
 
   private updateBuild(s: HudSnapshot): void {
@@ -470,22 +465,39 @@ export class PlayHud {
   }
 
   private updateWeapon(s: HudSnapshot): void {
+    const [prim, sec] = s.lockedLoadout;
+    const rackIds: WeaponId[] = sec ? [prim, sec] : [prim];
+    this.set('rack', rackIds.join('|'), () => {
+      this.rack = rackIds.map((id) => WEAPON_MAP[id]);
+      const list = this.el('gunList');
+      list.innerHTML = this.rack
+        .map(
+          (x, i) =>
+            `<button class="ph-gun have" data-weapon="${x.id}" title="${esc(x.name)}"><kbd>${i + 1}</kbd>${iconImg('w:' + x.id)}<span class="ph-gun-meta"><em class="${i === 0 ? 'p' : 's'}">${i === 0 ? 'Primary' : 'Secondary'}</em><b>${esc(x.shortName)}</b></span></button>`
+        )
+        .join('');
+      this.cache.delete('w0');
+      this.cache.delete('w1');
+      this.bind(list);
+    });
+
     const w = WEAPON_MAP[s.activeWeapon];
-    this.set('gun', s.unarmed ? 'locker' : s.activeWeapon, () => {
+    const slotLabel = s.activeWeapon === prim ? 'Primary' : s.activeWeapon === sec ? 'Secondary' : '';
+    this.set('gun', s.unarmed ? 'locker' : `${s.activeWeapon}|${slotLabel}`, () => {
       this.el('gunPic').hidden = this.el('gunList').hidden = s.unarmed;
       if (s.unarmed) {
         this.el('gunName').innerHTML = '<strong>In the locker</strong><span>Quiet hours</span>';
         return;
       }
-      this.el('gunName').innerHTML = `<strong>${esc(w.name)}</strong><span>${esc(w.role)}</span>`;
+      this.el('gunName').innerHTML = `<strong>${esc(w.name)}</strong><span>${slotLabel ? `<i class="ph-gun-slot ${s.activeWeapon === prim ? 'p' : 's'}">${slotLabel}</i> ` : ''}${esc(w.role)}</span>`;
       this.el('gunPic').innerHTML = iconImg('hero:' + w.id);
     });
-    const have = new Set<WeaponId>(s.unlockedWeapons ?? ['pistol']);
     this.rack.forEach((x, i) => {
-      const btn = this.el('gunList').children[i] as HTMLElement;
-      this.set('w' + i, `${have.has(x.id) ? 'have' : ''} ${x.id === s.activeWeapon ? 'on' : ''} ${s.newlyUnlockedWeapon === x.id ? 'fresh' : ''}`, (v) => (btn.className = `ph-gun ${v}`));
+      const btn = this.el('gunList').children[i] as HTMLElement | undefined;
+      if (!btn) return;
+      this.set('w' + i, `${x.id === s.activeWeapon ? 'on' : ''}`, (v) => (btn.className = `ph-gun have ${v}`));
     });
-    this.show('gunList', have.size > 1 && !s.unarmed);
+    this.show('gunList', !s.unarmed);
   }
 
   private updatePrompts(s: HudSnapshot): void {

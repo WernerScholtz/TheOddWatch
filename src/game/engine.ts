@@ -26,6 +26,7 @@ import type {
   TowerType,
   WalkingId,
   WeaponId,
+  WeaponLoadout,
   WingId,
   PropPromptInfo,
 } from '../types';
@@ -615,6 +616,8 @@ export class XenocryptEngine {
   private dashTimer = 0;
   private dashDir = new THREE.Vector3();
   private activeWeapon: WeaponId = 'pistol';
+  private preferredLoadout: WeaponLoadout = ['pistol', null];
+  private lockedLoadout: WeaponLoadout = ['pistol', null];
   private unlockedWeapons = new Set<WeaponId>(['pistol']);
   private newlyUnlockedWeapon: WeaponId | null = null;
   private newlyUnlockedTimer = 0;
@@ -1069,7 +1072,9 @@ export class XenocryptEngine {
       zoomLab: (d: number) => this.lab.zoom(d),
       sendWave: (n?: number) => this.startWave(n),
       spawnAllSpecies: () => this.spawnAllSpeciesShowcase(),
-      selectWeapon: (w: WeaponId) => this.selectWeapon(w),
+      selectWeapon: (w: WeaponId) => this.selectWeapon(w, true),
+      setLoadout: (primary: WeaponId, secondary: WeaponId | null = null) => this.setLoadoutDebug(primary, secondary),
+      getLoadout: () => ({ preferred: [...this.preferredLoadout] as WeaponLoadout, locked: [...this.lockedLoadout] as WeaponLoadout }),
       /** 'patch', 'mags', 'oona' or 'hunter', whether they have joined or not */
       setCharacter: (id: CharacterId) => {
         this.putOnShift(id);
@@ -1473,6 +1478,8 @@ export class XenocryptEngine {
         doubleJumpUnlocked: this.doubleJumpUnlocked,
         character: this.shift.who,
         activeWeapon: this.activeWeapon,
+        preferredLoadout: [...this.preferredLoadout],
+        lockedLoadout: [...this.lockedLoadout],
         unlockedWeapons: Array.from(this.unlockedWeapons),
         unlockedTowers: Array.from(this.unlockedTowers),
         upgradeRanks: { ...this.upgrades.ranks },
@@ -1576,6 +1583,8 @@ export class XenocryptEngine {
       doubleJumpUnlocked: this.doubleJumpUnlocked,
       character: this.shift.who,
       activeWeapon: this.activeWeapon,
+      preferredLoadout: [...this.preferredLoadout],
+      lockedLoadout: [...this.lockedLoadout],
       unlockedWeapons: Array.from(this.unlockedWeapons),
       unlockedTowers: Array.from(this.unlockedTowers),
       upgradeRanks: { ...this.upgrades.ranks },
@@ -1632,6 +1641,22 @@ export class XenocryptEngine {
     this.unlockedWeapons.add('pistol');
     this.unlockedTowers = new Set<TowerType>(data.unlockedTowers.length > 0 ? data.unlockedTowers : STARTING_TOWERS);
     this.putOnShift(isCharacter(data.character) ? data.character : 'patch', data.activeWeapon);
+    if (data.preferredLoadout) {
+      this.preferredLoadout = this.normalizeLoadout(data.preferredLoadout, true);
+    } else {
+      const own = this.shift.def.weapon;
+      const alt = data.activeWeapon !== own && this.isWeaponUnlocked(data.activeWeapon) ? data.activeWeapon : null;
+      this.preferredLoadout = this.normalizeLoadout([own, alt], true);
+    }
+    if (data.lockedLoadout) {
+      this.lockedLoadout = this.normalizeLoadout(data.lockedLoadout, false);
+    } else {
+      this.lockedLoadout = [...this.preferredLoadout];
+    }
+    if (!this.isWeaponEquipped(this.activeWeapon)) {
+      this.activeWeapon = this.lockedLoadout[0];
+      this.holdWeapon();
+    }
     this.doubleJumpUnlocked = Boolean(data.doubleJumpUnlocked);
     this.airJumpAvailable = this.doubleJumpUnlocked;
 
@@ -2379,6 +2404,7 @@ export class XenocryptEngine {
       if (savePrevious) this.saveActiveSectorTowers();
       this.giveOrder(order);
       this.loadSectorWorld(mapId, { savePrevious: false, restoreTowers: true, unlockGear: true });
+      this.lockLoadoutForMap();
       this.wave = 1;
       this.activeSectorWave = 1;
       this.sectorStartElapsed = this.elapsed;
@@ -4045,6 +4071,7 @@ export class XenocryptEngine {
     this.radio.reset();
     this.lastRadioId = null;
     this.loadSectorWorld(mainMap('airlock').mapId, { savePrevious: false, restoreTowers: false, unlockGear: true });
+    this.lockLoadoutForMap();
     this.wave = 1;
     this.activeSectorWave = 1;
     this.sectorStartElapsed = this.elapsed;
@@ -4913,6 +4940,83 @@ export class XenocryptEngine {
     return id === this.shift.def.weapon || (!WEAPON_MAP[id].personal && id !== 'pistol' && this.unlockedWeapons.has(id));
   }
 
+  private isPersonalWeapon(id: WeaponId): boolean {
+    return CHARACTERS.some((c) => c.weapon === id);
+  }
+
+  private availableWeapons(): WeaponId[] {
+    return loadout(this.shift.def.weapon)
+      .filter((w) => this.isWeaponUnlocked(w.id))
+      .map((w) => w.id);
+  }
+
+  private isWeaponEquipped(id: WeaponId): boolean {
+    return this.lockedLoadout[0] === id || this.lockedLoadout[1] === id;
+  }
+
+  private lockedWeaponIds(): WeaponId[] {
+    return this.lockedLoadout[1] ? [this.lockedLoadout[0], this.lockedLoadout[1]] : [this.lockedLoadout[0]];
+  }
+
+  /** Keeps a [primary, secondary] pair valid for the active character and unlocked pool */
+  private normalizeLoadout(pair: WeaponLoadout, autoFillSecondary: boolean): WeaponLoadout {
+    const own = this.shift.def.weapon;
+    const avail = this.availableWeapons();
+    const remap = (id: WeaponId | null): WeaponId | null => {
+      if (id === null) return null;
+      return this.isPersonalWeapon(id) ? own : id;
+    };
+    const pCand = remap(pair[0]);
+    const primary = pCand && avail.includes(pCand) ? pCand : avail[0];
+    const sCand = remap(pair[1]);
+    let secondary: WeaponId | null = sCand && sCand !== primary && avail.includes(sCand) ? sCand : null;
+    if (secondary === null && autoFillSecondary) {
+      secondary = avail.find((id) => id !== primary) ?? null;
+    }
+    return [primary, secondary];
+  }
+
+  /** Locks the player's chosen loadout in for the newly deployed map */
+  private lockLoadoutForMap(): void {
+    this.preferredLoadout = this.normalizeLoadout(this.preferredLoadout, true);
+    this.lockedLoadout = [...this.preferredLoadout];
+    this.activeWeapon = this.lockedLoadout[0];
+    this.holdWeapon();
+  }
+
+  /** Updates the pre-deploy Primary or Secondary slot (swaps if picking the weapon in the other slot) */
+  public setPreferredWeapon(slot: 0 | 1, id: WeaponId): void {
+    if (!this.isWeaponUnlocked(id)) {
+      this.sound.playError();
+      return;
+    }
+    const [p, s] = this.preferredLoadout;
+    if (slot === 0) {
+      if (id === s) this.preferredLoadout = [s, p];
+      else if (id !== p) this.preferredLoadout = [id, s];
+    } else {
+      if (id === p) {
+        if (s !== null) this.preferredLoadout = [s, p];
+      } else if (id !== s) {
+        this.preferredLoadout = [p, id];
+      }
+    }
+    this.preferredLoadout = this.normalizeLoadout(this.preferredLoadout, true);
+    this.sound.playUiClick();
+    this.saveGame();
+    this.emitHud();
+  }
+
+  private setLoadoutDebug(primary: WeaponId, secondary: WeaponId | null): void {
+    this.preferredLoadout = this.normalizeLoadout([primary, secondary], false);
+    this.lockedLoadout = [...this.preferredLoadout];
+    if (!this.isWeaponEquipped(this.activeWeapon)) {
+      this.activeWeapon = this.lockedLoadout[0];
+      this.holdWeapon();
+    }
+    this.emitHud();
+  }
+
   // ------------------------------------------------------------------ who is on shift
 
   private bodyOf(who: CharacterId): PlayerVisualRig {
@@ -4982,8 +5086,14 @@ export class XenocryptEngine {
     this.playerHp = this.playerMaxHp;
     this.dashTimer = 0;
     this.sound.updatePlayerLaser(false, false, 1);
+    this.preferredLoadout = this.normalizeLoadout(this.preferredLoadout, true);
+    this.lockedLoadout = this.normalizeLoadout(this.lockedLoadout, false);
     const want = gun ?? (wasOwn ? this.shift.def.weapon : this.activeWeapon);
-    this.activeWeapon = this.isWeaponUnlocked(want) ? want : this.shift.def.weapon;
+    if (gun !== undefined) {
+      this.activeWeapon = this.isWeaponUnlocked(want) ? want : this.lockedLoadout[0];
+    } else {
+      this.activeWeapon = this.isWeaponEquipped(want) ? want : this.lockedLoadout[0];
+    }
     this.holdWeapon();
     this.refitBarricades();
     this.caretaker.place(who !== 'patch');
@@ -5151,6 +5261,8 @@ export class XenocryptEngine {
 
   private resetWeaponUnlocks(): void {
     this.unlockedWeapons = new Set<WeaponId>(['pistol']);
+    this.preferredLoadout = ['pistol', null];
+    this.lockedLoadout = ['pistol', null];
     this.newlyUnlockedWeapon = null;
     this.newlyUnlockedTimer = 0;
     this.putOnShift('patch', 'pistol');
@@ -5159,6 +5271,7 @@ export class XenocryptEngine {
   private unlockWeapon(id: WeaponId, options?: { silent?: boolean; banner?: boolean }): boolean {
     if (this.unlockedWeapons.has(id)) return false;
     this.unlockedWeapons.add(id);
+    this.preferredLoadout = this.normalizeLoadout(this.preferredLoadout, true);
     this.newlyUnlockedWeapon = id;
     this.newlyUnlockedTimer = 8.5;
     if (!options?.silent) {
@@ -5181,6 +5294,7 @@ export class XenocryptEngine {
         added = true;
       }
     }
+    this.preferredLoadout = this.normalizeLoadout(this.preferredLoadout, true);
     this.newlyUnlockedWeapon = null;
     this.newlyUnlockedTimer = 0;
     if (!silent) {
@@ -5242,11 +5356,18 @@ export class XenocryptEngine {
     }
   }
 
-  public selectWeapon(id: WeaponId): void {
+  public selectWeapon(id: WeaponId, bypassLoadout = false): void {
     if (!this.isWeaponUnlocked(id)) {
       const spec = WEAPON_MAP[id];
       this.sound.playError();
       this.showBanner(`${spec.name} is still locked`, '#ffaa3b');
+      this.emitHud();
+      return;
+    }
+    if (!bypassLoadout && this.mode === 'play' && !this.isWeaponEquipped(id)) {
+      const spec = WEAPON_MAP[id];
+      this.sound.playError();
+      this.showBanner(`${spec.shortName} is not in this shift's loadout`, '#ffaa3b');
       this.emitHud();
       return;
     }
@@ -5863,10 +5984,10 @@ export class XenocryptEngine {
   }
 
   private stepWeapon(step: number): void {
-    const have = loadout(this.shift.def.weapon).filter((w) => this.isWeaponUnlocked(w.id));
+    const have = this.lockedWeaponIds();
     if (have.length <= 1) return;
-    const i = Math.max(0, have.findIndex((w) => w.id === this.activeWeapon));
-    this.selectWeapon(have[(i + step + have.length) % have.length].id);
+    const i = Math.max(0, have.indexOf(this.activeWeapon));
+    this.selectWeapon(have[(i + step + have.length) % have.length]);
   }
 
   /** Through the defenses one after the other, starting with the one that was in the hand last */
@@ -6074,9 +6195,9 @@ export class XenocryptEngine {
     }
     if (this.mode !== 'play') return;
 
-    const slot = /^Digit([1-6])$/.exec(e.code);
-    if (slot) {
-      this.selectWeapon(loadout(this.shift.def.weapon)[Number(slot[1]) - 1].id);
+    if (e.code === 'Digit1' || e.code === 'Digit2') {
+      const pick = this.lockedLoadout[e.code === 'Digit1' ? 0 : 1];
+      if (pick) this.selectWeapon(pick);
       return;
     }
 
@@ -13401,7 +13522,9 @@ export class XenocryptEngine {
       doubleJumpUnlocked: this.canAirJump,
       doubleJumpReady: this.canAirJump && (this.playerGrounded || this.airJumpAvailable),
       activeWeapon: this.activeWeapon,
-      unlockedWeapons: loadout(this.shift.def.weapon).filter((w) => this.isWeaponUnlocked(w.id)).map((w) => w.id),
+      preferredLoadout: [...this.preferredLoadout],
+      lockedLoadout: [...this.lockedLoadout],
+      unlockedWeapons: this.availableWeapons(),
       newlyUnlockedWeapon: this.newlyUnlockedWeapon,
       unlockedTowers: Array.from(this.unlockedTowers).filter((t) => this.atHand(t)),
       newlyUnlockedTowers: Array.from(this.newlyUnlockedTowers),

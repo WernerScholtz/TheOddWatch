@@ -7,6 +7,7 @@ import { ORDERS, ORDER_MAP, stampsOn } from '../game/orders';
 import { PATCH_MAP } from '../game/patchwork';
 import { CHARACTERS } from '../game/characters/roster';
 import { shiftRow } from './crewView';
+import { loadoutMarkup, type LoadoutSlot } from './loadoutPicker';
 import { renderPatchPortrait, renderSolarisPortrait } from './portraits';
 import { iconImg } from './playHud';
 import { patchImg } from './quiltPage';
@@ -77,7 +78,13 @@ function mendLine(map: MapId): string {
 }
 
 /** `orders` is the panel that takes the place of the briefing, as long as it is open */
-export function deckPlanMarkup(snap: HudSnapshot, everything: SectorSummaryHud[], sel: SectorSummaryHud, orders: string | null = null): string {
+export function deckPlanMarkup(
+  snap: HudSnapshot,
+  everything: SectorSummaryHud[],
+  sel: SectorSummaryHud,
+  orders: string | null = null,
+  loadoutSlot: LoadoutSlot | null = null
+): string {
   const all = everything.filter((s) => !isMission(s.id));
   const missions = everything.filter((s) => isMission(s.id));
   const away = isMission(sel.id);
@@ -180,6 +187,7 @@ export function deckPlanMarkup(snap: HudSnapshot, everything: SectorSummaryHud[]
           ${gear.length > 0 ? `<section><h4>You get</h4><ul class="dp-gear">${gear.map(([i, n]) => `<li>${i}<span>${esc(n)}</span></li>`).join('')}</ul></section>` : ''}
         </div>
         ${sel.propLabels.length > 0 ? `<p class="dp-props"><span>In the room</span> ${esc(sentence(sel.propLabels.join(', ').toLowerCase()))}</p>` : ''}
+        ${loadoutMarkup(snap, loadoutSlot)}
         <div class="dp-go">
           ${facts.length > 0 ? `<p>${sentence(facts.join(', '))}</p>` : ''}
           ${

@@ -8,6 +8,7 @@ import type {
   SectorId,
   TowerType,
   WeaponId,
+  WeaponLoadout,
 } from '../types';
 import { SHORTEST, type RoutePreference } from '../world/pathfinding';
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from './data';
@@ -112,6 +113,10 @@ export interface SaveGameData {
   /** Who is on shift; missing in saves from when there was only Patch */
   character?: CharacterId;
   activeWeapon: WeaponId;
+  /** Preferred [primary, secondary] loadout for upcoming deployments */
+  preferredLoadout?: WeaponLoadout;
+  /** Locked-in [primary, secondary] loadout for the active map */
+  lockedLoadout?: WeaponLoadout;
   unlockedWeapons: WeaponId[];
   unlockedTowers: TowerType[];
   upgradeRanks: Record<string, number>;
@@ -183,6 +188,18 @@ function isValidSaveData(raw: unknown): raw is SaveGameData {
     return false;
   }
   if (typeof raw.activeWeapon !== 'string' || !(raw.activeWeapon in WEAPON_MAP)) return false;
+  for (const pair of [raw.preferredLoadout, raw.lockedLoadout]) {
+    if (pair === undefined) continue;
+    if (
+      !Array.isArray(pair) ||
+      pair.length !== 2 ||
+      typeof pair[0] !== 'string' ||
+      !(pair[0] in WEAPON_MAP) ||
+      (pair[1] !== null && (typeof pair[1] !== 'string' || !(pair[1] in WEAPON_MAP)))
+    ) {
+      return false;
+    }
+  }
   if (
     !Array.isArray(raw.unlockedSectors) ||
     !Array.isArray(raw.clearedSectors) ||

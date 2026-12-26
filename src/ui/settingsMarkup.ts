@@ -98,7 +98,7 @@ function controls(snap: HudSnapshot, view: SettingsView): string {
     row('Mouse wheel changes weapon', 'While building, the wheel turns the trap instead.', toggle('data-toggle="scrollWeaponSwap"', m.scrollWeaponSwap, 'Mouse wheel changes weapon')) +
     `${keys}
     <h3>Fixed keys</h3>
-    <p class="st-fixed"><kbd>1</kbd> to <kbd>6</kbd> weapons, <kbd>Z</kbd> to <kbd>N</kbd> floor traps, <kbd>7</kbd> to <kbd>0</kbd> wall and ceiling traps, <kbd>Esc</kbd> pause, <kbd>F3</kbd> frame rate</p>
+    <p class="st-fixed"><kbd>1</kbd> and <kbd>2</kbd> primary and secondary weapons, <kbd>Z</kbd> to <kbd>N</kbd> floor traps, <kbd>7</kbd> to <kbd>0</kbd> wall and ceiling traps, <kbd>Esc</kbd> pause, <kbd>F3</kbd> frame rate</p>
     <p class="st-fixed">Click a key to change it. If it is already used, the two swap. <button type="button" class="mbtn" data-act="reset-keys">Reset keys</button></p>` +
     (snap.pad ? '' : controller(snap))
   );
@@ -160,7 +160,7 @@ function gameplay(snap: HudSnapshot): string {
     `<p class="st-fixed"><button type="button" class="mbtn" data-act="gameplay-reset-camera">Reset camera</button></p>
     <h3>Showcase cheats</h3>` +
     row('Every sector open', 'Walk straight into any room of the ship.', toggle('data-act="toggle-showcase-sectors"', Boolean(snap.showcaseAllSectorsUnlocked), 'Every sector open')) +
-    row('Weapons', `${weapons} of ${WEAPONS.length} carried.`, cheat('gameplay-unlock-weapons', weapons >= WEAPONS.length, 'Unlock weapons')) +
+    row('Weapons', `${weapons} of ${WEAPONS.length} unlocked.`, cheat('gameplay-unlock-weapons', weapons >= WEAPONS.length, 'Unlock weapons')) +
     row('Traps', `${towers} of ${TOWERS.length} available.`, cheat('gameplay-unlock-towers', towers >= TOWERS.length, 'Unlock traps')) +
     row('Upgrades', `${snap.totalUpgradeRanks} of ${snap.maxUpgradeRanks} ranks. Tops you up to 3,000 scrap.`, cheat('unlock-all', Boolean(snap.allUpgradesUnlocked), 'Unlock upgrades'))
   );

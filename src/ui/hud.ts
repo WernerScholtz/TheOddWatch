@@ -7,6 +7,7 @@ import { ALL_UPGRADES } from '../game/upgrades';
 import { ICONS, onIconsReady } from '../graphics/iconStudio';
 import { crewMarkup } from './crewView';
 import { deckPlanMarkup, difficultyName, titleMarkup } from './deckPlan';
+import type { LoadoutSlot } from './loadoutPicker';
 import { fitNote } from './noteSheet';
 import { noteByKey, notesSignature, notesTabLabel, notesTabMarkup } from './notesTab';
 import { type Known, mountPatches, patchCard, quiltMarkup, quiltSignature, quiltTabLabel } from './quiltPage';
@@ -83,6 +84,8 @@ export class HudRenderer {
   private noteOpen: string | null = null;
   /** The slip that is picked, while the odd orders are open instead of the briefing */
   private orderPick: OrderId | null = null;
+  /** Which loadout slot (0 primary, 1 secondary) is open for weapon selection on the deck plan */
+  private loadoutSlot: LoadoutSlot | null = null;
   /** The patch being looked at on the quilt */
   private patchPick: PatchId | null = null;
   private stagingSelectedSector: SectorId | null = null;
@@ -345,6 +348,9 @@ export class HudRenderer {
         ALL_UPGRADES.filter((n) => n.branch === 'personal').map((n) => this.engine.upgrades.getRank(n.id)).join(''),
         this.noteOpen,
         this.orderPick,
+        this.loadoutSlot,
+        snap.preferredLoadout.join(','),
+        snap.lockedLoadout.join(','),
         notesSignature(),
         quiltSignature(),
         selectedId,
@@ -478,7 +484,13 @@ export class HudRenderer {
       // Only where the plain shift has been held already
       const mayOrder = !ashore && (selected.cleared || showcaseAll);
       if (!mayOrder) this.orderPick = null;
-      tabContentHtml = deckPlanMarkup(snap, summaries, selected, this.orderPick && ordersMarkup(selected, this.orderPick, this.engine.orderPay(this.orderPick, MAP_MAP[selected.mapId])));
+      tabContentHtml = deckPlanMarkup(
+        snap,
+        summaries,
+        selected,
+        this.orderPick && ordersMarkup(snap, selected, this.orderPick, this.engine.orderPay(this.orderPick, MAP_MAP[selected.mapId]), this.loadoutSlot),
+        this.loadoutSlot
+      );
     } else if (tabId === 'upgrades') {
       tabContentHtml = upgradeTreeMarkup(snap, this.engine.upgrades, this.treeNode);
     } else if (tabId === 'crew') {
@@ -569,6 +581,7 @@ export class HudRenderer {
         e.stopPropagation();
         this.engine.playUiClick();
         if (this.rebindingAction) this.cancelRebind();
+        this.loadoutSlot = null;
         this.stagingTab = el.dataset.stagingTab as StagingTab;
         if (this.currentSnap?.mode === 'upgrades') this.engine.setMode('staging');
         this.forceRerender();
@@ -605,6 +618,7 @@ export class HudRenderer {
     this.contentEl.querySelectorAll<HTMLElement>('[data-orders], [data-order]').forEach((el) => {
       el.onclick = () => {
         this.engine.playUiClick();
+        this.loadoutSlot = null;
         const snap = this.currentSnap;
         const id = el.dataset.order;
         if (isOrder(id)) this.orderPick = id;
@@ -632,6 +646,45 @@ export class HudRenderer {
     });
     const slot = this.contentEl.querySelector<HTMLElement>('.ns-slot');
     if (slot) fitNote(slot, 64);
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-loadout-slot]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        const slot = (el.dataset.loadoutSlot === '1' ? 1 : 0) as LoadoutSlot;
+        this.loadoutSlot = this.loadoutSlot === slot ? null : slot;
+        this.forceRerender();
+        if (this.loadoutSlot !== null) {
+          this.contentEl.querySelector<HTMLElement>('.dp-armory')?.scrollIntoView({ block: 'nearest' });
+          this.contentEl.querySelector<HTMLElement>('.dp-armory-item:not(:disabled)')?.focus({ preventScroll: true });
+        } else {
+          this.contentEl.querySelector<HTMLElement>(`[data-loadout-slot="${slot}"]`)?.focus({ preventScroll: true });
+        }
+      };
+    });
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-loadout-close]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        const prev = this.loadoutSlot ?? 0;
+        this.loadoutSlot = null;
+        this.forceRerender();
+        this.contentEl.querySelector<HTMLElement>(`[data-loadout-slot="${prev}"]`)?.focus({ preventScroll: true });
+      };
+    });
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-pick-weapon]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        const slot = this.loadoutSlot;
+        if (slot === null) return;
+        const wId = el.dataset.pickWeapon as typeof WEAPONS[number]['id'];
+        this.loadoutSlot = null;
+        this.engine.setPreferredWeapon(slot, wId);
+        this.contentEl.querySelector<HTMLElement>(`[data-loadout-slot="${slot}"]`)?.focus({ preventScroll: true });
+      };
+    });
 
     this.contentEl.querySelectorAll<HTMLElement>('[data-map]').forEach((el) => {
       el.onclick = (e) => {
@@ -915,6 +968,7 @@ export class HudRenderer {
           else this.engine.setMode('staging');
         } else if (act === 'deploy-selected') {
           this.engine.playUiClick();
+          this.loadoutSlot = null;
           const snap = this.currentSnap;
           if (snap) {
             const targetId = this.resolveStagingSector(snap, this.getSectorSummaries(snap));
@@ -923,10 +977,12 @@ export class HudRenderer {
           }
         } else if (act === 'deploy-endless') {
           this.engine.playUiClick();
+          this.loadoutSlot = null;
           const snap = this.currentSnap;
           if (snap) this.engine.deployToSector(this.resolveStagingSector(snap, this.getSectorSummaries(snap)), true);
         } else if (act === 'deploy-order') {
           this.engine.playUiClick();
+          this.loadoutSlot = null;
           const snap = this.currentSnap;
           if (snap && this.orderPick) this.engine.deployToSector(this.resolveStagingSector(snap, this.getSectorSummaries(snap)), false, this.orderPick);
         } else if (act === 'toggle-showcase-sectors') {

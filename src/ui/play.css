@@ -685,21 +685,45 @@
 .ph-weapon {
   right: 24px;
   bottom: 22px;
-  width: 250px;
+  width: 262px;
   text-align: right;
 }
 .ph-gun-name strong { display: block; font: 700 27px/1 var(--font-display); }
-.ph-gun-name span { color: rgba(238, 240, 236, 0.7); }
-.ph-gun-pic { height: 112px; margin: 6px 0 8px; }
-.ph-gun-pic img { width: 256px; height: 112px; object-fit: contain; object-position: right center; filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.75)); }
-.ph-gun-list { display: none; justify-content: flex-end; gap: 3px; }
+.ph-gun-name span { color: rgba(238, 240, 236, 0.72); }
+.ph-gun-slot { font-style: normal; font-weight: 600; }
+.ph-gun-slot.p { color: var(--amber); }
+.ph-gun-slot.s { color: var(--green); }
+.ph-gun-pic { height: 108px; margin: 6px 0 8px; }
+.ph-gun-pic img { width: 256px; height: 108px; object-fit: contain; object-position: right center; filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.75)); }
+.ph-gun-list { display: none; justify-content: flex-end; gap: 6px; }
 .ph-gun-list.on { display: flex; }
-.ph .ph-gun { position: relative; display: none; width: 40px; height: 40px; background: var(--ink); }
-.ph .ph-gun.have { display: block; }
-.ph-gun img { width: 38px; height: 38px; opacity: 0.75; }
-.ph-gun kbd { position: absolute; left: -2px; bottom: -3px; min-width: 15px; padding: 0 3px; font-size: 12px; border-bottom-width: 1px; }
-.ph .ph-gun.on { box-shadow: inset 0 -3px 0 var(--amber); }
-.ph .ph-gun.on img { opacity: 1; }
+.ph .ph-gun {
+  position: relative;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  width: 128px;
+  height: 48px;
+  padding: 4px 7px 5px 5px;
+  background: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(238, 240, 236, 0.14);
+  text-align: left;
+  opacity: 0.72;
+  transition: opacity 0.12s ease-out, background 0.12s ease-out;
+}
+.ph .ph-gun.have { display: flex; }
+.ph-gun img { flex: none; width: 38px; height: 38px; object-fit: contain; }
+.ph-gun kbd { position: absolute; left: 2px; top: 2px; min-width: 16px; padding: 0 4px; font-size: 13px; border-bottom-width: 1px; }
+.ph-gun-meta { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.ph-gun-meta em { font-size: 13px; font-style: normal; font-weight: 600; }
+.ph-gun-meta em.p { color: var(--amber); }
+.ph-gun-meta em.s { color: var(--green); }
+.ph-gun-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; color: #eef0ec; }
+.ph .ph-gun.on {
+  opacity: 1;
+  background: rgba(34, 27, 16, 0.9);
+  box-shadow: inset 0 -3px 0 var(--amber), inset 0 1px 0 rgba(255, 180, 90, 0.3);
+}
 
 .ph.building .ph-radio,
 .ph.building .ph-feed { opacity: 0.35; }

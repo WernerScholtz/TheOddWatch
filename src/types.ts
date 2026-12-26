@@ -159,6 +159,9 @@ export type WeaponId =
   | 'welder'
   | 'thornbow';
 
+/** Primary and optional secondary weapon carried on a shift */
+export type WeaponLoadout = [WeaponId, WeaponId | null];
+
 export type TowerType =
   | 'barricade'
   | 'sentry'
@@ -493,6 +496,10 @@ export interface HudSnapshot {
   doubleJumpUnlocked?: boolean;
   doubleJumpReady?: boolean;
   activeWeapon: WeaponId;
+  /** Pre-deploy preferred [primary, secondary] loadout edited on the deck plan */
+  preferredLoadout: WeaponLoadout;
+  /** The 2-weapon [primary, secondary] loadout locked in for the active map */
+  lockedLoadout: WeaponLoadout;
   unlockedWeapons?: WeaponId[];
   newlyUnlockedWeapon?: WeaponId | null;
   unlockedTowers?: TowerType[];
