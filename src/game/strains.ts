@@ -30,7 +30,7 @@ export const STRAINS: Record<AlienStrain, StrainDef> = {
   },
   ghost: {
     id: 'ghost',
-    name: 'Ghost Stalker',
+    name: 'Ghost Stiltmoth',
     tag: 'Cloaked hunter',
     tint: 0x7fd8ff,
     hp: 0.9,
@@ -86,6 +86,12 @@ export function styleStrain(rig: AlienVisualRig, strain: AlienStrain): THREE.Mat
         m.material = mat = c;
       }
       mat.transparent = true;
+      const std = mat as THREE.MeshStandardMaterial;
+      if (std.alphaTest > 0) {
+        std.alphaTest = 0;
+        std.depthWrite = false;
+        mat.needsUpdate = true;
+      }
       owned.set(mat, mat);
       m.castShadow = false;
     });
@@ -100,6 +106,28 @@ export function styleStrain(rig: AlienVisualRig, strain: AlienStrain): THREE.Mat
     s.baseIntensity = strain === 'ghost' ? 0.05 : strain === 'alpha' ? 0.045 : 0.07;
     if (strain === 'alpha') s.mat.color.lerp(new THREE.Color(0x4a0a10), 0.5);
     if (strain === 'volatile') s.mat.color.lerp(new THREE.Color(0xb86a1c), 0.35);
+  }
+  if (rig.stiltmoth) {
+    const sm = rig.stiltmoth;
+    sm.wingForeMat.emissive.lerp(tint, 0.85);
+    const hindStatus = rig.statusMats.find((s) => s.mat === sm.wingHindMat);
+    if (strain === 'alpha') {
+      // wingHindMat is in statusMats so its color is already lerped toward 0x4a0a10 by 0.5
+      sm.wingForeMat.color.lerp(new THREE.Color(0x4a0a10), 0.5);
+      sm.baseWingGlow = 0.38;
+      if (hindStatus) hindStatus.baseIntensity = 0.012;
+      // Preserve dark-obsidian vs blood-ash Death's-Head skull contrast on Alpha's vertex-colored fur!
+      const furStatus = rig.statusMats.find((s) => s.mat.vertexColors);
+      if (furStatus) {
+        furStatus.mat.color.setHex(0xd4a2a4);
+        furStatus.baseIntensity = 0.014;
+      }
+    } else if (strain === 'ghost') {
+      sm.wingForeMat.color.lerp(tint, 0.30);
+      sm.wingHindMat.color.lerp(tint, 0.30);
+      sm.baseWingGlow = 0.28;
+      if (hindStatus) hindStatus.baseIntensity = 0.02;
+    }
   }
   return [...new Set(owned.values())];
 }

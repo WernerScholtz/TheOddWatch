@@ -23,6 +23,7 @@ interface BatchBucket {
   surfaceTags: string[];
   geometries: THREE.BufferGeometry[];
   hasUv: boolean;
+  colorSize: number;
 }
 
 /**
@@ -88,7 +89,9 @@ export function batchStaticMeshes(root: THREE.Object3D, options: StaticBatchOpti
     const tags = objSurfaceTags.get(mesh) ?? [];
     const tagKey = tags.length > 0 ? tags.slice().sort().join(',') : '';
     const hasUv = Boolean(mesh.geometry.getAttribute('uv'));
-    const key = `${mId}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}|${tagKey}|${hasUv ? 1 : 0}`;
+    const colorAttr = mesh.geometry.getAttribute('color');
+    const colorSize = colorAttr ? colorAttr.itemSize : 0;
+    const key = `${mId}|${mesh.castShadow ? 1 : 0}|${mesh.receiveShadow ? 1 : 0}|${tagKey}|${hasUv ? 1 : 0}|${colorSize}`;
 
     let bucket = buckets.get(key);
     if (!bucket) {
@@ -99,6 +102,7 @@ export function batchStaticMeshes(root: THREE.Object3D, options: StaticBatchOpti
         surfaceTags: tags.slice(),
         geometries: [],
         hasUv,
+        colorSize,
       };
       buckets.set(key, bucket);
     }
@@ -117,9 +121,12 @@ export function batchStaticMeshes(root: THREE.Object3D, options: StaticBatchOpti
       cloned.computeVertexNormals();
     }
     for (const attrName of Object.keys(cloned.attributes)) {
-      if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv') {
+      if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'uv' && attrName !== 'color') {
         cloned.deleteAttribute(attrName);
       }
+    }
+    if (bucket.colorSize === 0 && cloned.getAttribute('color')) {
+      cloned.deleteAttribute('color');
     }
     if (!bucket.hasUv && cloned.getAttribute('uv')) {
       cloned.deleteAttribute('uv');

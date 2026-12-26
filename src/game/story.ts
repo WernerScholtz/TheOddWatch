@@ -219,7 +219,7 @@ export const SECTOR_DEBRIEF: Record<SectorId, ['patch' | 'solaris', string]> = {
 
 export const PATCH_FIELD_NOTES: Record<AlienSpeciesId, string> = {
   drone: 'Eight legs and no respect for wet floor signs. Comes out of the vents in dozens. Spikes, spikes, spikes.',
-  stalker: 'Looks shiny and elegant until it opens a second mouth. It will go round your guns if you let it. Shotgun, up close.',
+  stalker: 'Wears its coat shut until it is right on top of you, then opens it and stares with the wrong set of eyes. Aim underneath. Shotgun, up close.',
   squid: 'Floats right over my barricades, which is cheating. Drips on the skylights. Beams and arc pylons bring it down.',
   spitter: 'Do not let this one sneeze on the bulkhead. It stands at the back and dissolves things I just polished. Shoot it first.',
   juggernaut: 'Wide. Cross. Bullets bounce off the front. Get behind it, hit the glowing vents, and drop something heavy on it.',

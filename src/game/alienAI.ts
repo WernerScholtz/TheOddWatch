@@ -476,7 +476,7 @@ export function stepAlienAI(ai: AlienAIState, ctx: AlienAIContext): AlienAIStepR
     ai.stretchY = t < 0.35 ? 1.18 : t > 0.78 ? 0.92 : 1.1;
     ai.pitchOffset = lerp(-0.42, 0.36, t);
     ai.lean = 0;
-    ai.flareHex = species === 'stalker' ? 0x36f2b3 : 0xff8095;
+    ai.flareHex = species === 'stalker' ? 0xe8a040 : 0xff8095;
     ai.flareIntensity = (1 - t * 0.7) * 0.75;
     ai.animSpeedMult = 1.65;
 
@@ -515,7 +515,7 @@ export function stepAlienAI(ai: AlienAIState, ctx: AlienAIContext): AlienAIStepR
     ai.pitchOffset = lerp(ai.pitchOffset, 0.32, Math.min(1, dt * 16));
     ai.stretchY = lerp(ai.stretchY, 0.82, Math.min(1, dt * 16));
     ai.lean = 0;
-    ai.flareHex = species === 'stalker' ? 0x36f2b3 : 0xff6f91;
+    ai.flareHex = species === 'stalker' ? 0xe8a040 : 0xff6f91;
     ai.flareIntensity = 1.0;
     ai.animSpeedMult = 0.4;
     if (ai.intentTimer <= 0) {
@@ -980,7 +980,7 @@ export function stepAlienAI(ai: AlienAIState, ctx: AlienAIContext): AlienAIStepR
         targetAnimSpeed = 0.28;
         // Coiled breath glow before springing out!
         if (ai.intentTimer < 0.38 && species === 'stalker') {
-          targetFlareHex = 0x36f2b3;
+          targetFlareHex = 0xe8a040;
           targetFlare = 0.58 * (1 - ai.intentTimer / 0.38);
         }
       }

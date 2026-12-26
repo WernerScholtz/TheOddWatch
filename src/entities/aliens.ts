@@ -6,6 +6,7 @@ import { createRooted, isRooted } from './hive';
 import type { TextureLibrary } from '../graphics/textures';
 import { batchStaticMeshes } from '../graphics/staticBatcher';
 import { createDrawUniforms, injectDraw, isBoundTo, makeDrawable, markBound, NO_DRAW, type DrawUniforms } from './alienDraw';
+import { buildStiltmoth, groundStiltmothFeet, updateStiltmothPose, type StiltmothWingRig } from './stiltmoth';
 
 export interface LimbRig {
   pivot: THREE.Object3D;
@@ -148,6 +149,7 @@ export interface AlienVisualRig {
   legs: LimbRig[];
   arms: LimbRig[];
   tentacles: TentacleSegmentRig[][];
+  stiltmoth?: StiltmothWingRig;
   tentacleUniforms?: TentacleUniforms;
   tentacleMeshes?: THREE.Mesh[];
   tentacleSpecs?: TentacleClusterSpec[];
@@ -1489,674 +1491,6 @@ function buildDrone(tex: TextureLibrary): AlienVisualRig {
     deathVariant: 0,
     deathFlipSign: 1,
     deathDuration: 0.9,
-    deathGroundY: 0,
-    deathSupportPoints: [],
-    deathSettled: false,
-    attackPhase: 0,
-    draw: NO_DRAW,
-  };
-}
-
-function buildStalker(tex: TextureLibrary): AlienVisualRig {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-
-  // Material Palette (6 reused materials)
-  const chitinMat = new THREE.MeshPhysicalMaterial({
-    map: tex.obsidianChitin.map,
-    normalMap: tex.obsidianChitin.normalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    roughnessMap: tex.obsidianChitin.roughnessMap,
-    roughness: 0.24,
-    metalness: 0.32,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.12,
-    reflectivity: 0.9,
-  });
-  const boneMat = new THREE.MeshStandardMaterial({
-    color: 0x625a52,
-    roughness: 0.48,
-    metalness: 0.18,
-  });
-  const sinewMat = new THREE.MeshPhysicalMaterial({
-    color: 0x261a1e,
-    roughness: 0.36,
-    metalness: 0.12,
-    clearcoat: 0.72,
-    clearcoatRoughness: 0.26,
-  });
-  const fangMat = new THREE.MeshStandardMaterial({
-    color: 0xb5bcc6,
-    roughness: 0.14,
-    metalness: 0.9,
-  });
-  const domeMat = new THREE.MeshPhysicalMaterial({
-    color: 0x070d14,
-    roughness: 0.10,
-    metalness: 0.28,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.08,
-    transparent: true,
-    opacity: 0.62,
-  });
-  const jawGlowMat = new THREE.MeshStandardMaterial({
-    color: 0x389a4e,
-    emissive: 0x26ff62,
-    emissiveIntensity: 0.78,
-    roughness: 0.14,
-  });
-
-  // Sculpted biomechanical pelvis + hip socket housings
-  const pelvis = new THREE.Mesh(
-    createEllipticalTube(
-      [
-        new THREE.Vector3(0, 1.02, -0.06),
-        new THREE.Vector3(0, 1.18, -0.02),
-        new THREE.Vector3(0, 1.32, 0.02),
-      ],
-      (t) => {
-        const b = Math.sin(t * Math.PI * 0.9 + 0.12);
-        return { rx: 0.24 * b + 0.08, ry: 0.22 * b + 0.06 };
-      },
-      8,
-      10
-    ),
-    chitinMat
-  );
-  pelvis.castShadow = true;
-  body.add(pelvis);
-
-  for (const s of [-1, 1]) {
-    const hipCup = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.036, 7, 12), chitinMat);
-    hipCup.position.set(s * 0.23, 1.15, -0.04);
-    hipCup.rotation.y = s * Math.PI * 0.45;
-    body.add(hipCup);
-  }
-
-  // Tapered sinewy waist & arched ribcage torso
-  const torsoGeo = createEllipticalTube(
-    [
-      new THREE.Vector3(0, 1.18, -0.04),
-      new THREE.Vector3(0, 1.54, 0.09),
-      new THREE.Vector3(0, 1.94, 0.27),
-    ],
-    (t) => {
-      const arch = Math.sin(t * Math.PI * 0.86);
-      const seg = 0.024 * Math.sin(t * Math.PI * 10);
-      return { rx: 0.18 + arch * 0.24 + seg, ry: 0.17 + arch * 0.16 + seg };
-    },
-    18,
-    12
-  );
-  const torso = new THREE.Mesh(torsoGeo, chitinMat);
-  torso.castShadow = true;
-  body.add(torso);
-
-  // Deeper anatomical sternum chest plate
-  const sternum = new THREE.Mesh(
-    createArchedPlate({
-      width: 0.42,
-      length: 0.56,
-      archHeight: 0.14,
-      thickness: 0.048,
-      segU: 10,
-      segV: 8,
-      taperFront: 1.08,
-      taperBack: 0.58,
-      keelHeight: 0.05,
-    }),
-    chitinMat
-  );
-  sternum.position.set(0, 1.72, 0.34);
-  sternum.rotation.x = Math.PI * 0.42;
-  body.add(sternum);
-
-  // Overlapping layered shoulder pauldrons
-  for (const s of [-1, 1]) {
-    const pauldron = new THREE.Mesh(
-      createArchedPlate({
-        width: 0.38,
-        length: 0.36,
-        archHeight: 0.16,
-        thickness: 0.044,
-        segU: 10,
-        segV: 6,
-        taperFront: 0.82,
-        taperBack: 0.94,
-        keelHeight: 0.04,
-      }),
-      chitinMat
-    );
-    pauldron.position.set(s * 0.34, 1.92, 0.22);
-    pauldron.rotation.set(0.28, s * 0.22, -s * 0.68);
-    pauldron.castShadow = true;
-    body.add(pauldron);
-  }
-
-  // Sculpted external ribcage arches + sinewy intercostal cartilage
-  for (let i = 0; i < 6; i++) {
-    const t = i / 5;
-    const rib = new THREE.Mesh(
-      new THREE.TorusGeometry(0.22 + Math.sin(t * Math.PI) * 0.14, 0.030, 7, 18, Math.PI * 1.48),
-      chitinMat
-    );
-    rib.position.set(0, 1.40 + t * 0.48, 0.06 + t * 0.21);
-    rib.rotation.set(Math.PI * 0.38, 0, Math.PI * 0.76);
-    rib.castShadow = true;
-    body.add(rib);
-  }
-
-  // Articulated spinal column vertebrae running up the back
-  for (let i = 0; i < 7; i++) {
-    const t = i / 6;
-    const vx = 0;
-    const vy = 1.24 + t * 0.72;
-    const vz = -0.18 + t * 0.22;
-    const vert = new THREE.Mesh(
-      createCurvedHorn(
-        [
-          new THREE.Vector3(vx, vy, vz),
-          new THREE.Vector3(vx, vy + 0.05, vz - 0.14),
-        ],
-        0.042,
-        0.012,
-        0,
-        0,
-        5,
-        6
-      ),
-      boneMat
-    );
-    body.add(vert);
-  }
-
-  // Tendon cables linking neck base to collarbones
-  for (const s of [-1, 1]) {
-    const cable = new THREE.Mesh(
-      createTaperedTube(
-        [
-          new THREE.Vector3(s * 0.11, 2.04, 0.24),
-          new THREE.Vector3(s * 0.20, 1.94, 0.26),
-          new THREE.Vector3(s * 0.28, 1.84, 0.32),
-        ],
-        (t) => 0.026 * (0.9 + 0.2 * Math.sin(t * Math.PI * 4)),
-        8,
-        6
-      ),
-      sinewMat
-    );
-    body.add(cable);
-  }
-
-  // Iconic 4 curved dorsal biomechanical exhaust tubes with accordion bellows collars & beveled vent tips
-  for (const s of [-1, 1]) {
-    for (let j = 0; j < 2; j++) {
-      const p0 = new THREE.Vector3(s * (0.14 + j * 0.07), 1.84 - j * 0.19, 0.06);
-      const p1 = new THREE.Vector3(s * (0.24 + j * 0.09), 2.18 - j * 0.14, -0.26);
-      const p2 = new THREE.Vector3(s * (0.28 + j * 0.1), 2.44 - j * 0.11, -0.60 - j * 0.09);
-      const tubeGeo = createTaperedTube(
-        [p0, p1, p2],
-        (t) => 0.068 * (1 - t * 0.22) + 0.014 * Math.sin(t * Math.PI * 14),
-        16,
-        9
-      );
-      const tMesh = new THREE.Mesh(tubeGeo, chitinMat);
-      tMesh.castShadow = true;
-      body.add(tMesh);
-
-      // Ringed accordion bellows base collar
-      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.02, 6, 12), sinewMat);
-      collar.position.copy(p0).lerp(p1, 0.14);
-      collar.lookAt(p1);
-      body.add(collar);
-
-      // Beveled exhaust vent rim at tip
-      const tipRim = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.016, 6, 12), boneMat);
-      tipRim.position.copy(p2);
-      tipRim.lookAt(p2.clone().add(p2.clone().sub(p1)));
-      body.add(tipRim);
-    }
-  }
-
-  // Elongated Head assembly with smoked translucent dome over biomechanical ridged inner skull
-  const head = new THREE.Group();
-  head.position.set(0, 2.02, 0.38);
-  body.add(head);
-
-  // Inner pale bone skull (clearly visible through translucent dome!)
-  const innerSkullGeo = createEllipticalTube(
-    [
-      new THREE.Vector3(0, 0.03, 0.48),
-      new THREE.Vector3(0, 0.13, 0.10),
-      new THREE.Vector3(0, 0.18, -0.45),
-      new THREE.Vector3(0, 0.08, -0.94),
-    ],
-    (t) => {
-      const w = 0.15 * Math.sin(Math.pow(t, 0.65) * Math.PI * 0.92) + 0.04;
-      return { rx: w * 0.82, ry: w * 0.90 };
-    },
-    16,
-    12
-  );
-  head.add(new THREE.Mesh(innerSkullGeo, boneMat));
-
-  // Internal biomechanical cranium ridges, brow shelf, cheekbones & recessed glowing fissure veins
-  for (let i = 0; i < 5; i++) {
-    const t = i / 4;
-    const ridge = new THREE.Mesh(
-      new THREE.TorusGeometry(0.11 + Math.sin(t * Math.PI) * 0.03, 0.016, 6, 14, Math.PI * 1.1),
-      boneMat
-    );
-    ridge.position.set(0, 0.13 + Math.sin(t * Math.PI) * 0.04, 0.25 - t * 0.88);
-    ridge.rotation.x = 0.15;
-    head.add(ridge);
-  }
-  const browRidge = new THREE.Mesh(
-    createArchedPlate({
-      width: 0.28,
-      length: 0.16,
-      archHeight: 0.07,
-      thickness: 0.032,
-      segU: 10,
-      segV: 5,
-    }),
-    boneMat
-  );
-  browRidge.position.set(0, 0.14, 0.38);
-  browRidge.rotation.x = 0.22;
-  head.add(browRidge);
-
-  for (const s of [-1, 1]) {
-    // Temple tendon + cheekbone ridge
-    const temple = new THREE.Mesh(
-      createTaperedTube(
-        [
-          new THREE.Vector3(s * 0.10, 0.04, 0.34),
-          new THREE.Vector3(s * 0.13, 0.10, -0.05),
-          new THREE.Vector3(s * 0.08, 0.10, -0.58),
-        ],
-        (t) => 0.022 * (1 - t * 0.35),
-        10,
-        6
-      ),
-      sinewMat
-    );
-    head.add(temple);
-
-    // Subtle glowing fissure vein recessed inside dome
-    const vein = new THREE.Mesh(
-      createTaperedTube(
-        [
-          new THREE.Vector3(s * 0.06, 0.18, 0.22),
-          new THREE.Vector3(s * 0.09, 0.22, -0.22),
-          new THREE.Vector3(s * 0.05, 0.16, -0.68),
-        ],
-        (t) => 0.011 * (0.7 + 0.5 * Math.sin(t * Math.PI * 3)),
-        10,
-        5
-      ),
-      jawGlowMat
-    );
-    head.add(vein);
-
-    // Sunken dark eye socket
-    const socket = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), sinewMat);
-    socket.position.set(s * 0.082, 0.09, 0.40);
-    head.add(socket);
-  }
-
-  // Translucent glossy outer smoked dome
-  const domeGeo = createEllipticalTube(
-    [
-      new THREE.Vector3(0, 0.05, 0.56),
-      new THREE.Vector3(0, 0.19, 0.15),
-      new THREE.Vector3(0, 0.24, -0.58),
-      new THREE.Vector3(0, 0.12, -1.16),
-    ],
-    (t) => {
-      const w = 0.205 * Math.sin(Math.pow(t, 0.62) * Math.PI * 0.92) + 0.058;
-      return { rx: w * 0.80, ry: w * 0.96 };
-    },
-    18,
-    14
-  );
-  const dome = new THREE.Mesh(domeGeo, domeMat);
-  dome.castShadow = true;
-  head.add(dome);
-
-  // Sculpted organic snarling jaws + glossy fleshy cheek tendons
-  const upperJaw = new THREE.Mesh(
-    createTaperedTube(
-      [
-        new THREE.Vector3(-0.15, -0.06, 0.24),
-        new THREE.Vector3(-0.12, -0.05, 0.45),
-        new THREE.Vector3(0, -0.03, 0.58),
-        new THREE.Vector3(0.12, -0.05, 0.45),
-        new THREE.Vector3(0.15, -0.06, 0.24),
-      ],
-      (t) => 0.068 * Math.sin(t * Math.PI) + 0.022,
-      14,
-      8
-    ),
-    chitinMat
-  );
-  head.add(upperJaw);
-
-  const lowerJaw = new THREE.Mesh(
-    createTaperedTube(
-      [
-        new THREE.Vector3(-0.13, -0.18, 0.22),
-        new THREE.Vector3(-0.10, -0.21, 0.42),
-        new THREE.Vector3(0, -0.23, 0.55),
-        new THREE.Vector3(0.10, -0.21, 0.42),
-        new THREE.Vector3(0.13, -0.18, 0.22),
-      ],
-      (t) => 0.05 * Math.sin(t * Math.PI) + 0.018,
-      14,
-      8
-    ),
-    chitinMat
-  );
-  head.add(lowerJaw);
-
-  for (const s of [-1, 1]) {
-    for (let c = 0; c < 3; c++) {
-      const zOff = 0.26 + c * 0.095;
-      const cheekTendon = new THREE.Mesh(
-        createTaperedTube(
-          [
-            new THREE.Vector3(s * (0.14 - c * 0.012), -0.06, zOff),
-            new THREE.Vector3(s * (0.125 - c * 0.012), -0.135, zOff - 0.01),
-            new THREE.Vector3(s * (0.12 - c * 0.012), -0.20, zOff),
-          ],
-          (t) => 0.014 * (0.65 + 0.6 * Math.abs(t - 0.5)),
-          6,
-          5
-        ),
-        sinewMat
-      );
-      head.add(cheekTendon);
-    }
-  }
-
-  // Curved chrome needle fangs
-  for (let i = 0; i < 8; i++) {
-    const u = i / 7;
-    const x = -0.115 + u * 0.23;
-    const z = 0.56 - Math.pow(Math.abs(u - 0.5) * 2, 2) * 0.16;
-    const uFang = new THREE.Mesh(
-      createCurvedHorn(
-        [
-          new THREE.Vector3(x, -0.055, z),
-          new THREE.Vector3(x * 0.96, -0.115, z + 0.015),
-          new THREE.Vector3(x * 0.9, -0.155, z - 0.008),
-        ],
-        0.013,
-        0.004,
-        0,
-        0,
-        5,
-        5
-      ),
-      fangMat
-    );
-    head.add(uFang);
-
-    const lFang = new THREE.Mesh(
-      createCurvedHorn(
-        [
-          new THREE.Vector3(x * 0.88, -0.195, z - 0.025),
-          new THREE.Vector3(x * 0.85, -0.14, z - 0.01),
-        ],
-        0.010,
-        0.004,
-        0,
-        0,
-        5,
-        5
-      ),
-      fangMat
-    );
-    head.add(lFang);
-  }
-
-  // Menacing inner pharyngeal jaw with toothed pincer head + bioluminescent drool bead
-  const innerJaw = new THREE.Group();
-  innerJaw.position.set(0, -0.12, 0.24);
-  const iShaft = new THREE.Mesh(
-    createTaperedTube(
-      [new THREE.Vector3(0, 0, -0.06), new THREE.Vector3(0, 0, 0.12), new THREE.Vector3(0, 0, 0.24)],
-      (t) => 0.032 * (1 + 0.18 * Math.sin(t * Math.PI * 6)),
-      8,
-      7
-    ),
-    sinewMat
-  );
-  innerJaw.add(iShaft);
-  for (const sy of [-1, 1]) {
-    const pincer = new THREE.Mesh(
-      createCurvedHorn(
-        [
-          new THREE.Vector3(0, sy * 0.022, 0.20),
-          new THREE.Vector3(0, sy * 0.034, 0.29),
-          new THREE.Vector3(0, sy * 0.006, 0.35),
-        ],
-        0.022,
-        0.005,
-        0,
-        0,
-        6,
-        6
-      ),
-      fangMat
-    );
-    innerJaw.add(pincer);
-  }
-  const iDrool = new THREE.Mesh(new THREE.SphereGeometry(0.020, 6, 6), jawGlowMat);
-  iDrool.scale.set(0.85, 1.35, 0.85);
-  iDrool.position.set(0, -0.042, 0.28);
-  innerJaw.add(iDrool);
-  head.add(innerJaw);
-
-  // Digitigrade Legs with knee chitin spurs, calf blade armor & splayed 3-claw talons (y ≈ 0)
-  const legs: LimbRig[] = [];
-  for (const s of [-1, 1]) {
-    const limb = createArticulatedLimb({
-      hipPos: new THREE.Vector3(s * 0.24, 1.15, -0.04),
-      upperPoints: [
-        new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(s * 0.11, -0.22, 0.15),
-        new THREE.Vector3(s * 0.16, -0.45, 0.24),
-      ],
-      lowerPoints: [
-        new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(-s * 0.04, -0.37, -0.42),
-        new THREE.Vector3(-s * 0.04, -0.69, -0.16),
-      ],
-      upperRadiusFn: (t) => 0.12 * (1 - t * 0.26) + 0.014,
-      lowerRadiusFn: (t) => 0.095 * (1 - t * 0.45) + 0.012,
-      upperMat: chitinMat,
-      tubularUpper: 8,
-      tubularLower: 10,
-      radialSegments: 8,
-      limbRadius: 0.07,
-      phase: s > 0 ? 0 : Math.PI,
-      side: s,
-      amp: 0.48,
-    });
-    // Knee chitinous spur
-    const kneeSpur = new THREE.Mesh(
-      createCurvedHorn(
-        [new THREE.Vector3(s * 0.16, -0.43, 0.26), new THREE.Vector3(s * 0.19, -0.34, 0.39)],
-        0.045,
-        0.008,
-        0,
-        0,
-        6,
-        6
-      ),
-      chitinMat
-    );
-    limb.pivot.add(kneeSpur);
-
-    // Calf blade crest
-    const hockSpur = new THREE.Mesh(
-      createCurvedHorn(
-        [new THREE.Vector3(-s * 0.04, -0.37, -0.42), new THREE.Vector3(-s * 0.04, -0.32, -0.58)],
-        0.04,
-        0.008,
-        0,
-        0,
-        6,
-        5
-      ),
-      chitinMat
-    );
-    limb.lowerPivot!.add(hockSpur);
-
-    // Splayed 3-claw metallic talons touching y ≈ 0
-    for (let c = -1; c <= 1; c++) {
-      const claw = new THREE.Mesh(
-        createCurvedHorn(
-          [
-            new THREE.Vector3(-s * 0.04 + c * 0.048, -0.67, -0.14),
-            new THREE.Vector3(-s * 0.04 + c * 0.075, -0.695, 0.06),
-            new THREE.Vector3(-s * 0.04 + c * 0.088, -0.69, 0.16),
-          ],
-          0.028,
-          0.006,
-          0,
-          0,
-          6,
-          5
-        ),
-        boneMat
-      );
-      limb.lowerPivot!.add(claw);
-    }
-    body.add(limb.pivot);
-    legs.push(limb);
-  }
-
-  // Long articulated clawed Arms with elbow spurs, forearm crests & splayed talons
-  const arms: LimbRig[] = [];
-  for (const s of [-1, 1]) {
-    const limb = createArticulatedLimb({
-      hipPos: new THREE.Vector3(s * 0.34, 1.82, 0.22),
-      upperPoints: [
-        new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(s * 0.14, -0.2, 0.08),
-        new THREE.Vector3(s * 0.24, -0.38, 0.18),
-      ],
-      lowerPoints: [
-        new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(-s * 0.01, -0.2, 0.16),
-        new THREE.Vector3(-s * 0.02, -0.4, 0.3),
-      ],
-      upperRadiusFn: (t) => 0.088 * (1 - t * 0.24) + 0.012,
-      lowerRadiusFn: (t) => 0.07 * (1 - t * 0.38) + 0.01,
-      upperMat: chitinMat,
-      tubularUpper: 8,
-      tubularLower: 9,
-      radialSegments: 8,
-      limbRadius: 0.055,
-      phase: s > 0 ? Math.PI : 0,
-      side: s,
-      amp: 0.34,
-    });
-    const elbowSpur = new THREE.Mesh(
-      createCurvedHorn(
-        [new THREE.Vector3(s * 0.24, -0.38, 0.17), new THREE.Vector3(s * 0.29, -0.32, 0.02)],
-        0.036,
-        0.008,
-        0,
-        0,
-        6,
-        5
-      ),
-      chitinMat
-    );
-    limb.pivot.add(elbowSpur);
-
-    const foreCrest = new THREE.Mesh(
-      createEllipticalTube(
-        [
-          new THREE.Vector3(s * 0.02, -0.04, 0.02),
-          new THREE.Vector3(s * 0.01, -0.18, 0.11),
-          new THREE.Vector3(-s * 0.02, -0.34, 0.22),
-        ],
-        (t) => ({ rx: 0.012, ry: Math.max(0.012, 0.05 * Math.sin(t * Math.PI)) }),
-        7,
-        6
-      ),
-      chitinMat
-    );
-    limb.lowerPivot!.add(foreCrest);
-
-    for (let c = -1; c <= 1; c++) {
-      const blade = new THREE.Mesh(
-        createCurvedHorn(
-          [
-            new THREE.Vector3(-s * 0.02 + c * 0.038, -0.39, 0.29),
-            new THREE.Vector3(-s * 0.02 + c * 0.068, -0.49, 0.45),
-            new THREE.Vector3(-s * 0.02 + c * 0.065, -0.57, 0.52),
-          ],
-          0.022,
-          0.005,
-          0,
-          0,
-          6,
-          5
-        ),
-        fangMat
-      );
-      limb.lowerPivot!.add(blade);
-    }
-    body.add(limb.pivot);
-    arms.push(limb);
-  }
-
-  // Long sweeping obsidian razor-bladed tail with dorsal vertebral crest fins
-  const tail = makeSegmentedTail(9, 0.34, 0.13, chitinMat, fangMat, {
-    spineScale: 1.45,
-    spineMat: chitinMat,
-    ringMat: sinewMat,
-    tipStyle: 'razor',
-  });
-  tail.root.position.set(0, 1.15, -0.25);
-  tail.root.rotation.x = 0.22;
-  body.add(tail.root);
-
-  return {
-    root,
-    body,
-    head,
-    headTipLocal: new THREE.Vector3(0, 0.1, -0.95),
-    innerJaw,
-    tailSegments: tail.parts,
-    legs,
-    arms,
-    tentacles: [],
-    ragdollBodySpheres: [
-      { center: new THREE.Vector3(0, 1.22, -0.02), radius: 0.32 },
-      { center: new THREE.Vector3(0, 1.65, 0.15), radius: 0.36 },
-      { center: new THREE.Vector3(0, 2.02, 0.32), radius: 0.28 },
-    ],
-    pulsingParts: [],
-    emissiveMats: [{ mat: jawGlowMat, baseIntensity: 0.78 }],
-    statusMats: [
-      { mat: chitinMat, baseColor: chitinMat.emissive.clone(), baseIntensity: chitinMat.emissiveIntensity },
-      { mat: domeMat, baseColor: domeMat.emissive.clone(), baseIntensity: domeMat.emissiveIntensity },
-    ],
-    weakSpotMesh: dome,
-    species: 'stalker',
-    baseY: 0,
-    hitFlash: 0,
-    deathTime: 0,
-    deathVariant: 0,
-    deathFlipSign: 1,
-    deathDuration: 1.0,
     deathGroundY: 0,
     deathSupportPoints: [],
     deathSettled: false,
@@ -4075,7 +3409,7 @@ function buildRawAlienRig(species: WalkingId, tex: TextureLibrary): AlienVisualR
     case 'drone':
       return buildDrone(tex);
     case 'stalker':
-      return buildStalker(tex);
+      return buildStiltmoth(tex);
     case 'squid':
       return buildMindSquid(tex);
     case 'spitter':
@@ -4110,6 +3444,11 @@ function optimizeRigPrototype(rig: AlienVisualRig): void {
   if (rig.tentacleMeshes) {
     for (const tm of rig.tentacleMeshes) dynamicNodes.add(tm);
   }
+  if (rig.stiltmoth) {
+    for (const wm of rig.stiltmoth.foreWings) dynamicNodes.add(wm);
+    for (const wm of rig.stiltmoth.hindWings) dynamicNodes.add(wm);
+    dynamicNodes.add(rig.stiltmoth.proboscis);
+  }
   for (const chain of rig.tentacles) {
     if (chain.length > 0) {
       const tRoot = chain[0].group.parent;
@@ -4124,6 +3463,7 @@ function optimizeRigPrototype(rig: AlienVisualRig): void {
   if (rig.head) {
     const headEx = new Set<THREE.Object3D>();
     if (rig.innerJaw) headEx.add(rig.innerJaw);
+    if (rig.stiltmoth) headEx.add(rig.stiltmoth.proboscis);
     if (rig.weakSpotMesh && rig.weakSpotMesh !== rig.head) headEx.add(rig.weakSpotMesh);
     for (const p of rig.pulsingParts) {
       if (p.mesh !== rig.head) headEx.add(p.mesh);
@@ -4132,6 +3472,9 @@ function optimizeRigPrototype(rig: AlienVisualRig): void {
   }
   if (rig.innerJaw) {
     batchStaticMeshes(rig.innerJaw);
+  }
+  if (rig.stiltmoth) {
+    batchStaticMeshes(rig.stiltmoth.proboscis);
   }
   for (const l of rig.legs) {
     batchStaticMeshes(l.pivot, l.lowerPivot ? { exclude: [l.lowerPivot] } : undefined);
@@ -4164,9 +3507,13 @@ function optimizeRigPrototype(rig: AlienVisualRig): void {
   }
   const bestDot = new Float32Array(dirs.length).fill(-Infinity);
   const bestPt: THREE.Vector3[] = dirs.map(() => new THREE.Vector3());
-  // Exclude tails, legs, arms, and flexible GPU tentacles so the CORE torso/head/pelvis/crest
+  // Exclude tails, legs, arms, wings, and flexible GPU tentacles so the CORE torso/head/pelvis/crest
   // always rests solidly flat on the floor/pile, NEVER balancing mid-air on a tail tip or stiff leg!
   const excludedSupportNodes = new Set<THREE.Object3D>(rig.tentacleMeshes ?? []);
+  if (rig.stiltmoth) {
+    for (const wm of rig.stiltmoth.foreWings) excludedSupportNodes.add(wm);
+    for (const wm of rig.stiltmoth.hindWings) excludedSupportNodes.add(wm);
+  }
   for (const l of rig.legs) excludedSupportNodes.add(l.pivot);
   for (const a of rig.arms) excludedSupportNodes.add(a.pivot);
   if (rig.tailSegments.length > 0) {
@@ -4224,6 +3571,10 @@ function cloneAlienRig(proto: AlienVisualRig): AlienVisualRig {
   if (proto.tentacleShaderMats) {
     for (const tm of proto.tentacleShaderMats) animatedProtoMats.add(tm.mat);
   }
+  if (proto.stiltmoth) {
+    animatedProtoMats.add(proto.stiltmoth.wingForeMat);
+    animatedProtoMats.add(proto.stiltmoth.wingHindMat);
+  }
 
   const tentacleUniforms: TentacleUniforms | undefined = proto.tentacleUniforms
     ? { uTentacleTime: { value: 0 }, uTentacleAmpMul: { value: 1 } }
@@ -4263,11 +3614,26 @@ function cloneAlienRig(proto: AlienVisualRig): AlienVisualRig {
       const dm = new THREE.Mesh(sm.geometry, dstMat);
       dm.castShadow = sm.castShadow;
       dm.receiveShadow = sm.receiveShadow;
+      if (sm.morphTargetInfluences) {
+        dm.morphTargetInfluences = [...sm.morphTargetInfluences];
+      }
+      if (sm.morphTargetDictionary) {
+        dm.morphTargetDictionary = { ...sm.morphTargetDictionary };
+      }
       if (sm.customDepthMaterial && tentacleUniforms) {
         const depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
         applyTentacleWaveShader(depthMat, tentacleUniforms, 'xenocrypt-tentacle-depth-v1', draw);
         dm.customDepthMaterial = depthMat;
         clonedMaterials.push(depthMat);
+      } else if (sm.customDepthMaterial) {
+        let depthMat = matMap.get(sm.customDepthMaterial);
+        if (!depthMat) {
+          depthMat = sm.customDepthMaterial.clone();
+          makeDrawable(depthMat, draw);
+          matMap.set(sm.customDepthMaterial, depthMat);
+          clonedMaterials.push(depthMat);
+        }
+        dm.customDepthMaterial = depthMat;
       } else {
         dm.customDepthMaterial = shadowMat;
       }
@@ -4316,6 +3682,20 @@ function cloneAlienRig(proto: AlienVisualRig): AlienVisualRig {
       lowerRestVec: a.lowerRestVec ? a.lowerRestVec.clone() : undefined,
     })),
     tentacles: proto.tentacles.map((chain) => chain.map((seg) => ({ ...seg, group: mapObj(seg.group) }))),
+    stiltmoth: proto.stiltmoth
+      ? {
+          foreWings: proto.stiltmoth.foreWings.map((w) => mapObj(w)),
+          hindWings: proto.stiltmoth.hindWings.map((w) => mapObj(w)),
+          proboscis: mapObj(proto.stiltmoth.proboscis),
+          proboscisBaseRotX: proto.stiltmoth.proboscisBaseRotX,
+          proboscisBasePosZ: proto.stiltmoth.proboscisBasePosZ,
+          wingForeMat: mapMat(proto.stiltmoth.wingForeMat),
+          wingHindMat: mapMat(proto.stiltmoth.wingHindMat),
+          flare: proto.stiltmoth.flare,
+          baseWingGlow: proto.stiltmoth.baseWingGlow,
+          legFootOffsets: proto.stiltmoth.legFootOffsets.map((v) => v.clone()),
+        }
+      : undefined,
     tentacleUniforms,
     tentacleMeshes: proto.tentacleMeshes ? proto.tentacleMeshes.map((m) => mapObj(m)) : undefined,
     tentacleSpecs: proto.tentacleSpecs,
@@ -6350,6 +5730,7 @@ export interface AlienTacticalPose {
   animSpeedMult?: number; // stride speed multiplier
   flareHex?: number; // 0 = no tactical emissive tint
   flareIntensity?: number; // 0..1
+  wingFlare?: number; // 0..1 hinged wing threat display (Stiltmoth)
   // Momentum-driven hit reactions & tower-specific physical responses
   hitPitch?: number; // radians: directional torso knockback pitch
   hitRoll?: number; // radians: directional torso knockback roll
@@ -6428,6 +5809,15 @@ export function updateAlienRigAnimation(
       sm.mat.emissive.copy(sm.baseColor);
       sm.mat.emissiveIntensity = sm.baseIntensity * glowMul;
     }
+    if (rig.stiltmoth) {
+      updateStiltmothPose(rig.stiltmoth, t, 'die', safeDt, {
+        stunActive: false,
+        hitFlash: rig.hitFlash,
+        crush: rig.crushSquash ?? 0,
+        burnWrithe: 0,
+        deathGlowMul: glowMul,
+      });
+    }
     return;
   }
 
@@ -6488,7 +5878,7 @@ export function updateAlienRigAnimation(
   const walkPitch = state === 'walk'
     ? (rig.species === 'squid' ? 0.14 : 0.06) + Math.sin(st * freq * 0.5) * 0.04
     : state === 'attack'
-    ? 0.22 * Math.sin(t * 9)
+    ? (rig.stiltmoth ? 0.10 : 0.22) * Math.sin(t * 9)
     : 0;
   rig.body.rotation.x =
     walkPitch * (1 - crush * 0.85) +
@@ -6507,9 +5897,11 @@ export function updateAlienRigAnimation(
     burnJitter * 0.6;
 
   if (rig.head) {
+    const headBaseRx = rig.stiltmoth ? 0.22 : 0;
     rig.head.rotation.z = hitRoll * 0.55 + elecJitter * 1.4;
     rig.head.rotation.y = Math.sin(st * 1.9) * 0.16 * (1 - crush * 0.7) + burnJitter * 1.4;
     rig.head.rotation.x =
+      headBaseRx +
       (state === 'attack'
         ? -0.2 + Math.sin(t * 14) * 0.24
         : Math.sin(st * 1.4) * 0.06) * (1 - crush * 0.7) +
@@ -6524,7 +5916,7 @@ export function updateAlienRigAnimation(
 
   // Keep stride moving smoothly on regular hits instead of freezing into a separate 'hit' pose!
   const recoverWalkScale = crush > 0.05 ? Math.max(0.12, 1 - crush * 0.92) : 1;
-  const walkAmp = (state === 'walk' || state === 'hit' ? 1 : state === 'attack' ? 0.5 : 0.12) * recoverWalkScale;
+  const walkAmp = (state === 'walk' || state === 'hit' ? 1 : state === 'attack' ? (rig.stiltmoth ? 0.14 : 0.5) : 0.12) * recoverWalkScale;
   for (const leg of rig.legs) {
     const lFreq = rig.species === 'drone' ? 13.0 : rig.species === 'juggernaut' ? 4.4 : 7.8;
     const wave = Math.sin(st * lFreq + leg.phase);
@@ -6537,7 +5929,7 @@ export function updateAlienRigAnimation(
       Math.max(0, Math.cos(st * lFreq + leg.phase)) * leg.amp * 0.35 * leg.side * walkAmp +
       leg.side * crushSplay;
     if (leg.lowerPivot) {
-      const kneeFlex = Math.max(0, Math.sin(st * lFreq + leg.phase + 0.9)) * 0.26 * walkAmp + crush * 0.35;
+      const kneeFlex = Math.max(0, Math.sin(st * lFreq + leg.phase + 0.9)) * (rig.stiltmoth ? 0.18 : 0.26) * walkAmp + crush * 0.35;
       leg.lowerPivot.rotation.set(
         (leg.lowerBaseRx ?? 0) + (rig.species === 'drone' ? 0 : kneeFlex),
         leg.lowerBaseRy ?? 0,
@@ -6545,20 +5937,32 @@ export function updateAlienRigAnimation(
       );
     }
   }
+  if (rig.stiltmoth) {
+    groundStiltmothFeet(rig, crouch, crush, hitOffsetY);
+  }
 
   for (const arm of rig.arms) {
-    const attackSwing = state === 'attack' ? Math.sin(t * 13 + arm.phase) * 0.85 - 0.4 : 0;
+    const isMoth = Boolean(rig.stiltmoth);
+    const attackSwing = state === 'attack'
+      ? (isMoth ? Math.sin(t * 11 + arm.phase) * 0.42 + 0.12 : Math.sin(t * 13 + arm.phase) * 0.85 - 0.4)
+      : 0;
     const walkSwing = state === 'walk' || state === 'hit'
       ? Math.sin(st * 7.8 + arm.phase) * arm.amp * recoverWalkScale
-      : Math.sin(st * 2.2 + arm.phase) * 0.08 * recoverWalkScale;
+      : Math.sin(st * 2.2 + arm.phase) * 0.06 * recoverWalkScale;
     const burnFlail = burnWrithe > 0.05 ? Math.sin(t * 22 + arm.phase) * 0.38 * burnWrithe - 0.35 * burnWrithe : 0;
     const crushSplay = crush * 0.82;
     const elecClamp = electrocute > 0.05 ? arm.side * 0.25 * electrocute : 0;
     arm.pivot.rotation.y = arm.baseRy;
-    arm.pivot.rotation.x = arm.baseRx + walkSwing + attackSwing + burnFlail - hitPitch * 0.55;
-    arm.pivot.rotation.z = arm.baseRz + (state === 'attack' ? -arm.side * 0.3 : 0) - arm.side * crushSplay + elecClamp + hitRoll * 0.35;
+    arm.pivot.rotation.x = arm.baseRx + walkSwing + attackSwing - hitPitch * 0.55 + burnFlail;
+    // Keep Stiltmoth's slashing claws sweeping wide from its flanks instead of hiding its skull ruff
+    arm.pivot.rotation.z =
+      arm.baseRz +
+      (state === 'attack' ? (isMoth ? arm.side * (0.28 + 0.18 * Math.cos(t * 11 + arm.phase)) : -arm.side * 0.3) : 0) -
+      arm.side * crushSplay +
+      elecClamp +
+      hitRoll * 0.35;
     if (arm.lowerPivot) {
-      const elbowFlex = (state === 'attack' ? Math.sin(t * 13 + arm.phase + 0.6) * 0.45 - 0.2 : Math.sin(st * 7.8 + arm.phase + 0.8) * 0.14 * walkAmp) + burnWrithe * 0.45;
+      const elbowFlex = (state === 'attack' ? Math.sin(t * (isMoth ? 11 : 13) + arm.phase + 0.6) * (isMoth ? 0.26 : 0.45) - (isMoth ? 0.05 : 0.2) : Math.sin(st * 7.8 + arm.phase + 0.8) * 0.12 * walkAmp) + burnWrithe * 0.45;
       arm.lowerPivot.rotation.set(
         (arm.lowerBaseRx ?? 0) + elbowFlex,
         arm.lowerBaseRy ?? 0,
@@ -6632,5 +6036,15 @@ export function updateAlienRigAnimation(
       sm.mat.emissive.copy(sm.baseColor);
       sm.mat.emissiveIntensity = sm.baseIntensity + rig.hitFlash * 0.08;
     }
+  }
+  if (rig.stiltmoth) {
+    updateStiltmothPose(rig.stiltmoth, t, state, safeDt, {
+      requestedFlare: tactical?.wingFlare,
+      stunActive,
+      hitFlash: rig.hitFlash,
+      crush,
+      burnWrithe,
+      flareIntensity,
+    });
   }
 }

@@ -259,7 +259,7 @@ export const INTERACTIVE_PROPS: PropAnchorDef[] = [
     kind: 'holo_decoy',
     wing: 'cryo',
     label: 'COFFEE DECOY',
-    description: 'Broadcasts "FREE COFFEE IN SECTOR B" holo-mug lure drawing Stalkers & Drones.',
+    description: 'Broadcasts "FREE COFFEE IN SECTOR B" holo-mug lure drawing Stiltmoths & Drones.',
     col: 20,
     row: 3,
     offsetX: 0.6,

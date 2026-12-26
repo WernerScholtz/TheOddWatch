@@ -223,7 +223,7 @@ import { Guide } from './guide';
 
 const SPECIES_TAGLINES: Record<AlienSpeciesId, string> = {
   drone: 'Eight legs, no brakes. One is a nuisance. Forty are a flood.',
-  stalker: 'Tall, quiet and patient. It goes around your killbox if you let it.',
+  stalker: 'Quiet and cloaked until it spots you, then it opens wide. It goes around your killbox if you let it.',
   squid: 'It floats over barricades and spits slime that gums up your joints.',
   spitter: 'Lobs acid at your guns from across the room. Do not let it settle in.',
   juggernaut: 'A siege engine with a pulse. Small arms only annoy it.',
@@ -10026,6 +10026,23 @@ export class XenocryptEngine {
 
       const burnWrithe = a.burnTimer > 0 ? Math.min(1, a.burnTimer * 0.45) : 0;
       const elec = a.stunTimer > 0 ? Math.min(1, a.stunTimer * 1.6) : 0;
+      let wingFlare: number | undefined;
+      if (a.species === 'stalker') {
+        const dx = this.playerPos.x - a.pos.x;
+        const dz = this.playerPos.z - a.pos.z;
+        const hd = Math.hypot(dx, dz);
+        const dp = a.pos.distanceTo(this.playerPos);
+        const fx = Math.sin(a.yaw);
+        const fz = Math.cos(a.yaw);
+        const facingPlayer = hd > 0.01 && (dx * fx + dz * fz) / hd > 0.25;
+        if (attackingBarrier || clawing || grabbing || a.meleeCooldown > 0.35 || a.ai.intent === 'leap_windup' || a.ai.intent === 'leap') {
+          wingFlare = 1.0;
+        } else if (this.mode === 'play' && dp < 11.5 && facingPlayer && this.alienSeesPlayer(a)) {
+          wingFlare = THREE.MathUtils.clamp(1.0 - Math.max(0, dp - 5.5) / 6.0, 0.72, 1.0);
+        } else {
+          wingFlare = 0.04;
+        }
+      }
       updateAlienRigAnimation(a.rig, this.elapsed + a.id * 0.4, a.animState, a.slowAmount, a.stunTimer > 0, dt, {
         crouch: a.ai.crouch,
         lean: a.ai.lean,
@@ -10034,6 +10051,7 @@ export class XenocryptEngine {
         animSpeedMult: a.ai.animSpeedMult,
         flareHex: a.ai.flareHex,
         flareIntensity: a.ai.flareIntensity,
+        wingFlare,
         hitPitch: a.recoilPitch,
         hitRoll: a.recoilRoll,
         hitOffsetX: a.recoilX,

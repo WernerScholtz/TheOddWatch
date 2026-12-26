@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createAlienRig, disposeAlienRig } from '../entities/aliens';
+import { applyStiltmothWingMorph } from '../entities/stiltmoth';
 import { rootedRig } from '../entities/hive';
 import { restPose } from '../entities/hive/rooted';
 import { createTowerRig, disposeTowerRig } from '../entities/towers';
@@ -32,7 +33,7 @@ const POSE: Record<string, [number, number, number]> = {
   ceil_crusher: [0.6, 0.1, 1],
   ceil_laser: [0.6, -0.2, 1],
   drone: [0.6, 0.55, 0.9],
-  stalker: [0.7, 0.12, 0.88],
+  stalker: [0.22, 0.12, 0.90],
   squid: [0.5, 0.1, 0.92],
   spitter: [0.6, 0.35, 0.86],
   juggernaut: [0.6, 0.2, 0.84],
@@ -89,13 +90,19 @@ export function photographArsenal(tex: TextureLibrary): void {
       const plain = new THREE.MeshStandardMaterial({
         color: src.color,
         map: src.map,
+        alphaMap: src.alphaMap,
+        alphaTest: src.alphaTest,
+        side: src.side,
         roughness: src.roughness,
         metalness: Math.min(0.75, src.metalness),
         emissive: src.emissive,
+        emissiveMap: src.emissiveMap,
         emissiveIntensity: Math.min(1.4, src.emissiveIntensity),
         vertexColors: src.vertexColors,
         transparent: src.transparent,
         opacity: src.transparent ? Math.max(0.45, src.opacity) : 1,
+        blending: src.blending,
+        depthWrite: src.depthWrite,
       });
       mats.add(plain);
       m.material = plain;
@@ -174,6 +181,10 @@ export function photographArsenal(tex: TextureLibrary): void {
     }),
     ...ALIEN_SPECIES_ORDER.map((id) => () => {
       const rig = createAlienRig(id, tex);
+      if (rig.stiltmoth) {
+        applyStiltmothWingMorph(rig.stiltmoth, 0.88);
+        rig.stiltmoth.wingForeMat.emissiveIntensity = 0.24;
+      }
       shoot(id, rig.root);
       disposeAlienRig(rig);
     }),
