@@ -267,7 +267,7 @@ function company(stage: Stage): void {
   stage.wall(25.2, 4.2, 1.6, (w) => w.note('nest_form', 0, 0.3, { wall: true, y: 1.5 }));
   // Tapes that nobody labelled
   stage.wall(49, 5.8, 2, (w) => w.put(sampleDrawers(), 0, 0.5));
-  stage.wall(57, 6.6, 1.6, (w) => w.note('nest_tape', 0, 0.3, { wall: true, y: 1.5 }));
+  stage.wall(53.8, 5.8, 1.6, (w) => w.note('nest_tape', 0, 0.3, { wall: true, y: 1.5 }));
   stage.spot(52, 9, 20, (s) => s.put(sealedGreyCrate(), 0, 0).put(sealedGreyCrate(), 1.3, 0.3, 12).put(sealedGreyCrate(), 0.5, 0.1, 4, { y: 0.75, solid: false }).put(nestOnDesk(2), -1.8, 0.4, 24).put(eggCase(), 0.9, 1.7, -14));
   // A piece that came down on this side of the door
   stage.wall(62.6, 29.4, 2.4, (w) => w.put(brokenShell(0, 1.4), 0, 1.4));
