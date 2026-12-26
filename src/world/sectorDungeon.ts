@@ -78,7 +78,7 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   /** Things that hum, drip or play */
   hums: StageHum[];
   /** How far the dressing stands proud of the wall where a trap would go; Infinity on a room's doorway or window */
-  wallStandoff: (x: number, y: number, z: number) => number;
+  wallStandoff: (x: number, y: number, z: number, nx?: number, nz?: number) => number;
   /** The rooms that found a place behind the walls */
   rooms: FittedRoom[];
   /** Size and cost of the dressing, for the console */
@@ -918,13 +918,14 @@ export function* raiseSectorDungeon(tex: TextureLibrary, sector: SectorDef): Ste
     surfaces: props ? new DrawnSurfaces(props.still, own?.decks ?? {}) : null,
     life: props?.life ?? null,
     balloons: props?.balloons ?? [],
-    wallStandoff: (x, y, z) => {
+    wallStandoff: (x, y, z, nx, nz) => {
       const onRoom = architecture.rooms.some((r) => {
+        if (nx !== undefined && nz !== undefined && r.nx * nx + r.nz * nz < 0.35) return false;
         const side = Math.abs((x - r.x) * r.nz - (z - r.z) * r.nx);
         const out = Math.abs((x - r.x) * r.nx + (z - r.z) * r.nz);
-        return out < 2 && side < r.openW / 2 + 1 && y > r.sillY - 1 && y < r.sillY + r.openH + 1;
+        return out < 2 && side < r.openW / 2 + 0.3 && y > r.sillY - 0.3 && y < r.sillY + r.openH + 0.3;
       });
-      return onRoom ? Infinity : (stage?.standoff(x, y, z) ?? 0);
+      return onRoom ? Infinity : (stage?.standoff(x, y, z, undefined, nx, nz) ?? 0);
     },
     rooms: architecture.rooms,
     report: `${sector.mapId}: ${props?.report ?? 'no dressing'}`,

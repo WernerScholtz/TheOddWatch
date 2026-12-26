@@ -1665,10 +1665,22 @@ export function buildRailRig(
     }
 
     // Static magnetic accelerator coil frames (NEVER in haloRings, avoids Y-axis clipping!)
-    const coilPositions = tier === 3 ? [1.62, 2.52] : [1.86];
+    // Elliptical loop cleanly clears the outer rail arms (+-0.372), vent strips (+-0.374),
+    // bridges (+-0.28 x +-0.218), and top/bottom shrouds (+-0.21 x +-0.243) with uniform air gap.
+    class RailCoilCurve extends THREE.Curve<THREE.Vector3> {
+      constructor(private readonly rx: number, private readonly ry: number) {
+        super();
+      }
+      override getPoint(t: number, target = new THREE.Vector3()): THREE.Vector3 {
+        const a = t * Math.PI * 2;
+        return target.set(Math.cos(a) * this.rx, Math.sin(a) * this.ry, 0);
+      }
+    }
+    const coilGeo = new THREE.TubeGeometry(new RailCoilCurve(0.52, 0.40), 32, 0.036, 8, true);
+    const coilPositions = tier === 3 ? [1.66, 2.40] : [1.86];
     for (const cz of coilPositions) {
-      const coilFrame = makeMesh(new THREE.TorusGeometry(0.35, 0.042, 8, 16), accentMat, false, false);
-      coilFrame.position.set(0, 0, cz);
+      const coilFrame = makeMesh(coilGeo, accentMat, false, false);
+      coilFrame.position.set(0, 0.01, cz);
       recoilGroup.add(coilFrame);
     }
   }

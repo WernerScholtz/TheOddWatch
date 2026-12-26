@@ -36,6 +36,7 @@ type Phase =
   | 'dawn'
   | 'done';
 
+const UP = new THREE.Vector3(0, 1, 0);
 const HUSH = 3.6;
 /** Until the wagon has steam, by act: as long as the first of them need to get here, so that there is something to hold */
 const STEAM = [15, 21, 17, 1];
@@ -91,7 +92,7 @@ export class Siege {
   private nextSpawn = 0;
   private sent = 0;
   private readonly heard = new THREE.Vector3(1e6, 0, 0);
-  private readonly doors: Array<{ gate: TownGate; leaves: THREE.Object3D[]; base: number[]; open: number; want: number }> = [];
+  private readonly doors: Array<{ gate: TownGate; leaves: THREE.Object3D[]; base: THREE.Quaternion[]; open: number; want: number }> = [];
   private readonly spans: Array<{ o: THREE.Object3D; at: THREE.Vector3; turn: THREE.Quaternion; v: THREE.Vector3; spin: THREE.Vector3; falls: number }> = [];
   /** Boats: they ride on the lake, wherever it stands */
   private readonly fleet: Array<{ o: THREE.Object3D; x: number; z: number; yaw: number; phase: number }> = [];
@@ -119,7 +120,7 @@ export class Siege {
     const { puppets } = host.dungeon;
     for (const gate of host.def.gates) {
       const leaves = [0, 1].map((i) => puppets.get(`door_${gate.id}_${i}`)).filter((o): o is THREE.Group => o !== undefined);
-      this.doors.push({ gate, leaves, base: leaves.map((o) => o.rotation.y), open: 0, want: 0 });
+      this.doors.push({ gate, leaves, base: leaves.map((o) => o.quaternion.clone()), open: 0, want: 0 });
     }
     for (let i = 0; ; i++) {
       const o = puppets.get(`span_${i}`);
@@ -697,7 +698,10 @@ export class Siege {
         host.puff(x, this.v.y - 1.4, z, 6, '#7c756a', 2.6, 1.4);
       }
       const k = d.open * d.open * (3 - 2 * d.open);
-      d.leaves.forEach((o, i) => (o.rotation.y = d.base[i] + (i ? 1 : -1) * k * SWING));
+      d.leaves.forEach((o, i) => {
+        this.q.setFromAxisAngle(UP, (i ? 1 : -1) * k * SWING);
+        o.quaternion.copy(d.base[i]).multiply(this.q);
+      });
     }
     for (const s of this.spans) {
       if (s.falls < 0) continue;

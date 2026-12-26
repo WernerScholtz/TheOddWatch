@@ -2166,6 +2166,9 @@ export function updateStiltmothPose(
   opts: {
     requestedFlare?: number;
     stunActive: boolean;
+    stunBurst?: number;
+    stunTwitch?: number;
+    stunArc?: number;
     hitFlash: number;
     crush: number;
     burnWrithe: number;
@@ -2175,6 +2178,9 @@ export function updateStiltmothPose(
 ): void {
   let target = opts.requestedFlare ?? 0;
   let rate = 9.0;
+  const stunBurst = opts.stunBurst ?? 0;
+  const stunTwitch = opts.stunTwitch ?? 0;
+  const stunArc = opts.stunArc ?? 0;
 
   if (state === 'die') {
     target = 0.14 + 0.05 * Math.sin(t * 0.5);
@@ -2182,9 +2188,13 @@ export function updateStiltmothPose(
   } else if (opts.crush > 0.08) {
     target = 0.72 * opts.crush;
     rate = 14.0;
-  } else if (opts.stunActive || state === 'stun') {
-    target = 0.48 + 0.28 * Math.sin(t * 28);
-    rate = 18.0;
+  } else if (opts.stunActive) {
+    // Locked half-spread wings in rigid shock, snapping wider on involuntary spasm bursts
+    target = 0.54 + 0.30 * stunBurst + 0.045 * stunTwitch;
+    rate = stunBurst > 0.05 ? 22.0 : 10.0;
+  } else if (state === 'stun') {
+    target = 0.72;
+    rate = 11.0;
   } else if (opts.burnWrithe > 0.1) {
     target = 0.75 + 0.22 * Math.sin(t * 22);
     rate = 16.0;
@@ -2210,7 +2220,11 @@ export function updateStiltmothPose(
   sm.flare = THREE.MathUtils.lerp(sm.flare, clamp01(target), Math.min(1, dt * rate));
   applyStiltmothWingMorph(sm, sm.flare);
 
-  const thrust = state === 'attack' ? Math.max(0, Math.sin(t * 13)) : Math.max(0, Math.sin(t * 1.8) - 0.85) * 2.4;
+  const thrust = opts.stunActive
+    ? 0.08 + 0.42 * stunBurst + Math.max(0, stunTwitch) * 0.12
+    : state === 'attack'
+    ? Math.max(0, Math.sin(t * 13))
+    : Math.max(0, Math.sin(t * 1.8) - 0.85) * 2.4;
   sm.proboscis.rotation.x = sm.proboscisBaseRotX - thrust * 0.52 * (1 - opts.crush * 0.7);
   sm.proboscis.position.z = sm.proboscisBasePosZ + thrust * 0.055 * (1 - opts.crush * 0.7);
 
@@ -2219,6 +2233,7 @@ export function updateStiltmothPose(
   sm.wingForeMat.emissiveIntensity =
     sm.baseWingGlow * (0.65 + 1.35 * sm.flare) * pulse * deathMul +
     opts.hitFlash * 0.14 * deathMul +
+    stunArc * 0.48 * deathMul +
     (opts.flareIntensity ?? 0) * 0.45 * deathMul;
 }
 

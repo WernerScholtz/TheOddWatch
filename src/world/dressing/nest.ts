@@ -155,12 +155,40 @@ function mobile(stage: Stage, lid: (x: number, z: number) => number): void {
       }, { y: y - 2.2, over: true });
     }
     s.light(0, 7.4, 0, 0xffc878, 6, 15).light(3.6, 6, 2, 0xffd8a0, 2.4, 8).light(-3.6, 6, -2, 0xffd8a0, 2.4, 8);
-    // Every rug they could find, one over the other, for whoever falls out
-    ([[0.4, 4.9, 12, 0], [-3.8, 4.4, -30, 1], [4.6, 3, 50, 2], [5.4, -1.8, 84, 3], [2.6, -5, 10, 4], [-5.8, -2.6, -64, 5], [-6.6, 1.4, 20, 6]] as const).forEach(([x, z, yaw, i]) => s.put(carpet(i), x, z, yaw, { y: 0.004 + i * 0.005, solid: false }));
+    // Every rug they could find, kept strictly on dry deck away from the acid pool
+    const mobileRugs: ReadonlyArray<readonly [number, number, number, number]> = [
+      [2.6, -5.0, 10, 4],
+      [5.4, -1.8, 84, 3],
+      [-2.0, -5.4, -18, 0],
+      [-5.8, -2.6, -64, 5],
+      [5.6, 2.2, 52, 2],
+      [0.4, -3.2, -30, 1],
+      [-2.4, -2.4, 24, 6],
+    ];
+    for (const [x, z, yaw, i] of mobileRugs) {
+      const w = s.world(x, 0, z);
+      if (onDryDeck(stage, w.x, w.z, CARPET_RADIUS[i % CARPET_RADIUS.length])) {
+        s.put(carpet(i), x, z, yaw, { y: 0.004 + i * 0.005, solid: false });
+      }
+    }
     s.hum('lullaby', 0, 0, 0.8, 6);
   });
 }
+const CARPET_RADIUS = [2.05, 1.45, 1.6, 1.85, 1.6, 1.95, 1.25] as const;
 const carpet = (i: number): Model => [rug(3.4, 2.3, 'persian'), roundRug(2.8, 'meadow'), braidedRug(2.6, 1.7, 2), rug(3, 2, 'kilim'), ragRug(2.8, 1.3, 4), rug(3.2, 2.2, 'stripe'), roundRug(2.4, 'check')][i % 7];
+/** True when a circle of `radius + margin` rests entirely on flat deck, clear of pools and ledges. */
+function onDryDeck(stage: Stage, wx: number, wz: number, radius: number, margin = 0.45): boolean {
+  const t = stage.terrain;
+  if (t.kindAt(wx, wz) !== 'floor' || t.edgeDistance(wx, wz) < margin) return false;
+  const reach = radius + margin;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const px = wx + Math.cos(a) * reach;
+    const pz = wz + Math.sin(a) * reach;
+    if (t.kindAt(px, pz) !== 'floor' || t.edgeDistance(px, pz) < 0.2) return false;
+  }
+  return true;
+}
 
 /** They have never been outside. One of them must have looked through a window: this is what it told the others. */
 const SKIES: Array<[number, number, number, number]> = [[10, 36, 5.8, 6.8], [72, 16, 6, 5.4], [62, 10.6, 6.4, 3.2], [56, 57, 7.6, 3.6], [19, 8, 5, 2.6]];
@@ -213,7 +241,12 @@ function nursery(stage: Stage): void {
       const q = (a * Math.PI) / 180;
       s.put(cradleLedge(1.15 + (i % 3) * 0.12, i + 1), Math.sin(q) * 2.35, Math.cos(q) * 2.35, a, { y, solid: false, over: y > 5 });
     }
-    ([[4.6, 6.9, 30, 3], [-6.6, 2.4, 100, 0], [-1.6, -7, 8, 5], [6.8, -2.4, 78, 2]] as const).forEach(([x, z, yaw, i]) => s.put(carpet(i), x, z, yaw, { y: 0.004 + i * 0.004, solid: false }));
+    for (const [x, z, yaw, i] of [[4.6, 6.9, 30, 3], [-6.6, 2.4, 100, 0], [-1.6, -7, 8, 5], [6.8, -2.4, 78, 2]] as const) {
+      const w = s.world(x, 0, z);
+      if (onDryDeck(stage, w.x, w.z, CARPET_RADIUS[i % CARPET_RADIUS.length])) {
+        s.put(carpet(i), x, z, yaw, { y: 0.004 + i * 0.004, solid: false });
+      }
+    }
   });
   for (const [c, r, seed, size] of [[17, 23.4, 21, 1.5], [18.6, 26, 22, 1.3], [27.6, 18.8, 23, 1.6], [21, 17.2, 24, 1.4]] as const) stage.wall(c, r, 2, (w) => w.put(cradleNest(size, seed), 0, 1.4, 180).light(0, 2, 1.6, 0xffb060, 2.6, 7));
   stage.wall(28.4, 26, 2.4, (w) => w.put(softPile(4, 8), 0, 1.1).put(suitcase('leather', 0x5a3a24, 1), 1.2, 0.8, 20));
@@ -264,8 +297,13 @@ function burrows(stage: Stage): void {
   stage.wall(14, 40.4, 2, (w) => w.put(nestInPram(), 0, 1));
   stage.wall(70, 55, 2, (w) => w.put(nestInSuitcase(), 0, 0.9).put(suitcase('duffel', 0x4a5a3a, 2), 0.9, 0.8, 30));
   stage.wall(42.6, 61.8, 2, (w) => w.put(softPile(7, 6), 0, 1));
-  for (const [c, r, k] of [[4.4, 11, 0], [13, 17.4, 1], [77, 18, 2], [5.6, 31.6, 3], [73, 53.4, 4], [44.6, 54.4, 5]] as const) stage.wall(c, r, 2, (w) => w.put(eggCluster(4 + (k % 3), k), 0, 1).put(crawlerMoult(k % 2), 1.5, 1.2, 30));
-  for (const [c, r, k] of [[9, 14, 1], [10, 33, 2], [71, 17.6, 3], [68, 49.6, 4], [41, 56, 5], [26, 38.6, 6], [25.4, 23.6, 7]] as const) stage.spot(c, r, k * 60, (s) => s.put(slimePool(1.6, 1.2, k), 0, 0, 0, { solid: false }).put(resinFloor(2.8, 2, k + 2), 1.4, 0.6, 0, { solid: false }));
+  for (const [c, r, k] of [[4.4, 11, 0], [13, 17.4, 1], [75.2, 20.0, 2], [5.6, 31.6, 3], [73, 53.4, 4], [44.6, 54.4, 5]] as const) stage.wall(c, r, 2, (w) => w.put(eggCluster(4 + (k % 3), k), 0, 1).put(crawlerMoult(k % 2), 1.5, 1.2, 30));
+  for (const [c, r, k] of [[9, 14, 1], [10, 33, 2], [71, 17.6, 3], [68, 49.6, 4], [41, 56, 5], [26, 38.6, 6], [25.4, 23.6, 7]] as const) stage.spot(c, r, k * 60, (s) => {
+    const a = s.world(0, 0, 0);
+    if (onDryDeck(stage, a.x, a.z, 1.6, 0.35)) s.put(slimePool(1.6, 1.2, k), 0, 0, 0, { solid: false });
+    const b = s.world(1.4, 0, 0.6);
+    if (onDryDeck(stage, b.x, b.z, 2.8, 0.25)) s.put(resinFloor(2.8, 2, k + 2), 1.4, 0.6, 0, { solid: false });
+  });
   stage.wall(37.4, 33.6, 2, (w) => w.put(tornHull(1.6), 0, 0.3, 0, { y: 1.6, solid: false }).put(rubbleHeap(1.6, 3), 0, 1));
   stage.wall(56, 28.4, 2, (w) => w.put(sparkingCables(3), 0, 0.3, 0, { y: 3.4, solid: false }).put(scorchMark(2), 0, 1.4, 0, { solid: false }));
   stage.spot(48, 31.4, 0).put(shellCasings(1), 0, 0, 0, { solid: false });
@@ -276,10 +314,18 @@ function nightLights(stage: Stage): void {
   const at: Array<[number, number]> = [[9, 14], [5.4, 20], [18.8, 7.6], [15.6, 17.8], [26.6, 14.6], [19, 24.6], [27, 21.4], [21.8, 25.6], [32, 24], [7.6, 27.4], [12.4, 35], [8, 39], [19.4, 39.4], [27, 38.4], [30.4, 42], [34.4, 34], [38, 6], [44.8, 7], [49.4, 15.6], [61.6, 10], [69.4, 14.6], [74.4, 18], [67.4, 25], [55, 31], [64, 43.4], [66, 51], [71, 49.4], [55, 57.6], [44.6, 57.6], [38, 57.4], [33.6, 50.6], [44.6, 47], [45.4, 38]];
   for (const [i, [c, r]] of at.entries()) if (!underSky(c, r)) stage.spot(c, r, i * 50, (s) => {
     const color = i % 4 === 3 ? 0xa080e8 : 0xffb060;
-    s.put(hangingPod(1.6 + (i % 3) * 0.5, 0.42, i % 4 === 3 ? 0x8a6ad0 : 0xe08a30, i), 0, 0, 0, { y: 6.4, solid: false, over: true });
-    s.light(0, 4.4, 0, color, 4, 12);
+    const p = s.world(0, 0, 0);
+    const roof = stage.terrain.roofAt(p.x, p.z);
+    if (roof) {
+      // Keep tunnel pods tucked high near the roof, clear of the Matriarch and drones.
+      s.put(hangingPod(0.85, 0.38, i % 4 === 3 ? 0x8a6ad0 : 0xe08a30, i), 0, 0, 0, { abs: roof.y - 0.1, solid: false, over: true });
+      s.light(0, Math.min(4.4, roof.y - p.y - 1.4), 0, color, 4, 12);
+    } else {
+      s.put(hangingPod(1.6 + (i % 3) * 0.5, 0.42, i % 4 === 3 ? 0x8a6ad0 : 0xe08a30, i), 0, 0, 0, { y: 6.4, solid: false, over: true });
+      s.light(0, 4.4, 0, color, 4, 12);
+    }
   });
-  for (const [i, [c, r]] of ([[11.6, 40.6], [17.8, 25], [76, 15], [73, 50], [36.6, 60], [30.6, 36.6], [70, 12.2]] as const).entries()) stage.wall(c, r, 1.6, (w) => {
+  for (const [i, [c, r]] of ([[11.6, 40.6], [17.8, 25], [76, 15], [69.4, 44.8], [36.6, 60], [30.6, 36.6], [70, 12.2]] as const).entries()) stage.wall(c, r, 1.6, (w) => {
     if (i % 2) w.put(floorLamp([0xb08a4a, 0x8a5a6a][i % 2]), 0, 0.9, i * 30);
     else w.put(sideTable(0x5a3a22), 0, 0.8, i * 20).put(deskLampOf(i), 0, 0.8, i * 40, { y: 0.56, solid: false });
     w.light(0, 1.8, 1.4, 0xffc880, 3, 7);

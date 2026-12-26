@@ -128,9 +128,9 @@ function brass(stage: Stage): void {
   ledge(179, 166);
   ledge(102, 78);
   ledge(14, 1);
-  rail([[15.8, 11.4], [15.8, 19.3]]);
-  rail([[15.8, 32.7], [15.8, 36]]);
-  rail([[56.2, 32.7], [56.2, 36]]);
+  rail([[15.8, 11.4], [15.8, 20]]);
+  rail([[15.8, 32], [15.8, 36]]);
+  rail([[56.2, 32], [56.2, 36]]);
 }
 
 /** The wall across the window: the whole crossing in brass, the works that drive it, and the plank it is polished from */

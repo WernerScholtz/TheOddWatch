@@ -495,10 +495,16 @@ export class PlayHud {
     const lines: string[] = [];
     if (to?.kind === 'sentry') lines.push(line(key, to.label));
     else if (to) lines.push(to.ready ? `<span><kbd>${key}</kbd> ${esc(to.label)}</span>` : `<span class="wait">${esc(to.label)} ${esc(to.wait ?? '')}</span>`);
-    // Two lines about sentries are always about the same one; next to anything else this one says what it is for
-    const gun = s.aimedTowerInfo;
-    const canUpgrade = gun?.type === 'sentry' && gun.upgradeCost !== null && !gun.lockedByTree && s.scrap >= gun.upgradeCost;
-    if (canUpgrade && !s.openNote && !s.openJob && (to?.towerId ?? gun.id) === gun.id) lines.push(line(actionCap(s.settings.keyboard, 'upgrade'), to && to.kind !== 'sentry' ? 'Upgrade the sentry' : 'Upgrade'));
+    // Show the upgrade prompt under the crosshair for any aimed defense that can be upgraded;
+    // when another interactable is also shown, name the defense so both lines stay unambiguous.
+    const tower = s.aimedTowerInfo;
+    const canUpgrade = tower !== null && tower.upgradeCost !== null && !tower.lockedByTree && s.scrap >= tower.upgradeCost;
+    if (canUpgrade && !s.openNote && !s.openJob && !s.removeMode) {
+      const sameTower = to?.towerId === tower.id;
+      const towerLabel = TOWER_MAP[tower.type].tierNames[tower.tier - 1];
+      const label = to && !sameTower ? `Upgrade ${towerLabel}` : 'Upgrade';
+      lines.push(line(actionCap(s.settings.keyboard, 'upgrade'), label));
+    }
     this.html('prompt', lines.join(''));
     const job = s.openJob;
     this.set('note', s.openNote ? `${s.openNote.map}/${s.openNote.id}/${key}` : job ? `${job.map}|${job.wait}|${Math.floor(s.scrap)}|${key}` : '', () => this.showNote(s, key));

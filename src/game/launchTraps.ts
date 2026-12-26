@@ -94,7 +94,12 @@ export class LaunchTraps {
       a.ai.intent = 'advance';
       a.ai.intentTimer = 0;
     }
-    const y = a.pos.y + a.hoverY;
+    const terrain = this.host.terrain();
+    let y = a.pos.y + a.hoverY;
+    const startKind = terrain.kindAt(a.pos.x, a.pos.z);
+    if (startKind !== 'pit' && startKind !== 'solid') {
+      y = Math.max(y, terrain.heightAt(a.pos.x, a.pos.z));
+    }
     a.pos.y = y;
     a.hoverY = 0;
     a.launch = {
@@ -126,9 +131,30 @@ export class LaunchTraps {
     for (let i = 0; i < steps; i++) {
       const nx = a.pos.x + (a.vel.x * dt) / steps;
       const nz = a.pos.z + (a.vel.z * dt) / steps;
-      const wall = terrain.wallDistance(nx, nz) < r && this.wallTopAhead(terrain, nx, nz) > a.pos.y + 0.1;
-      const ledge = terrain.kindAt(nx, nz) !== 'solid' && terrain.heightAt(nx, nz) > a.pos.y + 0.75;
-      if (wall || ledge) {
+      const kind = terrain.kindAt(nx, nz);
+      const solid = kind === 'solid';
+      const wall = solid || (terrain.wallDistance(nx, nz) < r && this.wallTopAhead(terrain, nx, nz) > a.pos.y + 0.1);
+      const ledge = !solid && kind !== 'pit' && terrain.heightAt(nx, nz) > a.pos.y + 0.75;
+      const hitProp = !wall && !ledge && terrain.propDistance(nx, nz, a.pos.y + 0.35, a.pos.y + 1.8, r + 0.1) < r;
+      if (wall || ledge || hitProp) {
+        if (hitProp) {
+          const [px, pz] = terrain.pushOutOfProps(nx, nz, r, a.pos.y + 0.35, a.pos.y + 1.8);
+          const ox = px - nx;
+          const oz = pz - nz;
+          const ol = Math.hypot(ox, oz) || 1;
+          const gx = ox / ol;
+          const gz = oz / ol;
+          const into = -(a.vel.x * gx + a.vel.z * gz);
+          if (into > 0) {
+            slam = Math.max(slam, into);
+            a.vel.x += gx * into * 1.25;
+            a.vel.z += gz * into * 1.25;
+          }
+          a.vel.multiplyScalar(0.6);
+          a.pos.x = px;
+          a.pos.z = pz;
+          break;
+        }
         const [gx, gz] = ledge ? terrain.awayFromEdge(a.pos.x, a.pos.z) : terrain.awayFromWall(nx, nz);
         const into = -(a.vel.x * gx + a.vel.z * gz);
         if (into > 0) {
@@ -143,6 +169,9 @@ export class LaunchTraps {
       a.pos.z = nz;
     }
     a.pos.y += f.vy * dt;
+    if (terrain.kindAt(a.pos.x, a.pos.z) === 'solid') {
+      [a.pos.x, a.pos.z] = terrain.pushOut(a.pos.x, a.pos.z, r);
+    }
     f.peakY = Math.max(f.peakY, a.pos.y);
 
     if (slam > 5.5) {
@@ -157,10 +186,15 @@ export class LaunchTraps {
     }
 
     const pit = f.vy < 0 && terrain.kindAt(a.pos.x, a.pos.z) === 'pit';
+    const deckKind = terrain.kindAt(a.pos.x, a.pos.z);
     const ground = pit ? this.host.pitFloor(a.pos.x, a.pos.y - f.vy * dt, a.pos.z) : terrain.heightAt(a.pos.x, a.pos.z);
+    // Never dip below non-pit walkable terrain even while still rising over stairs or ramps
+    if (!pit && deckKind !== 'solid' && a.pos.y < ground) {
+      a.pos.y = ground;
+    }
     if (f.vy < 0 && a.pos.y <= ground + 0.02) {
       a.pos.y = ground;
-      if (terrain.kindAt(a.pos.x, a.pos.z) === 'solid') {
+      if (deckKind === 'solid') {
         // Came down on top of a bulkhead: tumble off the side
         const [gx, gz] = terrain.awayFromWall(a.pos.x, a.pos.z);
         a.vel.set(gx * 6, 0, gz * 6);
@@ -172,14 +206,17 @@ export class LaunchTraps {
         this.host.swallowed(a);
         return true;
       }
-      const drop = f.peakY - ground;
+      [a.pos.x, a.pos.z] = terrain.pushOutOfProps(a.pos.x, a.pos.z, r, ground + 0.35, ground + 1.8);
+      const settledGround = terrain.kindAt(a.pos.x, a.pos.z) === 'pit' ? ground : terrain.heightAt(a.pos.x, a.pos.z);
+      a.pos.y = settledGround;
+      const drop = f.peakY - settledGround;
       a.launch = null;
       a.vel.multiplyScalar(0.35);
       a.stunTimer = Math.max(a.stunTimer, 0.75);
       a.recoilY = -0.2;
       a.recoilYVel = -3;
       this.host.sound.playBodySlam(a.pos);
-      this.host.puff(this.v.set(a.pos.x, ground + 0.1, a.pos.z), UP, 3, '#59676e', 0.5, 1.7, 1.8, 0.55, 0.32, 0.5, false);
+      this.host.puff(this.v.set(a.pos.x, settledGround + 0.1, a.pos.z), UP, 3, '#59676e', 0.5, 1.7, 1.8, 0.55, 0.32, 0.5, false);
       this.host.damage(a, 6 + drop * 9, src, f.by, { kind: 'slam' });
       return a.dead;
     }
@@ -235,7 +272,9 @@ export class LaunchTraps {
         if (a.corpseCarriedBy === null && !a.corpseDeposited && d < radius) {
           const l = Math.hypot(dx, dz) || 1;
           a.vel.set((dx / l) * push * fall, 0, (dz / l) * push * fall);
-          a.corpseY += 0.12;
+          const terrain = h.terrain();
+          const minDeck = terrain.kindAt(a.pos.x, a.pos.z) === 'pit' ? -Infinity : terrain.heightAt(a.pos.x, a.pos.z);
+          a.corpseY = Math.max(minDeck, a.corpseY + 0.12);
           a.corpseVelY = -push * 0.6 * fall;
         }
         continue;

@@ -20,12 +20,13 @@ function layout() {
   L.stairs('bridge', 2.4, 0, [[19, 10.4], [19, 15]], 5.6);
   // Swaps between the tiers
   for (const d of [158, 112, 68, 22]) L.stairs('bridge', 2.4, 0, spoke(CX, CY, d, 24, 17.4), 4);
-  L.solid(path(arcPoints(CX, CY, 20, 148, 122), 0.9), 3.4);
-  L.solid(path(arcPoints(CX, CY, 20, 58, 32), 0.9), 3.4);
-  L.solid(path([[CX - 20, 20], [CX - 20, 32]], 0.9), 3.4);
-  L.solid(path([[CX + 20, 22], [CX + 20, 32]], 0.9), 3.4);
-  // The captain's catwalk, broken in the middle
-  L.floor('bridge', 0, path([[CX - 15, 27], [CX - 3, 27]], 3.4), path([[CX + 3, 27], [CX + 15, 27]], 3.4));
+  // Butt ends on arcs and grid-aligned straights keep tight wall caps from dropping faces on chord sagitta
+  L.solid(path(arcPoints(CX, CY, 20, 148, 122), 0.9, true), 3.4);
+  L.solid(path(arcPoints(CX, CY, 20, 58, 32), 0.9, true), 3.4);
+  L.solid(rect(CX - 20.5, 20, CX - 19.5, 32), 3.4);
+  L.solid(rect(CX + 19.5, 22, CX + 20.5, 32), 3.4);
+  // The captain's catwalk, broken in the middle (6.4 m gap: clearable on foot with a jump, unwalkable for aliens)
+  L.floor('bridge', 0, path([[CX - 15, 27], [CX - 2.7, 27]], 3.4), path([[CX + 2.7, 27], [CX + 15, 27]], 3.4));
   // Officers' lift at the bottom of the bend
   L.floor('hive', 2.4, circle(36, 65.4, 4.2), path([[36, 65], [36, 59]], 4.6));
   L.floor('sanctum', 4.8, ellipse(56, 9, 7.6, 6.4));

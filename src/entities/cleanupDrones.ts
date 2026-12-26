@@ -6,7 +6,7 @@ import { DRONE_RADIUS, type FlightContact, type FlightLoad, type FlightSpace, ty
 import { type AlienVisualRig, type RagdollWorld, type SlungAlien, alienGripPoint, slingAlien, stepSlungAlien } from './aliens';
 import { type DroneMood, type DronePose, SalvageDroneRig, WINCH_Y } from './salvageDroneRig';
 
-export const CLEANUP_DRONE_COUNT = 15;
+export const CLEANUP_DRONE_COUNT = 30;
 
 export interface CorpseTarget {
   id: number;
@@ -66,10 +66,14 @@ interface CleanupDrone {
   route: THREE.Vector3[];
   goal: THREE.Vector3;
   routed: boolean;
+  /** Wants a fresh route without halting on its current one */
+  reroute: boolean;
   /** The search came up with nothing */
   lost: boolean;
-  /** Seconds without getting anywhere, and seconds in the present state */
+  /** Seconds without making real displacement progress, anchor for progress check, and seconds in the present state */
   stuck: number;
+  recover: number;
+  progressPos: THREE.Vector3;
   clock: number;
   /** End of the winch cable, and how much of it is paid out */
   claw: THREE.Vector3;
@@ -154,6 +158,8 @@ export class CleanupDroneSwarm {
   private tmpSpot = new THREE.Vector3();
   private tmpHover = new THREE.Vector3();
   private tmpBack = new THREE.Vector3();
+  private tmpMove = new THREE.Vector3();
+  private tmpProbe = new THREE.Vector3();
   private movers: FlightMover[] = [];
   /** Corpses no drone could reach, and when to try them again */
   private givenUp = new Map<number, number>();
@@ -231,8 +237,11 @@ export class CleanupDroneSwarm {
       route: [],
       goal: new THREE.Vector3(),
       routed: false,
+      reroute: false,
       lost: false,
       stuck: 0,
+      recover: 0,
+      progressPos: at.clone(),
       clock: 0,
       claw: at.clone(),
       cable: 0,
@@ -258,7 +267,7 @@ export class CleanupDroneSwarm {
       if (d.state === 'docked') {
         const slot = perHatchCounter.get(d.homeHatch.id) ?? 0;
         perHatchCounter.set(d.homeHatch.id, slot + 1);
-        d.deployDelay = slot * 0.42 + Math.random() * 0.22;
+        d.deployDelay = slot * 0.28 + Math.random() * 0.16;
       }
     }
   }
@@ -284,9 +293,15 @@ export class CleanupDroneSwarm {
       d.queued = false;
       d.route.length = 0;
       d.routed = false;
+      d.reroute = false;
       d.lost = false;
+      d.stuck = 0;
+      d.recover = 0;
       d.vel.set(0, 0, 0);
-      if (this.hatches.length > 0) d.pos.copy(d.homeHatch.position);
+      if (this.hatches.length > 0) {
+        d.pos.copy(d.homeHatch.position);
+        d.progressPos.copy(d.homeHatch.position);
+      }
       d.beamIntensity = 0;
       d.beamFloorY = 0;
     }
@@ -390,7 +405,7 @@ export class CleanupDroneSwarm {
   private callNext(): void {
     for (const h of this.hatches) {
       let next: CleanupDrone | null = null;
-      let best = 14;
+      let best = 20;
       for (const d of this.drones) {
         if (d.state !== 'returning' || d.targetHatch !== h) continue;
         if (d.id === this.turns.get(h.id)) {
@@ -434,8 +449,11 @@ export class CleanupDroneSwarm {
     d.goal.copy(goal);
     d.route.length = 0;
     d.routed = false;
+    d.reroute = false;
     d.lost = false;
     d.stuck = 0;
+    d.recover = 0;
+    d.progressPos.copy(d.pos);
     if (this.search?.drone === d) this.search = null;
   }
 
@@ -446,8 +464,20 @@ export class CleanupDroneSwarm {
     return true;
   }
 
-  /** Works on one route at a time, for a moment each frame */
+  /** Works on one route at a time, giving unrouted drones priority over background reroutes */
   private searchRoutes(): void {
+    if (!this.search) {
+      let pick: CleanupDrone | null = null;
+      for (let i = 0; i < this.drones.length; i++) {
+        const d = this.drones[i];
+        if ((d.state !== 'seeking' && d.state !== 'returning') || d.lost || !d.reroute || d.goal.y === -Infinity) continue;
+        if (!pick || d.stuck > pick.stuck) pick = d;
+      }
+      if (pick) {
+        const load: FlightLoad = pick.cargo && pick.sling ? getCarryLoad(pick.cargo.species) : 'none';
+        this.search = { drone: pick, steps: this.space!.route(pick.pos.clone(), pick.goal.clone(), load) };
+      }
+    }
     const { search } = this;
     if (!search) return;
     const d = search.drone;
@@ -460,10 +490,11 @@ export class CleanupDroneSwarm {
       const step = search.steps.next();
       if (!step.done) continue;
       this.search = null;
+      d.reroute = false;
       if (step.value) {
         d.route = step.value;
         d.routed = true;
-      } else d.lost = true;
+      } else if (!d.routed) d.lost = true;
       return;
     } while (performance.now() < end);
   }
@@ -471,7 +502,8 @@ export class CleanupDroneSwarm {
   /** Steers along the route; returns the distance left once on the last leg, or Infinity */
   private followRoute(d: CleanupDrone, dt: number, top: number, load: FlightLoad): number {
     if (!d.routed || d.route.length === 0) {
-      this.steer(d, dt, this.tmpDir.set(0, 0, 0), 5);
+      // Drift gently aside using separation instead of parking dead in a narrow tunnel
+      this.steer(d, dt, this.tmpSep, 4);
       return Infinity;
     }
     let left = d.pos.distanceTo(d.route[0]);
@@ -484,12 +516,33 @@ export class CleanupDroneSwarm {
     this.tmpDir.copy(d.route[0]).sub(d.pos);
     if (left > 1e-3) this.tmpDir.multiplyScalar(speed / left);
     this.tmpDir.add(this.tmpSep);
+    if (d.recover > 0) {
+      d.recover = Math.max(0, d.recover - dt);
+      const lift = d.id % 2 === 0 ? 1 : -1;
+      const roomY = this.space!.roomAt(this.tmpProbe.set(d.pos.x, d.pos.y + lift * 1.1, d.pos.z)) ? lift : -lift;
+      const fwdX = left > 1e-3 ? (d.route[0].x - d.pos.x) / left : Math.sin(d.yaw);
+      const fwdZ = left > 1e-3 ? (d.route[0].z - d.pos.z) / left : Math.cos(d.yaw);
+      // Slip vertically and slightly right relative to travel direction to break narrow-corridor jams
+      this.tmpDir.x += -fwdZ * 1.8;
+      this.tmpDir.y += roomY * 2.2;
+      this.tmpDir.z += fwdX * 1.8;
+    }
     this.steer(d, dt, this.tmpDir, 5);
-    // Squeezed off its route or held up: look for another way
-    d.stuck = d.vel.length() < 0.5 && (!last || left > 0.6) ? d.stuck + dt : Math.max(0, d.stuck - dt * 2);
-    if (d.stuck > 1.4) {
-      d.routed = false;
-      d.stuck = 0;
+    // Measure real displacement rather than instantaneous speed so oscillating drones still recover
+    if (!last || left > 0.85) {
+      if (d.pos.distanceToSquared(d.progressPos) >= 1.0) {
+        d.progressPos.copy(d.pos);
+        d.stuck = Math.max(0, d.stuck - dt * 2);
+      } else {
+        d.stuck += dt;
+        if (d.stuck > 1.3 && d.recover <= 0) {
+          d.recover = 0.85;
+          d.reroute = true;
+        }
+      }
+    } else {
+      d.progressPos.copy(d.pos);
+      d.stuck = Math.max(0, d.stuck - dt * 2);
     }
     return last ? left : Infinity;
   }
@@ -509,18 +562,24 @@ export class CleanupDroneSwarm {
     d.vel.lerp(want, Math.min(1, dt * grip));
     this.tmpBack.copy(d.pos);
     d.pos.addScaledVector(d.vel, dt);
+    this.tmpMove.copy(d.pos);
 
     const inside = space.inHangar(d.pos.x, d.pos.y, d.pos.z);
     for (const o of this.drones) {
       if (o === d || o.state === 'docked' || (o.queued && !d.queued && d.state !== 'seeking')) continue;
-      this.pushApart(d.pos, o.pos.x, o.pos.y, o.pos.z, DRONE_RADIUS * 2, 1.9);
-      if (o.sling && !inside) this.pushApart(d.pos, o.sling.pos.x, o.sling.pos.y, o.sling.pos.z, DRONE_RADIUS + o.sling.balls[0].r, 1);
+      const yBias = d.id > o.id ? 0.32 : -0.32;
+      this.pushApart(d.pos, o.pos.x, o.pos.y, o.pos.z, DRONE_RADIUS * 2, 1.15, yBias);
+      if (o.sling && !inside) this.pushApart(d.pos, o.sling.pos.x, o.sling.pos.y, o.sling.pos.z, DRONE_RADIUS + o.sling.balls[0].r, 1, 0);
     }
     for (const m of this.movers) {
       const y = THREE.MathUtils.clamp(d.pos.y, m.y + m.r, Math.max(m.y + m.r, m.y + m.h - m.r));
-      this.pushApart(d.pos, m.x, y, m.z, DRONE_RADIUS + m.r, 1);
+      this.pushApart(d.pos, m.x, y, m.z, DRONE_RADIUS + m.r, 1, 0);
     }
-    if (!space.free(d.pos, DRONE_RADIUS)) d.pos.copy(this.tmpBack);
+    if (!space.free(d.pos, DRONE_RADIUS)) {
+      // If neighbor push pinned us into a wall or roof, try advancing along velocity alone so we keep sliding
+      d.pos.copy(this.tmpMove);
+      if (!space.free(d.pos, DRONE_RADIUS)) d.pos.copy(this.tmpBack);
+    }
 
     // What is left of the speed is what the drone really did
     if (dt > 1e-4) {
@@ -530,12 +589,16 @@ export class CleanupDroneSwarm {
   }
 
   /** Moves `p` out of a ball; `flat` > 1 makes the ball that much lower than it is wide */
-  private pushApart(p: THREE.Vector3, x: number, y: number, z: number, reach: number, flat: number): void {
+  private pushApart(p: THREE.Vector3, x: number, y: number, z: number, reach: number, flat: number, yBias: number): void {
     let dx = p.x - x;
-    const dy = (p.y - y) * flat;
+    let dy = (p.y - y) * flat;
     let dz = p.z - z;
     let d = Math.hypot(dx, dy, dz);
     if (d >= reach) return;
+    if (Math.abs(dy) < 0.2 && yBias !== 0) {
+      dy += yBias;
+      d = Math.hypot(dx, dy, dz);
+    }
     if (d < 1e-3) {
       dx = 1;
       dz = 0;
@@ -547,29 +610,44 @@ export class CleanupDroneSwarm {
     p.z += dz * k;
   }
 
-  /** Veers away from anyone close, and past them on the right */
+  /** Veers away from anyone close, passing right and separating vertically so tunnels stay clear */
   private keepDistance(d: CleanupDrone): void {
     this.tmpSep.set(0, 0, 0);
-    const veer = (x: number, y: number, z: number, reach: number, force: number): void => {
+    const dLaden = Boolean(d.sling);
+    const veer = (x: number, y: number, z: number, reach: number, force: number, climb: number): void => {
       const dx = d.pos.x - x;
       const dy = d.pos.y - y;
       const dz = d.pos.z - z;
       const dist = Math.hypot(dx, dy, dz);
       if (dist > reach || dist < 1e-3) return;
       const k = ((reach - dist) / reach) * force;
-      this.tmpSep.x += ((dx - dz * 0.6) / dist) * k;
-      this.tmpSep.y += (dy / dist) * k * 0.7;
-      this.tmpSep.z += ((dz + dx * 0.6) / dist) * k;
+      // Right-hand lateral deflection + deterministic vertical lane bias
+      this.tmpSep.x += ((dx - dz * 0.65) / dist) * k;
+      this.tmpSep.y += ((dy / dist) * 0.8 + climb * 0.65) * k;
+      this.tmpSep.z += ((dz + dx * 0.65) / dist) * k;
     };
     for (const o of this.drones) {
       if (o === d || o.state === 'docked' || o.state === 'docking' || o.state === 'dropping') continue;
+      const oLaden = Boolean(o.sling);
       // Those who wait make way, not those who are called in
       if (o.queued && !d.queued && (d.state === 'returning' || d.state === 'entering')) continue;
-      veer(o.pos.x, o.pos.y, o.pos.z, o.sling || d.sling ? 5 : 4, 7);
+      // Laden drones get right-of-way; empty drones yield upward when there is headroom
+      const priorityMul = dLaden && !oLaden ? 0.35 : !dLaden && oLaden ? 1.35 : 0.9;
+      let climb = 0;
+      if (!dLaden && oLaden) {
+        climb = this.space!.roomAt(this.tmpProbe.set(d.pos.x, d.pos.y + 1.2, d.pos.z)) ? 1 : 0;
+      } else if (dLaden === oLaden && Math.abs(d.pos.y - o.pos.y) < 1.8) {
+        const up = d.id > o.id ? 1 : -1;
+        climb = this.space!.roomAt(this.tmpProbe.set(d.pos.x, d.pos.y + up * 1.0, d.pos.z)) ? up : -up * 0.5;
+      }
+      veer(o.pos.x, o.pos.y, o.pos.z, oLaden || dLaden ? 4.8 : 3.8, 5.2 * priorityMul, climb);
     }
     for (const m of this.movers) {
-      veer(m.x, THREE.MathUtils.clamp(d.pos.y, m.y, m.y + m.h), m.z, DRONE_RADIUS + m.r + 1.6, 9);
+      veer(m.x, THREE.MathUtils.clamp(d.pos.y, m.y, m.y + m.h), m.z, DRONE_RADIUS + m.r + 1.6, 8.5, 0.2);
     }
+    // Cap crowd separation so 3+ neighbors cannot blow a drone backwards out of a corridor
+    const maxSep = dLaden ? 4.2 : 6.5;
+    if (this.tmpSep.lengthSq() > maxSep * maxSep) this.tmpSep.setLength(maxSep);
   }
 
   /** Leaves a body it cannot get to for a while */
@@ -813,6 +891,10 @@ export class CleanupDroneSwarm {
             claimedIds.add(picked.id);
             d.pos.copy(d.homeHatch.dockPoint);
             d.pos.y = this.berthY(d.homeHatch);
+            d.progressPos.copy(d.pos);
+            d.stuck = 0;
+            d.recover = 0;
+            d.reroute = false;
             d.vel.set(0, 0, 0);
             d.yaw = Math.atan2(d.homeHatch.normal.x, d.homeHatch.normal.z);
             d.visible = true;
@@ -829,11 +911,12 @@ export class CleanupDroneSwarm {
       anyWorking = true;
       d.visible = true;
       d.clock += dt;
-      d.queued = false;
+      const wasQueued = d.queued;
       const { x: fromX, y: fromY, z: fromZ } = d.pos;
       const weightMul = target && d.sling ? getCarryWeightFactor(target.species) : 1.0;
       const load: FlightLoad = target && d.sling ? getCarryLoad(target.species) : 'none';
       this.keepDistance(d);
+      d.queued = false;
 
       let targetClawOpen = 0.36;
       let targetBeamOpacity = 0.0;
@@ -893,6 +976,10 @@ export class CleanupDroneSwarm {
               d.state = 'grappling';
               d.clock = 0;
             } else d.goal.set(0, -Infinity, 0);
+          } else if (d.stuck > 4.2 && !wasQueued) {
+            // Abandon jammed seek target briefly so the tunnel clears instead of deadlocking
+            this.giveUp(d, target, 4);
+            d.goal.set(0, -Infinity, 0);
           }
         }
       } else if (d.state === 'grappling') {
@@ -965,7 +1052,9 @@ export class CleanupDroneSwarm {
           this.tmpDir.addScaledVector(h.normal, Math.max(0, 1.5 - this.tmpDir.dot(h.normal)));
           this.tmpDir.normalize().multiplyScalar(near < back ? Math.min(3, (back - near) * 2) : 0).add(this.tmpSep);
           this.steer(d, dt, this.tmpDir, 4);
-          d.routed = false;
+          d.reroute = true;
+          d.stuck = 0;
+          d.progressPos.copy(d.pos);
         } else {
           if (!this.planRoute(d, load)) {
             // No way to this doorway from here: try the next one
@@ -974,14 +1063,25 @@ export class CleanupDroneSwarm {
             this.setGoal(d, this.tmpSpot.copy(d.targetHatch.exitPoint).setY(d.targetHatch.exitPoint.y + DOOR_LIFT));
           }
           if (d.strain > 1.5) {
-            // Caught on something: circles round, pulling from every side until it comes loose
+            // Caught on something: lift gently into open headroom and coax free without hogging the search slot
             d.snagged += dt;
-            const a = d.clock * 1.7 + d.hoverPhase;
-            this.steer(d, dt, this.tmpDir.set(Math.cos(a) * 3, 1.6, Math.sin(a) * 3), 4);
-            d.routed = false;
+            const a = d.clock * 1.9 + d.hoverPhase;
+            const lift = this.space!.roomAt(this.tmpProbe.set(d.pos.x, d.pos.y + 1.0, d.pos.z)) ? 1.8 : 0.2;
+            this.steer(d, dt, this.tmpDir.set(Math.cos(a) * 1.8, lift, Math.sin(a) * 1.8), 4);
+            d.reroute = true;
           } else if (this.followRoute(d, dt, 10.6 * weightMul, load) < 0.8 && clear) {
             d.state = 'entering';
             d.clock = 0;
+          } else if (d.stuck > 5.0 && d.sling) {
+            d.snagged += dt * 1.5;
+            if (this.hatches.length > 1) {
+              const i = this.hatches.indexOf(h);
+              d.targetHatch = this.hatches[(i + 1) % this.hatches.length];
+              this.setGoal(d, this.tmpSpot.copy(d.targetHatch.exitPoint).setY(d.targetHatch.exitPoint.y + DOOR_LIFT));
+            } else {
+              d.stuck = 0;
+              d.reroute = true;
+            }
           }
         }
       } else if (d.state === 'entering') {

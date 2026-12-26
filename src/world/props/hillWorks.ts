@@ -218,12 +218,19 @@ const gateBoard = printsBy((words: string) =>
   }));
 
 /** Posts, lintel and a roof of its own over a great door `w` wide and `h` high; its foot in the middle, the front towards -Z */
-export const gateFrame = prop((m, w: number, h: number, words: string = '', posts: boolean = true) => {
+export const gateFrame = prop((m, w: number, h: number, words: string = '', posts: boolean = true, leftDrop: number = 0.6, rightDrop: number = 0.6) => {
   const px = w / 2 + 0.62;
   const paint = lacquer(RED, 0.65);
   const top = h + 0.25;
   if (posts) for (const s of [-1, 1]) {
-    m.box(1.3, 0.7, 1.5, STONE_DARK, { at: [s * px, -0.2, 0], bevel: 0.06 }).box(1.06, 0.36, 1.26, STONE, { at: [s * px, 0.5, 0], bevel: 0.05 });
+    const drop = Math.max(0.4, s < 0 ? leftDrop : rightDrop);
+    // Masonry pier extends solidly down into the retaining wall or lower terrace beneath the post
+    m.box(1.36, drop + 0.5, 1.56, STONE_DARK, { at: [s * px, -drop, 0], bevel: 0.06 });
+    m.box(1.62, Math.min(0.6, drop + 0.3), 1.82, STONE_DARK, { at: [s * px, -drop, 0], bevel: 0.07 });
+    for (let cy = -drop + 2.2; cy < -0.35; cy += 2.2) {
+      m.box(1.48, 0.22, 1.68, STONE, { at: [s * px, cy, 0], bevel: 0.04 });
+    }
+    m.box(1.06, 0.36, 1.26, STONE, { at: [s * px, 0.5, 0], bevel: 0.05 });
     m.box(0.8, h - 0.6, 0.9, paint, { at: [s * px, 0.86, 0], bevel: 0.07 });
     for (const y of [1.3, h * 0.55, h - 0.5]) m.box(0.9, 0.16, 1, OLD_BRASS, { at: [s * px, y, 0], bevel: 0.03 });
     m.solid(1.1, h + 0.6, 1.2, [s * px, 0, 0]);

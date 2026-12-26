@@ -320,6 +320,87 @@ const RECIPES = {
       },
     }),
 
+  // Dark-matter graviton launcher: rail crack and void chamber thump, reverse-envelope vacuum draw, shimmering void ring
+  singularity: (sr: number, rng: Rng): Take => {
+    const t = track(sr, rng, 1.45);
+    const size = between(rng, 0.94, 1.06);
+
+    // 1. Immediate magnetic rail crack and coil arcs (overloaded alone so the tail stays clean)
+    for (let i = 0; i < 4; i++) spark(t, i * 0.0014, between(rng, 0.72, 1.08));
+    sonicCrack(t, 0.001, 0.00038, 2.2);
+    sonicCrack(t, 0.0038 + between(rng, 0.0006, 0.0016), 0.00042, 1.15);
+    blastWave(t, 0, 0.00058 * size, 1.35);
+    // Shallow negative pressure dip right behind the rail crack hints at inward pull
+    blastWave(t, 0.0022, 0.0019 * size, -0.95);
+    burst(t, { lo: 3400, hi: 15000, decay: 0.009 * size, level: 1.45 });
+    burst(t, { lo: 900, hi: 3200, decay: 0.022 * size, level: 0.9 });
+    burst(t, { lo: 130, hi: 420, decay: 0.068 * size, level: 1.0 });
+    burst(t, { lo: 36, hi: 130, decay: 0.135 * size, level: 1.35 });
+    overload(t.d, 2.6);
+    biquad(t.d, sr, 'lp', 14200);
+
+    // 2. Reverse-envelope vacuum draw that peaks at the iris snap (no falling oscillators)
+    const drawStart = Math.floor(0.01 * sr);
+    const drawDur = 0.215 * size;
+    const drawN = Math.floor(drawDur * sr);
+    const closeN = Math.floor(0.015 * sr);
+    const totalDraw = drawN + closeN;
+    const drawLow = noiseBand(totalDraw, sr, rng, 58, 320, 2);
+    const drawMid = noiseBand(totalDraw, sr, rng, 420, 2200, 2);
+    const drawAir = noiseBand(totalDraw, sr, rng, 1800, 7400, 2);
+    for (let i = 0; i < totalDraw && drawStart + i < t.d.length; i++) {
+      let env: number;
+      let u: number;
+      if (i < drawN) {
+        u = i / drawN;
+        env = Math.pow(u, 2.35);
+      } else {
+        u = 1;
+        env = 1 - (i - drawN) / closeN;
+      }
+      const wLow = 0.14 * (1 - u * 0.35);
+      const wMid = 0.13 * (0.35 + u * 0.65);
+      const wAir = 0.15 * u * u;
+      t.d[drawStart + i] += (drawLow[i] * wLow + drawMid[i] * wMid + drawAir[i] * wAir) * env;
+    }
+    const snapAt = 0.01 + drawDur;
+    spark(t, snapAt, 0.11);
+    clack(t, snapAt, 0.075, 1.05);
+
+    // 3. Dark-alloy chamber thrum and fluttering sub-resonance
+    const flutterLen = Math.min(t.d.length - Math.floor(0.008 * sr), Math.floor(1.0 * sr));
+    const subBed = noiseBand(flutterLen, sr, rng, 42, 128, 2);
+    const wobble = noiseBand(flutterLen, sr, rng, 0, 21, 2);
+    const fStart = Math.floor(0.008 * sr);
+    const riseN = 0.045 * sr;
+    const decayK = Math.exp(-1 / (0.34 * sr));
+    let subEnv = 0.28;
+    for (let i = 0; i < flutterLen && fStart + i < t.d.length; i++) {
+      const m = Math.max(0.25, 1 + wobble[i] * 0.35);
+      t.d[fStart + i] += subBed[i] * subEnv * m * Math.min(1, i / riseN);
+      if (i >= riseN) subEnv *= decayK;
+    }
+    struck(t, { at: 0.004, lo: 68 * size, hi: 265 * size, modes: 14, decay: 0.52, level: 0.26 });
+    struck(t, { at: 0.006, lo: 270 * size, hi: 980 * size, modes: 10, decay: 0.38, level: 0.11 });
+
+    // 4. Shimmering harmonic void ring (amplitude-modulated high modes, never a flat bell)
+    const ring = track(sr, rng, 1.35);
+    struck(ring, { at: 0, lo: 1380 * size, hi: 5400 * size, modes: 14, decay: 0.62, level: 0.11 });
+    const shimmer = noiseBand(ring.d.length, sr, rng, 0, 17, 2);
+    const rStart = Math.floor(0.015 * sr);
+    for (let i = 0; i < ring.d.length && rStart + i < t.d.length; i++) {
+      const trem = Math.max(0.2, 0.72 + shimmer[i] * 0.34);
+      t.d[rStart + i] += ring.d[i] * trem;
+    }
+
+    // 5. Heavy containment breech reset and brief coolant purge
+    clack(t, 0.52, 0.12, 1.85);
+    hiss(t, { at: 0.53, lo: 2200, hi: 11500, attack: 0.015, hold: 0.06, decay: 0.14, level: 0.085 });
+    clack(t, 0.73, 0.1, 1.6);
+
+    return finish(squash(inRoom(t.d, sr, rng, 2.45, { level: 0.14, rt: 2.1, gap: 0.016, slaps: 8 })), sr);
+  },
+
   sentry_1: (sr: number, rng: Rng): Take => sentryRound(sr, rng, 1),
   sentry_3: (sr: number, rng: Rng): Take => sentryRound(sr, rng, 3),
   sentry_6: (sr: number, rng: Rng): Take => sentryRound(sr, rng, 6),

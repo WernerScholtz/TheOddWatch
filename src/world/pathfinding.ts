@@ -23,6 +23,8 @@ import {
   getWingForTile,
 } from '../game/shipLayout';
 import { SwarmFlowField, type SwarmFlowProblem } from './swarmFlow';
+import { ledges } from './stage/ledges';
+import { BREAK, NORTH_AQUEDUCT, SOUTH_AQUEDUCT } from '../game/maps/hill';
 
 /** `SHORTEST`, or the name of one of the map's lanes (`MapLane` in `sectors.ts`) */
 export type RoutePreference = string;
@@ -103,6 +105,120 @@ export interface Climb {
   reach: number;
   /** How far below its top his boots may be and still come out on it */
   lift: number;
+}
+
+/** Fallen dead alien body that forms a walkable/jumpable mound */
+export interface CorpseMound {
+  x: number;
+  z: number;
+  radius: number;
+  deckY: number;
+  topY: number;
+}
+
+/** Solid railing or parapet along a drop-off, stair, or pit rim (matches drawn geometry) */
+export interface RailSegment {
+  ax: number;
+  az: number;
+  ay: number;
+  bx: number;
+  bz: number;
+  by: number;
+  /** Unit normal pointing inward onto the safe walkable deck */
+  inX: number;
+  inZ: number;
+  halfThick: number;
+  topHeight: number;
+}
+
+/** Maps whose dressing turns off sectorArchitecture's built-in pit railings (`pits.rails: false`) */
+const NO_PIT_RAIL_MAPS = new Set([
+  'hill',
+  'lowtide',
+  'cradle',
+  'clover',
+  'islands',
+  'gullet',
+  'hydroponics',
+  'horseshoe',
+]);
+
+/** Dome parameters for fallen enemy corpses */
+const CORPSE_SKIRT = 1.18;
+const CORPSE_CROWN = 0.34;
+const CORPSE_TIP = 0.55;
+/** Max rise/run slope a player can simply walk up on a tall corpse pile without jumping */
+const CORPSE_WALK_SLOPE = 1.25;
+
+/** Exact rounded dome height of one resting corpse at (x, z), or -Infinity outside its footprint */
+function corpseDomeHeight(m: CorpseMound, x: number, z: number): number {
+  const outer = m.radius * CORPSE_SKIRT;
+  const dx = x - m.x;
+  const dz = z - m.z;
+  if (Math.abs(dx) > outer || Math.abs(dz) > outer) return -Infinity;
+  const d = Math.hypot(dx, dz);
+  if (d >= outer) return -Infinity;
+  const flat = outer * CORPSE_CROWN;
+  if (d <= flat) return m.topY;
+  const u = (outer - d) / (outer - flat);
+  const p = u * u * (3 - 2 * u);
+  return m.deckY + (m.topY - m.deckY) * p;
+}
+
+/** Builds solid parapet/rail collision segments matching `src/world/dressing/hill.ts` */
+export function buildHillRailings(terrain: SectorTerrain, sector: Pick<SectorDef, 'cols' | 'rows' | 'tileSize'>): RailSegment[] {
+  const open: Array<[[number, number], number]> = [
+    [BREAK[0], 3.2],
+    [BREAK[1], 3.2],
+    [NORTH_AQUEDUCT[NORTH_AQUEDUCT.length - 1], 2.4],
+    [SOUTH_AQUEDUCT[SOUTH_AQUEDUCT.length - 1], 2.4],
+  ];
+  const halfC = (sector.cols - 1) * 0.5;
+  const halfR = (sector.rows - 1) * 0.5;
+  const out: RailSegment[] = [];
+  for (const l of ledges(terrain, 3, 1.1)) {
+    const tc = l.x / sector.tileSize + halfC;
+    const tr = l.z / sector.tileSize + halfR;
+    if (open.some(([p, r]) => Math.hypot(p[0] - tc, p[1] - tr) < r && Math.abs(l.rise) < 0.5)) continue;
+    const cx = l.x - l.nx * 0.24;
+    const cz = l.z - l.nz * 0.24;
+    const hx = l.nz * (l.w * 0.5);
+    const hz = -l.nx * (l.w * 0.5);
+    out.push({
+      ax: cx + hx,
+      az: cz + hz,
+      ay: l.y - l.rise * 0.5,
+      bx: cx - hx,
+      bz: cz - hz,
+      by: l.y + l.rise * 0.5,
+      inX: -l.nx,
+      inZ: -l.nz,
+      halfThick: 0.22,
+      topHeight: 1.2,
+    });
+  }
+  return out;
+}
+
+/** Builds solid pit-railing segments matching `sectorArchitecture.ts` (rails at -0.16m, top +1.07m) */
+function buildPitRailings(terrain: SectorTerrain): RailSegment[] {
+  const out: RailSegment[] = [];
+  for (const f of terrain.faces) {
+    if (f.kind !== 'pit') continue;
+    out.push({
+      ax: f.x0 - f.nx * 0.16,
+      az: f.z0 - f.nz * 0.16,
+      ay: f.t0,
+      bx: f.x1 - f.nx * 0.16,
+      bz: f.z1 - f.nz * 0.16,
+      by: f.t1,
+      inX: -f.nx,
+      inZ: -f.nz,
+      halfThick: 0.08,
+      topHeight: 1.1,
+    });
+  }
+  return out;
 }
 
 /** Half the width of the deck cap on a barricade, and how far past its edge the middle of a body may be */
@@ -393,7 +509,7 @@ const CONTESTED_METRES = 60;
 /** Metres of walk a leap may save beyond its own length */
 const MAX_LEAP_GAIN = 25;
 /** Cells an alien may have been shoved off the open floor and still walk back by itself */
-const SHOVED_CELLS = 3;
+const SHOVED_CELLS = 6;
 const DIRS: Array<[number, number, number]> = [
   [1, 0, 1],
   [-1, 0, 1],
@@ -508,6 +624,10 @@ export class DungeonPathfinder {
   private terrain: SectorTerrain | null = null;
   /** Themed set pieces standing on the deck */
   private staticProps: Array<{ x: number; z: number; radius: number }> = [];
+  /** Resting dead enemies that form walkable/jumpable corpse mounds */
+  private corpseMounds: CorpseMound[] = [];
+  /** Solid railings and parapets (pit rails and Lantern Hill stair/terrace parapets) */
+  private railings: RailSegment[] = [];
 
   private clearance = new Float32Array(NAV_COUNT);
   private safeX = new Float32Array(NAV_COUNT);
@@ -665,12 +785,38 @@ export class DungeonPathfinder {
     if (ahead?.done) this.takeFloor(ahead.nav);
     else this.rebuildStaticNav();
     this.paintLanes(sector);
+    this.rebuildRailings(sector);
     this.forgetFights();
+  }
+
+  /** Replaces the active solid railing/parapet list (used by Lantern Hill across siege acts) */
+  public setRailings(rails: RailSegment[]): void {
+    this.railings = rails;
+  }
+
+  /** Replaces the resting corpse mounds considered by `propCarry` and player collision */
+  public syncCorpseMounds(mounds: CorpseMound[]): void {
+    this.corpseMounds = mounds;
+  }
+
+  private rebuildRailings(sector: SectorDef): void {
+    if (!this.terrain) {
+      this.railings = [];
+      return;
+    }
+    if (sector.mapId === 'hill') {
+      this.railings = buildHillRailings(this.terrain, sector);
+    } else if (!NO_PIT_RAIL_MAPS.has(sector.mapId)) {
+      this.railings = buildPitRailings(this.terrain);
+    } else {
+      this.railings = [];
+    }
   }
 
   /** Nobody has died here, and nothing has been built: the floor itself stays as it was worked out */
   public forgetFights(): void {
     this.obstacles = [];
+    this.corpseMounds = [];
     this.threatSources = [];
     this.threatField.fill(0);
     this.deathHeat.fill(0);
@@ -798,6 +944,8 @@ export class DungeonPathfinder {
     this.rebuildStaticNav();
 
     this.obstacles = [];
+    this.corpseMounds = [];
+    this.railings = [];
     this.threatSources = [];
     this.threatField.fill(0);
     this.deathHeat.fill(0);
@@ -1423,10 +1571,12 @@ export class DungeonPathfinder {
     const own = this.flowFor(walker, route);
     own.usedAt = this.pumps;
     if (own.field.ready && !own.field.dirty) return own;
-    const lent = this.flowFor(walker === 'air' ? 'air' : 'small', SHORTEST);
-    lent.usedAt = this.pumps;
-    if (lent.field.ready && !lent.field.dirty) return lent;
-    return own.field.ready ? own : lent.field.ready ? lent : null;
+    if (route !== SHORTEST) {
+      const shortest = this.flowFor(walker, SHORTEST);
+      shortest.usedAt = this.pumps;
+      if (shortest.field.ready && !shortest.field.dirty) return shortest;
+    }
+    return null;
   }
 
   /**
@@ -1771,6 +1921,14 @@ export class DungeonPathfinder {
     return this.allSealed(this.distanceToCore(tier));
   }
 
+  /** True when an alien at `(x, z)` has no open route to the core for its size (and cannot back out onto open floor). */
+  public isRouteSealedAt(x: number, z: number, alienRadius: number): boolean {
+    const tier = getAlienSizeTier(alienRadius);
+    const cur = this.footing(x, z);
+    if (this.distanceToCore(tier)[cur] < UNREACHED) return false;
+    return this.wayBack(cur, tier, getAlienPhysicalRadius(alienRadius)) === null;
+  }
+
   public testPlacementSealsPaths(candidate: ObstacleInstance): { sealsAll: boolean; sealsLarge: boolean } {
     this.scratchClearance.set(this.clearance);
     this.stampObstacle(candidate, this.scratchClearance, false);
@@ -1885,6 +2043,17 @@ export class DungeonPathfinder {
     return { dx: (cx - x) / d, dz: (cz - z) / d };
   }
 
+  private minTowerDist(x: number, z: number, y: number): number {
+    let minD = INF;
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const obs = this.obstacles[i];
+      if (Math.abs(obs.x - x) > 6 || Math.abs(obs.z - z) > 6 || Math.abs(this.obstacleY[i] - y) > DECK_SPLIT) continue;
+      const d = signedDistToFootprint(x, z, obs.x, obs.z, obs.yaw, getTowerFootprintSpec(obs.type));
+      if (d < minD) minD = d;
+    }
+    return minD;
+  }
+
   /**
    * For an alien in a spot where it does not fit (against a wall, a ledge or a tower): the nearest cell from
    * which it can walk on, and the first step there. Null if a tower or a wall is in between.
@@ -1896,8 +2065,9 @@ export class DungeonPathfinder {
     // Every link of a cell whose middle is this close to a wall is cut. Whoever stands there anyway may leave it
     const atWallFoot = walker !== 'air' && this.towerGap[cur] >= bodyRadius;
     const seen = new Set([cur]);
+    let visited = 1;
     let ring: Array<{ idx: number; step: number }> = [{ idx: cur, step: -1 }];
-    for (let depth = 0; depth < SHOVED_CELLS && ring.length > 0; depth++) {
+    for (let depth = 0; depth < SHOVED_CELLS && ring.length > 0 && visited < 96; depth++) {
       const further: typeof ring = [];
       let best: { step: number; cell: number } | null = null;
       for (const from of ring) {
@@ -1908,14 +2078,40 @@ export class DungeonPathfinder {
           const r2 = r + DIRS[k][1];
           if (c2 < 0 || c2 >= nCols || r2 < 0 || r2 >= this.navRows) continue;
           const idx = r2 * nCols + c2;
-          if (cuts[from.idx] & (1 << k) && !(from.step < 0 && atWallFoot && Math.abs(this.cellY[idx] - this.cellY[cur]) < 0.9 && this.towerGap[idx] >= bodyRadius)) continue;
           if (seen.has(idx) || blocked[idx] || (walker !== 'air' && this.towerOwner[idx] >= 0)) continue;
+          if (cuts[from.idx] & (1 << k)) {
+            if (walker === 'air' || (this.cutLinks[from.idx] & (1 << k)) !== 0) continue;
+            if (Math.abs(this.cellY[idx] - this.cellY[cur]) >= 0.9) continue;
+            const leavingWall = from.step < 0 && atWallFoot && this.towerGap[idx] >= bodyRadius;
+            if (!leavingWall) {
+              const midX = (this.safeX[from.idx] + this.safeX[idx]) * 0.5;
+              const midZ = (this.safeZ[from.idx] + this.safeZ[idx]) * 0.5;
+              const midGap = this.minTowerDist(midX, midZ, this.cellY[cur]);
+              const wider =
+                this.towerGap[idx] >= bodyRadius &&
+                (midGap >= bodyRadius ||
+                  (this.towerGap[from.idx] >= bodyRadius * 0.65 && midGap > this.towerGap[from.idx] + 0.05));
+              // Never sneak through a tight gap between two barricades onto the open side
+              const backingAway =
+                toCore[idx] >= UNREACHED &&
+                this.towerGap[from.idx] >= bodyRadius * 0.5 &&
+                this.towerGap[idx] > this.towerGap[from.idx] + 0.05 &&
+                midGap >= Math.min(bodyRadius, this.towerGap[from.idx]);
+              if (!wider && !backingAway) continue;
+            }
+          }
           seen.add(idx);
+          visited++;
           const step = from.step < 0 ? idx : from.step;
           if (toCore[idx] < UNREACHED) {
             if (!best || toCore[idx] < toCore[best.cell]) best = { step, cell: idx };
-          } else if (walker === 'air' || (this.towerGap[idx] >= bodyRadius && this.staticClearance[idx] >= Math.min(bodyRadius * 0.4, this.staticClearance[from.idx]))) {
-            // Never squeezes past a tower on the way, but away from a wall it may always go
+          } else if (
+            walker === 'air' ||
+            ((this.towerGap[idx] >= bodyRadius ||
+              (this.towerGap[from.idx] >= bodyRadius * 0.5 && this.towerGap[idx] > this.towerGap[from.idx] + 0.05)) &&
+              this.staticClearance[idx] >= Math.min(bodyRadius * 0.4, this.staticClearance[from.idx]))
+          ) {
+            // Never squeezes past a tower on the way, but away from a wall or barricade face it may always go
             further.push({ idx, step });
           }
         }
@@ -2183,14 +2379,135 @@ export class DungeonPathfinder {
     return 0;
   }
 
-  /** How high whoever is played is carried here by what stands on the deck: props, roots, barricades. -Infinity on bare deck. */
+  /** How high whoever is played is carried here by what stands on the deck: props, roots, barricades, corpses. -Infinity on bare deck. */
   public propCarry(x: number, z: number, footRadius: number, playerY: number, climb?: Climb): number {
     if (!this.terrain) return -Infinity;
     return Math.max(
       this.terrain.propTop(x, z, footRadius * 0.7, playerY + MAX_STEP_UP),
       this.terrain.mounds?.carryAt(x, z, playerY + MOUND_STEP) ?? -Infinity,
+      this.corpseCarry(x, z, footRadius, playerY, climb),
       climb ? this.barricadeUnder(x, z, CAP_LEAN, playerY + climb.lift, climb.reach) : -Infinity
     );
+  }
+
+  /** Highest walkable corpse mound surface directly at (x, z) no higher than `maxY`, or -Infinity */
+  public corpseTopAt(x: number, z: number, maxY: number): number {
+    const mounds = this.corpseMounds;
+    let best = -Infinity;
+    for (let i = 0; i < mounds.length; i++) {
+      const m = mounds[i];
+      if (m.topY <= m.deckY + 0.01) continue;
+      const h = corpseDomeHeight(m, x, z);
+      if (h <= maxY && h > best) best = h;
+    }
+    return best;
+  }
+
+  /** Surface normal of the corpse mound carrying a boot at (x, z), tilted no steeper than `CORPSE_TIP` */
+  public corpseNormalAt(x: number, z: number, maxY: number): [number, number, number] {
+    const e = 0.13;
+    const base = this.terrain ? this.terrain.heightAt(x, z) : 0;
+    const c = this.corpseTopAt(x, z, maxY);
+    const fallback = c > -1e8 ? c : base;
+    const at = (px: number, pz: number): number => {
+      const h = this.corpseTopAt(px, pz, maxY);
+      return h > -1e8 ? h : fallback;
+    };
+    let sx = (at(x - e, z) - at(x + e, z)) / (2 * e);
+    let sz = (at(x, z - e) - at(x, z + e)) / (2 * e);
+    const steep = Math.hypot(sx, sz);
+    if (steep > CORPSE_TIP) {
+      sx *= CORPSE_TIP / steep;
+      sz *= CORPSE_TIP / steep;
+    }
+    const l = Math.hypot(sx, 1, sz);
+    return [sx / l, 1 / l, sz / l];
+  }
+
+  /** Carry height across the player's foot footprint over resting dead alien corpses */
+  public corpseCarry(x: number, z: number, footRadius: number, playerY: number, climb?: Climb): number {
+    if (this.corpseMounds.length === 0) return -Infinity;
+    const step = climb && climb.lift < 0.3 ? 0.32 : MOUND_STEP;
+    const maxY = playerY + step;
+    let best = this.corpseTopAt(x, z, maxY);
+    const r = footRadius * 0.7;
+    for (let k = 0; k < 8; k++) {
+      const n = k < 4 ? 1 : Math.SQRT1_2;
+      const h = this.corpseTopAt(x + DIRS[k][0] * r * n, z + DIRS[k][1] * r * n, maxY);
+      if (h > best) best = h;
+    }
+    return best;
+  }
+
+  /** Keeps the player out of the interior of steep corpse stacks while still letting them jump up and stand on top */
+  private pushOutOfCorpses(x: number, z: number, radius: number, playerY: number): [number, number] {
+    const mounds = this.corpseMounds;
+    if (mounds.length === 0) return [x, z];
+    const maxY = playerY + MAX_STEP_UP;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < mounds.length; i++) {
+        const m = mounds[i];
+        // Ignore gentle/steppable corpses, corpses already cleared by a jump, and corpses on other decks
+        if (m.topY <= maxY || m.deckY > playerY + 1.2 || m.topY <= playerY - 0.1) continue;
+        const h = m.topY - m.deckY;
+        const outer = m.radius * CORPSE_SKIRT;
+        const flat = outer * CORPSE_CROWN;
+        const skirt = Math.max(0.05, outer - flat);
+        if (h / skirt <= CORPSE_WALK_SLOPE) continue;
+        const blockR = outer * 0.78;
+        const min = blockR + radius;
+        const dx = x - m.x;
+        const dz = z - m.z;
+        if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
+        const d = Math.hypot(dx, dz);
+        if (d >= min) continue;
+        if (d < 1e-4) {
+          x += min;
+        } else {
+          x = m.x + (dx / d) * min;
+          z = m.z + (dz / d) * min;
+        }
+      }
+    }
+    return [x, z];
+  }
+
+  /** Pushes the player out of solid railings and parapets up to their top height (still jumpable over) */
+  private pushOutOfRailings(x: number, z: number, circleR: number, playerY: number): [number, number] {
+    const rails = this.railings;
+    if (rails.length === 0) return [x, z];
+    const bodyTop = playerY + 1.8;
+    for (let i = 0; i < rails.length; i++) {
+      const rl = rails[i];
+      const min = rl.halfThick + circleR;
+      const minX = (rl.ax < rl.bx ? rl.ax : rl.bx) - min;
+      const maxX = (rl.ax > rl.bx ? rl.ax : rl.bx) + min;
+      if (x < minX || x > maxX) continue;
+      const minZ = (rl.az < rl.bz ? rl.az : rl.bz) - min;
+      const maxZ = (rl.az > rl.bz ? rl.az : rl.bz) + min;
+      if (z < minZ || z > maxZ) continue;
+      const ex = rl.bx - rl.ax;
+      const ez = rl.bz - rl.az;
+      const lenSq = ex * ex + ez * ez;
+      const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((x - rl.ax) * ex + (z - rl.az) * ez) / lenSq)) : 0;
+      const ry = rl.ay + (rl.by - rl.ay) * t;
+      // Clear above the top of the rail or underneath a high parapet
+      if (playerY >= ry + rl.topHeight - 0.08 || bodyTop <= ry - 0.1) continue;
+      const px = rl.ax + ex * t;
+      const pz = rl.az + ez * t;
+      const dx = x - px;
+      const dz = z - pz;
+      const d = Math.hypot(dx, dz);
+      if (d >= min) continue;
+      if (d > 1e-4) {
+        x = px + (dx / d) * min;
+        z = pz + (dz / d) * min;
+      } else {
+        x = px + rl.inX * min;
+        z = pz + rl.inZ * min;
+      }
+    }
+    return [x, z];
   }
 
   /** Top of the highest barricade under a foot of this size that is no higher than `y` and within `reach`, or -Infinity */
@@ -2221,9 +2538,10 @@ export class DungeonPathfinder {
     playerY = 0,
     allowConduitClear = false,
     conduitFootR = 0.44,
-    climb?: Climb
+    climb?: Climb,
+    allowPit = false
   ): { x: number; z: number } {
-    if (this.terrain) return this.resolvePlayerOnTerrain(this.terrain, x, z, circleR, props, playerY, climb);
+    if (this.terrain) return this.resolvePlayerOnTerrain(this.terrain, x, z, circleR, props, playerY, climb, allowPit);
     let rx = x;
     let rz = z;
     const halfTile = this.tileSize * 0.5;
@@ -2317,10 +2635,11 @@ export class DungeonPathfinder {
     return { x: rx, z: rz };
   }
 
-  /** Too high to step onto from `playerY`, or a pit */
-  public blocksPlayer(x: number, z: number, playerY: number): boolean {
+  /** Too high to step onto from `playerY`, or a pit (unless airborne and jumping over it) */
+  public blocksPlayer(x: number, z: number, playerY: number, allowPit = false): boolean {
     if (!this.terrain) return false;
-    return this.terrain.kindAt(x, z) === 'pit' || this.terrain.heightAt(x, z) > playerY + MAX_STEP_UP;
+    if (this.terrain.kindAt(x, z) === 'pit') return !allowPit;
+    return this.terrain.heightAt(x, z) > playerY + MAX_STEP_UP;
   }
 
   private resolvePlayerOnTerrain(
@@ -2330,7 +2649,8 @@ export class DungeonPathfinder {
     circleR: number,
     props: Array<{ shape: 'circle' | 'obb'; x: number; z: number; halfW: number; halfD: number; radius: number }>,
     playerY: number,
-    climb?: Climb
+    climb?: Climb,
+    allowPit = false
   ): { x: number; z: number } {
     let rx = x;
     let rz = z;
@@ -2338,7 +2658,7 @@ export class DungeonPathfinder {
       if (dist >= radius) return;
       // Look just past the edge: low crates and drops do not stop PATCH, walls and pits do
       const probe = dist < 0 ? 0 : dist + 0.2;
-      if (!this.blocksPlayer(rx - away[0] * probe, rz - away[1] * probe, playerY)) return;
+      if (!this.blocksPlayer(rx - away[0] * probe, rz - away[1] * probe, playerY, allowPit)) return;
       rx += away[0] * (radius - dist);
       rz += away[1] * (radius - dist);
     };
@@ -2366,6 +2686,8 @@ export class DungeonPathfinder {
       // Props no higher than a step are walked onto, and their tops are floor to anyone who jumps up there
       [rx, rz] = terrain.pushOutOfProps(rx, rz, circleR, playerY + MAX_STEP_UP, playerY + 1.9);
       if (terrain.mounds) [rx, rz] = terrain.mounds.pushOut(rx, rz, circleR, playerY + MOUND_STEP);
+      [rx, rz] = this.pushOutOfCorpses(rx, rz, 0.24, playerY);
+      [rx, rz] = this.pushOutOfRailings(rx, rz, circleR, playerY);
       pushFrom(terrain.wallDistance(rx, rz), terrain.awayFromWall(rx, rz), circleR + 0.3);
       pushFrom(terrain.edgeDistance(rx, rz), terrain.awayFromEdge(rx, rz), circleR + 0.1);
     }

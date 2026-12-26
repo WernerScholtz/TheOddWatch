@@ -217,49 +217,71 @@ export const quayWall = prop((m, w: number, kind: number = 0, seed: number = 0) 
   }
 });
 
-/** One bay of an aqueduct, `l` metres along Z and `w` across: a trough of stone on an arch, walked on at y = 0; `pier` metres of leg under its near end */
-export const aqueductBay = prop((m, l: number, w: number, pier: number, seed: number = 1) => {
+/**
+ * One bay of an aqueduct viaduct, `l` metres along Z and `w` across: a slim stone deck on airy segmental arches,
+ * walked on at y = 0, with twin side piers reaching `pierL` and `pierR` metres below the deck at its near end.
+ */
+export const aqueductBay = prop((m, l: number, w: number, pierL: number, pierR: number = pierL, seed: number = 1) => {
   const rnd = dice(seed);
-  // Crown of the arch, both faces and the soffit
-  const rise = Math.min(3.4, pier * 0.5);
-  const half = l / 2 - 0.9;
-  const deckLow = -1.1;
-  const arch: V2[] = [[-l / 2, deckLow], [l / 2, deckLow], [l / 2, deckLow - rise - 1]];
-  arch.push([half, deckLow - rise - 1]);
+  const minPier = Math.min(pierL, pierR);
+  // Shallow graceful segmental arch keeping generous headroom underneath (crown 0.55 m below deck, springer 1.65 m below)
+  const deckLow = -0.45;
+  const rise = Math.min(1.15, Math.max(0.75, minPier * 0.22));
+  const springY = deckLow - rise - 0.12;
+  const half = Math.max(1.6, l / 2 - 0.85);
+  const arch: V2[] = [[-l / 2, deckLow], [l / 2, deckLow], [l / 2, springY]];
+  arch.push([half, springY]);
   for (let i = 0; i <= 12; i++) {
     const a = (i / 12) * Math.PI;
-    arch.push([Math.cos(a) * half, deckLow - rise - 0.9 + Math.sin(a) * rise + 0.3]);
+    arch.push([Math.cos(a) * half, springY + Math.sin(a) * rise]);
   }
-  arch.push([-half, deckLow - rise - 1], [-l / 2, deckLow - rise - 1]);
+  arch.push([-half, springY], [-l / 2, springY]);
   for (const s of [-1, 1]) {
-    m.plate(arch, 0.5, STONE_PALE, { at: [s * (w / 2 - 0.25) - 0.25, 0, 0], rot: [0, 90, 0], bevel: 0.05 });
-    m.box(0.3, 0.42, l, STONE, { at: [s * (w / 2 + 0.05), deckLow - 0.1, 0], bevel: 0.05 });
-    // Voussoirs, a little proud of the face
+    // Spandrel face and side cornice
+    m.plate(arch, 0.55, STONE_PALE, { at: [s * (w / 2 - 0.28) - 0.275, 0, 0], rot: [0, 90, 0], bevel: 0.04 });
+    m.box(0.32, 0.34, l + 0.06, STONE, { at: [s * (w / 2 + 0.04), deckLow - 0.04, 0], bevel: 0.04 });
+    // Low stone bridge parapet along both edges of the deck
+    m.box(0.42, 0.68, l + 0.04, STONE_PALE, { at: [s * (w / 2 - 0.21), 0, 0], bevel: 0.03 });
+    m.box(0.54, 0.14, l + 0.06, STONE, { at: [s * (w / 2 - 0.21), 0.66, 0], bevel: 0.03 });
+    // Voussoirs following the segmental arch
     for (let i = 0; i < 9; i++) {
       const a = ((i + 0.5) / 9) * Math.PI;
-      m.box(0.12, 0.72, 0.62, i % 2 ? STONE : STONE_DARK, { at: [s * (w / 2 + 0.05), deckLow - rise - 0.6 + Math.sin(a) * (rise + 0.32), Math.cos(a) * (half + 0.32)], rot: [90 - a / RAD, 0, 0], mid: true, bevel: 0.03 });
+      m.box(0.12, 0.56, 0.54, i % 2 ? STONE : STONE_DARK, {
+        at: [s * (w / 2 + 0.04), springY + Math.sin(a) * (rise + 0.2), Math.cos(a) * (half + 0.2)],
+        rot: [90 - a / RAD, 0, 0],
+        mid: true,
+        bevel: 0.03,
+      });
     }
   }
+  // Underside vault soffit
   m.surface(1, 12, (u, v) => {
     const a = v * Math.PI;
-    return [(u - 0.5) * (w - 0.4), deckLow - rise - 0.6 + Math.sin(a) * rise, Math.cos(a) * half];
+    return [(u - 0.5) * (w - 0.5), springY + Math.sin(a) * rise, Math.cos(a) * half];
   }, STONE_DARK, { leaf: true });
-  // Pier down into the water, wider at its foot, green where the lake was
-  const y0 = deckLow - rise - 1;
-  const deep = pier + y0;
-  if (deep > 0.4) {
-    m.box(w + 0.1, deep, 1.8, STONE_PALE, { at: [0, -pier, -l / 2], bevel: 0.06 });
-    m.box(w + 0.5, 0.36, 2.2, STONE, { at: [0, y0 - 0.2, -l / 2], bevel: 0.06 });
-    m.box(w + 0.8, Math.min(2.2, deep * 0.4), 2.6, STONE_DARK, { at: [0, -pier, -l / 2], bevel: 0.12 });
-    m.box(w + 0.3, Math.min(5, deep * 0.7), 2, M.stone(0x2e342a, { rough: 0.6 }), { at: [0, -pier, -l / 2], bevel: 0.08 });
+  // Twin side piers at the near end (-l/2), each reaching solidly into the ground beneath it, with a transverse arch between them
+  const pierX = w / 2 - 1.0;
+  for (const [s, depth] of [[-1, pierL], [1, pierR]] as const) {
+    if (depth <= 0.6) continue;
+    const h = Math.max(0.8, depth + springY);
+    m.box(1.9, h + 0.4, 1.7, STONE_PALE, { at: [s * pierX, -depth, -l / 2], bevel: 0.06 });
+    m.box(2.25, 0.34, 2.05, STONE, { at: [s * pierX, springY - 0.18, -l / 2], bevel: 0.05 });
+    m.box(2.35, Math.min(2.0, h * 0.35 + 0.5), 2.15, STONE_DARK, { at: [s * pierX, -depth, -l / 2], bevel: 0.1 });
+    if (depth > 6) m.box(2.05, Math.min(4.5, h * 0.5), 1.85, M.stone(0x2e342a, { rough: 0.6 }), { at: [s * pierX, -depth, -l / 2], bevel: 0.08 });
   }
-  // Something drips from it, and something grows on it
-  for (let i = 0; i < 3; i++) {
+  // Transverse tie beam / arch joining the two side piers high up so the middle stays wide open
+  if (pierL > 0.6 && pierR > 0.6) {
+    m.box(w - 2.2, 0.72, 1.4, STONE, { at: [0, springY - 0.22, -l / 2], bevel: 0.05 });
+  }
+  // Hanging ivy wisps along the side cornices
+  for (let i = 0; i < 2; i++) {
     const s = rnd() < 0.5 ? -1 : 1;
-    const z = (rnd() - 0.5) * l * 0.8;
-    const len = 0.8 + rnd() * 1.6;
-    m.sheet(0.5 + rnd() * 0.6, len, M.leaf(pick([0x2f4a2a, 0x3c5630, 0x284026], rnd())), { at: [s * (w / 2 + 0.2), deckLow - len * 0.5 + 0.2, z], rot: [0, 90, 0] });
+    const z = (rnd() - 0.5) * l * 0.7;
+    const len = 0.7 + rnd() * 1.1;
+    m.sheet(0.45 + rnd() * 0.5, len, M.leaf(pick([0x2f4a2a, 0x3c5630, 0x284026], rnd())), { at: [s * (w / 2 + 0.18), deckLow - len * 0.5 + 0.15, z], rot: [0, 90, 0] });
   }
+  // Solid walkable bridge deck at y = [-0.36, 0] so Patch walks smoothly across in every act without blocking the street below
+  m.solid(w - 0.4, 0.36, l + 0.12, [0, -0.36, 0]);
 });
 
 /**
@@ -315,7 +337,7 @@ export const samples = (): Samples => ({
   'far house': farHouse(5, 2, 2),
   'far house, tall': farHouse(6, 3, 5),
   'tower cap': { width: 13, build: (s) => void s.put(towerCap(4.8), 0, 0, 0, { y: 1.4 }) },
-  aqueduct: { width: 12, build: (s) => void s.put(aqueductBay(8, 5, 9), 0, 0, 60, { y: 9 }).put(aqueductBay(8, 5, 9, 2), 8 * Math.sin(60 * RAD), 8 * Math.cos(60 * RAD), 60, { y: 9 }) },
+  aqueduct: { width: 12, build: (s) => void s.put(aqueductBay(8, 5, 9, 9, 1), 0, 0, 60, { y: 9 }).put(aqueductBay(8, 5, 9, 9, 2), 8 * Math.sin(60 * RAD), 8 * Math.cos(60 * RAD), 60, { y: 9 }) },
   'quay walls': { width: 40, build: (s) => void [0, 1, 2, 3, 4, 5].forEach((k) => s.put(quayWall(6.4, k, 1), (k - 2.5) * 6.4, 0, 0, { y: 3 })) },
   'great lantern': { width: 10, build: (s) => void s.put(greatLantern(false), 0, 0) },
   'great lantern, lit': { width: 10, build: (s) => void s.put(greatLantern(true), 0, 0) },

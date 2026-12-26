@@ -40,11 +40,22 @@ function works(stage: Stage): void {
   for (const g of GATES) {
     const yaw = gateYaw(g);
     const s = stage.spot(...g.at, yaw / RAD);
+    const cy = s.world(0, 0, 0).y;
     [0, 1].forEach((i) => {
       const p = s.world((i ? 1 : -1) * (g.w / 2), 0, 0);
-      stage.puppet(`door_${g.id}_${i}`, gateLeaf(g.w / 2 - 0.02, g.h, i), [p.x, s.world(0, 0, 0).y, p.z], yaw);
+      stage.puppet(`door_${g.id}_${i}`, gateLeaf(g.w / 2 - 0.02, g.h, i), [p.x, cy, p.z], yaw);
     });
-    s.put(gateFrame(g.w, g.h, names[g.id], g.id !== 'lake'), 0, 0);
+    const postDrop = (side: -1 | 1): number => {
+      const p = s.world(side * (g.w / 2 + 0.62), 0, 0);
+      let minH = cy;
+      for (const dx of [-1.0, 0, 1.0]) {
+        for (const dz of [-1.0, 0, 1.0]) {
+          minH = Math.min(minH, stage.terrain.heightAt(p.x + dx, p.z + dz));
+        }
+      }
+      return Math.ceil((Math.max(0, cy - minH) + 0.9) * 2) / 2;
+    };
+    s.put(gateFrame(g.w, g.h, names[g.id], g.id !== 'lake', postDrop(-1), postDrop(1)), 0, 0);
   }
   const [a, b] = BREAK.map((p) => stage.spot(...p).world(0, 0, 0));
   const len = Math.hypot(b.x - a.x, b.z - a.z);
@@ -102,6 +113,21 @@ function roofs(stage: Stage): void {
 
 /** The aqueducts, bay by bay */
 function aqueducts(stage: Stage): void {
+  const W = 12.8;
+  const pierX = W / 2 - 1.0;
+  const sampleDrop = (wx: number, wz: number): number => {
+    let minH = U.y;
+    for (const dx of [-1.1, 0, 1.1]) {
+      for (const dz of [-1.1, 0, 1.1]) {
+        const x = wx + dx;
+        const z = wz + dz;
+        const k = stage.terrain.kindAt(x, z);
+        const h = k === 'pit' ? -6 : stage.terrain.heightAt(x, z);
+        minH = Math.min(minH, h);
+      }
+    }
+    return Math.ceil((Math.max(0, U.y - minH) + 1.4) * 2) / 2;
+  };
   for (const line of [NORTH_AQUEDUCT, SOUTH_AQUEDUCT]) {
     const pts = line.map((p) => stage.spot(...p).world(0, 0, 0));
     const run = [0];
@@ -113,12 +139,17 @@ function aqueducts(stage: Stage): void {
       const u = (s - run[i - 1]) / (run[i] - run[i - 1]);
       return [pts[i - 1].x + (pts[i].x - pts[i - 1].x) * u, pts[i - 1].z + (pts[i].z - pts[i - 1].z) * u];
     };
-    const n = Math.round(total / 8.4);
+    const n = Math.max(4, Math.round(total / 10.6));
     for (let i = 0; i < n; i++) {
       const [a, b] = [at((total * i) / n), at((total * (i + 1)) / n)];
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const foot = i === 0 ? 0 : U.y - (stage.terrain.isWalkable(...a) ? stage.terrain.heightAt(...a) : -6);
-      stage.spotAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.atan2(b[0] - a[0], b[1] - a[1]) / RAD).put(aqueductBay(l + 0.1, 13, Math.max(4.6, foot), i), 0, 0, 0, { abs: U.y, solid: false });
+      const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      const rx = Math.cos(yaw);
+      const rz = -Math.sin(yaw);
+      // Skip piers on the tower platform itself (i === 0), otherwise ground each side pier accurately
+      const pierL = i === 0 ? 0 : sampleDrop(a[0] - rx * pierX, a[1] - rz * pierX);
+      const pierR = i === 0 ? 0 : sampleDrop(a[0] + rx * pierX, a[1] + rz * pierX);
+      stage.spotAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, yaw / RAD).put(aqueductBay(l + 0.14, W, pierL, pierR, i), 0, 0, 0, { abs: U.y, solid: true });
     }
   }
 }
@@ -210,7 +241,7 @@ export const hill: Dressing = {
     // Lines over the streets
     for (let a = 6; a < 360; a += 15) {
       const [p, q] = [rim(V, a, -0.3), rim(U, a + 3, 1.2)].map((k) => stage.spot(...k).world(0, 0, 0));
-      if ([82, 172, 131, 33].some((g) => Math.abs(a - g) < 8)) continue;
+      if ([82, 172, 131, 33, 58, 300].some((g) => Math.abs(a - g) < 11)) continue;
       const len = Math.hypot(p.x - q.x, p.z - q.z);
       stage.spotAt((p.x + q.x) / 2, (p.z + q.z) / 2, -Math.atan2(q.z - p.z, q.x - p.x) / RAD).put(lanternLine(Math.round(len * 2) / 2, 1.5, a % 11, 0.55, 1.35), 0, 0, 0, { abs: V.y + 6.2, solid: false });
     }

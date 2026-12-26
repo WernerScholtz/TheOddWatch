@@ -395,6 +395,8 @@ export class Stage {
   readonly vents: Array<{ x: number; y: number; z: number; nx: number; nz: number }> = [];
   readonly actors: Actor[] = [];
   readonly fixtures: Fixture[] = [];
+  private readonly trapFixtures: Fixture[] = [];
+  private readonly fromModel = new WeakSet<Fixture>();
   readonly obstacles: Obstacle[] = [];
   /** What is walked over instead of through */
   readonly mounds: MoundSource[] = [];
@@ -427,6 +429,7 @@ export class Stage {
   /** Games that are played with loose things */
   readonly games: PlannedGame[] = [];
   private readonly bounds = new WeakMap<Model, { w: number; y0: number; y1: number; z1: number }>();
+  private readonly trapSlices = new WeakMap<Model, Array<{ x0: number; x1: number; y0: number; y1: number; z1: number }>>();
   private stamps = 0;
 
   constructor(
@@ -600,22 +603,133 @@ export class Stage {
       this.bounds.set(model, b);
     }
     const s = opts.scale ?? 1;
+    const [ex, ey, ez] = opts.stretch ?? [1, 1, 1];
     const y = wall.baseY + (opts.y ?? 0);
-    const depth = wall.front + z + b.z1 * s;
+    const depth = wall.front + z + b.z1 * s * ez;
     if (!Number.isFinite(b.y0) || depth < 0.03 || Math.abs(yaw) > 100) return;
-    this.fixtures.push({ x: wall.x + wall.nz * x, z: wall.z - wall.nx * x, nx: wall.nx, nz: wall.nz, halfW: b.w * s, y0: y + b.y0 * s, y1: y + b.y1 * s, depth });
+    const coarse: Fixture = { x: wall.x + wall.nz * x, z: wall.z - wall.nx * x, nx: wall.nx, nz: wall.nz, halfW: b.w * s * ex, y0: y + b.y0 * s * ey, y1: y + b.y1 * s * ey, depth };
+    this.fixtures.push(coarse);
+    this.fromModel.add(coarse);
+
+    // Wall traps ignore foliage (`leaf`) and non-structural glass, and sample only the solid depth at the trap's spot.
+    const solid = model.parts.solid;
+    if (solid.verts === 0 || solid.count < 3) return;
+    if (Math.abs(yaw) > 20) {
+      const rad = yaw * RAD;
+      const ca = Math.cos(rad);
+      const sa = Math.sin(rad);
+      let hw = 0;
+      let y0 = Infinity;
+      let y1 = -Infinity;
+      let z1 = -Infinity;
+      for (let i = 0; i < solid.verts; i++) {
+        const vx = solid.pos[i * 3] * s * ex;
+        const vy = solid.pos[i * 3 + 1] * s * ey;
+        const vz = solid.pos[i * 3 + 2] * s * ez;
+        hw = Math.max(hw, Math.abs(vx * ca + vz * sa));
+        y0 = Math.min(y0, vy);
+        y1 = Math.max(y1, vy);
+        z1 = Math.max(z1, -vx * sa + vz * ca);
+      }
+      const d = wall.front + z + z1;
+      if (Number.isFinite(y0) && d >= 0.03) {
+        this.trapFixtures.push({ x: wall.x + wall.nz * x, z: wall.z - wall.nx * x, nx: wall.nx, nz: wall.nz, halfW: hw, y0: y + y0, y1: y + y1, depth: d });
+      }
+      return;
+    }
+
+    let slices = this.trapSlices.get(model);
+    if (!slices) {
+      slices = this.sliceSolid(solid);
+      this.trapSlices.set(model, slices);
+    }
+    for (const c of slices) {
+      const d = wall.front + z + c.z1 * s * ez;
+      if (d < 0.03) continue;
+      const cx = x + ((c.x0 + c.x1) * 0.5) * s * ex;
+      this.trapFixtures.push({
+        x: wall.x + wall.nz * cx,
+        z: wall.z - wall.nx * cx,
+        nx: wall.nx,
+        nz: wall.nz,
+        halfW: ((c.x1 - c.x0) * 0.5) * s * ex,
+        y0: y + c.y0 * s * ey,
+        y1: y + c.y1 * s * ey,
+        depth: d,
+      });
+    }
   }
 
-  /** How far the dressing stands proud of the wall where a trap would go */
-  standoff(x: number, y: number, z: number, reach = 0.95): number {
-    let d = 0;
-    for (const f of this.fixtures) {
-      if (y + reach < f.y0 || y - reach > f.y1) continue;
+  /** Slices a model's solid triangles into a small wall-plane grid so low planters or high lamps do not poison a whole bay */
+  private sliceSolid(solid: MeshData): Array<{ x0: number; x1: number; y0: number; y1: number; z1: number }> {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < solid.verts; i++) {
+      const vx = solid.pos[i * 3];
+      const vy = solid.pos[i * 3 + 1];
+      if (vx < minX) minX = vx;
+      if (vx > maxX) maxX = vx;
+      if (vy < minY) minY = vy;
+      if (vy > maxY) maxY = vy;
+    }
+    if (!Number.isFinite(minX)) return [];
+    const stepX = Math.max(0.8, (maxX - minX) / 8);
+    const stepY = Math.max(0.6, (maxY - minY) / 10);
+    const cells = new Map<string, { x0: number; x1: number; y0: number; y1: number; z1: number }>();
+    const { pos, idx, count } = solid;
+    for (let i = 0; i < count; i += 3) {
+      const a = idx[i] * 3;
+      const b = idx[i + 1] * 3;
+      const c = idx[i + 2] * 3;
+      const tz = Math.max(pos[a + 2], pos[b + 2], pos[c + 2]);
+      if (tz <= 0.01) continue;
+      const tx0 = Math.min(pos[a], pos[b], pos[c]);
+      const tx1 = Math.max(pos[a], pos[b], pos[c]);
+      const ty0 = Math.min(pos[a + 1], pos[b + 1], pos[c + 1]);
+      const ty1 = Math.max(pos[a + 1], pos[b + 1], pos[c + 1]);
+      const ix0 = Math.floor(tx0 / stepX);
+      const ix1 = Math.floor(tx1 / stepX);
+      const iy0 = Math.floor(ty0 / stepY);
+      const iy1 = Math.floor(ty1 / stepY);
+      for (let iy = iy0; iy <= iy1; iy++) {
+        const cy0 = Math.max(ty0, iy * stepY);
+        const cy1 = Math.min(ty1, (iy + 1) * stepY);
+        for (let ix = ix0; ix <= ix1; ix++) {
+          const cx0 = Math.max(tx0, ix * stepX);
+          const cx1 = Math.min(tx1, (ix + 1) * stepX);
+          const key = `${ix},${iy}`;
+          const cur = cells.get(key);
+          if (!cur) cells.set(key, { x0: cx0, x1: cx1, y0: cy0, y1: cy1, z1: tz });
+          else {
+            if (cx0 < cur.x0) cur.x0 = cx0;
+            if (cx1 > cur.x1) cur.x1 = cx1;
+            if (cy0 < cur.y0) cur.y0 = cy0;
+            if (cy1 > cur.y1) cur.y1 = cy1;
+            if (tz > cur.z1) cur.z1 = tz;
+          }
+        }
+      }
+    }
+    return [...cells.values()];
+  }
+
+  /** How far solid wall dressing stands proud of the wall where a trap would go */
+  standoff(x: number, y: number, z: number, reach = 0.5, nx?: number, nz?: number): number {
+    const reachY = Math.min(reach, 0.45);
+    const check = (f: Fixture, cur: number): number => {
+      if (f.depth <= cur) return cur;
+      if (nx !== undefined && nz !== undefined && f.nx * nx + f.nz * nz < 0.35) return cur;
+      if (y + reachY < f.y0 || y - reachY > f.y1) return cur;
       const dx = x - f.x;
       const dz = z - f.z;
-      if (Math.abs(dx * f.nz - dz * f.nx) > f.halfW + reach || Math.abs(dx * f.nx + dz * f.nz) > 1.6) continue;
-      d = Math.max(d, f.depth);
-    }
+      if (Math.abs(dx * f.nz - dz * f.nx) > f.halfW + reach || Math.abs(dx * f.nx + dz * f.nz) > 1.4) return cur;
+      return f.depth;
+    };
+    let d = 0;
+    for (const f of this.trapFixtures) d = check(f, d);
+    for (const f of this.fixtures) if (!this.fromModel.has(f)) d = check(f, d);
     return d;
   }
 

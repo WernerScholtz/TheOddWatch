@@ -99,9 +99,18 @@ function terminus(stage: Stage): void {
 
 /** The promenade along the water, from the north end to the south end */
 function promenade(stage: Stage): void {
-  for (const r of [14, 19.4, 24.8, 30.2, 35.4, 48.6, 53.8, 59.2, 64.6, 70]) {
+  for (const r of [10, 14, 19.4, 24.8, 30.2, 35.4, 48.6, 53.8, 59.2, 64.6, 70, 74.2]) {
     shoreAt(stage, r, 2.78, (s) => s.put(swanLamp(5, 1.4, 0x1d4646), 0, 0, 180).light(0, 3.9, -1.6, 0xffcf90, 5.4, 15).light(0, 3.6, 2.4, 0xffcf90, 2.4, 14));
   }
+  // Warm street lamps and soft ambient fill for the south and north far-shore plaza corners (near Breaches 1 & 2)
+  for (const [c, r, yaw] of [
+    [16.8, 77.6, 220], [14.4, 71.0, 200], [8.8, 72.4, 135],
+    [16.8, 6.4, 320], [8.8, 11.6, 45],
+  ] as const) {
+    stage.spot(c, r, yaw).put(globeLamp(4.2, 3, 0x1d4646), 0, 0).light(0, 3.8, 1.2, 0xffcf90, 5.4, 18);
+  }
+  stage.spot(13.6, 74.2, 0).light(0, 7.2, 0, 0xffc688, 5.8, 24).light(0, 15, 0, 0xffb878, 4.4, 26);
+  stage.spot(13.6, 9.8, 0).light(0, 7.2, 0, 0xffc688, 4.6, 22);
   for (const r of [16.6, 27.4, 33, 51.2, 56.6, 67.4]) shoreAt(stage, r, 2.5, (s) => s.put(parkBench(1.9, 0x6b4a2c, Math.round(r) % 4), 0, 0).put(litterBin(0x1d4646, r > 50), 1.6, 0.1));
 
   // The table where everybody was given one, and the queue that was left standing
@@ -209,7 +218,8 @@ function gardenShore(stage: Stage): void {
 function lowerTown(stage: Stage): void {
   // The gate, and a tree everybody could still reach
   street(stage, V, 184.5, -5.6, (s) => s.put(lanternTree(8, 2), 0, 0).put(parkBench(1.9, 0x6b4a2c, 2), 0, 3, 0).put(parkBench(1.9, 0x6b4a2c, 1), 3, 0.4, 90));
-  street(stage, V, 176.6, -0.45, (s) => s.put(postBox(), 0, 0).put(fingerPost(['Upper town', 'Market', 'Shore', 'Gardens'], '128'), 1.1, 0));
+  street(stage, V, 176.0, -0.7, (s) => s.put(postBox(), 0, 0));
+  street(stage, V, 185.8, -0.6, (s) => s.put(fingerPost(['Upper town', 'Market', 'Shore', 'Gardens'], '128'), 0, 0));
 
   // Saturday market, along the parapet and under the houses
   const kinds = ['fruit', 'cloth', 'pots', 'books', 'closed'] as const;
@@ -247,30 +257,30 @@ function lowerTown(stage: Stage): void {
 
 /** The gardens, a few steps below the street */
 function gardens(stage: Stage): void {
-  // The long beds are chest high; what grows in them is not
-  const beds: Array<[number, number]> = [[2, 18], [32, 50]];
-  beds.forEach(([a, b], k) => {
-    for (let i = 0; i < 5; i++) {
-      const d = a + ((b - a) * (i + 0.5)) / 5;
+  // The long beds are chest high, spaced cleanly so the garden stair landing stays open and airy
+  const beds: Array<[number, number, number]> = [[2, 18, 3], [40, 50, 2]];
+  beds.forEach(([a, b, count], k) => {
+    for (let i = 0; i < count; i++) {
+      const d = a + ((b - a) * (i + 0.5)) / count;
       street(stage, V, d, -2.6, (s) => {
         const up = { abs: V.y - 0.1, solid: false } as const;
         s.put(lawn(3.4, 3.2, k * 9 + i), 0, 0, 0, up);
-        s.put(i % 2 ? appleTree(4.2, i + k) : tree(5.2, (['blossom', 'copper', 'blossom'] as const)[i % 3], i + k * 5), 0, 0, i * 70, up);
-        s.put(meadow(2.6, 0.6, i), i % 2 ? 1 : -1, 0.8, 0, up);
+        s.put(i % 2 ? appleTree(4.0, i + k) : tree(4.8, (['blossom', 'copper', 'blossom'] as const)[i % 3], i + k * 5), 0, 0, i * 70, up);
+        s.put(meadow(2.4, 0.6, i), i % 2 ? 0.9 : -0.9, 0.7, 0, up);
       });
     }
   });
-  // Plots along the wall of the upper town
-  [-8, 0, 8, 16, 24, 43, 51].forEach((a, i) => view(stage, U, a, 1.15, (s) => s.put(allotmentPlot(i), 0, 0.4)));
-  view(stage, U, -14, 1.3, (s) => s.put(pottingShed(), 0, 0.3).put(wheelbarrow(0x4a6b4c, 'soil', 2), 2.2, 0.8, 30).put(wateringCan(), 1.5, 1.4));
-  view(stage, U, 57, 1.2, (s) => s.put(beehive(1), -1, 0).put(beehive(2), 0.3, 0.1, 8).put(beehive(3), 1.5, 0, -6).put(beeSwarm(9), 0.3, 0.6, 0, { y: 1.6, solid: false }));
+  // Plots along the retaining wall of the upper town, kept clear of the garden stairs and aqueduct
+  [4, 13, 47].forEach((a, i) => view(stage, U, a, 1.55, (s) => s.put(allotmentPlot(i), 0, 0.4)));
+  view(stage, U, -14, 1.4, (s) => s.put(pottingShed(), 0, 0.3).put(wheelbarrow(0x4a6b4c, 'soil', 2), 2.2, 0.8, 30).put(wateringCan(), 1.5, 1.4));
+  view(stage, U, 57, 1.5, (s) => s.put(beehive(1), -1, 0).put(beehive(2), 0.3, 0.1, 8).put(beehive(3), 1.5, 0, -6).put(beeSwarm(9), 0.3, 0.6, 0, { y: 1.6, solid: false }));
   // Along the water
   view(stage, V, -10, -0.55, (s) => s.put(gardenSwing(), 0, 0, 180));
-  view(stage, V, 24.6, -0.9, (s) => s.put(weddingArch(), 0, 0).put(standingLantern(2), -1.6, 0).put(standingLantern(5), 1.6, 0));
+  view(stage, V, 24.6, -0.8, (s) => s.put(weddingArch(), 0, 0).put(standingLantern(2), -1.6, 0).put(standingLantern(5), 1.6, 0));
   view(stage, V, 5, -0.55, (s) => s.put(roseBench(), 0, 0));
-  view(stage, V, 38, -0.6, (s) => s.put(gardenTeaTable(), 0, 0).put(admiralGnome(1), 1.5, 0.2, 200));
-  view(stage, V, 46, -0.5, (s) => s.put(birdBath(), 0, 0).put(boxHedge(2.4), 2.2, 0.2));
-  view(stage, V, 13.4, -0.5, (s) => s.put(scarecrow(), 0, 0, 180).put(boxHedge(2.4), 2, 0.2));
+  view(stage, V, 37, -0.6, (s) => s.put(gardenTeaTable(), 0, 0).put(admiralGnome(1), 1.5, 0.2, 200));
+  view(stage, V, 47, -0.55, (s) => s.put(birdBath(), 0, 0).put(boxHedge(2.2), 2.1, 0.2));
+  view(stage, V, 14, -0.55, (s) => s.put(scarecrow(), 0, 0, 180).put(boxHedge(2.2), 2, 0.2));
   street(stage, V, -24, -5.4, (s) => s.put(birch(8, 2), 0, 0).put(picnicBlanket(), 1.8, 1.4, 20, { solid: false }).put(hammock(), -2.6, 0.4, 20));
   view(stage, V, -30, -0.5, (s) => s.put(topiary('swan'), 0, 0).put(topiary('robot'), 2.2, 0.1));
   view(stage, V, 54.6, -0.6, (s) => s.put(gardenLanterns(4.2), 0, 0));
@@ -340,8 +350,8 @@ function square(stage: Stage): void {
   }
   for (const a of [172, 190, 206, 222, 324]) street(stage, T, a, -0.12, (s) => s.put(nameSlab(Math.floor(a)), 0, 0));
   for (const a of [181, 214, 332]) street(stage, T, a, -0.4, (s) => s.put(pew(2, a), 0, 0));
-  for (const a of [60, 120, 150, 248, 270, 350, 12, 30]) view(stage, T, a, -0.42, (s) => s.put(globeLamp(3.8, 5, 0x24282b), 0, 0).light(0, 3.4, -1.2, 0xffcf90, 4, 12));
-  for (const a of [40, 134, 260, 2]) view(stage, T, a, -0.5, (s) => s.put(parkBench(1.8, 0x6b4a2c, Math.floor(a) % 4), 0, 0).put(planter(Math.floor(a) % 3), 1.8, 0));
+  for (const a of [60, 120, 150, 248, 270, 340, 20, 34]) view(stage, T, a, -0.42, (s) => s.put(globeLamp(3.8, 5, 0x24282b), 0, 0).light(0, 3.4, -1.2, 0xffcf90, 4, 12));
+  for (const a of [40, 134, 260, 338]) view(stage, T, a, -0.5, (s) => s.put(parkBench(1.8, 0x6b4a2c, Math.floor(a) % 4), 0, 0).put(planter(Math.floor(a) % 3), 1.8, 0));
   street(stage, T, 240, -0.7, (s) => s.put(topiary('robot'), 0, 0).put(label('NOT A GOOD LIKENESS. PATCH', 0.4, 2), 0, 0.5, 0, { y: 0.4, solid: false }));
   void fountain;
 }

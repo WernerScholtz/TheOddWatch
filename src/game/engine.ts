@@ -117,6 +117,7 @@ import {
 import { SoundEngine } from '../audio/sound';
 import {
   DungeonPathfinder,
+  buildHillRailings,
   footprintsOverlap,
   getAlienPhysicalRadius,
   getTowerFootprintSpec,
@@ -124,6 +125,8 @@ import {
   signedDistToFootprint,
   signedDistToOBB,
   type Climb,
+  type CorpseMound,
+  type RailSegment,
   type ThreatSource,
 } from '../world/pathfinding';
 import { MOUND_STEP } from '../world/mounds';
@@ -194,6 +197,7 @@ import { createSectorProps, type SectorShipPropsSystem } from '../world/sectorPr
 import { SpecimenLab } from '../world/specimenLab';
 import {
   applyAlienRagdollImpulse,
+  computeAlienRootMinY,
   createAlienRig,
   disposeAlienRig,
   getCrushMinScaleY,
@@ -252,7 +256,7 @@ const interactId = (t: InteractTarget | null): string => (!t ? '' : t.kind === '
 const OVERLAY_FONT = "'DIN Condensed', 'Bahnschrift Condensed', 'Bahnschrift', 'Arial Narrow', sans-serif";
 
 /** Wall fittings deeper than this leave no room for a trap (metres) */
-const MAX_WALL_RELIEF = 0.5;
+const MAX_WALL_RELIEF = 1.05;
 
 /** The grounds of a map of several acts: the one it is built on, then one for each act */
 const groundsOf = (s: SiegeDef): SectorDef[] => [s.built, ...s.acts.map((a) => a.sector)];
@@ -304,6 +308,8 @@ export class XenocryptEngine {
   /** Camera pinned by the debug API until cleared */
   private debugCam: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
   private corpseTargetsScratch: CorpseTarget[] = [];
+  private corpseMoundsScratch: CorpseMound[] = [];
+  private hillRailings: RailSegment[] | null = null;
   private lightPool: DynamicPointLightPool;
   private liquidSplash!: LiquidSplash;
   private radio = new RadioQueueController();
@@ -319,10 +325,13 @@ export class XenocryptEngine {
   private readonly patchGround: PatchGround = {
     // The body rides on whatever carries it, just as `settlePlayerHeight` has it, or he sinks into a low thing up to his hips
     heightAt: (x, z) => Math.max(this.terrain.heightAt(x, z), this.pathfinder.propCarry(x, z, XenocryptEngine.PLAYER_FOOT_RADIUS, this.playerPos.y, this.climb)),
-    treadHeightAt: (x, z) => Math.max(this.terrain.treadHeightAt(x, z), this.crateUnder(x, z), this.moundUnder(x, z)),
+    treadHeightAt: (x, z) => Math.max(this.terrain.treadHeightAt(x, z), this.crateUnder(x, z), this.moundUnder(x, z), this.corpseUnder(x, z)),
     treadNormalAt: (x, z) => {
       const flat = Math.max(this.terrain.treadHeightAt(x, z), this.crateUnder(x, z));
-      if (this.moundUnder(x, z) > flat) return this.terrain.mounds!.normalAt(x, z);
+      const moundY = this.moundUnder(x, z);
+      const corpseY = this.corpseUnder(x, z);
+      if (corpseY > Math.max(flat, moundY)) return this.pathfinder.corpseNormalAt(x, z, this.playerPos.y + MOUND_STEP);
+      if (moundY > flat) return this.terrain.mounds!.normalAt(x, z);
       return flat > this.terrain.treadHeightAt(x, z) ? [0, 1, 0] : this.terrain.treadNormalAt(x, z);
     },
   };
@@ -459,7 +468,11 @@ export class XenocryptEngine {
   });
   private bilePools: BilePoolEntity[] = [];
   private bilePoolSeq = 0;
-  private floatingTexts: FloatingText[] = [];
+  private static readonly DAMAGE_TEXT_FAN = [-1, 1, -0.5, 0.5, -1.35, 1.35, -0.2, 0.2];
+  private static readonly DAMAGE_TEXT_LIFT = [0, 0.28, 0.56, 0.14, 0.42, 0.7, 0.84, 0.22];
+  private floatingTexts: Array<FloatingText & { vx?: number; vy?: number; vz?: number }> = [];
+  private floatingTextSeq = 0;
+  private floatingLayout: Array<{ ft: FloatingText | null; sx: number; sy: number; cy: number; w: number; h: number; alpha: number }> = [];
 
   // Instanced GPU particle pool (up to 320 particles rendered in 1 draw call, zero scene churn)
   private particleMesh: THREE.InstancedMesh;
@@ -689,7 +702,7 @@ export class XenocryptEngine {
   private sealCacheKey = '';
   private sealCacheResult: { sealsAll: boolean; sealsLarge: boolean } = { sealsAll: false, sealsLarge: false };
   private buildPreviewRoot = new THREE.Group();
-  private buildPreviewCache = new Map<TowerType, { root: THREE.Group; mats: THREE.MeshBasicMaterial[] }>();
+  private buildPreviewCache = new Map<TowerType, { root: THREE.Group; mat: THREE.ShaderMaterial }>();
   private buildPreviewDropLine: THREE.Line;
   private buildPreviewRangeRing: THREE.Mesh;
   private buildPreviewLaneMesh: THREE.Mesh;
@@ -907,8 +920,9 @@ export class XenocryptEngine {
     const dropGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, -10, 0)]);
     this.buildPreviewDropLine = new THREE.Line(
       dropGeo,
-      new THREE.LineBasicMaterial({ color: 0x4effb8, transparent: true, opacity: 0.72 })
+      new THREE.LineBasicMaterial({ color: 0x4effb8, transparent: true, opacity: 0.72, depthTest: false, depthWrite: false })
     );
+    this.buildPreviewDropLine.renderOrder = 49;
     this.buildPreviewDropLine.visible = false;
     this.scene.add(this.buildPreviewDropLine);
 
@@ -919,9 +933,11 @@ export class XenocryptEngine {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0.48,
+        depthTest: false,
         depthWrite: false,
       })
     );
+    this.buildPreviewRangeRing.renderOrder = 48;
     this.buildPreviewRangeRing.rotation.x = -Math.PI / 2;
     this.buildPreviewRangeRing.visible = false;
     this.scene.add(this.buildPreviewRangeRing);
@@ -936,9 +952,11 @@ export class XenocryptEngine {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0.22,
+        depthTest: false,
         depthWrite: false,
       })
     );
+    this.buildPreviewLaneMesh.renderOrder = 48;
     this.buildPreviewLaneMesh.visible = false;
     this.scene.add(this.buildPreviewLaneMesh);
 
@@ -957,9 +975,11 @@ export class XenocryptEngine {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0.22,
+        depthTest: false,
         depthWrite: false,
       })
     );
+    this.buildPreviewConeMesh.renderOrder = 48;
     this.buildPreviewConeMesh.visible = false;
     this.scene.add(this.buildPreviewConeMesh);
 
@@ -2011,7 +2031,10 @@ export class XenocryptEngine {
     this.dungeon.group.add(this.shipProps.group);
     if (map.siege) {
       this.siegeFurniture = this.terrain.listObstacles();
+      this.hillRailings = map.mapId === 'hill' ? buildHillRailings(this.terrain, map) : null;
       this.pathfinder.forgetFloors();
+    } else {
+      this.hillRailings = null;
     }
     if (seenFromOutside(map)) {
       // The end is seen from outside. Built now, while everybody is waiting anyway
@@ -2064,6 +2087,7 @@ export class XenocryptEngine {
     layGround(groundsOf(siege), sector);
     this.furnish(this.terrain, siege, sector, shut);
     this.pathfinder.configureForSector(sector);
+    if (this.hillRailings) this.pathfinder.setRailings(this.hillRailings);
     this.overview = null;
     this.gateKey = '';
     this.refreshGates();
@@ -2193,7 +2217,7 @@ export class XenocryptEngine {
     return (
       Math.abs(this.terrain.wallDistance(x, z)) < 1.6 &&
       y > this.groundY(x, z, y - 2) + 0.8 &&
-      this.sectorDungeon!.wallStandoff(x, y, z) <= MAX_WALL_RELIEF &&
+      this.sectorDungeon!.wallStandoff(x, y, z, s.mountNormal[0], s.mountNormal[2]) <= MAX_WALL_RELIEF &&
       !breaches.blocksPoint(x, y, z, 0.3) &&
       !this.dungeon.droneHatches.some((h) => trapHitsBay(h, x, y, z))
     );
@@ -2647,32 +2671,60 @@ export class XenocryptEngine {
     this.buildPreviewConeMesh.visible = false;
   }
 
-  private getOrCreatePreviewRig(type: TowerType): { root: THREE.Group; mats: THREE.MeshBasicMaterial[] } {
+  private getOrCreatePreviewRig(type: TowerType): { root: THREE.Group; mat: THREE.ShaderMaterial } {
     const existing = this.buildPreviewCache.get(type);
     if (existing) return existing;
 
     const rig = createTowerRig(type, 1, this.tex, type === 'sentry' ? this.mods.sentryBarrelCount : 1);
-    const mats: THREE.MeshBasicMaterial[] = [];
-    const seen = new Set<THREE.MeshBasicMaterial>();
+    // One shared Fresnel hologram material per preview rig: always renders on top of world geometry
+    // without overlapping internal parts washing out into a solid opaque silhouette.
+    const holoMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(0x4effb8) },
+        uOpacity: { value: 0.52 },
+      },
+      vertexShader: `
+        varying vec3 vNormalV;
+        varying vec3 vViewPos;
+        void main() {
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mvPos.xyz;
+          vec3 n = normalMatrix * normal;
+          vNormalV = dot(n, n) > 1e-8 ? normalize(n) : vec3(0.0, 0.0, 1.0);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec3 vNormalV;
+        varying vec3 vViewPos;
+        void main() {
+          float nLen = length(vNormalV);
+          vec3 N = nLen > 1e-4 ? vNormalV / nLen : vec3(0.0, 0.0, 1.0);
+          float vLen = length(vViewPos);
+          vec3 V = vLen > 1e-4 ? vViewPos / vLen : vec3(0.0, 0.0, 1.0);
+          float ndotv = abs(dot(N, V));
+          float fresnel = pow(1.0 - ndotv, 2.2);
+          float alpha = uOpacity * (0.32 + 0.68 * fresnel);
+          vec3 col = uColor * (0.72 + 0.22 * fresnel);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
     rig.root.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const m = obj as THREE.Mesh;
         m.castShadow = false;
         m.receiveShadow = false;
-        const holoMat = new THREE.MeshBasicMaterial({
-          color: 0x4effb8,
-          transparent: true,
-          opacity: 0.48,
-          depthWrite: false,
-        });
+        m.renderOrder = 50;
         m.material = holoMat;
-        if (!seen.has(holoMat)) {
-          seen.add(holoMat);
-          mats.push(holoMat);
-        }
       }
     });
-    const entry = { root: rig.root, mats };
+    const entry = { root: rig.root, mat: holoMat };
     this.buildPreviewCache.set(type, entry);
     this.buildPreviewRoot.add(entry.root);
     return entry;
@@ -2684,10 +2736,8 @@ export class XenocryptEngine {
     }
     const active = this.getOrCreatePreviewRig(type);
     active.root.visible = true;
-    for (const mat of active.mats) {
-      mat.color.setHex(colorHex);
-      mat.opacity = opacity;
-    }
+    active.mat.uniforms.uColor.value.setHex(colorHex);
+    active.mat.uniforms.uOpacity.value = opacity;
   }
 
   private spawnDemoSkirmish(): void {
@@ -3048,6 +3098,8 @@ export class XenocryptEngine {
       disposeAlienRig(a.rig);
     }
     this.aliens = [];
+    this.corpseMoundsScratch.length = 0;
+    this.pathfinder.syncCorpseMounds(this.corpseMoundsScratch);
     this.clearBilePools();
   }
 
@@ -5256,7 +5308,7 @@ export class XenocryptEngine {
     const cached = this.buildPreviewCache.get(type);
     if (!cached) return;
     this.buildPreviewRoot.remove(cached.root);
-    for (const m of cached.mats) m.dispose();
+    cached.mat.dispose();
     this.buildPreviewCache.delete(type);
   }
 
@@ -6185,7 +6237,7 @@ export class XenocryptEngine {
     // A ram only makes sense at body height
     const clampedY = type === 'wall_ram' ? footY + 1.25 : THREE.MathUtils.clamp(chosen.point.y, minWallY, Math.max(minWallY, maxWallY));
     // Traps bolt on top of wall panels and pipes, but not over a cupboard or a doorway
-    const relief = this.sectorDungeon?.wallStandoff(chosen.point.x, clampedY, chosen.point.z) ?? 0;
+    const relief = this.sectorDungeon?.wallStandoff(chosen.point.x, clampedY, chosen.point.z, chosen.normal.x, chosen.normal.z) ?? 0;
     const forwardOut = 0.03 + Math.sin(Math.abs(wallAngle)) * 0.92 + Math.min(relief, MAX_WALL_RELIEF);
     const px = chosen.point.x + chosen.normal.x * forwardOut;
     const pz = chosen.point.z + chosen.normal.z * forwardOut;
@@ -6229,7 +6281,7 @@ export class XenocryptEngine {
           tw.mountNormal[0] * fx +
           tw.mountNormal[2] * fz;
         if (dot < 0.35) return false;
-        return Math.hypot(tw.pos.x - px, tw.pos.y - clampedY, tw.pos.z - pz) < 2.25;
+        return Math.hypot(tw.pos.x - px, tw.pos.y - clampedY, tw.pos.z - pz) < 2.0;
       });
       if (overlap) {
         valid = false;
@@ -7414,6 +7466,11 @@ export class XenocryptEngine {
     return this.terrain.mounds?.topAt(x, z, this.playerPos.y + MOUND_STEP) ?? -Infinity;
   }
 
+  /** Top of a resting dead alien corpse under one of his boots */
+  private corpseUnder(x: number, z: number): number {
+    return this.pathfinder.corpseTopAt(x, z, this.playerPos.y + MOUND_STEP);
+  }
+
   /** What stands on top of a barricade sinks into it for whoever comes to stand there, and rises again behind him */
   private foldBarricade(tw: TowerEntity, dt: number): void {
     const top = tw.rig.mover;
@@ -7443,14 +7500,15 @@ export class XenocryptEngine {
     const totalZ = targetZ - this.playerPos.z;
     const strides = Math.max(1, Math.ceil(Math.hypot(totalX, totalZ) / 0.35));
     const y = this.playerPos.y;
+    const allowPit = !this.playerGrounded;
     // Patch needs a hand's breadth more than his body, and so does everybody else
     const radius = XenocryptEngine.PLAYER_RADIUS + this.shift.def.radius - CHARACTER_MAP.patch.radius;
     const breaches = this.sectorDungeon?.breaches;
     const resolve = (x0: number, z0: number) => {
       const [x, z] = this.mission?.pushOut(x0, z0, radius, y) ?? [x0, z0];
-      const to = this.pathfinder.resolvePlayerCollisions(x, z, radius, this.dungeon.propColliders, y, false, undefined, this.climb);
+      const to = this.pathfinder.resolvePlayerCollisions(x, z, radius, this.dungeon.propColliders, y, false, undefined, this.climb, allowPit);
       const out = breaches?.push(to.x, to.z, radius, y);
-      return out ? this.pathfinder.resolvePlayerCollisions(out[0], out[1], radius, this.dungeon.propColliders, y, false, undefined, this.climb) : to;
+      return out ? this.pathfinder.resolvePlayerCollisions(out[0], out[1], radius, this.dungeon.propColliders, y, false, undefined, this.climb, allowPit) : to;
     };
     const inBreach = (x: number, z: number) => Boolean(breaches?.push(x, z, radius * 0.7, y));
 
@@ -7461,7 +7519,7 @@ export class XenocryptEngine {
       // Slide along one axis when the full stride is blocked
       for (const [tx, tz] of [[x + sx, z + sz], [x + sx, z], [x, z + sz], [x, z]]) {
         const to = resolve(tx, tz);
-        if (this.pathfinder.blocksPlayer(to.x, to.z, y) || inBreach(to.x, to.z)) continue;
+        if (this.pathfinder.blocksPlayer(to.x, to.z, y, allowPit) || inBreach(to.x, to.z)) continue;
         this.playerPos.x = to.x;
         this.playerPos.z = to.z;
         break;
@@ -7478,7 +7536,8 @@ export class XenocryptEngine {
   /** Follows stairs, falls off ledges, lands on whatever deck or crate is below */
   private settlePlayerHeight(dt: number): void {
     const pos = this.playerPos;
-    if (this.terrain.kindAt(pos.x, pos.z) === 'pit') {
+    const overPit = this.terrain.kindAt(pos.x, pos.z) === 'pit';
+    if (overPit && this.mode !== 'play') {
       pos.copy(this.lastSafePos);
       this.playerVelY = 0;
     }
@@ -7508,6 +7567,22 @@ export class XenocryptEngine {
         this.landPlayer(wasGrounded);
       } else {
         this.playerGrounded = false;
+      }
+    }
+    // Falling into a pond or pit kills the player (with a liquid splash where there is water/lava/goo) and triggers respawn
+    if (overPit && this.mode === 'play' && this.playerDownTimer <= 0) {
+      const pitY = this.terrain.heightAt(pos.x, pos.z);
+      const fill = this.liquidSplash.fillAt(pos.x, pos.z);
+      const deathY = fill ? pitY : Math.max(pitY, -6);
+      if (supportY <= pitY + 0.05 && pos.y <= deathY) {
+        pos.y = deathY;
+        if (fill) this.liquidSplash.splash(fill, pos.x, pitY, pos.z, 1.35);
+        this.playerVelY = 0;
+        this.playerKnock.set(0, 0, 0);
+        this.dashTimer = 0;
+        this.playerGrounded = true;
+        this.hurtPlayer(this.playerMaxHp * 10, 0, 0, true);
+        return;
       }
     }
     if (this.playerGrounded && this.terrain.isWalkable(pos.x, pos.z)) this.lastSafePos.copy(pos);
@@ -9062,7 +9137,8 @@ export class XenocryptEngine {
       const ahead = this.groundY(a.pos.x + Math.sin(a.yaw) * 2.6, a.pos.z + Math.cos(a.yaw) * 2.6, target);
       target = Math.max(target, ahead);
     }
-    a.pos.y = THREE.MathUtils.lerp(a.pos.y, target, Math.min(1, dt * (a.flying ? 3.2 : 15)));
+    const next = THREE.MathUtils.lerp(a.pos.y, target, Math.min(1, dt * (a.flying ? 3.2 : 15)));
+    a.pos.y = this.terrain.kindAt(a.pos.x, a.pos.z) === 'pit' ? next : Math.max(next, this.groundY(a.pos.x, a.pos.z, next));
   }
 
   /** Uphill pitch of the deck under an alien, sampled along its heading */
@@ -9371,11 +9447,13 @@ export class XenocryptEngine {
           }
           // Nothing piles up in a pit
           const overPit = this.terrain.kindAt(a.pos.x, a.pos.z) === 'pit';
-          if (overPit) a.corpseRestY = this.pitFloor(a.pos.x, a.corpseY, a.pos.z);
+          const deckFloorY = overPit ? this.pitFloor(a.pos.x, a.corpseY, a.pos.z) : this.corpseFloorY(a.pos.x, a.pos.z);
+          if (overPit) a.corpseRestY = deckFloorY;
+          else if (a.corpseRestY < deckFloorY) a.corpseRestY = deckFloorY;
           const fallSpeed = a.corpseVelY;
           // Smooth gravity settle onto the floor or corpse pile below (also reacts when drones lift a corpse underneath!)
           if (a.corpseY < a.corpseRestY) {
-            a.corpseY = THREE.MathUtils.lerp(a.corpseY, a.corpseRestY, Math.min(1, dt * 8));
+            a.corpseY = Math.max(deckFloorY, THREE.MathUtils.lerp(a.corpseY, a.corpseRestY, Math.min(1, dt * 8)));
             a.corpseVelY = 0;
           } else if (a.corpseY > a.corpseRestY + 0.004 || a.corpseVelY < 0) {
             a.corpseVelY += 20.0 * dt;
@@ -9396,6 +9474,7 @@ export class XenocryptEngine {
               a.corpseVelY = 0;
             }
           }
+          if (!overPit && a.corpseY < deckFloorY) a.corpseY = deckFloorY;
           if (overPit && a.corpseY <= a.corpseRestY + 0.05) {
             const liquid = this.liquidSplash.fillAt(a.pos.x, a.pos.z);
             if (liquid) {
@@ -9473,9 +9552,15 @@ export class XenocryptEngine {
         if (airborne) rot.set(-tiltX, a.yaw, tiltZ);
         else rot.set(-(((tiltX + Math.PI) % (Math.PI * 2)) - Math.PI), a.yaw, ((tiltZ + Math.PI * 101) % (Math.PI * 2)) - Math.PI);
         const mid = ALIEN_SPECIES[a.species].height * 0.45;
-        // Tumble around the middle of the body, not the feet
+        // Tumble around the middle of the body, not the feet, and never push torso below non-pit floor
         this.tmpV1.set(0, -mid, 0).applyEuler(rot);
-        a.rig.root.position.set(a.pos.x + this.tmpV1.x, a.pos.y + mid + this.tmpV1.y, a.pos.z + this.tmpV1.z);
+        let rootY = a.pos.y + mid + this.tmpV1.y;
+        if (this.terrain.kindAt(a.pos.x, a.pos.z) !== 'pit') {
+          const deckY = this.groundY(a.pos.x, a.pos.z, a.pos.y);
+          const minOff = computeAlienRootMinY(a.rig);
+          if (rootY + minOff < deckY) rootY = deckY - minOff;
+        }
+        a.rig.root.position.set(a.pos.x + this.tmpV1.x, rootY, a.pos.z + this.tmpV1.z);
         updateAlienRigAnimation(a.rig, this.elapsed * 1.6 + a.id * 0.4, 'stun', 0, false, dt, { hitTintHex: a.hitTintHex, hitTintIntensity: a.hitTint });
         continue;
       }
@@ -9653,9 +9738,11 @@ export class XenocryptEngine {
       let nearestTowerId: number | null = null;
       let nearestTowerDist = Infinity;
       if (a.species === 'spitter') {
+        const routeSealed = this.pathfinder.isRouteSealedAt(a.pos.x, a.pos.z, a.radius);
         for (let tIdx = 0; tIdx < this.towers.length; tIdx++) {
           const tw = this.towers[tIdx];
           if (tw.mountKind !== 'floor' || !TOWER_MAP[tw.type].blocksGround) continue;
+          if (tw.type === 'barricade' && !routeSealed) continue;
           const d = Math.hypot(tw.pos.x - a.pos.x, tw.pos.z - a.pos.z);
           if (d < nearestTowerDist) {
             nearestTowerDist = d;
@@ -9933,18 +10020,24 @@ export class XenocryptEngine {
       while (diff < -Math.PI) diff += Math.PI * 2;
       a.yaw += diff * Math.min(1, dt * (a.ai.intent === 'leap_windup' ? 16 : 8.5));
 
-      if (a.flying && a.crushPhase !== 'slamming' && a.crushPhase !== 'pinned') {
-        let targetHoverY = 0;
-        for (let tIdx = 0; tIdx < this.towers.length; tIdx++) {
-          const tw = this.towers[tIdx];
-          if (!TOWER_MAP[tw.type].blocksGround || tw.mountKind !== 'floor') continue;
-          const fp = getTowerFootprintSpec(tw.type);
-          if (signedDistToFootprint(a.pos.x, a.pos.z, tw.pos.x, tw.pos.z, tw.yaw, fp) <= physR + 0.85) {
-            const lift = tw.type === 'barricade' ? 1.15 + tw.tier * 0.15 : 1.45;
-            if (lift > targetHoverY) targetHoverY = lift;
+      if (a.flying) {
+        // Always right flying aliens back to upright after a grenade/trap launch tumble
+        a.rig.root.rotation.order = 'YXZ';
+        a.rig.root.rotation.x = THREE.MathUtils.lerp(a.rig.root.rotation.x, 0, Math.min(1, dt * 8.5));
+        a.rig.root.rotation.z = THREE.MathUtils.lerp(a.rig.root.rotation.z, 0, Math.min(1, dt * 8.5));
+        if (a.crushPhase !== 'slamming' && a.crushPhase !== 'pinned') {
+          let targetHoverY = 0;
+          for (let tIdx = 0; tIdx < this.towers.length; tIdx++) {
+            const tw = this.towers[tIdx];
+            if (!TOWER_MAP[tw.type].blocksGround || tw.mountKind !== 'floor') continue;
+            const fp = getTowerFootprintSpec(tw.type);
+            if (signedDistToFootprint(a.pos.x, a.pos.z, tw.pos.x, tw.pos.z, tw.yaw, fp) <= physR + 0.85) {
+              const lift = tw.type === 'barricade' ? 1.15 + tw.tier * 0.15 : 1.45;
+              if (lift > targetHoverY) targetHoverY = lift;
+            }
           }
+          a.hoverY = THREE.MathUtils.lerp(a.hoverY, targetHoverY, Math.min(1, dt * 6));
         }
-        a.hoverY = THREE.MathUtils.lerp(a.hoverY, targetHoverY, Math.min(1, dt * 6));
       } else if (!a.flying) {
         // Smoothly step/clamber over fallen enemy corpses instead of getting blocked
         const targetClimbY =
@@ -9976,8 +10069,23 @@ export class XenocryptEngine {
 
       this.settleAlienHeight(a, dt);
       const visualY = a.pos.y + (a.hoverY + a.ai.airOffsetY) * (1 - a.crushAmount);
-      a.rig.root.position.set(a.pos.x, visualY, a.pos.z);
       a.rig.root.rotation.y = a.yaw;
+      const tiltX = a.rig.root.rotation.x;
+      const tiltZ = a.rig.root.rotation.z;
+      if (Math.abs(tiltX) > 0.25 || Math.abs(tiltZ) > 0.25) {
+        // Recovering from a grenade/trap tumble: keep pivoting around mid-body and above the deck
+        const mid = ALIEN_SPECIES[a.species].height * 0.45;
+        this.tmpV1.set(0, -mid, 0).applyEuler(a.rig.root.rotation);
+        let rootY = visualY + mid + this.tmpV1.y;
+        if (this.terrain.kindAt(a.pos.x, a.pos.z) !== 'pit') {
+          const deckY = this.groundY(a.pos.x, a.pos.z, visualY);
+          const minOff = computeAlienRootMinY(a.rig);
+          if (rootY + minOff < deckY) rootY = deckY - minOff;
+        }
+        a.rig.root.position.set(a.pos.x + this.tmpV1.x, rootY, a.pos.z + this.tmpV1.z);
+      } else {
+        a.rig.root.position.set(a.pos.x, visualY, a.pos.z);
+      }
 
       a.attackCooldown -= dt;
       if (a.crushPhase !== 'none') a.animState = 'idle';
@@ -10074,6 +10182,30 @@ export class XenocryptEngine {
     if (anyCorpseMoved) {
       this.recomputeCorpsePileHeights();
     }
+    // Keep walkable/jumpable corpse mounds synced with settled resting bodies
+    let moundCount = 0;
+    for (let i = 0; i < this.aliens.length; i++) {
+      const a = this.aliens[i];
+      if (!a.dead || a.corpseDeposited || a.corpseCarriedBy !== null || a.sinking || ALIEN_SPECIES[a.species].rooted) continue;
+      if (this.terrain.kindAt(a.pos.x, a.pos.z) === 'pit') continue;
+      const deckY = this.corpseFloorY(a.pos.x, a.pos.z);
+      if (a.corpseY > a.corpseRestY + 0.85) continue;
+      const baseY = Math.max(deckY, a.corpseY);
+      const topY = baseY + a.corpseHeight;
+      if (moundCount < this.corpseMoundsScratch.length) {
+        const m = this.corpseMoundsScratch[moundCount];
+        m.x = a.pos.x;
+        m.z = a.pos.z;
+        m.radius = a.corpseRadius;
+        m.deckY = deckY;
+        m.topY = topY;
+      } else {
+        this.corpseMoundsScratch.push({ x: a.pos.x, z: a.pos.z, radius: a.corpseRadius, deckY, topY });
+      }
+      moundCount++;
+    }
+    this.corpseMoundsScratch.length = moundCount;
+    this.pathfinder.syncCorpseMounds(this.corpseMoundsScratch);
   }
 
   /** Matches the size the core is built at in the sector dungeon */
@@ -10659,14 +10791,32 @@ export class XenocryptEngine {
       this.hitMarker = 1.0;
       this.hitMarkerCrit = crit;
       this.sound.playAlienHit(crit);
+      const slot = this.floatingTextSeq++ & 7;
+      const fan = XenocryptEngine.DAMAGE_TEXT_FAN[slot];
+      const e = this.camera.matrixWorld.elements;
+      let rx = e[0];
+      let rz = e[2];
+      const rLen = Math.hypot(rx, rz);
+      if (rLen > 1e-4) {
+        rx /= rLen;
+        rz /= rLen;
+      } else {
+        rx = 1;
+        rz = 0;
+      }
+      const lateral = (fan + (Math.random() - 0.5) * 0.2) * 0.72;
+      const baseY = rooted ? this.alienAimY(a) + 1.2 : a.pos.y + (a.flying ? 3.2 : ALIEN_SPECIES[a.species].height * 0.9) + a.hoverY;
       this.floatingTexts.push({
-        worldPos: new THREE.Vector3(a.pos.x + (Math.random() - 0.5) * 0.6, rooted ? this.alienAimY(a) + 1.2 : a.pos.y + (a.flying ? 3.2 : ALIEN_SPECIES[a.species].height * 0.9) + a.hoverY, a.pos.z),
-        text: `${Math.round(dmg)}${crit ? '!' : ''}`,
+        worldPos: new THREE.Vector3(a.pos.x + rx * lateral, baseY + XenocryptEngine.DAMAGE_TEXT_LIFT[slot] * 0.65, a.pos.z + rz * lateral),
+        text: `${Math.round(dmg)}`,
         // Grey: most of it slid off
         color: worth < 0.4 ? '#9a9a94' : crit ? '#ffd166' : ccActive ? '#7ef2ff' : '#ffffff',
         life: 0,
-        maxLife: 0.68,
+        maxLife: 0.82,
         crit,
+        vx: rx * fan * 1.4,
+        vy: 1.85 + (crit ? 0.5 : 0) + (slot % 3) * 0.28,
+        vz: rz * fan * 1.4,
       });
     }
 
@@ -10707,10 +10857,17 @@ export class XenocryptEngine {
       a.deathTimer = 0;
       a.corpseCarriedBy = null;
       a.corpseDeposited = false;
-      a.corpseY = a.pos.y + a.hoverY;
-      a.corpseVelY = 0;
+      const overPit = this.terrain.kindAt(a.pos.x, a.pos.z) === 'pit';
+      const minFloorY = overPit ? this.pitFloor(a.pos.x, a.pos.y, a.pos.z) : this.corpseFloorY(a.pos.x, a.pos.z);
+      const wasLaunched = a.launch !== null;
+      a.corpseY = Math.max(minFloorY, a.pos.y + a.hoverY);
+      a.corpseVelY = a.launch ? -a.launch.vy : 0;
+      a.launch = null;
       a.rig.deathGroundY = 0;
       a.rig.root.rotation.order = 'XYZ';
+      a.rig.root.rotation.x = 0;
+      a.rig.root.rotation.z = 0;
+      a.rig.root.position.set(a.pos.x, a.corpseY, a.pos.z);
       // Pass local-space knockback impulse direction from hit velocity (or away from player for weapon kills)
       let impulseLocal: THREE.Vector3 | undefined;
       const worldImp = this.tmpV1.set(0, 0, 0);
@@ -10734,7 +10891,7 @@ export class XenocryptEngine {
         crushed: impulse?.kind === 'ceil_crusher',
       });
       // Initial death momentum is driven by the ragdoll's bodyVx/bodyVz; reserve a.vel for post-death hits
-      if (!a.launch) a.vel.set(0, 0, 0);
+      if (!wasLaunched) a.vel.set(0, 0, 0);
 
       // Compute pile-up rest height if falling on top of other fallen enemies!
       const stack = this.computeCorpseStackTarget(a.pos.x, a.pos.z, a.corpseRadius, a.id);
@@ -11207,9 +11364,9 @@ export class XenocryptEngine {
   }
 
   /** All damage to PATCH goes through here */
-  private hurtPlayer(amount: number, knockX = 0, knockZ = 0): void {
-    if (this.playerDownTimer > 0 || this.mode !== 'play' || this.dashTimer > 0.05) return;
-    this.playerHp -= amount * DIFFICULTY_MAP[this.difficulty].playerDamage;
+  private hurtPlayer(amount: number, knockX = 0, knockZ = 0, raw = false): void {
+    if (this.playerDownTimer > 0 || this.mode !== 'play' || (!raw && this.dashTimer > 0.05)) return;
+    this.playerHp -= raw ? amount : amount * DIFFICULTY_MAP[this.difficulty].playerDamage;
     this.playerTimeSinceDamage = 0;
     if (knockX !== 0 || knockZ !== 0) this.playerKnock.set(knockX, 0, knockZ);
     if (this.playerHp > 0) return;
@@ -12541,7 +12698,14 @@ export class XenocryptEngine {
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const ft = this.floatingTexts[i];
       ft.life += dt;
-      ft.worldPos.y += dt * 1.9;
+      ft.worldPos.x += (ft.vx ?? 0) * dt;
+      ft.worldPos.y += (ft.vy ?? 1.9) * dt;
+      ft.worldPos.z += (ft.vz ?? 0) * dt;
+      if (ft.vx || ft.vz) {
+        const damp = Math.max(0, 1 - dt * 2.4);
+        if (ft.vx) ft.vx *= damp;
+        if (ft.vz) ft.vz *= damp;
+      }
       if (ft.life >= ft.maxLife) this.floatingTexts.splice(i, 1);
     }
   }
@@ -12633,21 +12797,86 @@ export class XenocryptEngine {
       }
     }
 
-    ctx.textAlign = 'center';
+    let layoutCount = 0;
     for (const ft of this.floatingTexts) {
       proj.copy(ft.worldPos).project(this.camera);
       if (proj.z > 1) continue;
       const sx = (proj.x * 0.5 + 0.5) * w;
       const sy = (-proj.y * 0.5 + 0.5) * h;
-      ctx.globalAlpha = Math.max(0, 1 - ft.life / ft.maxLife);
-      ctx.font = ft.crit ? `700 24px ${OVERLAY_FONT}` : `700 17px ${OVERLAY_FONT}`;
+      const boxW = Math.max(26, ft.text.length * (ft.crit ? 14 : 10) + 12);
+      const boxH = ft.crit ? 26 : 20;
+      const alpha = Math.min(1, Math.max(0, (1 - ft.life / ft.maxLife) * 1.45));
+      let item = this.floatingLayout[layoutCount];
+      if (!item) {
+        item = { ft, sx, sy, cy: sy - boxH * 0.45, w: boxW, h: boxH, alpha };
+        this.floatingLayout.push(item);
+      } else {
+        item.ft = ft;
+        item.sx = sx;
+        item.sy = sy;
+        item.cy = sy - boxH * 0.45;
+        item.w = boxW;
+        item.h = boxH;
+        item.alpha = alpha;
+      }
+      layoutCount++;
+    }
+    if (layoutCount > 0) {
+      // Stable sort newest-first so fresh shots stay near impact and older values step cleanly upward
+      for (let i = 1; i < layoutCount; i++) {
+        const cur = this.floatingLayout[i];
+        let j = i - 1;
+        while (j >= 0 && this.floatingLayout[j].ft!.life > cur.ft!.life) {
+          this.floatingLayout[j + 1] = this.floatingLayout[j];
+          j--;
+        }
+        this.floatingLayout[j + 1] = cur;
+      }
+      for (let pass = 0; pass < 3; pass++) {
+        let moved = false;
+        for (let i = 1; i < layoutCount; i++) {
+          const a = this.floatingLayout[i];
+          for (let j = 0; j < i; j++) {
+            const b = this.floatingLayout[j];
+            const dx = a.sx - b.sx;
+            const dy = a.cy - b.cy;
+            const ox = (a.w + b.w) * 0.5 - Math.abs(dx);
+            const oy = (a.h + b.h) * 0.5 - Math.abs(dy);
+            if (ox > 0 && oy > 0) {
+              moved = true;
+              if (Math.abs(dx) > a.w * 0.25 && ox < oy * 1.35) {
+                a.sx += dx >= 0 ? ox : -ox;
+              } else {
+                a.cy -= oy + 1;
+              }
+            }
+          }
+          const halfW = a.w * 0.5 + 8;
+          if (a.sx < halfW) a.sx = halfW;
+          else if (a.sx > w - halfW) a.sx = w - halfW;
+          if (a.cy < a.h * 0.55 + 8) a.cy = a.h * 0.55 + 8;
+          else if (a.cy > h - a.h * 0.55 - 8) a.cy = h - a.h * 0.55 - 8;
+        }
+        if (!moved) break;
+      }
+      ctx.textAlign = 'center';
       ctx.strokeStyle = 'rgba(0,0,0,0.65)';
       ctx.lineWidth = 3;
-      ctx.strokeText(ft.text, sx, sy);
-      ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, sx, sy);
+      for (let i = layoutCount - 1; i >= 0; i--) {
+        const item = this.floatingLayout[i];
+        const ft = item.ft!;
+        const drawY = item.cy + item.h * 0.45;
+        ctx.globalAlpha = item.alpha;
+        ctx.font = ft.crit ? `700 24px ${OVERLAY_FONT}` : `700 17px ${OVERLAY_FONT}`;
+        ctx.strokeText(ft.text, item.sx, drawY);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, item.sx, drawY);
+        item.ft = null;
+      }
+      ctx.globalAlpha = 1;
+    } else if (this.floatingLayout.length > 0) {
+      this.floatingLayout.length = 0;
     }
-    ctx.globalAlpha = 1;
   }
 
   /** Where to go: marks over what has to be done, or on the rim of the screen, with the way there in metres */

@@ -759,7 +759,7 @@ export class SalvageDroneRig {
     s.far = this.eye.distanceTo(this.p) > (s.far ? NEAR : FAR);
     const { far } = s;
     const i = this.put(far ? this.distant : this.hull, this.body);
-    if (!far) this.units.setX(this.put(this.marks, this.body), d.unit);
+    if (!far) this.units.setX(this.put(this.marks, this.body), d.unit % 16);
     this.put(this.shadow, this.body);
 
     // ---------------------------------------------------------------- lamps

@@ -5086,6 +5086,30 @@ export function computeAlienSupportMinY(rig: AlienVisualRig): number {
   return minY === Infinity ? -0.35 : minY;
 }
 
+/** Lowest Y offset of the alien's torso/head relative to `rig.root.position.y`, including root tilt & scale */
+export function computeAlienRootMinY(rig: AlienVisualRig): number {
+  const pts = rig.deathSupportPoints;
+  if (!pts || pts.length === 0) return 0;
+  tmpDeathQuat.setFromEuler(rig.root.rotation);
+  tmpBodyQuat.setFromEuler(rig.body.rotation);
+  const bsx = rig.body.scale.x;
+  const bsy = rig.body.scale.y;
+  const bsz = rig.body.scale.z;
+  const rsx = rig.root.scale.x;
+  const rsy = rig.root.scale.y;
+  const rsz = rig.root.scale.z;
+  let minY = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    tmpDeathPt
+      .set(pts[i].x * bsx, pts[i].y * bsy, pts[i].z * bsz)
+      .applyQuaternion(tmpBodyQuat)
+      .add(rig.body.position);
+    tmpDeathPt.set(tmpDeathPt.x * rsx, tmpDeathPt.y * rsy, tmpDeathPt.z * rsz).applyQuaternion(tmpDeathQuat);
+    if (tmpDeathPt.y < minY) minY = tmpDeathPt.y;
+  }
+  return minY === Infinity ? 0 : minY;
+}
+
 function stepLimbRagdolls(
   rig: AlienVisualRig,
   limbs: LimbRig[],
@@ -5745,6 +5769,25 @@ export interface AlienTacticalPose {
   hitTintIntensity?: number; // 0..0.35 subtle pulse
 }
 
+/**
+ * Computes a grounded biomechanical electro-paralysis pulse: tense locked pauses
+ * punctuated by brief, sharp involuntary nerve-spasm bursts (never cartoon sine shaking).
+ */
+function computeStunSpasm(t: number): { burst: number; twitch: number; dir: number; arcFlash: number } {
+  const warped = t * 1.45 + Math.sin(t * 0.91) * 0.28;
+  const cyc = Math.floor(warped);
+  const u = warped - cyc;
+  const env = u < 0.22 ? Math.sin((u / 0.22) * Math.PI) : 0;
+  const burst = env * env;
+  const twitch = burst * Math.sin(u * 48.0);
+  const dir = Math.sin(cyc * 2.71 + 0.5) >= 0 ? 1 : -1;
+  const sparkRaw = t * 3.1 + Math.sin(t * 1.7) * 0.4;
+  const sparkU = sparkRaw - Math.floor(sparkRaw);
+  const spark = sparkU < 0.14 ? Math.sin((sparkU / 0.14) * Math.PI) : 0;
+  const arcFlash = Math.min(1, burst * 0.95 + spark * spark * 0.55);
+  return { burst, twitch, dir, arcFlash };
+}
+
 export function updateAlienRigAnimation(
   rig: AlienVisualRig,
   t: number,
@@ -5841,6 +5884,9 @@ export function updateAlienRigAnimation(
   const recover = Math.max(0, Math.min(1, tactical?.recoverAmount ?? 0));
   const burnWrithe = Math.max(0, Math.min(1, tactical?.burnWrithe ?? 0));
   const electrocute = Math.max(0, Math.min(1, tactical?.electrocute ?? (stunActive ? 1 : 0)));
+  const spasm = electrocute > 0.005 || stunActive ? computeStunSpasm(t) : { burst: 0, twitch: 0, dir: 1, arcFlash: 0 };
+  const leanSign = (rig.root.id & 1) === 0 ? 1 : -1;
+  const stunFreeze = 1 - electrocute * 0.88;
 
   // Demo hit preview (e.g. Specimen Lab) still reads cleanly via physical recoil, not white strobe
   const demoHitWave = state === 'hit' ? Math.max(0, Math.sin(t * 9.5)) : 0;
@@ -5863,16 +5909,38 @@ export function updateAlienRigAnimation(
   const struggleSway = recover > 0.01 ? Math.sin(t * 17.5) * 0.11 * recover : 0;
   const strugglePitch = recover > 0.01 ? Math.sin(t * 11.5) * 0.14 * recover : 0;
   const burnJitter = burnWrithe > 0.01 ? Math.sin(t * 24) * 0.09 * burnWrithe : 0;
-  const elecJitter = electrocute > 0.01 ? Math.sin(t * 52) * 0.085 * electrocute : 0;
 
-  rig.body.position.x = hitOffsetX + (electrocute > 0.01 ? Math.sin(t * 64) * 0.045 * electrocute : 0);
-  rig.body.position.z = hitOffsetZ;
-  rig.body.rotation.y = burnJitter * 0.9 + struggleSway * 0.45;
+  // Feet stay planted during electro-paralysis: no lateral cartoon shaking
+  rig.body.position.x = hitOffsetX;
+  rig.body.position.z = hitOffsetZ - electrocute * (0.04 + spasm.burst * 0.03) * (1 - crush * 0.8);
+  rig.body.rotation.y =
+    burnJitter * 0.9 +
+    struggleSway * 0.45 +
+    electrocute * (-leanSign * 0.09 + spasm.dir * spasm.burst * 0.08 + spasm.twitch * 0.02);
   const freq = state === 'walk' ? 6.5 : 2.1;
   const bobAmp = rig.species === 'squid' ? 0.34 : state === 'walk' ? 0.1 : 0.04;
   const crouchDrop = rig.species === 'matriarch' ? crouch * 0.42 : rig.species === 'juggernaut' ? crouch * 0.38 : rig.species === 'drone' ? crouch * 0.16 : crouch * 0.48;
   const burnDrop = burnWrithe * (rig.species === 'matriarch' ? 0.28 : 0.22);
-  const baseHeight = rig.baseY - crouchDrop - burnDrop + Math.sin(st * freq) * bobAmp * (1 - crouch * 0.45) * (1 - crush * 0.92);
+  // Subtle tense electro-paralysis hunch drop (stiltmoth is knee-grounded via groundStiltmothFeet)
+  const stunDrop = rig.stiltmoth
+    ? 0
+    : electrocute * (
+        rig.species === 'squid'
+          ? 0.24 + spasm.burst * 0.06
+          : rig.species === 'drone'
+          ? 0.06
+          : rig.species === 'juggernaut'
+          ? 0.08
+          : rig.species === 'matriarch'
+          ? 0.10
+          : 0.09
+      );
+  const baseHeight =
+    rig.baseY -
+    crouchDrop -
+    burnDrop -
+    stunDrop +
+    Math.sin(st * freq) * bobAmp * (1 - crouch * 0.45) * (1 - crush * 0.92) * stunFreeze;
   rig.body.position.y = Math.max(-0.12, baseHeight * (1 - crush * 0.85) + hitOffsetY * (1 - crush * 0.8));
 
   const walkPitch = state === 'walk'
@@ -5880,17 +5948,24 @@ export function updateAlienRigAnimation(
     : state === 'attack'
     ? (rig.stiltmoth ? 0.10 : 0.22) * Math.sin(t * 9)
     : 0;
+  const stunPitch =
+    rig.species === 'squid'
+      ? electrocute * (-0.22 - spasm.burst * 0.14 + spasm.twitch * 0.03)
+      : electrocute * (0.15 - spasm.burst * 0.12 + spasm.twitch * 0.025);
+  const stunRoll =
+    electrocute * (leanSign * 0.13 + spasm.dir * spasm.burst * 0.075 + spasm.twitch * 0.022);
   rig.body.rotation.x =
-    walkPitch * (1 - crush * 0.85) +
+    walkPitch * (1 - crush * 0.85) * stunFreeze +
     crouch * 0.24 +
     burnWrithe * 0.22 +
+    stunPitch * (1 - crush * 0.75) +
     pitchOffset +
     hitPitch * (1 - crush * 0.65) +
     strugglePitch +
     crush * (rig.species === 'squid' ? 0.28 : 0.16);
   rig.body.rotation.z =
-    elecJitter +
-    Math.sin(st * freq * 0.5) * (state === 'walk' ? 0.06 : 0.02) * (1 - crush * 0.88) -
+    stunRoll * (1 - crush * 0.75) +
+    Math.sin(st * freq * 0.5) * (state === 'walk' ? 0.06 : 0.02) * (1 - crush * 0.88) * stunFreeze -
     lean * 0.34 +
     hitRoll * (1 - crush * 0.7) +
     struggleSway +
@@ -5898,38 +5973,50 @@ export function updateAlienRigAnimation(
 
   if (rig.head) {
     const headBaseRx = rig.stiltmoth ? 0.22 : 0;
-    rig.head.rotation.z = hitRoll * 0.55 + elecJitter * 1.4;
-    rig.head.rotation.y = Math.sin(st * 1.9) * 0.16 * (1 - crush * 0.7) + burnJitter * 1.4;
+    const headStunRx =
+      electrocute * ((rig.species === 'matriarch' ? -0.18 : 0.22) - spasm.burst * 0.18 + spasm.twitch * 0.04);
+    const headStunRy =
+      electrocute * (-leanSign * 0.18 + spasm.dir * spasm.burst * 0.16 + spasm.twitch * 0.035);
+    const headStunRz =
+      electrocute * (leanSign * 0.20 + spasm.dir * spasm.burst * 0.14 + spasm.twitch * 0.04);
+    rig.head.rotation.z = hitRoll * 0.55 + headStunRz * (1 - crush * 0.7);
+    rig.head.rotation.y = Math.sin(st * 1.9) * 0.16 * (1 - crush * 0.7) * stunFreeze + burnJitter * 1.4 + headStunRy * (1 - crush * 0.7);
     rig.head.rotation.x =
       headBaseRx +
       (state === 'attack'
         ? -0.2 + Math.sin(t * 14) * 0.24
-        : Math.sin(st * 1.4) * 0.06) * (1 - crush * 0.7) +
+        : Math.sin(st * 1.4) * 0.06) * (1 - crush * 0.7) * stunFreeze +
+      headStunRx * (1 - crush * 0.7) +
       hitPitch * 0.95 +
       burnWrithe * 0.34 +
       crush * 0.42;
   }
   if (rig.innerJaw) {
-    const thrust = state === 'attack' ? Math.max(0, Math.sin(t * 16)) * 0.48 : Math.max(0, Math.sin(st * 1.6) - 0.82) * 1.2;
-    rig.innerJaw.position.z = 0.32 + thrust * (1 - crush * 0.7);
+    const idleThrust = state === 'attack' ? Math.max(0, Math.sin(t * 16)) * 0.48 : Math.max(0, Math.sin(st * 1.6) - 0.82) * 1.2;
+    const stunJaw = electrocute * (0.08 + spasm.burst * 0.20);
+    rig.innerJaw.position.z = 0.32 + Math.max(idleThrust * stunFreeze, stunJaw) * (1 - crush * 0.7);
   }
 
   // Keep stride moving smoothly on regular hits instead of freezing into a separate 'hit' pose!
   const recoverWalkScale = crush > 0.05 ? Math.max(0.12, 1 - crush * 0.92) : 1;
-  const walkAmp = (state === 'walk' || state === 'hit' ? 1 : state === 'attack' ? (rig.stiltmoth ? 0.14 : 0.5) : 0.12) * recoverWalkScale;
+  const walkAmp = (state === 'walk' || state === 'hit' ? 1 : state === 'attack' ? (rig.stiltmoth ? 0.14 : 0.5) : 0.12) * recoverWalkScale * (1 - electrocute * 0.92);
   for (const leg of rig.legs) {
     const lFreq = rig.species === 'drone' ? 13.0 : rig.species === 'juggernaut' ? 4.4 : 7.8;
     const wave = Math.sin(st * lFreq + leg.phase);
     const crushSplay = crush * (rig.species === 'juggernaut' || rig.species === 'matriarch' ? 0.48 : 0.78);
+    const stunSplay = electrocute * (rig.species === 'drone' ? 0.18 : rig.species === 'juggernaut' ? 0.10 : 0.12);
+    const legTwitchSign = leg.phase > 1.5 ? 1 : -1;
+    const stunLegTwitch = electrocute * spasm.twitch * 0.05 * legTwitchSign;
     const struggleKick = recover > 0.05 ? Math.sin(t * 16 + leg.phase) * 0.22 * recover : 0;
     leg.pivot.rotation.y = leg.baseRy;
-    leg.pivot.rotation.x = leg.baseRx + wave * leg.amp * walkAmp + struggleKick + hitPitch * 0.18;
+    leg.pivot.rotation.x = leg.baseRx + wave * leg.amp * walkAmp + struggleKick + hitPitch * 0.18 - electrocute * 0.08 + stunLegTwitch;
     leg.pivot.rotation.z =
       leg.baseRz +
       Math.max(0, Math.cos(st * lFreq + leg.phase)) * leg.amp * 0.35 * leg.side * walkAmp +
-      leg.side * crushSplay;
+      leg.side * (crushSplay + stunSplay);
     if (leg.lowerPivot) {
-      const kneeFlex = Math.max(0, Math.sin(st * lFreq + leg.phase + 0.9)) * (rig.stiltmoth ? 0.18 : 0.26) * walkAmp + crush * 0.35;
+      const stunKnee = electrocute * (rig.stiltmoth ? 0.06 : rig.species === 'drone' ? 0.20 : 0.16) + electrocute * spasm.burst * 0.06;
+      const kneeFlex = Math.max(0, Math.sin(st * lFreq + leg.phase + 0.9)) * (rig.stiltmoth ? 0.18 : 0.26) * walkAmp + crush * 0.35 + stunKnee;
       leg.lowerPivot.rotation.set(
         (leg.lowerBaseRx ?? 0) + (rig.species === 'drone' ? 0 : kneeFlex),
         leg.lowerBaseRy ?? 0,
@@ -5938,7 +6025,8 @@ export function updateAlienRigAnimation(
     }
   }
   if (rig.stiltmoth) {
-    groundStiltmothFeet(rig, crouch, crush, hitOffsetY);
+    const stunCrouch = electrocute * (0.30 + spasm.burst * 0.06);
+    groundStiltmothFeet(rig, Math.max(crouch, stunCrouch), crush, hitOffsetY);
   }
 
   for (const arm of rig.arms) {
@@ -5946,23 +6034,29 @@ export function updateAlienRigAnimation(
     const attackSwing = state === 'attack'
       ? (isMoth ? Math.sin(t * 11 + arm.phase) * 0.42 + 0.12 : Math.sin(t * 13 + arm.phase) * 0.85 - 0.4)
       : 0;
-    const walkSwing = state === 'walk' || state === 'hit'
+    const walkSwing = (state === 'walk' || state === 'hit'
       ? Math.sin(st * 7.8 + arm.phase) * arm.amp * recoverWalkScale
-      : Math.sin(st * 2.2 + arm.phase) * 0.06 * recoverWalkScale;
+      : Math.sin(st * 2.2 + arm.phase) * 0.06 * recoverWalkScale) * (1 - electrocute * 0.92);
     const burnFlail = burnWrithe > 0.05 ? Math.sin(t * 22 + arm.phase) * 0.38 * burnWrithe - 0.35 * burnWrithe : 0;
     const crushSplay = crush * 0.82;
-    const elecClamp = electrocute > 0.05 ? arm.side * 0.25 * electrocute : 0;
+    // Muscular tetany: arms draw stiffly contracted/splayed and snap sharper during nerve-spasm bursts
+    const stunArmRx = electrocute * (-0.28 - spasm.burst * 0.22 + spasm.twitch * 0.06 * arm.side);
+    const stunArmRz = arm.side * electrocute * (0.24 + spasm.burst * 0.16);
     arm.pivot.rotation.y = arm.baseRy;
-    arm.pivot.rotation.x = arm.baseRx + walkSwing + attackSwing - hitPitch * 0.55 + burnFlail;
+    arm.pivot.rotation.x = arm.baseRx + walkSwing + attackSwing * stunFreeze - hitPitch * 0.55 + burnFlail + stunArmRx;
     // Keep Stiltmoth's slashing claws sweeping wide from its flanks instead of hiding its skull ruff
     arm.pivot.rotation.z =
       arm.baseRz +
-      (state === 'attack' ? (isMoth ? arm.side * (0.28 + 0.18 * Math.cos(t * 11 + arm.phase)) : -arm.side * 0.3) : 0) -
+      (state === 'attack' ? (isMoth ? arm.side * (0.28 + 0.18 * Math.cos(t * 11 + arm.phase)) : -arm.side * 0.3) : 0) * stunFreeze -
       arm.side * crushSplay +
-      elecClamp +
+      stunArmRz +
       hitRoll * 0.35;
     if (arm.lowerPivot) {
-      const elbowFlex = (state === 'attack' ? Math.sin(t * (isMoth ? 11 : 13) + arm.phase + 0.6) * (isMoth ? 0.26 : 0.45) - (isMoth ? 0.05 : 0.2) : Math.sin(st * 7.8 + arm.phase + 0.8) * 0.12 * walkAmp) + burnWrithe * 0.45;
+      const stunElbow = electrocute * (0.34 + spasm.burst * 0.18);
+      const elbowFlex =
+        (state === 'attack' ? Math.sin(t * (isMoth ? 11 : 13) + arm.phase + 0.6) * (isMoth ? 0.26 : 0.45) - (isMoth ? 0.05 : 0.2) : Math.sin(st * 7.8 + arm.phase + 0.8) * 0.12 * walkAmp) * stunFreeze +
+        burnWrithe * 0.45 +
+        stunElbow;
       arm.lowerPivot.rotation.set(
         (arm.lowerBaseRx ?? 0) + elbowFlex,
         arm.lowerBaseRy ?? 0,
@@ -5971,34 +6065,40 @@ export function updateAlienRigAnimation(
     }
   }
 
-  // Sinuous whip tails (lag behind torso recoil for organic follow-through!)
+  // Sinuous whip tails (lag behind torso recoil; curl rigid and twitch on stun spasms)
   rig.tailSegments.forEach((seg, idx) => {
     const falloff = 0.14 + idx * 0.03;
     const whipMul = 0.55 - idx * 0.08;
-    seg.rotation.z = hitRoll * Math.max(0.15, whipMul);
-    seg.rotation.y = Math.sin(st * 4.2 - idx * 0.65) * falloff * (state === 'walk' ? 1.35 : 0.85) * (1 - crush * 0.75);
-    seg.rotation.x = Math.cos(st * 3.1 - idx * 0.5) * 0.08 + (idx === 0 ? 0.12 : -0.04) - hitPitch * Math.max(0.15, whipMul);
+    const stunTailCurlX = electrocute * (0.14 + idx * 0.045 - spasm.burst * 0.10);
+    const stunTailCurlY = electrocute * (leanSign * (0.11 + idx * 0.035) + spasm.dir * spasm.twitch * 0.09);
+    seg.rotation.z = hitRoll * Math.max(0.15, whipMul) + electrocute * leanSign * 0.06;
+    seg.rotation.y = Math.sin(st * 4.2 - idx * 0.65) * falloff * (state === 'walk' ? 1.35 : 0.85) * (1 - crush * 0.75) * stunFreeze + stunTailCurlY;
+    seg.rotation.x = Math.cos(st * 3.1 - idx * 0.5) * 0.08 * stunFreeze + (idx === 0 ? 0.12 : -0.04) - hitPitch * Math.max(0.15, whipMul) + stunTailCurlX;
   });
 
   // Undulating squid & matriarch tentacles (GPU vertex shader + fallback bone chains)
   if (rig.tentacleUniforms) {
     rig.tentacleUniforms.uTentacleTime.value = st;
+    const stunTentacleMul = electrocute > 0.01 ? THREE.MathUtils.lerp(1, 0.36 + spasm.burst * 0.68, electrocute) : 1;
     rig.tentacleUniforms.uTentacleAmpMul.value =
-      (state === 'attack' ? 1.45 : 1.0) * (1 + burnWrithe * 0.65 + recover * 0.45) * (1 - crush * 0.68);
+      (state === 'attack' ? 1.45 : 1.0) * (1 + burnWrithe * 0.65 + recover * 0.45) * (1 - crush * 0.68) * stunTentacleMul;
   }
   for (const chain of rig.tentacles) {
     for (const seg of chain) {
       const wave = Math.sin(st * 3.4 + seg.phase - seg.idx * 0.62);
       const wave2 = Math.cos(st * 2.5 + seg.phase - seg.idx * 0.55);
-      const mul = (state === 'attack' ? 1.45 : 1) * (1 - crush * 0.65);
-      seg.group.rotation.x = seg.baseRx + wave * seg.amp * mul * (0.45 + seg.idx * 0.16) - hitPitch * 0.25;
-      seg.group.rotation.z = seg.baseRz + wave2 * seg.amp * 0.72 * mul * (0.35 + seg.idx * 0.15) + hitRoll * 0.25;
+      const mul = (state === 'attack' ? 1.45 : 1) * (1 - crush * 0.65) * (1 - electrocute * 0.72);
+      const segSpasm = electrocute * (0.16 + spasm.burst * 0.22 + spasm.twitch * 0.08) * (0.4 + seg.idx * 0.14);
+      seg.group.rotation.x = seg.baseRx + wave * seg.amp * mul * (0.45 + seg.idx * 0.16) - hitPitch * 0.25 + segSpasm;
+      seg.group.rotation.z = seg.baseRz + wave2 * seg.amp * 0.72 * mul * (0.35 + seg.idx * 0.15) + hitRoll * 0.25 + leanSign * electrocute * 0.12;
     }
   }
 
-  // Pulsing sacs / vents / mantle
+  // Pulsing sacs / vents / mantle (tense contraction during lockup, sharp swell on electric bursts)
   for (const p of rig.pulsingParts) {
-    const pulse = 1 + Math.sin(st * p.speed + p.phase) * p.amp * (state === 'attack' ? 1.6 : 1);
+    const basePulse = 1 + Math.sin(st * p.speed + p.phase) * p.amp * (state === 'attack' ? 1.6 : 1) * stunFreeze;
+    const stunPulse = electrocute * (-0.05 + spasm.burst * 0.09);
+    const pulse = basePulse + stunPulse;
     p.mesh.scale.set(p.baseScale.x * pulse, p.baseScale.y * pulse, p.baseScale.z * (1 + (pulse - 1) * 0.7));
   }
 
@@ -6014,12 +6114,13 @@ export function updateAlienRigAnimation(
       em.baseIntensity * (0.85 + 0.35 * Math.sin(t * 5.2)) +
       rig.hitFlash * 0.28 +
       burnWrithe * 0.32 +
+      (stunActive ? spasm.arcFlash * 0.55 : 0) +
       flareIntensity * 1.45;
   }
   for (const sm of rig.statusMats) {
     if (stunActive) {
       sm.mat.emissive.setHex(0x38d4ff);
-      sm.mat.emissiveIntensity = 0.09 + 0.2 * Math.abs(Math.sin(t * 36));
+      sm.mat.emissiveIntensity = 0.16 + 0.34 * spasm.arcFlash;
     } else if (burnWrithe > 0.08) {
       sm.mat.emissive.setHex(0xff5a18);
       sm.mat.emissiveIntensity = 0.09 + 0.07 * Math.abs(Math.sin(t * 19));
@@ -6041,6 +6142,9 @@ export function updateAlienRigAnimation(
     updateStiltmothPose(rig.stiltmoth, t, state, safeDt, {
       requestedFlare: tactical?.wingFlare,
       stunActive,
+      stunBurst: spasm.burst * electrocute,
+      stunTwitch: spasm.twitch * electrocute,
+      stunArc: stunActive ? spasm.arcFlash : 0,
       hitFlash: rig.hitFlash,
       crush,
       burnWrithe,

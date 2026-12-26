@@ -1058,7 +1058,7 @@ export class SoundEngine {
     else if (weapon === 'shotgun') this.playTake('shotgun', here, 1.3);
     else if (weapon === 'plasma') this.playTake('rifle', here, 0.92);
     else if (weapon === 'cryo') this.playTake('frost_gun', here, 1);
-    else if (weapon === 'singularity') this.playTake('howitzer', here, 1.4);
+    else if (weapon === 'singularity') this.playTake('singularity', here, 1.3);
     else if (weapon === 'rivet') this.playTake('rivet', here, 1.1);
     else if (weapon === 'thornbow') this.playTake('thornbow', here, 0.95);
   }

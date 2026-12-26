@@ -7,6 +7,7 @@ const TAKES: Partial<Record<SoundName, number>> = {
   shotgun: 3,
   frost_gun: 3,
   howitzer: 2,
+  singularity: 3,
   sentry_1: 5,
   sentry_3: 5,
   sentry_6: 5,

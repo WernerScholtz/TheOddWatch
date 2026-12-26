@@ -606,20 +606,22 @@ export class FlightSpace {
     const a = Math.round((this.ci(p.x) - 1) / NAV);
     const b = Math.round((this.cj(p.y) - 1) / NAV);
     const c = Math.round((this.ck(p.z) - 1) / NAV);
-    const near: Array<{ n: number; d: number; x: number; y: number; z: number }> = [];
-    for (let k = Math.max(0, c - 2); k <= Math.min(this.mz - 1, c + 2); k++) {
-      for (let j = Math.max(0, b - 2); j <= Math.min(this.my - 1, b + 2); j++) {
-        for (let i = Math.max(0, a - 2); i <= Math.min(this.mx - 1, a + 2); i++) {
-          if (this.blocked(i * NAV + 1, j * NAV + 1, k * NAV + 1, 'none')) continue;
-          const x = this.ox + (i * NAV + 1.5) * CELL;
-          const y = this.oy + (j * NAV + 1.5) * CELL;
-          const z = this.oz + (k * NAV + 1.5) * CELL;
-          near.push({ n: (k * this.my + j) * this.mx + i, d: (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2, x, y, z });
+    for (const [span, scale] of [[2, 0.8], [3, 0.6]] as const) {
+      const near: Array<{ n: number; d: number; x: number; y: number; z: number }> = [];
+      for (let k = Math.max(0, c - span); k <= Math.min(this.mz - 1, c + span); k++) {
+        for (let j = Math.max(0, b - span); j <= Math.min(this.my - 1, b + span); j++) {
+          for (let i = Math.max(0, a - span); i <= Math.min(this.mx - 1, a + span); i++) {
+            if (this.blocked(i * NAV + 1, j * NAV + 1, k * NAV + 1, 'none')) continue;
+            const x = this.ox + (i * NAV + 1.5) * CELL;
+            const y = this.oy + (j * NAV + 1.5) * CELL;
+            const z = this.oz + (k * NAV + 1.5) * CELL;
+            near.push({ n: (k * this.my + j) * this.mx + i, d: (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2, x, y, z });
+          }
         }
       }
+      near.sort((u, v) => u.d - v.d);
+      for (const q of near) if (this.sweep(p, this.tmpV.set(q.x, q.y, q.z), DRONE_RADIUS * scale)) return q.n;
     }
-    near.sort((u, v) => u.d - v.d);
-    for (const q of near) if (this.sweep(p, this.tmpV.set(q.x, q.y, q.z), DRONE_RADIUS * 0.8)) return q.n;
     return -1;
   }
   private readonly tmpV = new THREE.Vector3();

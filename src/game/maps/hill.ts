@@ -1,4 +1,4 @@
-import { LayoutBuilder, circle, curve, ellipse, path, poly, type Pt, type SectorLayout } from '../../world/terrainShapes';
+import { LayoutBuilder, circle, curve, ellipse, path, poly, subtract, union, type Pt, type SectorLayout } from '../../world/terrainShapes';
 import type { SiegePlan, TownGate } from '../siege/types';
 import { FACING, group, ownWaves, type MapSpec } from './spec';
 
@@ -46,8 +46,8 @@ const TO_TOWN: Pt[] = [HEART[0], ...CAUSEWAY.slice(3), rim(V, 172, 0.4), rim(V, 
 const TO_TERRACE: Pt[] = [HEART[1], rim(V, 145, -2.3), rim(V, 138, -1.7), rim(V, 131.5, -2.6), rim(U, 131, 1.6), rim(U, 131, -2.2), rim(U, 142, -3.1), ...along(U, -3.1, 152, 200), HEART[2]];
 const TO_SQUARE: Pt[] = [HEART[2], ...along(U, -3.1, 200, 122), rim(U, 110, -2.4), rim(T, 98, 5.6), rim(T, 98, -0.8), HEART[3]];
 /** The old aqueducts, from their towers on the far shore to the upper town */
-export const NORTH_AQUEDUCT = curve([[86.4, 11.2], [82.4, 15.4], [77, 20.4], rim(U, 300, -0.6)]);
-export const SOUTH_AQUEDUCT = curve([[96.6, 65.6], [89, 62.6], [79.4, 57], rim(U, 58, -0.4)]);
+export const NORTH_AQUEDUCT = curve([[86.4, 11.2], [82.4, 15.4], [77, 20.4], rim(U, 300, 0.05)]);
+export const SOUTH_AQUEDUCT = curve([[96.6, 65.6], [89, 62.6], [79.4, 57], rim(U, 58, 0.05)]);
 /** Houses built into the hill, along the edge of a terrace: `off` and `width` in tiles, `over` metres above its street */
 export interface HouseRow {
   t: Terrace;
@@ -74,6 +74,7 @@ export const HOUSES: HouseRow[] = [
   houses(T, 166, 200, 4.6, 0.3, 1.8),
   houses(T, 200, 234, 3.7, 0.3, 1.8),
   houses(T, 316, 338, 4.2, 0.3, 1.8),
+  houses(T, -18, 16, 4.6, 0.3, 1.8),
 ];
 /** Blocks in the streets of the lower town, with an alley behind them and the promenade in front */
 export const BLOCKS: HouseRow[] = [houses(V, 97, 117, 5.8, -3.6, 2.2), houses(V, 192, 212, 4.6, -3.7, 2.2)];
@@ -101,7 +102,7 @@ function layout(act: 0 | 1 | 2 | 3 | 4): SectorLayout {
   const lake = drowned ? FLOOD : LAKE;
   // The town on the far shore, and the lake
   L.solid(ellipse(54, 42, 53, 41), 8);
-  L.pit('water', lake, ellipse(61, 42, 34.6, 30.6), ellipse(44, 57, 17, 15), ellipse(82, 53, 14.6, 17));
+  L.pit('water', lake, ellipse(61, 42, 34.6, 30.6), ellipse(44, 57, 17, 15), ellipse(82, 53, 14.6, 17), ellipse(93.8, 31.2, 4.8, 5.4));
   // Up to the promenade on the far shore, with a headland at either end
   L.pit('water', lake, ellipse(38, 42, 14, 26), path(curve([[24.4, 18], [29.6, 29], [30.6, 42], [29.6, 55], [24.4, 66]]), 9));
   L.solid(circle(36, 71.4, 4.6), 7.4);
@@ -126,7 +127,7 @@ function layout(act: 0 | 1 | 2 | 3 | 4): SectorLayout {
   const shore = ellipse(99.4, 33, 5.6, 8.2);
   const eye = [path(curve([[96.4, 28.8], [93, 26.8], [89.8, 29.6]]), 3), path(curve([[96.4, 36.2], [93, 36.8], [89.8, 33]]), 3), circle(89.4, 31.2, 2.7)];
   // North: the goods yard at the foot of the hill, no water between
-  const yard = [path(curve([[47, 11.8], [55, 8.6], [65, 8.6], [73, 11.4], [77.4, 17]]), 6.4), circle(46, 12.6, 4.6), row(V, 5, 6.4, 258, 308)];
+  const yard = [path(curve([[47, 11.8], [55, 8.6], [65, 8.6], [73, 11.4], [82, 16.5]]), 6.4), circle(46, 12.6, 4.6), row(V, 4.2, 8.6, 258, 314)];
   if (drowned) L.pit('water', lake, quay, southBridge, shore, ...eye, ...yard);
   else {
     L.floor('cryo', 0, quay);
@@ -156,7 +157,6 @@ function layout(act: 0 | 1 | 2 | 3 | 4): SectorLayout {
   L.floor('plaza', U.y - STEP, row(U, -3, 6.02, 14, 68));
   L.stairs('sanctum', U.y - STEP, U.y, along(U, -3, 67, 74), 6);
   L.stairs('sanctum', U.y - STEP, U.y, along(U, -3, 15, 8), 6);
-  L.stairs('sanctum', U.y, U.y - STEP, [rim(U, 58, 0.1), rim(U, 58, -2.2)], 4);
   const market = flight(U, 131, 4.2, 0.8);
   const garden = flight(U, 33, 4.4, 0.9);
   const north = along(U, 1.5, 274, 248);
@@ -183,7 +183,7 @@ function layout(act: 0 | 1 | 2 | 3 | 4): SectorLayout {
   // Blocks of houses in the streets of the lower town, with an alley behind them and the promenade in front
   for (const h of BLOCKS) L.solid(row(h.t, h.off, h.width, h.from, h.to), h.t.y + h.over);
   if (!drowned) {
-    L.solid(row(V, -2.6, 1.1, 32, 50), V.y - 0.1);
+    L.solid(row(V, -2.6, 1.1, 40, 50), V.y - 0.1);
     L.solid(row(V, -2.6, 1.1, 2, 18), V.y - 0.1);
   }
   // Towers of the gate at the head of the causeway
@@ -197,15 +197,18 @@ function layout(act: 0 | 1 | 2 | 3 | 4): SectorLayout {
   // The aqueducts pass over streets and water until there is nothing left below them
   const head = [circle(86.4, 11.2, 3.7), circle(96.6, 65.6, 3.7)];
   const ducts = [path(NORTH_AQUEDUCT, 4, true), path(SOUTH_AQUEDUCT, 4, true)];
+  const ductMask = union(outline(U), ...head);
   if (drowned) L.floor('bridge', U.y, ...ducts);
-  else for (const d of ducts) L.roof(d, U.y - 1.1, U.y, 'bridge');
+  else for (const d of ducts) L.roof(subtract(d, ductMask), U.y - 0.45, U.y, 'bridge');
   L.floor('bridge', U.y, ...head);
+  // Lay the connecting south aqueduct stair last so no floor layer paints a step across its mouth
+  L.stairs('sanctum', U.y, U.y - STEP, [rim(U, 58, 0.1), rim(U, 58, -2.2)], 4);
   return L.build();
 }
 
 /** The great doors. A leaf reaches from its post to the middle, and swings up the hill. */
 export const GATES: TownGate[] = [
-  { id: 'lake', at: rim(V, 172, -1.3), inward: 352, w: 14.2, h: 7.6 },
+  { id: 'lake', at: rim(V, 172, -0.5), inward: 2, w: 11.6, h: 7.6 },
   { id: 'market', at: rim(U, 131, -1), inward: 311, w: 17.4, h: 6.6 },
   { id: 'garden', at: rim(U, 33, -1), inward: 213, w: 14.4, h: 6 },
   { id: 'north', at: rim(U, 247, 1.5), inward: 150, w: 9.4, h: 6 },
@@ -327,7 +330,7 @@ export const hill: MapSpec = {
       [74.6, 79.4], [75.6, 79.2],
       [87.6, 9.8], [88.3, 10.6],
       [98.2, 66.8], [98.8, 65.9],
-      rim(T, -8, 1.5), rim(T, -1, 1.5),
+      rim(T, -6, 2.0), rim(T, 0, 2.0),
     ],
     coreTiles: [siege.acts[0].heart],
     playerSpawnTile: siege.acts[0].start,
