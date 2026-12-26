@@ -34,6 +34,7 @@ const LABELS: Record<string, string> = {
   wall_ram: 'Ram',
   slam: 'Wall',
   pit: 'Long drop',
+  acid_pod: 'Acid pod',
 };
 
 /** Named pairs, most impressive first; `last` must deal the killing blow */
@@ -58,6 +59,9 @@ const SYNERGIES: Array<{ needs: string[]; last?: string; title: string; mult: nu
   { needs: ['mag_plate', 'slam'], last: 'slam', title: 'Wall art', mult: 0.35 },
   { needs: ['wall_blades', 'wall_flame'], title: 'Sliced and seared', mult: 0.35 },
   { needs: ['spikes', 'ceil_crusher'], title: 'Hole punched', mult: 0.35 },
+  { needs: ['arc', 'acid_pod'], title: 'Acid bath', mult: 0.4 },
+  { needs: ['cryo', 'acid_pod'], title: 'Cold burn', mult: 0.4 },
+  { needs: ['mag_plate', 'acid_pod'], title: 'Drop in the bucket', mult: 0.45 },
 ];
 
 const COUNT_TITLES = ['', '', 'Double trouble', 'Triple duty', 'Quad feed', 'Full housekeeping'];

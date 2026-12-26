@@ -149,7 +149,6 @@ import {
   type HitImpulseInfo,
   type HitReactionKind,
   type ImpactKind,
-  type LightningFX,
   type ProjectileEntity,
   type PuffFX,
   type ShockwaveFX,
@@ -172,6 +171,8 @@ import { DIFFICULTY_MAP } from './difficulty';
 import { STRAINS, strainForSpawn, styleStrain } from './strains';
 import { LaunchTraps } from './launchTraps';
 import { CorePortals } from '../world/corePortals';
+import { LightningArcPool, type LightningBoltOptions } from '../entities/lightningFx';
+import type { AcidPod } from '../world/acidPods';
 import { createShot, shotOf, shotOfSentry } from '../entities/shotLooks';
 import { AmmoCounter, CasingPool, LaserSights } from '../entities/sentryKit';
 import { photographArsenal, photographCrew } from '../graphics/iconStudio';
@@ -453,7 +454,7 @@ export class XenocryptEngine {
   /** Aliens that reached the core, on their way into it */
   private corePortals!: CorePortals;
   private beams: BeamFX[] = [];
-  private lightnings: LightningFX[] = [];
+  private readonly lightningPool = new LightningArcPool();
   private shockwaves: ShockwaveFX[] = [];
   private puffs: PuffFX[] = [];
   private decals: DecalFX[] = [];
@@ -834,6 +835,7 @@ export class XenocryptEngine {
       },
       (at, weight) => this.sound.playCoreGulp(at, weight > 1.3)
     );
+    this.gameplayGroup.add(this.lightningPool.mesh);
     this.cineHost = this.createCineHost();
     this.director = new Director(this.cineHost);
 
@@ -1793,8 +1795,8 @@ export class XenocryptEngine {
     this.vortices = [];
     for (const b of this.beams) this.gameplayGroup.remove(b.mesh);
     this.beams = [];
-    for (const l of this.lightnings) this.gameplayGroup.remove(l.line);
-    this.lightnings = [];
+    this.lightningPool.clear();
+    this.resetAcidPods(true);
     for (const s of this.shockwaves) this.gameplayGroup.remove(s.mesh);
     this.shockwaves = [];
     for (const pf of this.puffs) this.gameplayGroup.remove(pf.sprite);
@@ -2062,6 +2064,7 @@ export class XenocryptEngine {
   /** The skirmish behind the title leaves nothing behind in the map it was fought in */
   private freshenMap(): void {
     this.shipProps.reset();
+    this.resetAcidPods(true);
     this.sectorDungeon!.forgetHarm();
     this.cleanupSwarm.setHatches(this.dungeon.droneHatches, this.flightSpace);
     this.pathfinder.forgetFights();
@@ -3064,6 +3067,111 @@ export class XenocryptEngine {
     }
   }
 
+  /** Restores burst hanging acid pods (instantly on map reset, or regrowing smoothly between waves) */
+  private resetAcidPods(instant: boolean): void {
+    const pods = this.sectorDungeon?.acidPods;
+    if (!pods) return;
+    for (const pod of pods) pod.reset(instant);
+  }
+
+  /** Tests a weapon ray against intact hanging acid pods and detonates any hit along the segment */
+  private hitAcidPodsRay(from: THREE.Vector3, dir: THREE.Vector3, far: number): number {
+    const pods = this.sectorDungeon?.acidPods;
+    if (!pods || pods.length === 0) return -1;
+    let bestT = -1;
+    for (const pod of pods) {
+      const t = pod.hit(from, dir, far);
+      if (t < 0) continue;
+      if (bestT < 0 || t < bestT) bestT = t;
+      this.detonateAcidPod(pod);
+    }
+    return bestT;
+  }
+
+  /** Detonates any intact hanging acid pods caught inside an explosion sphere */
+  private blastAcidPods(x: number, y: number, z: number, radius: number): void {
+    const pods = this.sectorDungeon?.acidPods;
+    if (!pods || pods.length === 0) return;
+    for (const pod of pods) {
+      if (pod.inBlast(x, y, z, radius)) {
+        this.detonateAcidPod(pod);
+      }
+    }
+  }
+
+  /** Bursts a hanging hive acid pod in mid-air and splashes a bubbling corrosive acid pool onto the floor below */
+  private detonateAcidPod(pod: AcidPod): void {
+    if (pod.burst) return;
+    pod.pop();
+
+    const at = pod.worldPos;
+    const isViolet = ((pod.color >> 16) & 0xff) < 0xb8 && (pod.color & 0xff) > 0xa0;
+    const mainHex = isViolet ? '#d26eff' : '#c8ff28';
+    const warmHex = isViolet ? '#a24cff' : '#ffb838';
+
+    this.sound.playAcidPodBurst(at);
+    this.hitMarker = Math.max(this.hitMarker, 0.85);
+
+    // Mid-air burst: glowing droplets spraying outward and raining downward + acidic vapor cloud
+    this.spawnDirectHitFX('acid', at, this.downVec, mainHex);
+    this.spawnBurst(at.x, at.y, at.z, 18, mainHex, 7.6);
+    this.spawnBurst(at.x, at.y, at.z, 10, warmHex, 5.4);
+    this.spawnDirectionalBurst(at, this.downVec, 16, mainHex, 8.5, 0.72, 22, 0.52);
+    this.spawnPuff(at, this.yAxis, 3, mainHex, 0.45, 1.85, 1.8, 0.58, 0.5, 0.4, false);
+    this.spawnPuff(at, this.yAxis, 2, warmHex, 0.35, 1.3, 1.4, 0.42, 0.42, 0.6, true);
+    this.spawnOrientedRing(at, this.yAxis, 2.2, mainHex, 0.3, 0.85);
+
+    // Locate walkable deck directly beneath the pod (or a nearby edge point if overhanging a ledge)
+    let px = at.x;
+    let pz = at.z;
+    let foundDeck = this.terrain.isWalkable(px, pz);
+    if (!foundDeck) {
+      outer: for (const r of [0.85, 1.65]) {
+        for (let k = 0; k < 8; k++) {
+          const ang = (k / 8) * Math.PI * 2;
+          const tx = at.x + Math.cos(ang) * r;
+          const tz = at.z + Math.sin(ang) * r;
+          if (this.terrain.isWalkable(tx, tz)) {
+            px = tx;
+            pz = tz;
+            foundDeck = true;
+            break outer;
+          }
+        }
+      }
+    }
+
+    if (foundDeck) {
+      const floorY = this.terrain.heightAt(px, pz);
+      const floorPt = this.tmpV4.set(px, floorY + 0.08, pz);
+      this.spawnDirectionalBurst(floorPt, this.yAxis, 16, mainHex, 6.2, 1.05, 18, 0.44);
+      this.spawnPuff(floorPt, this.yAxis, 3, mainHex, 0.45, 1.55, 1.2, 0.62, 0.38, 0.9, false);
+      this.spawnShockwave(px, floorY + 0.1, pz, pod.poolRadius * 1.05, mainHex, 0.42);
+      this.spawnAcidPodPool(px, pz, pod, isViolet);
+      this.pathfinder.recordHazardHitAt(px, pz, 0.55);
+    } else if (this.terrain.kindAt(at.x, at.z) === 'pit') {
+      const pitY = this.pitFloor(at.x, at.y, at.z);
+      this.spawnBurst(at.x, pitY + 0.15, at.z, 14, mainHex, 6.4);
+    }
+  }
+
+  /** Spawns a friendly bubbling floor acid pool from a burst pod that corrodes aliens walking through it */
+  private spawnAcidPodPool(x: number, z: number, pod: AcidPod, isViolet: boolean): void {
+    const spec: AcidSpec = {
+      effect: isViolet ? 'both' : 'damage',
+      directDamage: 0,
+      directSlowAmount: 0,
+      directSlowDuration: 0,
+      poolRadius: pod.poolRadius,
+      poolDuration: 12.5,
+      poolDps: 50,
+      poolSlowAmount: isViolet ? 0.34 : 0.2,
+      poolSlowDuration: 0.75,
+      colorHex: isViolet ? '#d26eff' : '#c8ff28',
+    };
+    this.spawnBilePool(x, z, spec, { hurtsAliens: true, hurtsPlayer: false });
+  }
+
   /** Living aliens and Patch, as upright capsules that drones and their loads keep out of */
   private listFlightMovers(): FlightMover[] {
     const list = this.flightMovers;
@@ -3144,7 +3252,12 @@ export class XenocryptEngine {
     return ENEMY_ACID_SPECS.spitter;
   }
 
-  private spawnBilePool(x: number, z: number, spec: AcidSpec): void {
+  private spawnBilePool(
+    x: number,
+    z: number,
+    spec: AcidSpec,
+    opts?: { hurtsAliens?: boolean; hurtsPlayer?: boolean }
+  ): void {
     if (!this.terrain.isWalkable(x, z)) return;
     // Puddles shrink near ledges so they never hang over a drop
     const radius = Math.min(spec.poolRadius, Math.max(0.9, this.terrain.edgeDistance(x, z) + 0.4));
@@ -3178,6 +3291,9 @@ export class XenocryptEngine {
       spec,
       phase: Math.random() * Math.PI * 2,
       bubbleTimer: 0.18 + Math.random() * 0.3,
+      hurtsAliens: opts?.hurtsAliens ?? false,
+      hurtsPlayer: opts?.hurtsPlayer ?? true,
+      damageTickTimer: 0.06,
     });
   }
 
@@ -3827,7 +3943,8 @@ export class XenocryptEngine {
         for (const kind of ['laser', 'plasma', 'cryo', 'flame', 'saw', 'arc', 'acid', 'singularity', 'shotgun'] as const) this.spawnDirectHitFX(kind, at, down, '#ffffff');
         this.spawnShockwave(at.x, at.y, at.z, 1, '#ffffff', 0.2);
         this.spawnBeamLine(at, at.clone().add(down), '#ffffff', 0.05, 0.1);
-        this.spawnLightningBolt(at, at.clone().add(down), '#ffffff');
+        this.spawnLightningBolt(at, at.clone().add(down), '#68e8ff', { strands: 3, forks: 1, width: 0.2, maxLife: 0.12 });
+        this.lightningPool.update(0.016, this.camera.position);
         this.hits.hit({ point: at, normal: down.clone().negate(), distance: 0, stuff: 'soil', color: new THREE.Color(0x40301c) }, 1, '#ffffff');
         this.spawnDecal(at.x, at.z, '#40301c', 0.4);
         const goo = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), this.getAcidProjMat('damage'));
@@ -5811,6 +5928,7 @@ export class XenocryptEngine {
     window.removeEventListener('mouseup', this.handleMouseUp);
     window.removeEventListener('mousemove', this.handleMouseMove);
     this.canvas.removeEventListener('wheel', this.handleWheel);
+    this.lightningPool.dispose();
     this.sound.dispose();
     this.renderer.dispose();
   }
@@ -7243,6 +7361,7 @@ export class XenocryptEngine {
     let poolColorHex = '#c8ff24';
     if (this.mode === 'play') {
       for (const pool of this.bilePools) {
+        if (pool.hurtsPlayer === false) continue;
         if (Math.abs(this.playerPos.y - pool.y) >= 0.75) continue;
         if (Math.hypot(this.playerPos.x - pool.x, this.playerPos.z - pool.z) <= pool.radius) {
           if (pool.spec.poolDps > 0) {
@@ -7371,6 +7490,8 @@ export class XenocryptEngine {
       this.laserBeamMesh.visible = false;
       this.laserBeamCore.visible = false;
       this.playerRig.triggerRecoil();
+      const weldDir = this.tmpLaserDir.copy(aimPoint).sub(muzzle).normalize();
+      this.hitAcidPodsRay(muzzle, weldDir, this.shift.stats.arc);
       this.sound.updatePlayerLaser(true, this.shift.weld(dt, muzzle, aimPoint), 1, 'welder');
     } else if (trigger && spec.isContinuous) {
       this.fireContinuousLaser(dt, muzzle, aimPoint);
@@ -7720,6 +7841,14 @@ export class XenocryptEngine {
         const r = a.radius + padding;
         if (distSq < r * r && proj < bestT) bestT = proj;
       }
+      // Also converge aim cleanly onto intact hanging acid pods
+      const pods = this.sectorDungeon?.acidPods;
+      if (pods) {
+        for (const pod of pods) {
+          const t = pod.hit(ro, rd, bestT);
+          if (t >= minEnemyT && t < bestT) bestT = t;
+        }
+      }
     }
 
     const reach = this.tacticalCam ? this.getOverview().reach : ACROSS_THE_MAP;
@@ -7759,6 +7888,7 @@ export class XenocryptEngine {
     const end = muzzle.clone().addScaledVector(dir, maxLen);
     this.loose?.shot(muzzle, dir, maxLen, 24 * dt, true);
     this.pokeBalloons(muzzle, dir, maxLen, 9 * dt);
+    this.hitAcidPodsRay(muzzle, dir, maxLen);
 
     if (surfaceHit) {
       const touch = this.seen(surfaceHit, dir);
@@ -8077,6 +8207,7 @@ export class XenocryptEngine {
       }
       if (this.endless) this.endlessBest.set(sector.mapId, Math.max(this.endlessBest.get(sector.mapId) ?? 0, this.activeSectorWave));
       if (this.endless || this.activeSectorWave < sectorWaves.length) {
+        this.resetAcidPods(false);
         this.showBanner(
           this.mission ? `Done. +${bonus} scrap` : `Wave ${this.activeSectorWave} held. +${bonus} scrap`,
           '#7dffb3'
@@ -8258,6 +8389,7 @@ export class XenocryptEngine {
 
   private updateTowers(dt: number): void {
     this.laserSights.begin();
+    this.lightningPool.beginFrame();
     for (const tw of this.towers) {
       const wingLocked = false;
       const spec = TOWER_MAP[tw.type];
@@ -8277,9 +8409,26 @@ export class XenocryptEngine {
       const damage = spec.damage * tierMult * this.mods.towerDamageMult;
       if (wingLocked) continue;
 
+      const arcPeriod = 1 / Math.max(0.05, fireRate);
+      let arcCharge = 0;
+      let arcFlare = 0;
+      if (tw.type === 'arc') {
+        tw.activeAnimTimer = Math.max(0, tw.activeAnimTimer - dt);
+        arcCharge = tw.cooldown <= 0 ? 1 : THREE.MathUtils.clamp(1 - tw.cooldown / arcPeriod, 0, 1);
+        arcFlare = THREE.MathUtils.clamp(tw.activeAnimTimer / 0.36, 0, 1);
+        const orbY = tw.tier === 3 ? 4.82 : tw.tier === 2 ? 4.3 : 3.82;
+        const pulse = Math.sin(this.elapsed * (15 + arcCharge * 18) + tw.id * 2.1);
+        tw.rig.head.position.y = orbY + Math.sin(this.elapsed * 3.4 + tw.id * 1.7) * 0.055 + arcFlare * 0.07;
+        tw.rig.head.rotation.y += dt * (1.6 + arcCharge * 2.4 + arcFlare * 9.5);
+        tw.rig.head.rotation.x += dt * (0.9 + arcCharge * 1.1 + arcFlare * 6.0);
+        tw.rig.head.scale.setScalar(0.94 + arcCharge * 0.16 + arcFlare * 0.44 + pulse * (0.03 + arcCharge * 0.04 + arcFlare * 0.08));
+        this.emitArcPylonIdleArcs(tw, orbY, arcCharge, arcFlare);
+      }
+
+      const ringSpeed = tw.type === 'arc' ? 1 + arcCharge * 0.85 + arcFlare * 5.2 : 1;
       tw.rig.haloRings.forEach((h, i) => {
-        h.rotation.y += dt * (1.2 + i * 0.6);
-        h.rotation.z += dt * (tw.type === 'arc' ? 0.8 : 0);
+        h.rotation.y += dt * (1.2 + i * 0.6) * ringSpeed;
+        h.rotation.z += dt * (tw.type === 'arc' ? 0.8 * ringSpeed : 0);
       });
       if (tw.rig.barrelGroup) {
         if (tw.type === 'sentry' && this.mods.sentryBarrelCount <= 1) {
@@ -8437,7 +8586,8 @@ export class XenocryptEngine {
             this.spawnLightningBolt(
               tw.pos.clone().add(new THREE.Vector3(0, 2.2, 0)),
               hit.pos.clone().add(new THREE.Vector3(0, 1.2, 0)),
-              '#4ae8ff'
+              '#4ae8ff',
+              { strands: 3, forks: 1, width: 0.16, spread: 0.36, jitter: 0.38, maxLife: 0.18 }
             );
             const awayX = hit.pos.x - tw.pos.x;
             const awayZ = hit.pos.z - tw.pos.z;
@@ -8916,20 +9066,56 @@ export class XenocryptEngine {
       tw.cooldown = 1 / fireRate;
 
       if (tw.type === 'arc') {
+        tw.activeAnimTimer = 0.36;
         this.sound.playArc(tw.pos, tw.tier);
+        const arcHex = tw.tier === 3 ? '#a6f8ff' : '#58e2ff';
         const maxChains = 2 + tw.tier + this.mods.arcChainBonus;
         const hitList: AlienEntity[] = [target];
         let prevPos = muzzlePos.clone();
         const visited = new Set<number>([target.id]);
 
+        // Intense electric corona discharge at the pylon emitter orb
+        this.spawnDirectHitFX('arc', muzzlePos, this.yAxis, '#a8f8ff');
+        this.spawnBurst(muzzlePos.x, muzzlePos.y, muzzlePos.z, 10 + tw.tier * 3, '#a4f8ff', 8.4);
+        this.spawnShockwave(muzzlePos.x, muzzlePos.y, muzzlePos.z, 1.55 + tw.tier * 0.35, arcHex, 0.22);
+        this.spawnPuff(muzzlePos, this.yAxis, 2, '#7ceeff', 0.38, 1.35, 0.8, 0.22, 0.56, 0.18, true);
+
         for (let c = 0; c < maxChains; c++) {
           const cur = hitList[c];
           const curPos = new THREE.Vector3(cur.pos.x, cur.pos.y + (cur.flying ? 2.4 : 1.3) + cur.hoverY, cur.pos.z);
-          this.spawnLightningBolt(prevPos, curPos, '#5ae2ff');
-          this.spawnDirectHitFX('arc', curPos, this.downVec, '#5ae2ff');
+          const isPrimary = c === 0;
+          this.spawnLightningBolt(prevPos, curPos, arcHex, {
+            strands: isPrimary ? 3 + tw.tier : 3 + (tw.tier === 3 ? 1 : 0),
+            forks: isPrimary ? 2 + tw.tier : 2,
+            width: isPrimary ? 0.24 + tw.tier * 0.032 : 0.19,
+            spread: isPrimary ? 0.65 + tw.tier * 0.12 : 0.52,
+            jitter: isPrimary ? 0.62 : 0.54,
+            maxLife: isPrimary ? 0.28 : 0.24,
+            intensity: isPrimary ? 1.28 : 1.1,
+          });
+          // Short crackling corona arcs wrapping around each struck alien
+          const wrapR = Math.max(0.55, cur.radius * 1.15);
+          for (let w = 0; w < 2; w++) {
+            const wa = Math.random() * Math.PI * 2;
+            const wb = wa + 1.6 + Math.random() * 1.8;
+            const pA = this.tmpV1.set(curPos.x + Math.cos(wa) * wrapR, curPos.y + (Math.random() - 0.5) * 0.7, curPos.z + Math.sin(wa) * wrapR);
+            const pB = this.tmpV2.set(curPos.x + Math.cos(wb) * wrapR, curPos.y + (Math.random() - 0.5) * 0.7, curPos.z + Math.sin(wb) * wrapR);
+            this.spawnLightningBolt(pA, pB, '#b8fcff', {
+              strands: 2,
+              forks: 1,
+              width: 0.14,
+              spread: 0.28,
+              jitter: 0.32,
+              maxLife: 0.2,
+              intensity: 1.15,
+            });
+          }
+          this.spawnDirectHitFX('arc', curPos, this.downVec, '#74eeff');
+          this.spawnBurst(curPos.x, curPos.y, curPos.z, isPrimary ? 12 : 8, '#a6f8ff', 7.4);
+          this.spawnPuff(curPos, this.yAxis, 1, '#7ceeff', 0.34, 1.15, 0.7, 0.2, 0.48, 0.2, true);
           if (!cur.flying && c === 0) {
             this.spawnSurfaceImpact('arc', cur.pos.clone(), this.yAxis, '#5ae2ff', {
-              scale: 0.95,
+              scale: 1.15,
               lightSparks: true,
             });
           }
@@ -11031,6 +11217,7 @@ export class XenocryptEngine {
         this.loose?.blast(x, y, z, radius, push * 0.8, byPlayer ? 'player' : 'other');
         const at = new THREE.Vector3(x, y, z);
         for (const b of (this.dungeon as SectorDungeonVisuals).balloons ?? []) if (b.blast(at, radius * 2.5, 6) > 1) this.sound.playBalloon(at);
+        this.blastAcidPods(x, y, z, radius * 1.35);
         this.life?.startle(x, y, z, 16);
         this.splatterScenery(x, y, z, radius);
       },
@@ -11504,8 +11691,13 @@ export class XenocryptEngine {
       const hex = '#' + p.color.getHexString();
       if (p.fromPlayer && !p.isFlame) this.pokeBalloons(prevPos, stepDir, surfaceHit ? surfaceHit.distance : stepDist, THREE.MathUtils.clamp(p.damage * 0.03, 0.7, 4));
       if (p.fromPlayer && !p.isFlame) this.loose?.shot(prevPos, stepDir, surfaceHit ? surfaceHit.distance : stepDist, THREE.MathUtils.clamp(p.damage * 0.12, 2.5, 9));
+      let hitAcidPod = false;
+      if (p.fromPlayer) {
+        const podDist = this.hitAcidPodsRay(prevPos, stepDir, surfaceHit ? surfaceHit.distance : stepDist + 0.25);
+        if (podDist >= 0) hitAcidPod = true;
+      }
 
-      let remove = p.life >= p.maxLife;
+      let remove = p.life >= p.maxLife || (hitAcidPod && p.pierceLeft <= 0 && !p.aoeRadius);
       let hitSurface = false;
 
       if (p.isEnemyAcid) {
@@ -11753,6 +11945,7 @@ export class XenocryptEngine {
             touch,
           });
           this.spawnOrientedRing(surfaceHit.point, surfaceHit.normal, p.aoeRadius, hex, 0.45, 0.78);
+          if (p.fromPlayer) this.blastAcidPods(surfaceHit.point.x, surfaceHit.point.y, surfaceHit.point.z, p.aoeRadius * 1.15);
           for (const other of this.aliens) {
             if (other.pos.distanceTo(surfaceHit.point) <= p.aoeRadius) {
               const rdx = other.pos.x - surfaceHit.point.x;
@@ -11884,6 +12077,7 @@ export class XenocryptEngine {
 
       if (v.life >= v.maxLife) {
         this.sound.playVortexCollapse(v.pos);
+        this.blastAcidPods(v.pos.x, v.pos.y, v.pos.z, v.radius * 1.15);
         this.spawnShockwave(v.pos.x, this.groundY(v.pos.x, v.pos.z, v.pos.y - 1) + 0.45, v.pos.z, v.radius * 1.15, '#c975ff', 0.55);
         this.spawnBurst(v.pos.x, v.pos.y, v.pos.z, 26, '#c975ff', 13);
         const floorMark = this.raycastWorldSurface(v.pos, this.downVec, 6.0);
@@ -11931,23 +12125,148 @@ export class XenocryptEngine {
     this.beams.push({ mesh, life: 0, maxLife: life });
   }
 
-  private spawnLightningBolt(from: THREE.Vector3, to: THREE.Vector3, hex: string): void {
-    const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 7; i++) {
-      const p = new THREE.Vector3().lerpVectors(from, to, i / 7);
-      if (i > 0 && i < 7) {
-        p.x += (Math.random() - 0.5) * 0.9;
-        p.y += (Math.random() - 0.5) * 0.9;
-        p.z += (Math.random() - 0.5) * 0.9;
+  private spawnLightningBolt(from: THREE.Vector3, to: THREE.Vector3, hex: string, opts?: LightningBoltOptions): void {
+    this.lightningPool.spawnBolt(from, to, {
+      color: hex,
+      strands: 3,
+      forks: 2,
+      width: 0.2,
+      spread: 0.46,
+      jitter: 0.48,
+      maxLife: 0.22,
+      ...opts,
+    });
+  }
+
+  /** Emits lively idle, charge-up, and discharge-flare crackling micro-arcs on an Arc Stun Pylon */
+  private emitArcPylonIdleArcs(tw: TowerEntity, orbY: number, charge: number, flare: number): void {
+    const dx = tw.pos.x - this.camera.position.x;
+    const dz = tw.pos.z - this.camera.position.z;
+    if (dx * dx + dz * dz > 76 * 76) return;
+
+    const px = tw.pos.x;
+    const py = tw.pos.y;
+    const pz = tw.pos.z;
+    const ox = px;
+    const oy = py + tw.rig.head.position.y;
+    const oz = pz;
+    const spireTopY = tw.tier === 3 ? 3.55 : tw.tier === 2 ? 3.22 : 2.86;
+    const tierColR = tw.tier === 3 ? 0.82 : 0.45;
+    const tierColG = tw.tier === 3 ? 1.55 : 1.32;
+    const tierColB = 2.05;
+    // Discrete high-frequency tick so micro-arcs snap crisply ~22 times per second
+    const tick = Math.floor(this.elapsed * 22) + tw.id * 37;
+    const hash = (n: number): number => {
+      const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return s - Math.floor(s);
+    };
+
+    // 1. Crown dome / horns / prongs snapping upward to the levitating plasma orb
+    const crownCount = flare > 0.05 ? 4 + tw.tier : charge > 0.65 ? 2 + (tw.tier >= 2 ? 1 : 0) : 1 + (tw.tier === 3 ? 1 : 0);
+    const bright = 0.72 + charge * 0.58 + flare * 1.45;
+    const crownR = tw.tier === 3 ? 1.06 : tw.tier === 2 ? 0.92 : 0.62;
+    const crownY = py + spireTopY + (tw.tier >= 2 ? 0.16 : 0.08);
+    for (let i = 0; i < crownCount; i++) {
+      const h = hash(tick + i * 19.3);
+      if (flare <= 0.05 && h > 0.58 + charge * 0.36) continue;
+      let ang: number;
+      if (tw.tier === 2) {
+        ang = (Math.floor(h * 3) / 3) * Math.PI * 2;
+      } else if (tw.tier === 3) {
+        ang = Math.PI / 4 + (Math.floor(h * 4) / 4) * Math.PI * 2;
+      } else {
+        ang = hash(tick + i * 7.1 + 5) * Math.PI * 2;
       }
-      pts.push(p);
+      const sx = px + Math.cos(ang) * crownR;
+      const sz = pz + Math.sin(ang) * crownR;
+      this.lightningPool.addIdleArc(
+        sx,
+        crownY,
+        sz,
+        ox + (hash(tick + i * 3.7) - 0.5) * 0.26,
+        oy + (hash(tick + i * 5.3) - 0.5) * 0.22,
+        oz + (hash(tick + i * 8.9) - 0.5) * 0.26,
+        0.065 + charge * 0.03 + flare * 0.08,
+        0.16 + charge * 0.08 + flare * 0.2,
+        tierColR * bright,
+        tierColG * bright,
+        tierColB * bright,
+        tick + i * 11.7
+      );
     }
-    const line = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(pts),
-      new THREE.LineBasicMaterial({ color: hex, transparent: true, opacity: 1 })
-    );
-    this.gameplayGroup.add(line);
-    this.lightnings.push({ line, life: 0.14 });
+
+    // 2. Orbital gimbal rings arcing inward to the emitter orb
+    const ringCount = tw.rig.haloRings.length;
+    for (let i = 0; i < ringCount; i++) {
+      const h = hash(tick * 1.3 + i * 29.7);
+      if (flare <= 0.05 && h > 0.45 + charge * 0.42) continue;
+      const ringR = tw.tier === 3 ? 0.52 + i * 0.19 : tw.tier === 2 ? 0.54 + i * 0.18 : 0.56;
+      const a = hash(tick + i * 41.3) * Math.PI * 2;
+      const ringObj = tw.rig.haloRings[i];
+      this.tmpV1.set(Math.cos(a) * ringR, Math.sin(a) * ringR, 0).applyEuler(ringObj.rotation);
+      const b2 = bright * 0.92;
+      this.lightningPool.addIdleArc(
+        px + this.tmpV1.x,
+        py + orbY + this.tmpV1.y,
+        pz + this.tmpV1.z,
+        ox,
+        oy,
+        oz,
+        0.055 + flare * 0.065,
+        0.13 + flare * 0.16,
+        tierColR * b2,
+        tierColG * b2,
+        tierColB * b2,
+        tick + 100 + i * 17.1
+      );
+    }
+
+    // 3. Lower capacitor drums / induction helix crackling to the ceramic insulator discs
+    if (flare > 0.05 || hash(tick * 0.7 + 77) < 0.34 + charge * 0.35) {
+      const ca = hash(tick + 83.2) * Math.PI * 2;
+      const capY = py + 0.95 + hash(tick + 91.4) * 0.65;
+      const discY = py + 1.5 + hash(tick + 97.1) * (spireTopY - 1.7);
+      const cb = (0.55 + charge * 0.45 + flare * 0.9) * 0.85;
+      this.lightningPool.addIdleArc(
+        px + Math.cos(ca) * 0.82,
+        capY,
+        pz + Math.sin(ca) * 0.82,
+        px + Math.cos(ca + 0.55) * 0.44,
+        discY,
+        pz + Math.sin(ca + 0.55) * 0.44,
+        0.05 + flare * 0.045,
+        0.15,
+        tierColR * cb,
+        tierColG * cb,
+        tierColB * cb,
+        tick + 210
+      );
+    }
+
+    // 4. Discharge flare: wild corona tendrils whipping outward into the air from the emitter orb
+    if (flare > 0.08) {
+      const whips = 2 + tw.tier;
+      for (let i = 0; i < whips; i++) {
+        const wa = hash(tick + 300 + i * 13.7) * Math.PI * 2;
+        const elev = (hash(tick + 340 + i * 17.3) - 0.35) * 1.4;
+        const reach = (0.85 + hash(tick + 380 + i * 23.1) * 0.95) * (0.5 + flare * 0.6);
+        const fb = 1.6 * flare;
+        this.lightningPool.addIdleArc(
+          ox,
+          oy,
+          oz,
+          ox + Math.cos(wa) * reach,
+          oy + elev * reach * 0.65,
+          oz + Math.sin(wa) * reach,
+          0.095 * (0.55 + flare * 0.5),
+          0.26,
+          0.85 * fb,
+          1.55 * fb,
+          2.1 * fb,
+          tick + 400 + i * 19.9
+        );
+      }
+    }
   }
 
   private spawnShockwave(x: number, y: number, z: number, maxRadius: number, hex: string, maxLife: number): void {
@@ -12529,9 +12848,9 @@ export class XenocryptEngine {
 
       pool.bubbleTimer -= dt;
       if (pool.bubbleTimer <= 0 && fade > 0.35 && pool.spec.effect !== 'slow') {
-        pool.bubbleTimer = 0.85 + Math.random() * 0.75;
+        pool.bubbleTimer = pool.hurtsAliens ? 0.38 + Math.random() * 0.35 : 0.85 + Math.random() * 0.75;
         const ang = Math.random() * Math.PI * 2;
-        const dist = Math.sqrt(Math.random()) * pool.radius * 0.6;
+        const dist = Math.sqrt(Math.random()) * pool.radius * 0.65;
         const bx = pool.x + Math.cos(ang) * dist;
         const bz = pool.z + Math.sin(ang) * dist;
         const pal = getGooPalette(pool.spec.effect);
@@ -12540,14 +12859,49 @@ export class XenocryptEngine {
           this.yAxis,
           1,
           pal.bright,
-          0.1,
-          0.26,
-          0.6,
-          0.22,
+          0.12,
           0.32,
-          0.9,
+          0.65,
+          0.26,
+          0.36,
+          0.95,
           false
         );
+      }
+
+      // Friendly exploded acid pod pools corrode aliens wading across them
+      if (pool.hurtsAliens && fade > 0.15) {
+        pool.damageTickTimer = (pool.damageTickTimer ?? 0) - dt;
+        if (pool.damageTickTimer <= 0) {
+          const tickStep = 0.28;
+          pool.damageTickTimer = tickStep;
+          const tickDmg = pool.spec.poolDps * tickStep * this.mods.weaponDamageMult;
+          const tintHex = pool.spec.effect === 'both' ? 0xd26eff : 0xc8ff28;
+          for (const a of this.aliens) {
+            if (a.dead || a.flying || !this.exposed(a)) continue;
+            if (Math.abs(a.pos.y - pool.y) > 1.2) continue;
+            const reach = pool.radius + a.radius * 0.5;
+            const dx = a.pos.x - pool.x;
+            const dz = a.pos.z - pool.z;
+            if (dx * dx + dz * dz > reach * reach) continue;
+
+            if (pool.spec.poolSlowAmount > 0) {
+              a.slowAmount = Math.max(a.slowAmount, pool.spec.poolSlowAmount);
+              a.slowTimer = Math.max(a.slowTimer, pool.spec.poolSlowDuration);
+            }
+            a.hitTintHex = tintHex;
+            a.hitTint = Math.max(a.hitTint, 0.32);
+            this.damageAlien(a, tickDmg, true, false, 'tower', undefined, {
+              kind: 'burn',
+              key: 'acid_pod',
+              fromContinuous: true,
+              dt: tickStep,
+            });
+            if (Math.random() < 0.65) {
+              this.spawnBurst(a.pos.x, a.pos.y + 0.25, a.pos.z, 3, pool.spec.colorHex, 3.2);
+            }
+          }
+        }
       }
     }
   }
@@ -12563,16 +12917,7 @@ export class XenocryptEngine {
         this.beams.splice(i, 1);
       }
     }
-    for (let i = this.lightnings.length - 1; i >= 0; i--) {
-      const l = this.lightnings[i];
-      l.life -= dt;
-      if (l.life <= 0) {
-        this.gameplayGroup.remove(l.line);
-        l.line.geometry.dispose();
-        (l.line.material as THREE.Material).dispose();
-        this.lightnings.splice(i, 1);
-      }
-    }
+    this.lightningPool.update(dt, this.camera.position);
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       const s = this.shockwaves[i];
       s.life += dt;

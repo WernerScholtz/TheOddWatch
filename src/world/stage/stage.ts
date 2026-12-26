@@ -6,6 +6,7 @@ import type { NoteSpot } from '../noteSpots';
 import { LIFE, type LifeName, type LifePart } from '../props/creatures';
 import type { LooseKind } from '../props/looseKinds';
 import { type AirBody, Balloon } from '../balloons';
+import { AcidPod, type AcidPodSpec } from '../acidPods';
 import { Rain, type RainPlace } from '../rain';
 import { Snow, type SnowPlace } from '../snow';
 import type { MoundSource } from '../mounds';
@@ -168,6 +169,13 @@ export class Spot {
     const m = this.matrix(x, z, yaw, opts);
     const low = this.floor ?? this.stage.deckAt(...this.xz(x, z));
     this.stage.addActor(model, m, update, { solid: opts.solid ?? false, over: opts.over ?? (this.room < 0 && m.elements[13] - low > OVERHEAD), air: opts.air });
+    return this;
+  }
+
+  /** A shootable hanging acid pod that bursts when shot and splashes an acid pool onto the deck below */
+  acidPod(model: Model, x: number, z: number, yaw: number, spec: AcidPodSpec, opts: PutOptions = {}): this {
+    const m = this.matrix(x, z, yaw, opts);
+    this.stage.addAcidPod(model, m, spec, { over: opts.over ?? true });
     return this;
   }
 
@@ -409,6 +417,8 @@ export class Stage {
   private readonly chunks = new Map<string, { batch: BatchName; over: boolean; data: MeshData }>();
   private readonly prints: PrintRef[] = [];
   private readonly pendingActors: Array<{ model: Model; m: THREE.Matrix4; update: Actor['update']; over: boolean; name?: string; air?: AirBody }> = [];
+  private readonly pendingAcidPods: Array<{ model: Model; m: THREE.Matrix4; spec: AcidPodSpec; over: boolean }> = [];
+  readonly acidPods: AcidPod[] = [];
   /** Things the game itself moves about, by name; there once the stage is finished */
   readonly puppets = new Map<string, THREE.Group>();
   /** Places on the open floor that want to be seen: no scene is put over them. `high`: nor a lamp hung in front of what is up there; 'only': no lamp, but a scene below it is fine */
@@ -514,6 +524,13 @@ export class Stage {
     if (opts.solid) this.takeSolids(model, m, false);
     this.takeLights(model, m);
     this.pendingActors.push({ model, m, update, over: opts.over, air: opts.air });
+    for (const p of model.prints) this.usePrint(p);
+  }
+
+  /** Registers a shootable hanging acid pod sac that can burst independently of the static ceiling chunks */
+  addAcidPod(model: Model, m: THREE.Matrix4, spec: AcidPodSpec, opts: { over?: boolean } = {}): void {
+    this.takeLights(model, m);
+    this.pendingAcidPods.push({ model, m, spec, over: opts.over ?? true });
     for (const p of model.prints) this.usePrint(p);
   }
 
@@ -866,6 +883,30 @@ export class Stage {
       if (a.name) this.puppets.set(a.name, holder);
       else this.actors.push({ object: root, update: a.update, balloon: a.air && new Balloon(root, a.air) });
     }
+    for (const p of this.pendingAcidPods) {
+      let made = actorGeo.get(p.model);
+      if (!made) {
+        const slots = p.model.prints.map((pr) => this.prints.indexOf(pr));
+        made = BATCHES.filter((b) => p.model.parts[b].verts > 0).map((b) => {
+          const d = new MeshData();
+          d.append(p.model.parts[b], new THREE.Matrix4(), { remap: (i) => slots[i] });
+          d.fx.forEach((_, i) => i % 4 === 3 && (d.fx[i] = 255));
+          return [b, mesh(b, d)];
+        });
+        actorGeo.set(p.model, made);
+      }
+      const holder = new THREE.Group();
+      for (const [, o] of made) {
+        const copy = o.clone();
+        copy.matrixAutoUpdate = false;
+        holder.add(copy);
+      }
+      p.m.decompose(holder.position, holder.quaternion, holder.scale);
+      holder.matrixAutoUpdate = false;
+      holder.updateMatrix();
+      (p.over ? this.overhead : this.group).add(holder);
+      this.acidPods.push(new AcidPod(holder, p.spec));
+    }
     const view: ActorView = { alert: 0, power: 1, patch: null };
     // What moves is drawn as copies, and wants materials of its own: one that serves both is set up anew at every turn
     const moving = this.looseItems.size > 0 || this.life ? createStageMaterials(noise, atlas.texture, dust) : null;
@@ -882,6 +923,7 @@ export class Stage {
       loose,
       life,
       balloons: this.actors.flatMap((a) => a.balloon ?? []),
+      acidPods: this.acidPods,
       report: `${Math.round(triangles / 1000)}k triangles, ${chunks.length} chunks, ${this.actors.length} moving, ${this.obstacles.length} solids, ${this.lights.length} lights, prints ${atlas.size}`,
       update: (t, dt, alert, power, patch) => {
         mats.time.value = t;
@@ -893,6 +935,7 @@ export class Stage {
           a.update(a.object, t, dt, view);
           a.balloon?.settle(dt);
         }
+        for (const pod of this.acidPods) pod.step(dt);
         rain?.update(t);
         snow?.update(t);
       },
@@ -909,6 +952,8 @@ export interface FinishedStage {
   life: LifeSet | null;
   /** What is full of air and nods when it is shot */
   balloons: Balloon[];
+  /** Shootable hanging acid pods */
+  acidPods: AcidPod[];
   /** Contact shadows of the props on the deck, mapped over the whole floor plan */
   deckShade: THREE.Texture;
   report: string;

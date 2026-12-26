@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { HIVE } from '../props/hive';
 import { blob, clamp, dice, drip, fbm, hang, mix, noise, ridge, smooth, strand, taper, waist } from '../props/organic';
 import { M } from '../stage/matter';
@@ -31,20 +32,31 @@ const HIGH = M.flesh(0x2f2829, { rough: 0.24 });
 const ROPE = M.flesh(0x2a2221, { rough: 0.2 });
 const CELL = 0.7;
 
-/** Pod on a rope, asleep; hangs from y = 0 */
-const sleeper = prop((m, len: number, size: number, glow: number, seed: number) => {
+/** Stalk of a hanging ceiling pod, from y = 0.1 down to `-len + size * 0.9` */
+const sleeperStalk = prop((m, len: number, size: number, glow: number, seed: number) => {
   strand(m, hang([0, 0.1, 0], [0.04, -len + size * 0.9, 0], 0, 4, 0.12, seed), waist(size * 0.24, size * 0.09, size * 0.2, 3), ROPE, { sides: 5, segs: 8, lump: 0.35, seed });
-  blob(m, [0.04, -len, 0], [size * 0.6, size, size * 0.56], HIVE.husk, { sides: 10, rings: 8, lump: 0.16, seed });
+  if (glow) m.light([0.04, -len - size - 0.3, 0], glow, 0.9, 5);
+});
+
+/** Bulbous glowing sac of a ceiling pod, anchored at y = 0 (its stalk tip) with center at [0.04, -size * 0.9, 0] */
+const sleeperSac = prop((m, size: number, glow: number, seed: number) => {
+  const cy = -size * 0.9;
+  blob(m, [0.04, cy, 0], [size * 0.6, size, size * 0.56], HIVE.husk, { sides: 10, rings: 8, lump: 0.16, seed });
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + seed;
-    const p = (v: number, r: number): V3 => [0.04 + Math.cos(a + v * 0.9) * size * r, -len + size * (1 - v * 2), Math.sin(a + v * 0.9) * size * r];
+    const p = (v: number, r: number): V3 => [0.04 + Math.cos(a + v * 0.9) * size * r, cy + size * (1 - v * 2), Math.sin(a + v * 0.9) * size * r];
     strand(m, [p(-0.06, 0.12), p(0.22, 0.52), p(0.5, 0.62), p(0.74, 0.5)], taper(size * 0.09, 0.006), ROPE, { sides: 4, segs: 8, lump: 0.3, seed: i });
   }
   if (glow) {
-    blob(m, [0.04, -len - size * 0.1, 0], [size * 0.2, size * 0.4, size * 0.18], M.glow(glow, 0.7, 'pulse'), { sides: 6, rings: 5 });
-    m.light([0.04, -len - size - 0.3, 0], glow, 0.9, 5);
+    blob(m, [0.04, cy - size * 0.1, 0], [size * 0.2, size * 0.4, size * 0.18], M.glow(glow, 0.7, 'pulse'), { sides: 6, rings: 5 });
   }
-  drip(m, [0.04, -len - size * 0.95, 0], 0.35, 0.02, HIVE.mucus);
+  drip(m, [0.04, cy - size * 0.95, 0], 0.35, 0.02, HIVE.mucus);
+});
+
+/** Pod on a rope, asleep; hangs from y = 0 */
+const sleeper = prop((m, len: number, size: number, glow: number, seed: number) => {
+  m.add(sleeperStalk(len, size, glow, seed));
+  m.add(sleeperSac(size, glow, seed), { at: [0, -len + size * 0.9, 0] });
 });
 
 /** Sacs pressed into the crust that glow by themselves: the only lamps a burrow has. 0.45 m deep, so fit for tunnels. */
@@ -217,8 +229,30 @@ export function resinCeiling(stage: Stage, opts: ResinOptions = {}): Underside {
       const y = skin(p.x, p.z);
       const m = new Model();
       if (!level.roof && v > 0.36 && level.clear(p.x, p.z, 0.8, 3.4)) {
-        const len = Math.round(mix(1.4, Math.min(3.4, room - 6.5), v) * 2) / 2;
-        m.add(sleeper(Math.max(1.2, len), 0.55 + 0.25 * v, v > 0.44 ? opts.glowAt?.(p.x, p.z) ?? glow : 0, Math.floor(v * 40) % 5));
+        const len = Math.max(1.2, Math.round(mix(1.4, Math.min(3.4, room - 6.5), v) * 2) / 2);
+        const podSize = 0.55 + 0.25 * v;
+        const podGlow = v > 0.44 ? opts.glowAt?.(p.x, p.z) ?? glow : 0;
+        const podSeed = Math.floor(v * 40) % 5;
+        if (podGlow) {
+          // Glowing hanging acid pod: static ceiling stalk + shootable bursting sac
+          const tilt = v * 0.1;
+          stage.stamp(sleeperStalk(len, podSize, podGlow, podSeed), wallPose(p.x, y + 0.05, p.z, 0, 1, tilt), { solid: false, low: 0, room: -1, over: true });
+          const attachY = -len + podSize * 0.9;
+          const sacPose = wallPose(p.x, y + 0.05, p.z, 0, 1, tilt).multiply(new THREE.Matrix4().makeTranslation(0, attachY, 0));
+          stage.addAcidPod(
+            sleeperSac(podSize, podGlow, podSeed),
+            sacPose,
+            {
+              center: [0.04, -podSize * 0.9, 0],
+              radius: Math.max(0.68, podSize * 0.96),
+              color: podGlow,
+              poolRadius: 3.4,
+            },
+            { over: true }
+          );
+          continue;
+        }
+        m.add(sleeper(len, podSize, 0, podSeed));
       } else if (level.clear(p.x, p.z, 0.9, level.roof ? 0.9 : 2.2)) m.add(beard(level.roof ? 0.5 : 0.95, level.roof ? 0.9 : 2.1, Math.floor(v * 60) % 6));
       else continue;
       stage.stamp(m, wallPose(p.x, y + 0.05, p.z, 0, 1, v * 0.1), { solid: false, low: 0, room: -1, over: true });

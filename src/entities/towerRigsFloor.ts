@@ -823,25 +823,49 @@ export function buildArcRig(
     }
   }
 
-  // ── Plasma Spark Orb (`head`) & Free-Floating Orbital Gimbal Rings ─────────
+  // ── Plasma Spark Orb (`head`, centered at orbY) & Free-Floating Orbital Gimbal Rings ──
   const orbRadius = tier === 3 ? 0.34 : tier === 2 ? 0.29 : 0.25;
+  head.position.set(0, orbY, 0);
+
+  const orbNucleus = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(orbRadius * 0.62, 1),
+    new THREE.MeshBasicMaterial({
+      color: 0xe8fdff,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  head.add(orbNucleus);
+
   const orbCore = makeMesh(new THREE.IcosahedronGeometry(orbRadius, 1), pal.opticGlassMat, false, false);
-  orbCore.position.y = orbY;
   head.add(orbCore);
 
   const orbShell = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(orbRadius * 1.38, 1),
+    new THREE.IcosahedronGeometry(orbRadius * 1.44, 1),
     new THREE.MeshBasicMaterial({
       color: accentHex,
       transparent: true,
-      opacity: 0.28,
+      opacity: tier >= 2 ? 0.42 : 0.34,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      wireframe: tier >= 2,
+      wireframe: true,
     })
   );
-  orbShell.position.y = orbY;
   head.add(orbShell);
+
+  const orbCorona = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(orbRadius * 1.24, 1),
+    new THREE.MeshBasicMaterial({
+      color: accentHex,
+      transparent: true,
+      opacity: 0.24,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  head.add(orbCorona);
 
   // Guaranteed clearance check: orbY - maxRingOuterR > domeTopY
   const gimbalSpecs =

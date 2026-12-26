@@ -992,16 +992,20 @@ export const hivePod = prop((m, h: number, open: boolean = false, color: number 
   m.solid(r0 * 1.7, h, r0 * 1.7);
 });
 
-/** The same kind of pod hanging from a ceiling by its stalk, `len` below y = 0 */
-export const hangingPod = prop((m, len: number, size: number, color: number = HIVE.violet, seed: number = 1) => {
+/** The ceiling stalk of a hanging pod, from y = 0 down to `-len + size` (remains overhead if the sac bursts) */
+export const hangingPodStalk = prop((m, len: number, size: number, seed: number = 1) => {
   const top = -len + size;
   strand(m, hang([0, 0, 0], [0.03, top - size * 0.05, 0], 0, 4, 0.1, seed), waist(size * 0.13, size * 0.045, size * 0.12, 3), HIVE.resin, { sides: 7, segs: 16, lump: 0.35, seed });
   for (let i = 0; i < 4; i++) {
     const a = i * 1.6 + seed;
     strand(m, [[Math.cos(a) * size * 0.4, 0, Math.sin(a) * size * 0.4], [Math.cos(a) * size * 0.1, -size * 0.2, Math.sin(a) * size * 0.1], [0, -size * 0.5, 0]], taper(size * 0.07, 0.012), HIVE.resin, { sides: 6, segs: 9, lump: 0.3, seed: i });
   }
+});
+
+/** The glowing sac of a hanging pod, anchored at y = 0 and hanging down `-size` */
+export const hangingPodSac = prop((m, size: number, color: number = HIVE.violet, seed: number = 1) => {
   const R = (v: number) => size * 0.34 * Math.sin(Math.pow(v, 1.35) * Math.PI * 0.86 + 0.16);
-  const y = (v: number) => top - v * size;
+  const y = (v: number) => -v * size;
   for (let i = 0; i < 6; i++) {
     const a0 = (i / 6) * Math.PI * 2;
     m.surface(4, 12, (u, v) => {
@@ -1013,7 +1017,14 @@ export const hangingPod = prop((m, len: number, size: number, color: number = HI
   }
   blob(m, [0, y(0.62), 0], [size * 0.17, size * 0.22, size * 0.17], M.glow(color, 0.8, 'pulse'), { lump: 0.2, seed });
   drip(m, [0, y(1) + 0.02, 0], size * 0.4, 0.03, HIVE.mucus, 6);
-  m.light([0, y(0.6), 0], color, 0.6, 3.5);
+});
+
+/** The same kind of pod hanging from a ceiling by its stalk, `len` below y = 0 */
+export const hangingPod = prop((m, len: number, size: number, color: number = HIVE.violet, seed: number = 1) => {
+  const top = -len + size;
+  m.add(hangingPodStalk(len, size, seed));
+  m.add(hangingPodSac(size, color, seed), { at: [0, top, 0] });
+  m.light([0, top - size * 0.6, 0], color, 0.6, 3.5);
 });
 
 /** One swollen sac: a bright yolk inside a wet skin */

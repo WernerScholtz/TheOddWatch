@@ -26,6 +26,7 @@ import { type HiveBreaches, buildHiveBreaches } from './hiveBreach';
 import type { LifeSet } from './stage/lifeSet';
 import { DrawnSurfaces } from './drawnSurfaces';
 import type { Balloon } from './balloons';
+import type { AcidPod } from './acidPods';
 import type { LooseSet } from './stage/looseSet';
 import { buildSectorDressing } from './sectorDressing';
 import { buildSectorLamps } from './sectorLamps';
@@ -47,6 +48,8 @@ export interface SectorDungeonVisuals extends DungeonVisuals {
   life: LifeSet | null;
   /** Full of air, and nods when it is shot */
   balloons: Balloon[];
+  /** Shootable hanging acid pods that burst into floor acid pools */
+  acidPods: AcidPod[];
   /** Where the crew's notes lie; the texts are in game/notes */
   notes: NoteSpot[];
   /** Where the work order of the big repair stands */
@@ -918,6 +921,7 @@ export function* raiseSectorDungeon(tex: TextureLibrary, sector: SectorDef): Ste
     surfaces: props ? new DrawnSurfaces(props.still, own?.decks ?? {}) : null,
     life: props?.life ?? null,
     balloons: props?.balloons ?? [],
+    acidPods: props?.acidPods ?? [],
     wallStandoff: (x, y, z, nx, nz) => {
       const onRoom = architecture.rooms.some((r) => {
         if (nx !== undefined && nz !== undefined && r.nx * nx + r.nz * nz < 0.35) return false;

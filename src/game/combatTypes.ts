@@ -264,6 +264,11 @@ export interface BilePoolEntity {
   spec: AcidSpec;
   phase: number;
   bubbleTimer: number;
+  /** True for player-triggered acid pod pools that corrode aliens */
+  hurtsAliens?: boolean;
+  /** False when the pool is a friendly tactical hazard that spares the player */
+  hurtsPlayer?: boolean;
+  damageTickTimer?: number;
 }
 
 export interface ProjectileEntity {

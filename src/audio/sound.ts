@@ -2145,6 +2145,19 @@ export class SoundEngine {
     }
   }
 
+  /** Hanging hive acid sac rupturing and splashing caustic acid onto the deck */
+  public playAcidPodBurst(pos?: AudioPos): void {
+    if (!this.canPlay('acid_pod_burst', 65, false)) return;
+    const out = this.createVoiceOutput(this.getSpatial(pos, 0.42), 0.72);
+    if (!out) return;
+    // Wet organic membrane pop
+    this.noiseAt(out.in, 'pink', 0.0, 0.06, 1800, 520, 1.4, 'bandpass', 0.34, 0.002);
+    this.oscAt(out.in, 0.0, 320, 72, 0.14, 'triangle', 0.24, 0.003, 950);
+    // Heavy liquid splatter + prolonged caustic acid hiss
+    this.noiseAt(out.in, 'pink', 0.03, 0.34, 1250, 340, 1.2, 'lowpass', 0.28, 0.01);
+    this.noiseAt(out.in, 'white', 0.05, 0.58, 5200, 1900, 2.4, 'bandpass', 0.24, 0.02);
+  }
+
   public playSectorDeploy(): void {
     if (!this.canPlay('sector_deploy', 350, true)) return;
     const out = this.createVoiceOutput(this.getSpatial(undefined, 0.2), 1.4, { ui: true });

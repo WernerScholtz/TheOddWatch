@@ -4,7 +4,7 @@ import { bedsideCabinet } from '../props/medicalWard';
 import { brokenFurniture, rubbleHeap, scorchMark, shellCasings, sparkingCables, tornHull } from '../props/damage';
 import { suitcase } from '../props/freight';
 import { pottedPlant } from '../props/gardenGrowing';
-import { crawlerMoult, eggCluster, hangingPod, resinFloor, slimePool } from '../props/hive';
+import { crawlerMoult, eggCluster, hangingPodSac, hangingPodStalk, resinFloor, slimePool } from '../props/hive';
 import { cradleNest, greatNest, nestHalfBuilt, nestInDrawer, nestInPram, nestInSuitcase, nestOnDesk, plushSquid, softPile, teddyBear } from '../props/hiveNests';
 import { blanketHeap, braidedRug, floorLamp, ragRug, roundRug, rug, sideTable } from '../props/home';
 import { paperMoon } from '../props/mending';
@@ -314,14 +314,37 @@ function nightLights(stage: Stage): void {
   const at: Array<[number, number]> = [[9, 14], [5.4, 20], [18.8, 7.6], [15.6, 17.8], [26.6, 14.6], [19, 24.6], [27, 21.4], [21.8, 25.6], [32, 24], [7.6, 27.4], [12.4, 35], [8, 39], [19.4, 39.4], [27, 38.4], [30.4, 42], [34.4, 34], [38, 6], [44.8, 7], [49.4, 15.6], [61.6, 10], [69.4, 14.6], [74.4, 18], [67.4, 25], [55, 31], [64, 43.4], [66, 51], [71, 49.4], [55, 57.6], [44.6, 57.6], [38, 57.4], [33.6, 50.6], [44.6, 47], [45.4, 38]];
   for (const [i, [c, r]] of at.entries()) if (!underSky(c, r)) stage.spot(c, r, i * 50, (s) => {
     const color = i % 4 === 3 ? 0xa080e8 : 0xffb060;
+    const podColor = i % 4 === 3 ? 0x8a6ad0 : 0xe08a30;
     const p = s.world(0, 0, 0);
     const roof = stage.terrain.roofAt(p.x, p.z);
     if (roof) {
       // Keep tunnel pods tucked high near the roof, clear of the Matriarch and drones.
-      s.put(hangingPod(0.85, 0.38, i % 4 === 3 ? 0x8a6ad0 : 0xe08a30, i), 0, 0, 0, { abs: roof.y - 0.1, solid: false, over: true });
+      const len = 0.85;
+      const size = 0.38;
+      const hangY = roof.y - 0.1;
+      s.put(hangingPodStalk(len, size, i), 0, 0, 0, { abs: hangY, solid: false, over: true });
+      s.acidPod(
+        hangingPodSac(size, podColor, i),
+        0,
+        0,
+        0,
+        { center: [0, -size * 0.55, 0], radius: Math.max(0.55, size * 1.2), color: podColor, poolRadius: 3.1 },
+        { abs: hangY - len + size, over: true }
+      );
       s.light(0, Math.min(4.4, roof.y - p.y - 1.4), 0, color, 4, 12);
     } else {
-      s.put(hangingPod(1.6 + (i % 3) * 0.5, 0.42, i % 4 === 3 ? 0x8a6ad0 : 0xe08a30, i), 0, 0, 0, { y: 6.4, solid: false, over: true });
+      const len = 1.6 + (i % 3) * 0.5;
+      const size = 0.42;
+      const hangY = 6.4;
+      s.put(hangingPodStalk(len, size, i), 0, 0, 0, { y: hangY, solid: false, over: true });
+      s.acidPod(
+        hangingPodSac(size, podColor, i),
+        0,
+        0,
+        0,
+        { center: [0, -size * 0.55, 0], radius: Math.max(0.58, size * 1.25), color: podColor, poolRadius: 3.2 },
+        { y: hangY - len + size, over: true }
+      );
       s.light(0, 4.4, 0, color, 4, 12);
     }
   });
