@@ -7,7 +7,7 @@ import { ORDERS, ORDER_MAP, stampsOn } from '../game/orders';
 import { PATCH_MAP } from '../game/patchwork';
 import { CHARACTERS } from '../game/characters/roster';
 import { shiftRow } from './crewView';
-import { loadoutMarkup, type LoadoutSlot } from './loadoutPicker';
+import { loadoutMarkup } from './loadoutPicker';
 import { renderPatchPortrait, renderSolarisPortrait } from './portraits';
 import { iconImg } from './playHud';
 import { patchImg } from './quiltPage';
@@ -83,7 +83,7 @@ export function deckPlanMarkup(
   everything: SectorSummaryHud[],
   sel: SectorSummaryHud,
   orders: string | null = null,
-  loadoutSlot: LoadoutSlot | null = null
+  pickingSecondary = false
 ): string {
   const all = everything.filter((s) => !isMission(s.id));
   const missions = everything.filter((s) => isMission(s.id));
@@ -187,7 +187,7 @@ export function deckPlanMarkup(
           ${gear.length > 0 ? `<section><h4>You get</h4><ul class="dp-gear">${gear.map(([i, n]) => `<li>${i}<span>${esc(n)}</span></li>`).join('')}</ul></section>` : ''}
         </div>
         ${sel.propLabels.length > 0 ? `<p class="dp-props"><span>In the room</span> ${esc(sentence(sel.propLabels.join(', ').toLowerCase()))}</p>` : ''}
-        ${loadoutMarkup(snap, loadoutSlot)}
+        ${loadoutMarkup(snap, pickingSecondary)}
         <div class="dp-go">
           ${facts.length > 0 ? `<p>${sentence(facts.join(', '))}</p>` : ''}
           ${

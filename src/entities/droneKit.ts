@@ -189,7 +189,11 @@ export const MARK = {
   unit: [0, 256, 128, 96],
 } satisfies Record<string, [number, number, number, number]>;
 const MARK_W = 1024;
-const MARK_H = 512;
+const MARK_H = 1024;
+const UNIT_COLS = 8;
+const UNIT_ROWS = 4;
+/** Number of unique unit stencil cells in the marking atlas (01..32) */
+export const UNIT_COUNT = UNIT_COLS * UNIT_ROWS;
 
 function markTexture(): THREE.CanvasTexture {
   const cv = document.createElement('canvas');
@@ -239,9 +243,9 @@ function markTexture(): THREE.CanvasTexture {
   text('AEGIS-IX', x + w / 2, y + 26, 52, w - 14, white);
   text('DECK HYGIENE', x + w / 2, y + 59, 24, w - 14, white);
   [x, y, w, h] = cell('unit');
-  for (let i = 0; i < 16; i++) {
-    const cx = x + (i % 8) * w + w / 2;
-    const cy = y + Math.floor(i / 8) * h + h / 2;
+  for (let i = 0; i < UNIT_COUNT; i++) {
+    const cx = x + (i % UNIT_COLS) * w + w / 2;
+    const cy = y + Math.floor(i / UNIT_COLS) * h + h / 2;
     text(String(i + 1).padStart(2, '0'), cx, cy + 5, 104, w - 16, white);
     // Stencil bridges
     g.clearRect(cx - 30, cy - h / 2, 4, h);
@@ -251,7 +255,7 @@ function markTexture(): THREE.CanvasTexture {
   let s = 9;
   const rnd = (): number => ((s = (Math.imul(s, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
   g.globalCompositeOperation = 'destination-out';
-  for (let i = 0; i < 900; i++) {
+  for (let i = 0; i < 1800; i++) {
     g.fillStyle = `rgba(0,0,0,${0.3 + rnd() * 0.6})`;
     g.save();
     g.translate(rnd() * MARK_W, rnd() * MARK_H);
@@ -339,7 +343,7 @@ export function createMarkMaterial(): THREE.MeshStandardMaterial {
       .replace(
         '#include <uv_vertex>',
         `#include <uv_vertex>
-        vMapUv += aUnit * vec2(mod(iUnit, 8.0) * ${(MARK.unit[2] / MARK_W).toFixed(6)}, -floor(iUnit / 8.0) * ${(MARK.unit[3] / MARK_H).toFixed(6)});`
+        vMapUv += aUnit * vec2(mod(iUnit, ${UNIT_COLS.toFixed(1)}) * ${(MARK.unit[2] / MARK_W).toFixed(6)}, -floor(iUnit / ${UNIT_COLS.toFixed(1)}) * ${(MARK.unit[3] / MARK_H).toFixed(6)});`
       );
   };
   return mat;

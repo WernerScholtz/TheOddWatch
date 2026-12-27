@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createSoftLightPoolTexture } from '../graphics/softLight';
 import {
-  type Finish, type V3, DronePart, FIN, LAMP, MarkSheet, createBlurMaterial, createDroneMaterial, createInstancedSoftLight, createMarkMaterial,
+  type Finish, type V3, DronePart, FIN, LAMP, MarkSheet, UNIT_COUNT, createBlurMaterial, createDroneMaterial, createInstancedSoftLight, createMarkMaterial,
 } from './droneKit';
 
 /**
@@ -759,7 +759,7 @@ export class SalvageDroneRig {
     s.far = this.eye.distanceTo(this.p) > (s.far ? NEAR : FAR);
     const { far } = s;
     const i = this.put(far ? this.distant : this.hull, this.body);
-    if (!far) this.units.setX(this.put(this.marks, this.body), d.unit % 16);
+    if (!far) this.units.setX(this.put(this.marks, this.body), d.unit % UNIT_COUNT);
     this.put(this.shadow, this.body);
 
     // ---------------------------------------------------------------- lamps

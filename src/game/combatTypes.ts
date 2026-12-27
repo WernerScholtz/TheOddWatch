@@ -264,10 +264,12 @@ export interface BilePoolEntity {
   spec: AcidSpec;
   phase: number;
   bubbleTimer: number;
-  /** True for player-triggered acid pod pools that corrode aliens */
+  /** True for acid pod pools that corrode aliens */
   hurtsAliens?: boolean;
-  /** False when the pool is a friendly tactical hazard that spares the player */
+  /** False to spare the player; defaults to true */
   hurtsPlayer?: boolean;
+  /** Optional player-specific DPS override (acid pods deal heavy DPS to aliens and fair caustic DPS to players) */
+  playerPoolDps?: number;
   damageTickTimer?: number;
 }
 

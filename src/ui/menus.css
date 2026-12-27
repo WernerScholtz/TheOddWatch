@@ -682,15 +682,23 @@
   text-align: left;
   transition: background 0.12s ease-out, box-shadow 0.12s ease-out;
 }
-.dp-slot:hover {
+.dp-slot.fixed {
+  background: #161818 !important;
+  box-shadow: inset 0 0 0 1px #443723;
+  cursor: default;
+}
+.dp-slot.pickable:hover {
   background: #232829 !important;
+  box-shadow: inset 0 0 0 1px #4b6154;
 }
 .dp-slot.pick {
-  background: #2a2216 !important;
-  box-shadow: inset 0 0 0 2px var(--amber);
+  background: #17271f !important;
+  box-shadow: inset 0 0 0 2px var(--green);
 }
 .dp-slot.empty {
+  background: #141718 !important;
   box-shadow: inset 0 0 0 1px #2b3031;
+  cursor: default;
 }
 .dp-slot-top {
   display: flex;
@@ -710,6 +718,18 @@
   color: var(--amber);
 }
 .dp-slot-tag.s {
+  color: var(--green);
+}
+.dp-slot-note,
+.dp-slot-act {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dp-slot-note {
+  color: #a9916a;
+}
+.dp-slot-act {
   color: var(--green);
 }
 .dp-slot-img {
@@ -744,7 +764,7 @@
   line-height: 1.2;
 }
 .dp-slot.pick strong {
-  color: #ffd9a6;
+  color: #d6ffe6;
 }
 .dp-slot small {
   overflow: hidden;
@@ -805,8 +825,8 @@
   background: #262d2f !important;
 }
 .dp-armory-item.on {
-  background: #2a2216 !important;
-  box-shadow: inset 0 0 0 2px var(--amber);
+  background: #17271f !important;
+  box-shadow: inset 0 0 0 2px var(--green);
 }
 .dp-armory-item.shut {
   background: #141718 !important;

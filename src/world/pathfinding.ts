@@ -2538,10 +2538,9 @@ export class DungeonPathfinder {
     playerY = 0,
     allowConduitClear = false,
     conduitFootR = 0.44,
-    climb?: Climb,
-    allowPit = false
+    climb?: Climb
   ): { x: number; z: number } {
-    if (this.terrain) return this.resolvePlayerOnTerrain(this.terrain, x, z, circleR, props, playerY, climb, allowPit);
+    if (this.terrain) return this.resolvePlayerOnTerrain(this.terrain, x, z, circleR, props, playerY, climb);
     let rx = x;
     let rz = z;
     const halfTile = this.tileSize * 0.5;
@@ -2635,10 +2634,9 @@ export class DungeonPathfinder {
     return { x: rx, z: rz };
   }
 
-  /** Too high to step onto from `playerY`, or a pit (unless airborne and jumping over it) */
-  public blocksPlayer(x: number, z: number, playerY: number, allowPit = false): boolean {
+  /** Too high to step onto from `playerY` (walls, bulkheads, pillars, cliffs); pits and downward drops never block */
+  public blocksPlayer(x: number, z: number, playerY: number): boolean {
     if (!this.terrain) return false;
-    if (this.terrain.kindAt(x, z) === 'pit') return !allowPit;
     return this.terrain.heightAt(x, z) > playerY + MAX_STEP_UP;
   }
 
@@ -2649,16 +2647,15 @@ export class DungeonPathfinder {
     circleR: number,
     props: Array<{ shape: 'circle' | 'obb'; x: number; z: number; halfW: number; halfD: number; radius: number }>,
     playerY: number,
-    climb?: Climb,
-    allowPit = false
+    climb?: Climb
   ): { x: number; z: number } {
     let rx = x;
     let rz = z;
     const pushFrom = (dist: number, away: [number, number], radius: number) => {
       if (dist >= radius) return;
-      // Look just past the edge: low crates and drops do not stop PATCH, walls and pits do
+      // Look just past the edge: low crates, downward drops and open pits do not stop the player, only walls and tall cliffs do
       const probe = dist < 0 ? 0 : dist + 0.2;
-      if (!this.blocksPlayer(rx - away[0] * probe, rz - away[1] * probe, playerY, allowPit)) return;
+      if (!this.blocksPlayer(rx - away[0] * probe, rz - away[1] * probe, playerY)) return;
       rx += away[0] * (radius - dist);
       rz += away[1] * (radius - dist);
     };

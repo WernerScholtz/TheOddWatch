@@ -3181,7 +3181,7 @@ export class XenocryptEngine {
     }
   }
 
-  /** Spawns a friendly bubbling floor acid pool from a burst pod that corrodes aliens walking through it */
+  /** Spawns a bubbling floor acid pool from a burst pod that corrodes aliens and players walking through it */
   private spawnAcidPodPool(x: number, z: number, pod: AcidPod, isViolet: boolean): void {
     const spec: AcidSpec = {
       effect: isViolet ? 'both' : 'damage',
@@ -3195,7 +3195,7 @@ export class XenocryptEngine {
       poolSlowDuration: 0.75,
       colorHex: isViolet ? '#d26eff' : '#c8ff28',
     };
-    this.spawnBilePool(x, z, spec, { hurtsAliens: true, hurtsPlayer: false });
+    this.spawnBilePool(x, z, spec, { hurtsAliens: true, hurtsPlayer: true, playerPoolDps: isViolet ? 8 : 7 });
   }
 
   /** Living aliens and Patch, as upright capsules that drones and their loads keep out of */
@@ -3282,7 +3282,7 @@ export class XenocryptEngine {
     x: number,
     z: number,
     spec: AcidSpec,
-    opts?: { hurtsAliens?: boolean; hurtsPlayer?: boolean }
+    opts?: { hurtsAliens?: boolean; hurtsPlayer?: boolean; playerPoolDps?: number }
   ): void {
     if (!this.terrain.isWalkable(x, z)) return;
     // Puddles shrink near ledges so they never hang over a drop
@@ -3319,6 +3319,7 @@ export class XenocryptEngine {
       bubbleTimer: 0.18 + Math.random() * 0.3,
       hurtsAliens: opts?.hurtsAliens ?? false,
       hurtsPlayer: opts?.hurtsPlayer ?? true,
+      playerPoolDps: opts?.playerPoolDps,
       damageTickTimer: 0.06,
     });
   }
@@ -4958,22 +4959,16 @@ export class XenocryptEngine {
     return this.lockedLoadout[1] ? [this.lockedLoadout[0], this.lockedLoadout[1]] : [this.lockedLoadout[0]];
   }
 
-  /** Keeps a [primary, secondary] pair valid for the active character and unlocked pool */
+  /** Keeps a [primary, secondary] pair valid: Primary is always the active character's personal weapon, Secondary is an unlocked ship weapon */
   private normalizeLoadout(pair: WeaponLoadout, autoFillSecondary: boolean): WeaponLoadout {
     const own = this.shift.def.weapon;
-    const avail = this.availableWeapons();
-    const remap = (id: WeaponId | null): WeaponId | null => {
-      if (id === null) return null;
-      return this.isPersonalWeapon(id) ? own : id;
-    };
-    const pCand = remap(pair[0]);
-    const primary = pCand && avail.includes(pCand) ? pCand : avail[0];
-    const sCand = remap(pair[1]);
-    let secondary: WeaponId | null = sCand && sCand !== primary && avail.includes(sCand) ? sCand : null;
+    const shipAvail = this.availableWeapons().filter((id) => id !== own && !this.isPersonalWeapon(id));
+    const validShip = (id: WeaponId | null): WeaponId | null => (id !== null && shipAvail.includes(id) ? id : null);
+    let secondary = validShip(pair[1]) ?? validShip(pair[0]);
     if (secondary === null && autoFillSecondary) {
-      secondary = avail.find((id) => id !== primary) ?? null;
+      secondary = shipAvail[0] ?? null;
     }
-    return [primary, secondary];
+    return [own, secondary];
   }
 
   /** Locks the player's chosen loadout in for the newly deployed map */
@@ -4984,31 +4979,21 @@ export class XenocryptEngine {
     this.holdWeapon();
   }
 
-  /** Updates the pre-deploy Primary or Secondary slot (swaps if picking the weapon in the other slot) */
+  /** Updates the pre-deploy Secondary weapon slot (Primary is locked to the active character's personal weapon) */
   public setPreferredWeapon(slot: 0 | 1, id: WeaponId): void {
-    if (!this.isWeaponUnlocked(id)) {
+    const own = this.shift.def.weapon;
+    if (slot !== 1 || id === own || this.isPersonalWeapon(id) || !this.isWeaponUnlocked(id)) {
       this.sound.playError();
       return;
     }
-    const [p, s] = this.preferredLoadout;
-    if (slot === 0) {
-      if (id === s) this.preferredLoadout = [s, p];
-      else if (id !== p) this.preferredLoadout = [id, s];
-    } else {
-      if (id === p) {
-        if (s !== null) this.preferredLoadout = [s, p];
-      } else if (id !== s) {
-        this.preferredLoadout = [p, id];
-      }
-    }
-    this.preferredLoadout = this.normalizeLoadout(this.preferredLoadout, true);
+    this.preferredLoadout = this.normalizeLoadout([own, id], true);
     this.sound.playUiClick();
     this.saveGame();
     this.emitHud();
   }
 
-  private setLoadoutDebug(primary: WeaponId, secondary: WeaponId | null): void {
-    this.preferredLoadout = this.normalizeLoadout([primary, secondary], false);
+  private setLoadoutDebug(_primary: WeaponId, secondary: WeaponId | null): void {
+    this.preferredLoadout = this.normalizeLoadout([this.shift.def.weapon, secondary], false);
     this.lockedLoadout = [...this.preferredLoadout];
     if (!this.isWeaponEquipped(this.activeWeapon)) {
       this.activeWeapon = this.lockedLoadout[0];
@@ -7485,10 +7470,11 @@ export class XenocryptEngine {
         if (pool.hurtsPlayer === false) continue;
         if (Math.abs(this.playerPos.y - pool.y) >= 0.75) continue;
         if (Math.hypot(this.playerPos.x - pool.x, this.playerPos.z - pool.z) <= pool.radius) {
-          if (pool.spec.poolDps > 0) {
+          const pDps = pool.playerPoolDps ?? pool.spec.poolDps;
+          if (pDps > 0) {
             poolDmg = true;
-            if (pool.spec.poolDps > highestPoolDps) {
-              highestPoolDps = pool.spec.poolDps;
+            if (pDps > highestPoolDps) {
+              highestPoolDps = pDps;
               poolColorHex = pool.spec.colorHex;
             }
           }
@@ -7736,21 +7722,20 @@ export class XenocryptEngine {
     }
   }
 
-  /** Walks in short strides so a dash can never skip through a wall, ledge or rail */
+  /** Walks in short strides so a dash can never skip through a wall, cliff or drawn railing */
   private movePlayerOnTerrain(targetX: number, targetZ: number): void {
     const totalX = targetX - this.playerPos.x;
     const totalZ = targetZ - this.playerPos.z;
     const strides = Math.max(1, Math.ceil(Math.hypot(totalX, totalZ) / 0.35));
     const y = this.playerPos.y;
-    const allowPit = !this.playerGrounded;
     // Patch needs a hand's breadth more than his body, and so does everybody else
     const radius = XenocryptEngine.PLAYER_RADIUS + this.shift.def.radius - CHARACTER_MAP.patch.radius;
     const breaches = this.sectorDungeon?.breaches;
     const resolve = (x0: number, z0: number) => {
       const [x, z] = this.mission?.pushOut(x0, z0, radius, y) ?? [x0, z0];
-      const to = this.pathfinder.resolvePlayerCollisions(x, z, radius, this.dungeon.propColliders, y, false, undefined, this.climb, allowPit);
+      const to = this.pathfinder.resolvePlayerCollisions(x, z, radius, this.dungeon.propColliders, y, false, undefined, this.climb);
       const out = breaches?.push(to.x, to.z, radius, y);
-      return out ? this.pathfinder.resolvePlayerCollisions(out[0], out[1], radius, this.dungeon.propColliders, y, false, undefined, this.climb, allowPit) : to;
+      return out ? this.pathfinder.resolvePlayerCollisions(out[0], out[1], radius, this.dungeon.propColliders, y, false, undefined, this.climb) : to;
     };
     const inBreach = (x: number, z: number) => Boolean(breaches?.push(x, z, radius * 0.7, y));
 
@@ -7761,7 +7746,7 @@ export class XenocryptEngine {
       // Slide along one axis when the full stride is blocked
       for (const [tx, tz] of [[x + sx, z + sz], [x + sx, z], [x, z + sz], [x, z]]) {
         const to = resolve(tx, tz);
-        if (this.pathfinder.blocksPlayer(to.x, to.z, y, allowPit) || inBreach(to.x, to.z)) continue;
+        if (this.pathfinder.blocksPlayer(to.x, to.z, y) || inBreach(to.x, to.z)) continue;
         this.playerPos.x = to.x;
         this.playerPos.z = to.z;
         break;
@@ -7822,7 +7807,7 @@ export class XenocryptEngine {
         this.playerVelY = 0;
         this.playerKnock.set(0, 0, 0);
         this.dashTimer = 0;
-        this.playerGrounded = true;
+        this.playerGrounded = false;
         this.hurtPlayer(this.playerMaxHp * 10, 0, 0, true);
         return;
       }
@@ -11709,6 +11694,8 @@ export class XenocryptEngine {
     const [px, pz] = (this.mission ?? this.siege)?.spawnSpot() ?? this.sGridToWorld(spawn[0], spawn[1]);
     this.playerPos.set(px, this.groundY(px, pz), pz);
     this.playerVelY = 0;
+    this.playerGrounded = true;
+    this.lastSafePos.copy(this.playerPos);
     this.playerKnock.set(0, 0, 0);
     this.playerHp = this.playerMaxHp;
     this.playerSlowTimer = 0;
@@ -12990,7 +12977,7 @@ export class XenocryptEngine {
         );
       }
 
-      // Friendly exploded acid pod pools corrode aliens wading across them
+      // Exploded acid pod pools corrode aliens wading across them
       if (pool.hurtsAliens && fade > 0.15) {
         pool.damageTickTimer = (pool.damageTickTimer ?? 0) - dt;
         if (pool.damageTickTimer <= 0) {
