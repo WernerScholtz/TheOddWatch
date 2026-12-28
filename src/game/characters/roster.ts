@@ -88,7 +88,7 @@ export const CHARACTERS: CharacterDef[] = [
     camera: { up: 1.0, back: 1.5, side: 0.35 },
     heft: 1.9,
     steady: 0.12,
-    airJump: 'never',
+    airJump: 'earned',
     downTitle: 'Stalled',
     downText: 'Duchess is being restarted at the core. Your guns are not waiting.',
   },

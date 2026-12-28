@@ -118,6 +118,7 @@ import {
 import { SoundEngine } from '../audio/sound';
 import {
   DungeonPathfinder,
+  buildCausewayRailings,
   buildHillRailings,
   footprintsOverlap,
   getAlienPhysicalRadius,
@@ -601,6 +602,8 @@ export class XenocryptEngine {
   private slowMo = 0;
   /** Seconds left before a held sector hands over to the deck plan */
   private sectorHeldTimer = 0;
+  /** True after the active map's final wave is cleared, until a new map load begins */
+  private mapCompleted = false;
   private endlessBest = new Map<MapId, number>();
   private playerMaxHp = 150;
   private playerSlowAmount = 0;
@@ -1094,6 +1097,10 @@ export class XenocryptEngine {
       deployToSector: (id: SectorId) => this.deployToSector(id),
       /** Straight to one map, retired or not; it also becomes the chosen map of its sector */
       deployToMap: (id: MapId) => this.deployToMap(id),
+      /** Clears saved defenses and resets state for a map so it can be played from the start */
+      resetMap: (id?: MapId) => this.resetMap(id ?? this.activeSector.mapId),
+      /** Resets the currently played map back to wave 1 on a clean deck */
+      resetCurrentMap: () => this.resetCurrentMap(),
       /** Which big repairs are done; the map one stands on is built again when one goes back to it */
       /** Shows what the camera of this map saw */
       playRecording: () => {
@@ -1437,6 +1444,7 @@ export class XenocryptEngine {
   }
 
   private saveActiveSectorTowers(): void {
+    if (this.mapCompleted) return;
     if (this.order) this.orderTowers = this.serializeActiveTowers();
     else this.savedTowers.set(this.activeSector.mapId, this.serializeActiveTowers());
   }
@@ -1532,7 +1540,10 @@ export class XenocryptEngine {
       }
     }
 
-    const saveMode: SaveGameData['mode'] = this.victory
+    const resetCompleted = this.mapCompleted;
+    const baseSector = MAP_MAP[this.activeSector.mapId] ?? this.activeSector;
+    const [spawnX, spawnZ] = sectorGridToWorld(baseSector, baseSector.playerSpawnTile[0], baseSector.playerSpawnTile[1]);
+    const saveMode: SaveGameData['mode'] = this.victory || resetCompleted
       ? 'staging'
       : this.mode === 'play' || this.mode === 'staging' || this.mode === 'upgrades'
       ? this.mode
@@ -1545,7 +1556,7 @@ export class XenocryptEngine {
       activeSectorId: this.activeSector.id,
       activeMapId: this.activeSector.mapId,
       chosenMaps: this.chosenMapsRecord(),
-      activeSectorWave: this.activeSectorWave,
+      activeSectorWave: resetCompleted ? 1 : this.activeSectorWave,
       unlockedSectors: Array.from(this.unlockedSectors),
       clearedSectors: Array.from(this.clearedSectors),
       bestGrade: Object.fromEntries(this.bestGrade),
@@ -1560,26 +1571,28 @@ export class XenocryptEngine {
       scrap: this.scrap,
       kills: this.kills,
       score: this.score,
-      sectorScrapEarned: this.sectorScrapEarned,
-      sectorKills: this.sectorKills,
-      sectorElapsedSec: Math.max(0, this.elapsed - this.sectorStartElapsed),
+      sectorScrapEarned: resetCompleted ? 0 : this.sectorScrapEarned,
+      sectorKills: resetCompleted ? 0 : this.sectorKills,
+      sectorElapsedSec: resetCompleted ? 0 : Math.max(0, this.elapsed - this.sectorStartElapsed),
       // The stage begins again, so Crumb gets his courage back with it
-      coreHp: this.mission && this.waveActive ? this.coreMaxHp : this.coreHp,
-      coreShield: this.coreShield,
-      waveActive: inWave,
-      wavePrepRemaining: this.wavePrepRemaining,
-      wavePrepDuration: this.wavePrepDuration,
-      waveClock: this.waveClock,
+      coreHp: resetCompleted ? this.coreMaxHp : this.mission && this.waveActive ? this.coreMaxHp : this.coreHp,
+      coreShield: resetCompleted ? this.mods.coreMaxShield : this.coreShield,
+      waveActive: resetCompleted ? false : inWave,
+      wavePrepRemaining: resetCompleted ? XenocryptEngine.INITIAL_WAVE_PREP_SECONDS : this.wavePrepRemaining,
+      wavePrepDuration: resetCompleted ? XenocryptEngine.INITIAL_WAVE_PREP_SECONDS : this.wavePrepDuration,
+      waveClock: resetCompleted ? 0 : this.waveClock,
       activeWaveHpScale: this.activeWaveHpScale,
       activeWaveSpeedScale: this.activeWaveSpeedScale,
       activeWaveBountyScale: this.activeWaveBountyScale,
-      spawnQueue: inWave ? this.spawnQueue.map((item) => ({ ...item })) : [],
-      aliens,
-      playerPos: [this.playerPos.x, this.playerPos.y, this.playerPos.z],
-      playerYaw: this.playerYaw,
-      camYaw: this.camYaw,
+      spawnQueue: !resetCompleted && inWave ? this.spawnQueue.map((item) => ({ ...item })) : [],
+      aliens: resetCompleted ? [] : aliens,
+      playerPos: resetCompleted
+        ? [spawnX, getSectorTerrain(baseSector).heightAt(spawnX, spawnZ), spawnZ]
+        : [this.playerPos.x, this.playerPos.y, this.playerPos.z],
+      playerYaw: resetCompleted ? -baseSector.playerStartYaw : this.playerYaw,
+      camYaw: resetCompleted ? baseSector.playerStartYaw : this.camYaw,
       camPitch: this.camPitch,
-      playerHp: this.playerHp,
+      playerHp: resetCompleted ? this.playerMaxHp : this.playerHp,
       doubleJumpUnlocked: this.doubleJumpUnlocked,
       character: this.shift.who,
       activeWeapon: this.activeWeapon,
@@ -1849,17 +1862,18 @@ export class XenocryptEngine {
 
   private loadSectorWorld(
     mapId: MapId,
-    opts?: { savePrevious?: boolean; restoreTowers?: boolean; unlockGear?: boolean; wave?: number }
+    opts?: { savePrevious?: boolean; restoreTowers?: boolean; unlockGear?: boolean; wave?: number; reuse?: boolean }
   ): void {
     const savePrev = opts?.savePrevious ?? true;
     const restoreTowers = opts?.restoreTowers ?? true;
     const unlockGear = opts?.unlockGear ?? true;
     let nextSector = MAP_MAP[mapId] ?? MAP_MAP.airlock;
     this.sectorHeldTimer = 0;
+    this.mapCompleted = false;
     this.cineSealed = false;
     this.pendingRun = null;
     // What stands behind the title is taken over as it is: building a map takes seconds
-    const standing = this.titleWorldReady && this.builtAs === this.buildKey(nextSector);
+    const standing = (this.titleWorldReady || Boolean(opts?.reuse)) && this.builtAs === this.buildKey(nextSector);
     this.titleWorldReady = false;
 
     if (savePrev && this.mode === 'play') {
@@ -2089,6 +2103,8 @@ export class XenocryptEngine {
   /** The skirmish behind the title leaves nothing behind in the map it was fought in */
   private freshenMap(): void {
     this.shipProps.reset();
+    this.dungeon.setShutterClosed(false);
+    this.pathfinder.setShutterClosed(false);
     this.resetAcidPods(true);
     this.sectorDungeon!.forgetHarm();
     this.cleanupSwarm.setHatches(this.dungeon.droneHatches, this.flightSpace);
@@ -2114,8 +2130,12 @@ export class XenocryptEngine {
     this.activeSector = sector;
     layGround(groundsOf(siege), sector);
     this.furnish(this.terrain, siege, sector, shut);
-    this.pathfinder.configureForSector(sector);
-    if (this.hillRailings) this.pathfinder.setRailings(this.hillRailings);
+    const rails = this.hillRailings
+      ? act === 0
+        ? [...this.hillRailings, ...buildCausewayRailings(sector)]
+        : this.hillRailings
+      : undefined;
+    this.pathfinder.configureForSector(sector, rails);
     this.overview = null;
     this.gateKey = '';
     this.refreshGates();
@@ -2290,8 +2310,34 @@ export class XenocryptEngine {
   }
 
   private savedTowerCount(m: SectorDef): number {
-    if (m.mapId === this.activeSector.mapId && this.hasActiveRun && !this.pendingRun) return this.towers.length;
+    if (m.mapId === this.activeSector.mapId && this.hasActiveRun && !this.pendingRun && !this.order && !this.mapCompleted) {
+      return this.towers.length;
+    }
     return this.savedTowers.get(m.mapId)?.length ?? 0;
+  }
+
+  private savedTowerScrap(m: SectorDef): number {
+    if (m.mapId === this.activeSector.mapId && this.hasActiveRun && !this.pendingRun && !this.order && !this.mapCompleted) {
+      return this.towers.reduce((sum, t) => sum + t.investedScrap, 0);
+    }
+    return (this.savedTowers.get(m.mapId) ?? []).reduce((sum, t) => sum + t.investedScrap, 0);
+  }
+
+  private isMapInProgress(m: SectorDef): boolean {
+    if (!this.hasActiveRun) return false;
+    if (this.pendingRun) {
+      return (
+        this.pendingRun.activeMapId === m.mapId &&
+        !this.pendingRun.order &&
+        (this.pendingRun.activeSectorWave > 1 || this.pendingRun.waveActive)
+      );
+    }
+    return (
+      this.activeSector.mapId === m.mapId &&
+      !this.order &&
+      !this.mapCompleted &&
+      (this.activeSectorWave > 1 || this.waveActive)
+    );
   }
 
   /** Best wave count over all maps of a sector */
@@ -2320,6 +2366,8 @@ export class XenocryptEngine {
         isRecommendedNext: s.id === recNext,
         isFinale: s.isFinale,
         savedTowers: this.savedTowerCount(s),
+        savedTowerScrap: this.savedTowerScrap(s),
+        inProgress: this.isMapInProgress(s),
         walkableSqm: s.walkableSqm,
         bboxSqm: s.bboxSqm,
         deckX: s.deckX,
@@ -2343,6 +2391,8 @@ export class XenocryptEngine {
           bestWavesCleared: this.bestWaves.get(m.mapId) ?? 0,
           endlessBest: this.endlessBest.get(m.mapId) ?? 0,
           savedTowers: this.savedTowerCount(m),
+          savedTowerScrap: this.savedTowerScrap(m),
+          inProgress: this.isMapInProgress(m),
           chosen: m === s,
         })),
       };
@@ -2391,7 +2441,7 @@ export class XenocryptEngine {
 
     this.headIn();
     this.chosenMaps.set(sectorId, mapId);
-    const switchingSector = this.activeSector.mapId !== mapId || this.mode !== 'play' || order !== this.order;
+    const switchingSector = this.activeSector.mapId !== mapId || this.mode !== 'play' || order !== this.order || this.mapCompleted;
     this.gameOver = false;
     this.victory = false;
     this.paused = false;
@@ -2438,6 +2488,164 @@ export class XenocryptEngine {
     if (firstVisit) this.playArrival();
     this.saveGame();
     this.emitHud();
+  }
+
+  /**
+   * Resets a map's saved defenses (refunding invested scrap) and, when it is the active plain-shift map,
+   * returns its state to wave 1 so it can be played cleanly from the start.
+   */
+  public resetMap(mapId: MapId): { clearedTowers: number; refundedScrap: number } {
+    this.sound.unlock();
+    const def = MAP_MAP[mapId];
+    if (!def) return { clearedTowers: 0, refundedScrap: 0 };
+
+    if (this.pendingRun) {
+      const saved = this.savedTowers.get(mapId) ?? [];
+      const clearedTowers = saved.length;
+      const refundedScrap = saved.reduce((sum, t) => sum + t.investedScrap, 0);
+      this.scrap += refundedScrap;
+      this.savedTowers.delete(mapId);
+
+      const nextSavedTowers = { ...this.pendingRun.savedTowers };
+      delete nextSavedTowers[mapId];
+      let nextPending: SaveGameData = {
+        ...this.pendingRun,
+        savedTowers: nextSavedTowers,
+      };
+      if (nextPending.activeMapId === mapId && !nextPending.order) {
+        const [px, pz] = sectorGridToWorld(def, def.playerSpawnTile[0], def.playerSpawnTile[1]);
+        const coreMaxHp = 250 + def.index * 50;
+        nextPending = {
+          ...nextPending,
+          activeSectorWave: 1,
+          waveActive: false,
+          wavePrepRemaining: XenocryptEngine.INITIAL_WAVE_PREP_SECONDS,
+          wavePrepDuration: XenocryptEngine.INITIAL_WAVE_PREP_SECONDS,
+          waveClock: 0,
+          spawnQueue: [],
+          aliens: [],
+          coreHp: coreMaxHp,
+          coreShield: this.mods.coreMaxShield,
+          sectorScrapEarned: 0,
+          sectorKills: 0,
+          sectorElapsedSec: 0,
+          playerPos: [px, getSectorTerrain(def).heightAt(px, pz), pz],
+          playerYaw: -def.playerStartYaw,
+          camYaw: def.playerStartYaw,
+          playerHp: this.playerMaxHp,
+        };
+      }
+      this.pendingRun = nextPending;
+      this.sound.playSalvage();
+      this.saveGame();
+      this.emitHud();
+      return { clearedTowers, refundedScrap };
+    }
+
+    const isActivePlain = this.hasActiveRun && this.activeSector.mapId === mapId && !this.order;
+    if (isActivePlain) {
+      const clearedTowers = this.towers.length;
+      const refundedScrap = this.towers.reduce((sum, t) => sum + t.investedScrap, 0);
+      this.scrap += refundedScrap;
+      this.savedTowers.delete(mapId);
+      this.director.abort();
+      this.gameOver = false;
+      this.victory = false;
+      this.paused = false;
+      this.sound.setPaused(false);
+      this.waveCheckpoint = null;
+      this.loadSectorWorld(mapId, {
+        savePrevious: false,
+        restoreTowers: false,
+        unlockGear: false,
+        wave: 1,
+        reuse: !def.siege,
+      });
+      this.wave = 1;
+      this.activeSectorWave = 1;
+      this.waveActive = false;
+      this.wavePrepRemaining = XenocryptEngine.INITIAL_WAVE_PREP_SECONDS;
+      this.wavePrepDuration = XenocryptEngine.INITIAL_WAVE_PREP_SECONDS;
+      this.lastPrepBeepSec = XenocryptEngine.INITIAL_WAVE_PREP_SECONDS;
+      this.waveClock = 0;
+      this.sectorStartElapsed = this.elapsed;
+      this.sectorScrapEarned = 0;
+      this.sectorKills = 0;
+      this.sectorSewn = [];
+      this.lastClearReport = null;
+      this.refreshGates(false, 'prep');
+      this.sound.playSalvage();
+      this.saveGame();
+      this.emitHud();
+      return { clearedTowers, refundedScrap };
+    }
+
+    const saved = this.savedTowers.get(mapId) ?? [];
+    const clearedTowers = saved.length;
+    const refundedScrap = saved.reduce((sum, t) => sum + t.investedScrap, 0);
+    this.scrap += refundedScrap;
+    this.savedTowers.delete(mapId);
+    this.sound.playSalvage();
+    this.saveGame();
+    this.emitHud();
+    return { clearedTowers, refundedScrap };
+  }
+
+  /**
+   * Resets the currently played map back to wave 1 on a clean deck (refunding all placed defenses).
+   * Preserves Endless / Odd Order mode when active; Odd Order resets leave plain-shift defenses untouched.
+   */
+  public resetCurrentMap(): { clearedTowers: number; refundedScrap: number } {
+    this.sound.unlock();
+    const mapId = this.activeSector.mapId;
+    const def = MAP_MAP[mapId];
+    if (!def) return { clearedTowers: 0, refundedScrap: 0 };
+
+    const activeOrder = this.order;
+    const clearedTowers = this.mapCompleted ? 0 : this.towers.length;
+    const refundedScrap = this.mapCompleted ? 0 : this.towers.reduce((sum, t) => sum + t.investedScrap, 0);
+    this.scrap += refundedScrap;
+    if (activeOrder) {
+      this.orderTowers = [];
+    } else {
+      this.savedTowers.delete(mapId);
+    }
+
+    this.director.abort();
+    this.gameOver = false;
+    this.victory = false;
+    this.paused = false;
+    this.sound.setPaused(false);
+    this.waveCheckpoint = null;
+    this.loadSectorWorld(mapId, {
+      savePrevious: false,
+      restoreTowers: false,
+      unlockGear: false,
+      wave: 1,
+      reuse: !def.siege,
+    });
+    if (activeOrder) this.giveOrder(activeOrder, []);
+    this.wave = 1;
+    this.activeSectorWave = 1;
+    this.waveActive = false;
+    this.wavePrepRemaining = XenocryptEngine.INITIAL_WAVE_PREP_SECONDS;
+    this.wavePrepDuration = XenocryptEngine.INITIAL_WAVE_PREP_SECONDS;
+    this.lastPrepBeepSec = XenocryptEngine.INITIAL_WAVE_PREP_SECONDS;
+    this.waveClock = 0;
+    this.sectorStartElapsed = this.elapsed;
+    this.sectorScrapEarned = 0;
+    this.sectorKills = 0;
+    this.sectorSewn = [];
+    this.lastClearReport = null;
+    this.refreshGates(false, 'prep');
+    this.sound.playSalvage();
+    this.showBanner(
+      refundedScrap > 0 ? `Map reset. +${refundedScrap.toLocaleString('en-US')} scrap` : 'Map reset',
+      '#7dffb3'
+    );
+    this.saveGame();
+    this.emitHud();
+    return { clearedTowers, refundedScrap };
   }
 
   private resetShowcaseLayout(): void {
@@ -3998,6 +4206,10 @@ export class XenocryptEngine {
       if (this.pendingRun) {
         this.restoreFromSave({ ...this.pendingRun, mode: 'play' });
         this.emitHud();
+        return;
+      }
+      if (this.mapCompleted) {
+        this.deployToMap(this.activeSector.mapId);
         return;
       }
       this.titleWorldReady = false;
@@ -8355,9 +8567,10 @@ export class XenocryptEngine {
       } else if (this.order) {
         this.finishOrder(this.order);
       } else {
-        // SECTOR SECURED! Save persistent defenses, award bonus, compute report card,
-        // unlock next sector(s), and open the Intermediate Staging Menu (or Victory on Atrium Finale)!
-        this.saveActiveSectorTowers();
+        // SECTOR SECURED! Reset this map's saved state so returning later starts fresh,
+        // award bonus, compute report card, unlock next sector(s), and open the Staging Menu (or Victory on Finale).
+        this.mapCompleted = true;
+        this.savedTowers.delete(sector.mapId);
         const joined = this.clearedSectors.has(sector.id) ? undefined : CHARACTERS.find((c) => c.joinsAfter === sector.id)?.id;
         this.clearedSectors.add(sector.id);
         this.scrap += sector.clearBonusScrap;
@@ -11329,6 +11542,8 @@ export class XenocryptEngine {
       },
       towers: () => this.towers,
       terrain: () => this.terrain,
+      railDistance: (x, z, y0, y1, reach) => this.pathfinder.railDistance(x, z, y0, y1, reach),
+      pushOutOfRailings: (x, z, radius, y, bodyHeight) => this.pathfinder.pushOutOfRailings(x, z, radius, y, bodyHeight),
       now: () => this.elapsed,
       sound: this.sound,
       parent: this.gameplayGroup,
@@ -13566,6 +13781,8 @@ export class XenocryptEngine {
       openNote: this.openNote && { map: this.activeSector.mapId, id: this.openNote.note.id },
       openJob: this.jobView(),
       retryWave: this.waveCheckpoint?.activeSectorWave ?? null,
+      activeTowerCount: this.mapCompleted ? 0 : this.towers.length,
+      activeTowerScrap: this.mapCompleted ? 0 : this.towers.reduce((sum, t) => sum + t.investedScrap, 0),
       sentries: this.towers
         .filter((t) => t.type === 'sentry')
         .map((t) => ({ id: t.id, tier: t.tier, ammo: Math.ceil(t.ammo), max: t.ammoMax, reload: t.reloadTimer / XenocryptEngine.SENTRY_RELOAD_SECONDS, firing: t.cooldown > 0 && t.muzzleFlashTimer > -0.4 && t.reloadTimer <= 0 && t.recoilVel !== 0 })),

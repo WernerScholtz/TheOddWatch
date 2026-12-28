@@ -24,7 +24,8 @@ import {
 } from '../game/shipLayout';
 import { SwarmFlowField, type SwarmFlowProblem } from './swarmFlow';
 import { ledges } from './stage/ledges';
-import { BREAK, NORTH_AQUEDUCT, SOUTH_AQUEDUCT } from '../game/maps/hill';
+import { BREAK, CAUSEWAY_SPAN_WIDTH, NORTH_AQUEDUCT, SOUTH_AQUEDUCT } from '../game/maps/hill';
+import { HORSESHOE_RAIL_PATHS, HORSESHOE_RAIL_STEP } from '../game/maps/horseshoe';
 
 /** `SHORTEST`, or the name of one of the map's lanes (`MapLane` in `sectors.ts`) */
 export type RoutePreference = string;
@@ -193,9 +194,92 @@ export function buildHillRailings(terrain: SectorTerrain, sector: Pick<SectorDef
       by: l.y + l.rise * 0.5,
       inX: -l.nx,
       inZ: -l.nz,
-      halfThick: 0.22,
+      halfThick: 0.26,
       topHeight: 1.2,
     });
+  }
+  return out;
+}
+
+/** Side parapet/rail segments for the intact causeway spans in Lantern Hill Act 1 (`causewaySpan` puppets). */
+export function buildCausewayRailings(sector: Pick<SectorDef, 'cols' | 'rows' | 'tileSize'>): RailSegment[] {
+  const [a, b] = BREAK.map((p) => sectorGridToWorld(sector as SectorDef, p[0], p[1]));
+  const dx = b[0] - a[0];
+  const dz = b[1] - a[1];
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-4) return [];
+  const rx = dz / len;
+  const rz = -dx / len;
+  const offset = CAUSEWAY_SPAN_WIDTH * 0.5 - 0.3;
+  return ([-1, 1] as const).map((s) => ({
+    ax: a[0] + rx * s * offset,
+    az: a[1] + rz * s * offset,
+    ay: 0,
+    bx: b[0] + rx * s * offset,
+    bz: b[1] + rz * s * offset,
+    by: 0,
+    inX: -rx * s,
+    inZ: -rz * s,
+    halfThick: 0.28,
+    topHeight: 1.2,
+  }));
+}
+
+/** Builds solid brass-railing segments matching `wellRail` placement in `src/world/dressing/horseshoe.ts`. */
+export function buildHorseshoeRailings(terrain: SectorTerrain, sector: Pick<SectorDef, 'cols' | 'rows' | 'tileSize'>): RailSegment[] {
+  const out: RailSegment[] = [];
+  for (const tiles of HORSESHOE_RAIL_PATHS) {
+    const pts = tiles.map(([c, r]) => sectorGridToWorld(sector as SectorDef, c, r));
+    const at: number[] = [0];
+    for (let i = 1; i < pts.length; i++) at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const total = at[at.length - 1];
+    const n = Math.max(1, Math.round(total / HORSESHOE_RAIL_STEP));
+    let j = 1;
+    const nodes = Array.from({ length: n + 1 }, (_, k) => {
+      const d = (k * total) / n;
+      while (j < pts.length - 1 && at[j] < d) j++;
+      const segLen = Math.max(1e-6, at[j] - at[j - 1]);
+      const t = (d - at[j - 1]) / segLen;
+      const x = pts[j - 1][0] + (pts[j][0] - pts[j - 1][0]) * t;
+      const z = pts[j - 1][1] + (pts[j][1] - pts[j - 1][1]) * t;
+      const walk = terrain.isWalkable(x, z);
+      return { x, z, y: walk ? terrain.heightAt(x, z) : null };
+    });
+    for (let i = 0; i < n; i++) {
+      const a = nodes[i];
+      const b = nodes[i + 1];
+      const ex = b.x - a.x;
+      const ez = b.z - a.z;
+      const len = Math.hypot(ex, ez);
+      if (len < 1e-4) continue;
+      // Keep rails ending inside a thin dividing wall level at their walkable deck height instead of dipping to 0
+      const ay = a.y ?? b.y ?? 0;
+      const by = b.y ?? a.y ?? 0;
+      const midY = (ay + by) * 0.5;
+      const px = -ez / len;
+      const pz = ex / len;
+      const mx = (a.x + b.x) * 0.5;
+      const mz = (a.z + b.z) * 0.5;
+      const posWalk = terrain.isWalkable(mx + px * 0.5, mz + pz * 0.5);
+      const negWalk = terrain.isWalkable(mx - px * 0.5, mz - pz * 0.5);
+      const posH = posWalk ? terrain.heightAt(mx + px * 0.5, mz + pz * 0.5) : -Infinity;
+      const negH = negWalk ? terrain.heightAt(mx - px * 0.5, mz - pz * 0.5) : -Infinity;
+      const posNear = posWalk && Math.abs(posH - midY) < 1.0;
+      const negNear = negWalk && Math.abs(negH - midY) < 1.0;
+      const flip = negNear && !posNear ? -1 : posNear && !negNear ? 1 : negH > posH ? -1 : 1;
+      out.push({
+        ax: a.x,
+        az: a.z,
+        ay,
+        bx: b.x,
+        bz: b.z,
+        by,
+        inX: px * flip,
+        inZ: pz * flip,
+        halfThick: 0.08,
+        topHeight: 1.05,
+      });
+    }
   }
   return out;
 }
@@ -205,6 +289,11 @@ function buildPitRailings(terrain: SectorTerrain): RailSegment[] {
   const out: RailSegment[] = [];
   for (const f of terrain.faces) {
     if (f.kind !== 'pit') continue;
+    const mx = (f.x0 + f.x1) * 0.5;
+    const mz = (f.z0 + f.z1) * 0.5;
+    const inWalk = terrain.isWalkable(mx - f.nx * 0.16, mz - f.nz * 0.16);
+    const outWalk = terrain.isWalkable(mx + f.nx * 0.16, mz + f.nz * 0.16);
+    const flip = !inWalk && outWalk ? 1 : -1;
     out.push({
       ax: f.x0 - f.nx * 0.16,
       az: f.z0 - f.nz * 0.16,
@@ -212,13 +301,41 @@ function buildPitRailings(terrain: SectorTerrain): RailSegment[] {
       bx: f.x1 - f.nx * 0.16,
       bz: f.z1 - f.nz * 0.16,
       by: f.t1,
-      inX: -f.nx,
-      inZ: -f.nz,
+      inX: f.nx * flip,
+      inZ: f.nz * flip,
       halfThick: 0.08,
       topHeight: 1.1,
     });
   }
   return out;
+}
+
+const RAIL_BUCKET = 4;
+const railBucketKey = (c: number, r: number): number => (r + 512) * 4096 + c + 512;
+
+function closestOnSeg(px: number, pz: number, ax: number, az: number, bx: number, bz: number): [number, number] {
+  const ex = bx - ax;
+  const ez = bz - az;
+  const lenSq = ex * ex + ez * ez;
+  const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((px - ax) * ex + (pz - az) * ez) / lenSq)) : 0;
+  const dx = px - (ax + ex * t);
+  const dz = pz - (az + ez * t);
+  return [dx * dx + dz * dz, t];
+}
+
+function orient2D(ax: number, az: number, bx: number, bz: number, cx: number, cz: number): number {
+  return (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+}
+
+function segCrosses2D(
+  ax: number, az: number, bx: number, bz: number,
+  cx: number, cz: number, dx: number, dz: number
+): boolean {
+  const o1 = orient2D(ax, az, bx, bz, cx, cz);
+  const o2 = orient2D(ax, az, bx, bz, dx, dz);
+  const o3 = orient2D(cx, cz, dx, dz, ax, az);
+  const o4 = orient2D(cx, cz, dx, dz, bx, bz);
+  return ((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) && ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0));
 }
 
 /** Half the width of the deck cap on a barricade, and how far past its edge the middle of a body may be */
@@ -626,8 +743,9 @@ export class DungeonPathfinder {
   private staticProps: Array<{ x: number; z: number; radius: number }> = [];
   /** Resting dead enemies that form walkable/jumpable corpse mounds */
   private corpseMounds: CorpseMound[] = [];
-  /** Solid railings and parapets (pit rails and Lantern Hill stair/terrace parapets) */
+  /** Solid railings and parapets (pit rails, horseshoe brass rails, and Lantern Hill parapets) */
   private railings: RailSegment[] = [];
+  private railBuckets = new Map<number, number[]>();
 
   private clearance = new Float32Array(NAV_COUNT);
   private safeX = new Float32Array(NAV_COUNT);
@@ -776,22 +894,24 @@ export class DungeonPathfinder {
     }
   }
 
-  public configureForSector(sector: SectorDef): void {
+  public configureForSector(sector: SectorDef, railingsOverride?: RailSegment[]): void {
     this.survey(sector, getSectorTerrain(sector));
     this.findCoreNav();
     this.rebuildSpawnNavIndices();
     this.rebuildLockedMask();
+    if (railingsOverride) this.setRailings(railingsOverride);
+    else this.rebuildRailings(sector);
     const ahead = this.ahead.get(sector);
     if (ahead?.done) this.takeFloor(ahead.nav);
     else this.rebuildStaticNav();
     this.paintLanes(sector);
-    this.rebuildRailings(sector);
     this.forgetFights();
   }
 
   /** Replaces the active solid railing/parapet list (used by Lantern Hill across siege acts) */
   public setRailings(rails: RailSegment[]): void {
     this.railings = rails;
+    this.rebuildRailBuckets();
   }
 
   /** Replaces the resting corpse mounds considered by `propCarry` and player collision */
@@ -802,14 +922,35 @@ export class DungeonPathfinder {
   private rebuildRailings(sector: SectorDef): void {
     if (!this.terrain) {
       this.railings = [];
-      return;
-    }
-    if (sector.mapId === 'hill') {
+    } else if (sector.mapId === 'hill') {
       this.railings = buildHillRailings(this.terrain, sector);
+    } else if (sector.mapId === 'horseshoe') {
+      this.railings = buildHorseshoeRailings(this.terrain, sector);
     } else if (!NO_PIT_RAIL_MAPS.has(sector.mapId)) {
       this.railings = buildPitRailings(this.terrain);
     } else {
       this.railings = [];
+    }
+    this.rebuildRailBuckets();
+  }
+
+  private rebuildRailBuckets(): void {
+    this.railBuckets.clear();
+    const rails = this.railings;
+    for (let i = 0; i < rails.length; i++) {
+      const rl = rails[i];
+      const c0 = Math.floor((Math.min(rl.ax, rl.bx) - rl.halfThick) / RAIL_BUCKET);
+      const c1 = Math.floor((Math.max(rl.ax, rl.bx) + rl.halfThick) / RAIL_BUCKET);
+      const r0 = Math.floor((Math.min(rl.az, rl.bz) - rl.halfThick) / RAIL_BUCKET);
+      const r1 = Math.floor((Math.max(rl.az, rl.bz) + rl.halfThick) / RAIL_BUCKET);
+      for (let c = c0; c <= c1; c++) {
+        for (let r = r0; r <= r1; r++) {
+          const k = railBucketKey(c, r);
+          const list = this.railBuckets.get(k);
+          if (list) list.push(i);
+          else this.railBuckets.set(k, [i]);
+        }
+      }
     }
   }
 
@@ -833,6 +974,7 @@ export class DungeonPathfinder {
     if (!ahead) {
       const nav = new DungeonPathfinder();
       nav.survey(sector, ground());
+      nav.rebuildRailings(sector);
       this.ahead.set(sector, (ahead = { nav, work: nav.staticNav(), done: false }));
       return false;
     }
@@ -946,6 +1088,7 @@ export class DungeonPathfinder {
     this.obstacles = [];
     this.corpseMounds = [];
     this.railings = [];
+    this.railBuckets.clear();
     this.threatSources = [];
     this.threatField.fill(0);
     this.deathHeat.fill(0);
@@ -1014,7 +1157,11 @@ export class DungeonPathfinder {
       const z = this.navToWorldZ(nr);
       const kind = terrain.kindAt(x, z);
       const deck = terrain.heightAt(x, z);
-      const props = Math.min(this.propDistance(x, z), terrain.propDistance(x, z, deck + 0.35, deck + 2.4));
+      const props = Math.min(
+        this.propDistance(x, z),
+        terrain.propDistance(x, z, deck + 0.35, deck + 2.4),
+        this.railDistance(x, z, deck + 0.05, deck + 2.4, 3.2)
+      );
       const ground = kind === 'floor' || kind === 'slope' ? Math.min(3.2, terrain.edgeDistance(x, z), props) : 0;
       const air = kind === 'solid' ? 0 : Math.min(3.2, terrain.wallDistance(x, z), this.propDistance(x, z), terrain.propDistance(x, z, deck + 2, deck + 5));
       this.staticClearance[idx] = Math.max(0, ground);
@@ -1037,7 +1184,11 @@ export class DungeonPathfinder {
           if (idx2 < idx) continue; // links are symmetric
           const x2 = this.navToWorldX(c2);
           const z2 = this.navToWorldZ(r2);
-          if (!this.staticBlocked[idx] && !this.staticBlocked[idx2] && terrain.blocksWalk(x, z, x2, z2)) {
+          if (
+            !this.staticBlocked[idx] &&
+            !this.staticBlocked[idx2] &&
+            (terrain.blocksWalk(x, z, x2, z2) || this.blocksRail(x, this.cellY[idx], z, x2, this.cellY[idx2], z2))
+          ) {
             this.cutLinks[idx] |= 1 << k;
             this.cutLinks[idx2] |= 1 << BACK[k];
           }
@@ -2301,6 +2452,7 @@ export class DungeonPathfinder {
         }
       }
       [rx, rz] = this.terrain.pushOutOfProps(rx, rz, circleR, y + 0.35, y + 2);
+      [rx, rz] = this.pushOutOfRailings(rx, rz, circleR, y);
       const [px, pz] = this.terrain.pushOut(rx, rz, circleR, Math.min(0.7, circleR));
       // Never shoved up onto a higher deck or into a pit
       const cut = !this.terrain.isWalkable(px, pz) || this.terrain.heightAt(px, pz) > y + MAX_STEP_UP;
@@ -2472,40 +2624,160 @@ export class DungeonPathfinder {
     return [x, z];
   }
 
-  /** Pushes the player out of solid railings and parapets up to their top height (still jumpable over) */
-  private pushOutOfRailings(x: number, z: number, circleR: number, playerY: number): [number, number] {
+  /** Signed horizontal distance to the nearest solid railing overlapping `y0..y1`, capped at `reach`. */
+  public railDistance(x: number, z: number, y0: number, y1: number, reach = 3.2): number {
+    const rails = this.railings;
+    if (rails.length === 0) return reach;
+    let best = reach;
+    const c0 = Math.floor((x - reach) / RAIL_BUCKET);
+    const c1 = Math.floor((x + reach) / RAIL_BUCKET);
+    const r0 = Math.floor((z - reach) / RAIL_BUCKET);
+    const r1 = Math.floor((z + reach) / RAIL_BUCKET);
+    const seen = new Set<number>();
+    for (let c = c0; c <= c1; c++) {
+      for (let r = r0; r <= r1; r++) {
+        const list = this.railBuckets.get(railBucketKey(c, r));
+        if (!list) continue;
+        for (let k = 0; k < list.length; k++) {
+          const i = list[k];
+          if (seen.has(i)) continue;
+          seen.add(i);
+          const rl = rails[i];
+          const pad = rl.halfThick + best;
+          if (
+            x < (rl.ax < rl.bx ? rl.ax : rl.bx) - pad ||
+            x > (rl.ax > rl.bx ? rl.ax : rl.bx) + pad ||
+            z < (rl.az < rl.bz ? rl.az : rl.bz) - pad ||
+            z > (rl.az > rl.bz ? rl.az : rl.bz) + pad
+          ) {
+            continue;
+          }
+          const [distSq, t] = closestOnSeg(x, z, rl.ax, rl.az, rl.bx, rl.bz);
+          const ry = rl.ay + (rl.by - rl.ay) * t;
+          if (y0 >= ry + rl.topHeight - 0.08 || y1 <= ry - 0.1) continue;
+          const d = Math.sqrt(distSq) - rl.halfThick;
+          if (d < best) best = d;
+        }
+      }
+    }
+    return best;
+  }
+
+  /** True when a walking segment crosses or enters a solid railing overlapping its elevation. */
+  public blocksRail(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+    const rails = this.railings;
+    if (rails.length === 0) return false;
+    const minX = Math.min(x0, x1);
+    const maxX = Math.max(x0, x1);
+    const minZ = Math.min(z0, z1);
+    const maxZ = Math.max(z0, z1);
+    const yLow = Math.min(y0, y1) + 0.05;
+    const yHigh = Math.max(y0, y1) + 1.8;
+    const c0 = Math.floor((minX - 0.5) / RAIL_BUCKET);
+    const c1 = Math.floor((maxX + 0.5) / RAIL_BUCKET);
+    const r0 = Math.floor((minZ - 0.5) / RAIL_BUCKET);
+    const r1 = Math.floor((maxZ + 0.5) / RAIL_BUCKET);
+    const seen = new Set<number>();
+    for (let c = c0; c <= c1; c++) {
+      for (let r = r0; r <= r1; r++) {
+        const list = this.railBuckets.get(railBucketKey(c, r));
+        if (!list) continue;
+        for (let k = 0; k < list.length; k++) {
+          const i = list[k];
+          if (seen.has(i)) continue;
+          seen.add(i);
+          const rl = rails[i];
+          const ht = rl.halfThick;
+          if (
+            maxX < Math.min(rl.ax, rl.bx) - ht ||
+            minX > Math.max(rl.ax, rl.bx) + ht ||
+            maxZ < Math.min(rl.az, rl.bz) - ht ||
+            minZ > Math.max(rl.az, rl.bz) + ht
+          ) {
+            continue;
+          }
+          const crosses = segCrosses2D(x0, z0, x1, z1, rl.ax, rl.az, rl.bx, rl.bz);
+          const htSq = ht * ht;
+          const [d0, t0] = closestOnSeg(x0, z0, rl.ax, rl.az, rl.bx, rl.bz);
+          const [d1, t1] = closestOnSeg(x1, z1, rl.ax, rl.az, rl.bx, rl.bz);
+          const [da] = closestOnSeg(rl.ax, rl.az, x0, z0, x1, z1);
+          const [db] = closestOnSeg(rl.bx, rl.bz, x0, z0, x1, z1);
+          if (!crosses && d0 > htSq && d1 > htSq && da > htSq && db > htSq) continue;
+          const t = crosses
+            ? (() => {
+                const [, tm] = closestOnSeg((x0 + x1) * 0.5, (z0 + z1) * 0.5, rl.ax, rl.az, rl.bx, rl.bz);
+                return tm;
+              })()
+            : d0 <= d1 && d0 <= da && d0 <= db
+              ? t0
+              : d1 <= da && d1 <= db
+                ? t1
+                : da <= db
+                  ? 0
+                  : 1;
+          const ry = rl.ay + (rl.by - rl.ay) * t;
+          if (yLow >= ry + rl.topHeight - 0.08 || yHigh <= ry - 0.1) continue;
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Pushes a player or ground enemy out of solid railings and parapets up to their top height (still jumpable over) */
+  public pushOutOfRailings(x: number, z: number, circleR: number, bodyY: number, bodyHeight = 1.8): [number, number] {
     const rails = this.railings;
     if (rails.length === 0) return [x, z];
-    const bodyTop = playerY + 1.8;
-    for (let i = 0; i < rails.length; i++) {
-      const rl = rails[i];
-      const min = rl.halfThick + circleR;
-      const minX = (rl.ax < rl.bx ? rl.ax : rl.bx) - min;
-      const maxX = (rl.ax > rl.bx ? rl.ax : rl.bx) + min;
-      if (x < minX || x > maxX) continue;
-      const minZ = (rl.az < rl.bz ? rl.az : rl.bz) - min;
-      const maxZ = (rl.az > rl.bz ? rl.az : rl.bz) + min;
-      if (z < minZ || z > maxZ) continue;
-      const ex = rl.bx - rl.ax;
-      const ez = rl.bz - rl.az;
-      const lenSq = ex * ex + ez * ez;
-      const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((x - rl.ax) * ex + (z - rl.az) * ez) / lenSq)) : 0;
-      const ry = rl.ay + (rl.by - rl.ay) * t;
-      // Clear above the top of the rail or underneath a high parapet
-      if (playerY >= ry + rl.topHeight - 0.08 || bodyTop <= ry - 0.1) continue;
-      const px = rl.ax + ex * t;
-      const pz = rl.az + ez * t;
-      const dx = x - px;
-      const dz = z - pz;
-      const d = Math.hypot(dx, dz);
-      if (d >= min) continue;
-      if (d > 1e-4) {
-        x = px + (dx / d) * min;
-        z = pz + (dz / d) * min;
-      } else {
-        x = px + rl.inX * min;
-        z = pz + rl.inZ * min;
+    const bodyTop = bodyY + bodyHeight;
+    const seen = new Set<number>();
+    for (let pass = 0; pass < 2; pass++) {
+      let pushed = false;
+      seen.clear();
+      const c0 = Math.floor((x - circleR - 0.5) / RAIL_BUCKET);
+      const c1 = Math.floor((x + circleR + 0.5) / RAIL_BUCKET);
+      const r0 = Math.floor((z - circleR - 0.5) / RAIL_BUCKET);
+      const r1 = Math.floor((z + circleR + 0.5) / RAIL_BUCKET);
+      for (let c = c0; c <= c1; c++) {
+        for (let r = r0; r <= r1; r++) {
+          const list = this.railBuckets.get(railBucketKey(c, r));
+          if (!list) continue;
+          for (let k = 0; k < list.length; k++) {
+            const i = list[k];
+            if (seen.has(i)) continue;
+            seen.add(i);
+            const rl = rails[i];
+            const min = rl.halfThick + circleR;
+            const minX = (rl.ax < rl.bx ? rl.ax : rl.bx) - min;
+            const maxX = (rl.ax > rl.bx ? rl.ax : rl.bx) + min;
+            if (x < minX || x > maxX) continue;
+            const minZ = (rl.az < rl.bz ? rl.az : rl.bz) - min;
+            const maxZ = (rl.az > rl.bz ? rl.az : rl.bz) + min;
+            if (z < minZ || z > maxZ) continue;
+            const ex = rl.bx - rl.ax;
+            const ez = rl.bz - rl.az;
+            const lenSq = ex * ex + ez * ez;
+            const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((x - rl.ax) * ex + (z - rl.az) * ez) / lenSq)) : 0;
+            const ry = rl.ay + (rl.by - rl.ay) * t;
+            // Clear above the top of the rail or underneath a high parapet
+            if (bodyY >= ry + rl.topHeight - 0.08 || bodyTop <= ry - 0.1) continue;
+            const px = rl.ax + ex * t;
+            const pz = rl.az + ez * t;
+            const dx = x - px;
+            const dz = z - pz;
+            const d = Math.hypot(dx, dz);
+            if (d >= min) continue;
+            if (d > 1e-4) {
+              x = px + (dx / d) * min;
+              z = pz + (dz / d) * min;
+            } else {
+              x = px + rl.inX * min;
+              z = pz + rl.inZ * min;
+            }
+            pushed = true;
+          }
+        }
       }
+      if (!pushed) break;
     }
     return [x, z];
   }

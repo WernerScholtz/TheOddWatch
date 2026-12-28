@@ -1,4 +1,4 @@
-import { BLOCKS, BREAK, GATES, HOUSES, type HouseRow, LANTERN, LANTERN_FOOT, NORTH_AQUEDUCT, SOUTH_AQUEDUCT, T, TOWERS, U, V, rim } from '../../game/maps/hill';
+import { BLOCKS, BREAK, CAUSEWAY_SPAN_WIDTH, GATES, HOUSES, type HouseRow, LANTERN, LANTERN_FOOT, NORTH_AQUEDUCT, SOUTH_AQUEDUCT, T, TOWERS, U, V, rim } from '../../game/maps/hill';
 import { gateYaw } from '../../game/siege/ground';
 import type { Pt } from '../terrainShapes';
 import { QUAY_KINDS, aqueductBay, farHouse, greatLantern, houseRoof, quayWall, towerCap } from '../props/hillTown';
@@ -63,7 +63,7 @@ function works(stage: Stage): void {
   const n = 4;
   for (let i = 0; i < n; i++) {
     const k = (i + 0.5) / n;
-    stage.puppet(`span_${i}`, causewaySpan(17.2, len / n, i), [a.x + (b.x - a.x) * k, 0, a.z + (b.z - a.z) * k], yaw);
+    stage.puppet(`span_${i}`, causewaySpan(CAUSEWAY_SPAN_WIDTH, len / n, i), [a.x + (b.x - a.x) * k, 0, a.z + (b.z - a.z) * k], yaw);
   }
   stage.puppet('wagon', heartWagon(), [0, -50, 0]);
   for (let i = 0; i < 4; i++) stage.puppet(`wheel_${i}`, wagonWheel(), [0, -50, 0]);

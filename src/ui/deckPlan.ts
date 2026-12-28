@@ -77,13 +77,19 @@ function mendLine(map: MapId): string {
   return `<span class="dp-mend"><b>To be mended: ${esc(job.name)}</b><span>${wait}</span></span>`;
 }
 
+export interface DeckResetUi {
+  confirmMap: MapId | null;
+  notice: { mapId: MapId; text: string } | null;
+}
+
 /** `orders` is the panel that takes the place of the briefing, as long as it is open */
 export function deckPlanMarkup(
   snap: HudSnapshot,
   everything: SectorSummaryHud[],
   sel: SectorSummaryHud,
   orders: string | null = null,
-  pickingSecondary = false
+  pickingSecondary = false,
+  resetUi: DeckResetUi = { confirmMap: null, notice: null }
 ): string {
   const all = everything.filter((s) => !isMission(s.id));
   const missions = everything.filter((s) => isMission(s.id));
@@ -156,6 +162,18 @@ export function deckPlanMarkup(
   const gear = [...sel.unlocksWeapons.map((w) => [iconImg('w:' + w), WEAPON_MAP[w].shortName]), ...sel.unlocksTowers.map((t) => [iconImg(t), TOWER_MAP[t].shortName])];
   const endless = !away && (sel.cleared || snap.showcaseAllSectorsUnlocked);
   const map = sel.maps.find((m) => m.chosen);
+  const canReset = ready && (sel.savedTowers > 0 || sel.inProgress);
+  const confirmingReset = canReset && resetUi.confirmMap === sel.mapId;
+  const resetNotice = resetUi.notice?.mapId === sel.mapId ? resetUi.notice.text : null;
+  const resetPrompt =
+    sel.savedTowers > 0
+      ? `Clear ${defenses(sel.savedTowers)}${sel.savedTowerScrap > 0 ? ` (+${num(sel.savedTowerScrap)} scrap)` : ''} and start fresh?`
+      : `Reset this map back to ${away ? 'stage' : 'wave'} 1?`;
+  const resetRow = confirmingReset
+    ? `<div class="dp-reset-row armed"><span>${resetPrompt}</span><button type="button" class="mbtn danger" data-act="confirm-reset-map">Reset map</button><button type="button" class="mbtn" data-act="cancel-reset-map">Cancel</button></div>`
+    : canReset
+      ? `<div class="dp-reset-row"><button type="button" class="mbtn dp-reset" data-act="arm-reset-map" title="Clear placed defenses and refund their scrap so you can play this map from the start">Reset map</button></div>`
+      : '';
   // The chooser already lists these for every map
   const facts = [
     sel.maps.length > 1 || away ? '' : `${sel.waveCount} waves`,
@@ -189,10 +207,11 @@ export function deckPlanMarkup(
         ${sel.propLabels.length > 0 ? `<p class="dp-props"><span>In the room</span> ${esc(sentence(sel.propLabels.join(', ').toLowerCase()))}</p>` : ''}
         ${loadoutMarkup(snap, pickingSecondary)}
         <div class="dp-go">
+          ${resetNotice ? `<p class="dp-reset-done">${esc(resetNotice)}</p>` : ''}
           ${facts.length > 0 ? `<p>${sentence(facts.join(', '))}</p>` : ''}
           ${
             ready
-              ? `<button class="mbtn big" data-act="deploy-selected">Deploy</button>${endless ? `<button class="mbtn" data-act="deploy-endless" title="No last wave. See how far you get.">Endless</button><button class="mbtn" data-orders="open" title="This map again, under rules of its own">Odd orders${stampsOn(sel.mapId) > 0 ? ` ${stampsOn(sel.mapId)}/${ORDERS.length}` : ''}</button>` : ''}`
+              ? `<button class="mbtn big" data-act="deploy-selected">Deploy</button>${endless ? `<button class="mbtn" data-act="deploy-endless" title="No last wave. See how far you get.">Endless</button><button class="mbtn" data-orders="open" title="This map again, under rules of its own">Odd orders${stampsOn(sel.mapId) > 0 ? ` ${stampsOn(sel.mapId)}/${ORDERS.length}` : ''}</button>` : ''}${resetRow}`
               : `<button class="mbtn big" disabled>${away ? 'Out of reach' : 'Sealed'}</button><small>${away ? 'One place after the other. The way there leads through the last one.' : 'Hold the sectors next to it first.'}</small>`
           }
         </div>

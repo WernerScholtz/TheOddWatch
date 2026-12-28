@@ -30,6 +30,8 @@ export interface LaunchHost {
   exposed(a: AlienEntity): boolean;
   towers(): TowerEntity[];
   terrain(): SectorTerrain;
+  railDistance(x: number, z: number, y0: number, y1: number, reach?: number): number;
+  pushOutOfRailings(x: number, z: number, radius: number, y: number, bodyHeight?: number): [number, number];
   now(): number;
   sound: SoundEngine;
   parent: THREE.Object3D;
@@ -136,9 +138,12 @@ export class LaunchTraps {
       const wall = solid || (terrain.wallDistance(nx, nz) < r && this.wallTopAhead(terrain, nx, nz) > a.pos.y + 0.1);
       const ledge = !solid && kind !== 'pit' && terrain.heightAt(nx, nz) > a.pos.y + 0.75;
       const hitProp = !wall && !ledge && terrain.propDistance(nx, nz, a.pos.y + 0.35, a.pos.y + 1.8, r + 0.1) < r;
-      if (wall || ledge || hitProp) {
-        if (hitProp) {
-          const [px, pz] = terrain.pushOutOfProps(nx, nz, r, a.pos.y + 0.35, a.pos.y + 1.8);
+      const hitRail = !wall && !ledge && !hitProp && this.host.railDistance(nx, nz, a.pos.y + 0.05, a.pos.y + 1.8, r + 0.1) < r;
+      if (wall || ledge || hitProp || hitRail) {
+        if (hitProp || hitRail) {
+          const [px, pz] = hitProp
+            ? terrain.pushOutOfProps(nx, nz, r, a.pos.y + 0.35, a.pos.y + 1.8)
+            : this.host.pushOutOfRailings(nx, nz, r, a.pos.y + 0.05, 1.75);
           const ox = px - nx;
           const oz = pz - nz;
           const ol = Math.hypot(ox, oz) || 1;
@@ -207,6 +212,7 @@ export class LaunchTraps {
         return true;
       }
       [a.pos.x, a.pos.z] = terrain.pushOutOfProps(a.pos.x, a.pos.z, r, ground + 0.35, ground + 1.8);
+      [a.pos.x, a.pos.z] = this.host.pushOutOfRailings(a.pos.x, a.pos.z, r, ground);
       const settledGround = terrain.kindAt(a.pos.x, a.pos.z) === 'pit' ? ground : terrain.heightAt(a.pos.x, a.pos.z);
       a.pos.y = settledGround;
       const drop = f.peakY - settledGround;

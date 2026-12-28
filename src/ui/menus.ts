@@ -254,17 +254,35 @@ export function labMarkup(snap: HudSnapshot): string {
 
 /* ---------------- Pause ---------------- */
 
-export function pauseMarkup(snap: HudSnapshot): string {
+export function pauseMarkup(snap: HudSnapshot, confirmingReset = false): string {
+  const count = snap.activeTowerCount;
+  const refund = snap.activeTowerScrap;
+  const startLabel = snap.mission ? 'stage 1' : 'wave 1';
+  const resetDetail =
+    count > 0
+      ? `Clears ${count} ${count === 1 ? 'defense' : 'defenses'}${refund > 0 ? ` (+${num(refund)} scrap)` : ''} and restarts from ${startLabel}.`
+      : `Restarts this map from ${startLabel}.`;
   return `
     <div class="tt pm interactive" role="dialog" aria-modal="true" aria-label="Paused">
       <h1>Paused</h1>
       <p class="pm-where">${esc(snap.placeName ?? snap.playerZone)}, ${snap.mission ? 'stage' : 'wave'} ${snap.wave} of ${snap.maxWaves}. ${snap.mission ? 'Crumb' : 'Core'} at ${Math.round((snap.coreHp / Math.max(1, snap.coreMaxHp)) * 100)}%.</p>
-      <nav class="tt-menu">
-        <button class="lead" data-act="pause-resume">Resume</button>
-        <button data-act="pause-photo">Take a photo</button>
-        <button data-act="pause-open-settings">Settings</button>
-        <button data-act="open-staging">Deck plan</button>
-        <button data-act="exit-title">Save and leave</button>
-      </nav>
+      ${
+        confirmingReset
+          ? `<div class="pm-confirm">
+              <p>${resetDetail}</p>
+              <nav class="tt-menu">
+                <button class="danger" data-act="pause-confirm-reset">Reset map</button>
+                <button data-act="pause-cancel-reset">Cancel</button>
+              </nav>
+            </div>`
+          : `<nav class="tt-menu">
+              <button class="lead" data-act="pause-resume">Resume</button>
+              <button data-act="pause-arm-reset">Reset map</button>
+              <button data-act="pause-photo">Take a photo</button>
+              <button data-act="pause-open-settings">Settings</button>
+              <button data-act="open-staging">Deck plan</button>
+              <button data-act="exit-title">Save and leave</button>
+            </nav>`
+      }
     </div>`;
 }

@@ -1,3 +1,4 @@
+import { HORSESHOE_RAIL_PATHS, HORSESHOE_RAIL_STEP } from '../../game/maps/horseshoe';
 import { galleryColumn, chessTable, curvedSettee, emergencySuit, flagStand, groupPhoto, inOutBoard, observationBench, plaque, portraitFrame, portraitPatch, safe, shipModelCase, spiralStair, suitLocker, trophyCabinet, weaponsLocker } from '../props/commandFittings';
 import { clockSet, messageTubes, radioDesk, receiver, shipBell, sleeperWall, statusBoard, tapeDrive, voicePipes } from '../props/commandMachines';
 import { bankersLamp, chartBin, chartDrawers, chartTable, coursePlotter, placeOrrery, sextant, starGlobe, telescope, viewingGlasses } from '../props/commandNavigation';
@@ -112,25 +113,9 @@ function galaxy(stage: Stage): void {
 
 /** Brass all the way round the drop, and along the catwalk that no longer goes across */
 function brass(stage: Stage): void {
-  const rail = (tiles: XY[], len = 2.4): void => follow(stage, tiles, len, ({ s, len: l, climb }) => s.spot(l / 2, 0).put(wellRail(l), 0, 0, 0, { roll: climb, solid: false }));
-  const R = 15.16;
-  const south = Array.from({ length: 37 }, (_, i): XY => bend(R, 180 - i * 5));
-  rail([[MID[0] - R, 11.6], [MID[0] - R, 25.2]]);
-  rail([[MID[0] - R, 28.8], ...south, [MID[0] + R, 28.8]]);
-  rail([[MID[0] + R, 25.2], [MID[0] + R, 14.2]]);
-  for (const z of [25.36, 28.64]) {
-    rail([[20.9, z], [33, z]]);
-    rail([[39, z], [51.1, z]]);
-  }
+  const rail = (tiles: XY[], len = HORSESHOE_RAIL_STEP): void => follow(stage, tiles, len, ({ s, len: l, climb }) => s.spot(l / 2, 0).put(wellRail(l), 0, 0, 0, { roll: climb, solid: false }));
+  for (const tiles of HORSESHOE_RAIL_PATHS) rail(tiles);
   for (const [c, r, yaw] of [[33.6, 25.5, -20], [33.7, 28.5, 24], [38.4, 25.5, 200], [38.3, 28.5, 160]] as const) stage.spot(c, r, yaw).put(wellRail(2.2, 1), 0, 0, 0, { solid: false });
-  // Upper gallery, where it looks down on the lower one
-  const ledge = (a0: number, a1: number): void => rail(Array.from({ length: 6 }, (_, i): XY => bend(20.2, a0 + ((a1 - a0) * i) / 5)));
-  ledge(179, 166);
-  ledge(102, 78);
-  ledge(14, 1);
-  rail([[15.8, 11.4], [15.8, 20]]);
-  rail([[15.8, 32], [15.8, 36]]);
-  rail([[56.2, 32], [56.2, 36]]);
 }
 
 /** The wall across the window: the whole crossing in brass, the works that drive it, and the plank it is polished from */
@@ -226,8 +211,9 @@ function islands(stage: Stage): void {
 function catwalk(stage: Stage): void {
   stage.spot(31.6, 27, 90, (s) => {
     s.put(telescope(-18), 0, 0.6, 0).put(starBox('STARS', 3), 1.9, -0.6, 20).put(rug(3, 2.2, 'persian'), 0, -0.4);
-    s.put(label('PLEASE DO NOT JUMP. I DID. IT WAS FINE. PLEASE DO NOT. PATCH', 0.6, 0), -2.6, 1.6, 0, { y: 0.9, solid: false });
   });
+  // Taped to the inside of the south catwalk rail, between the last two intact posts before the gap
+  stage.spot(32.622, 28.64, 180).put(label('PLEASE DO NOT JUMP. I DID. IT WAS FINE. PLEASE DO NOT. PATCH', 0.6, 0), 0, 0.022, 0, { y: 0.855, tip: 6, solid: false });
   stage.spot(30, 25.36, 0).note('horseshoe_chart', 0, 0.1, { y: 0.92, wall: true });
   stage.spot(41, 27, -90, (s) => s.put(starGlobe(20), 0, 0.6).put(observationBench(2), 0, -1.8));
   for (const [c, yaw] of [[24.6, 0], [47.4, 0]] as const) for (const r of [25.66, 28.34]) stage.spot(c, r, yaw).put(lanternPost(3.2, 0x2a3444), 0, 0);

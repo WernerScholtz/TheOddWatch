@@ -7,6 +7,28 @@ import { FACING, group, ownWaves, spoke, type MapSpec } from './spec';
  */
 const CX = 36;
 const CY = 36;
+const WELL_RAIL_R = 15.16;
+const bend = (r: number, deg: number): Pt => [CX + Math.cos((deg * Math.PI) / 180) * r, CY + Math.sin((deg * Math.PI) / 180) * r];
+const wellLedge = (a0: number, a1: number): Pt[] => Array.from({ length: 6 }, (_, i): Pt => bend(20.2, a0 + ((a1 - a0) * i) / 5));
+
+export const HORSESHOE_RAIL_STEP = 2.4;
+/** Every intact brass railing along the window well, broken catwalk, and upper gallery overlooks (tile coordinates). */
+export const HORSESHOE_RAIL_PATHS: Pt[][] = [
+  [[CX - WELL_RAIL_R, 11.6], [CX - WELL_RAIL_R, 25.2]],
+  [[CX - WELL_RAIL_R, 28.8], ...Array.from({ length: 37 }, (_, i): Pt => bend(WELL_RAIL_R, 180 - i * 5)), [CX + WELL_RAIL_R, 28.8]],
+  [[CX + WELL_RAIL_R, 25.2], [CX + WELL_RAIL_R, 14.2]],
+  [[20.9, 25.36], [33, 25.36]],
+  [[39, 25.36], [51.1, 25.36]],
+  [[20.9, 28.64], [33, 28.64]],
+  [[39, 28.64], [51.1, 28.64]],
+  wellLedge(179, 166),
+  wellLedge(102, 78),
+  wellLedge(14, 1),
+  [[15.8, 11.4], [15.8, 20]],
+  [[15.8, 32], [15.8, 36]],
+  [[56.2, 32], [56.2, 36]],
+];
+
 const ring = (r: number): Pt[] => [[CX - r, 9], [CX - r, CY], ...arcPoints(CX, CY, r, 180, 0), [CX + r, CY], [CX + r, 9]];
 
 function layout() {

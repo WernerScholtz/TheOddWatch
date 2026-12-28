@@ -87,8 +87,9 @@ export const LANTERN_FOOT = T.y + 4.6;
 const HERON: Pt = rim(U, 142, 5);
 /** Open water, where one sees it from the hill */
 const DEEP: Pt[] = [rim(V, 20, 11), rim(V, 62, 9), rim(V, 105, 10), rim(V, 140, 11), rim(V, 205, 9), rim(V, 228, 8), rim(V, 335, 11)];
-/** Where the causeway breaks */
+/** Where the causeway breaks, and the width of the falling stone spans */
 export const BREAK: Pt[] = [[29.4, 42.8], [35.6, 42.3]];
+export const CAUSEWAY_SPAN_WIDTH = 17.2;
 
 /**
  * Grand Atrium: a town on a hill under glass, in a lake. Built once, but the ground is not the same in every act:

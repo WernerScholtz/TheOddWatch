@@ -57,6 +57,9 @@ export interface MapSummaryHud {
   bestWavesCleared: number;
   endlessBest: number;
   savedTowers: number;
+  savedTowerScrap: number;
+  /** True when this map is the active plain-shift map past wave 1 or mid-wave */
+  inProgress: boolean;
   /** The one that Deploy goes to */
   chosen: boolean;
 }
@@ -78,6 +81,8 @@ export interface SectorSummaryHud {
   isRecommendedNext: boolean;
   isFinale: boolean;
   savedTowers: number;
+  savedTowerScrap: number;
+  inProgress: boolean;
   walkableSqm: number;
   bboxSqm: number;
   deckX: number;
@@ -453,6 +458,8 @@ export interface HudSnapshot {
   openJob: { map: MapId; wait: string | null } | null;
   /** Wave the player can go back to after losing the core */
   retryWave: number | null;
+  activeTowerCount: number;
+  activeTowerScrap: number;
   sentries: Array<{ id: number; tier: number; ammo: number; max: number; reload: number; firing: boolean }>;
   maxWaves: number;
   endless: boolean;

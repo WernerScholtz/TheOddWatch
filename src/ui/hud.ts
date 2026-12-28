@@ -85,6 +85,12 @@ export class HudRenderer {
   private orderPick: OrderId | null = null;
   /** Whether the secondary weapon armory tray is open on the deck plan */
   private pickingSecondary = false;
+  /** Map whose Reset map button is awaiting a second confirmation click */
+  private resetConfirmMap: MapId | null = null;
+  /** Brief confirmation line after resetting a map on the deck plan */
+  private resetNotice: { mapId: MapId; text: string } | null = null;
+  /** Whether the pause menu Reset map action is awaiting confirmation */
+  private pauseResetConfirm = false;
   /** The patch being looked at on the quilt */
   private patchPick: PatchId | null = null;
   private stagingSelectedSector: SectorId | null = null;
@@ -239,6 +245,7 @@ export class HudRenderer {
     if (snap.paused !== this.wasPaused) {
       this.wasPaused = snap.paused;
       this.pauseTab = 'root';
+      this.pauseResetConfirm = false;
       if (this.rebindingAction) {
         this.rebindingAction = null;
         this.engine.setKeyCaptureActive(false);
@@ -252,8 +259,11 @@ export class HudRenderer {
       const pauseKey = JSON.stringify([
         'paused',
         this.pauseTab,
+        this.pauseResetConfirm,
         this.settingsTab,
         this.rebindingAction,
+        snap.activeTowerCount,
+        snap.activeTowerScrap,
         snap.muted,
         snap.settings.mouse.invertY,
         snap.settings.mouse.pointerLockOnClick,
@@ -348,6 +358,9 @@ export class HudRenderer {
         this.noteOpen,
         this.orderPick,
         this.pickingSecondary,
+        this.resetConfirmMap,
+        this.resetNotice?.mapId ?? null,
+        this.resetNotice?.text ?? null,
         snap.preferredLoadout.join(','),
         snap.lockedLoadout.join(','),
         notesSignature(),
@@ -488,7 +501,8 @@ export class HudRenderer {
         summaries,
         selected,
         this.orderPick && ordersMarkup(snap, selected, this.orderPick, this.engine.orderPay(this.orderPick, MAP_MAP[selected.mapId]), this.pickingSecondary),
-        this.pickingSecondary
+        this.pickingSecondary,
+        { confirmMap: this.resetConfirmMap, notice: this.resetNotice }
       );
     } else if (tabId === 'upgrades') {
       tabContentHtml = upgradeTreeMarkup(snap, this.engine.upgrades, this.treeNode);
@@ -581,6 +595,8 @@ export class HudRenderer {
         this.engine.playUiClick();
         if (this.rebindingAction) this.cancelRebind();
         this.pickingSecondary = false;
+        this.resetConfirmMap = null;
+        this.resetNotice = null;
         this.stagingTab = el.dataset.stagingTab as StagingTab;
         if (this.currentSnap?.mode === 'upgrades') this.engine.setMode('staging');
         this.forceRerender();
@@ -618,6 +634,8 @@ export class HudRenderer {
       el.onclick = () => {
         this.engine.playUiClick();
         this.pickingSecondary = false;
+        this.resetConfirmMap = null;
+        this.resetNotice = null;
         const snap = this.currentSnap;
         const id = el.dataset.order;
         if (isOrder(id)) this.orderPick = id;
@@ -685,6 +703,8 @@ export class HudRenderer {
     this.contentEl.querySelectorAll<HTMLElement>('[data-map]').forEach((el) => {
       el.onclick = (e) => {
         e.stopPropagation();
+        this.resetConfirmMap = null;
+        this.resetNotice = null;
         this.engine.chooseMap(el.dataset.map as MapId);
         // The list was drawn anew under the pointer: keep the keyboard where it was
         this.contentEl.querySelector<HTMLElement>(`[data-map="${el.dataset.map}"]`)?.focus({ preventScroll: true });
@@ -695,6 +715,8 @@ export class HudRenderer {
       const selectIt = () => {
         const id = el.dataset.selectSector as SectorId;
         this.engine.playUiClick();
+        this.resetConfirmMap = null;
+        this.resetNotice = null;
         this.stagingSelectedSector = id;
         this.forceRerender();
       };
@@ -736,7 +758,7 @@ export class HudRenderer {
 
   private renderPauseMenu(snap: HudSnapshot): void {
     if (this.pauseTab === 'root') {
-      this.contentEl.innerHTML = pauseMarkup(snap);
+      this.contentEl.innerHTML = pauseMarkup(snap, this.pauseResetConfirm);
       this.bindActions();
       return;
     }
@@ -918,10 +940,23 @@ export class HudRenderer {
         } else if (act === 'resume-play') this.engine.setMode('play');
         else if (act === 'pause-resume') {
           this.engine.playUiClick();
+          this.pauseResetConfirm = false;
           this.engine.resumeGame();
+        } else if (act === 'pause-arm-reset') {
+          this.engine.playUiClick();
+          this.pauseResetConfirm = true;
+          this.forceRerender();
+        } else if (act === 'pause-cancel-reset') {
+          this.engine.playUiClick();
+          this.pauseResetConfirm = false;
+          this.forceRerender();
+        } else if (act === 'pause-confirm-reset') {
+          this.pauseResetConfirm = false;
+          this.engine.resetCurrentMap();
         } else if (act === 'pause-photo') this.engine.openPhoto();
         else if (act === 'pause-open-settings') {
           this.engine.playUiClick();
+          this.pauseResetConfirm = false;
           this.pauseTab = 'settings';
           this.forceRerender();
         } else if (act === 'gameplay-unlock-weapons') {
@@ -959,12 +994,17 @@ export class HudRenderer {
         else if (act === 'open-staging') {
           this.engine.playUiClick();
           this.stagingTab = 'briefing';
+          this.resetConfirmMap = null;
+          this.resetNotice = null;
+          this.pauseResetConfirm = false;
           this.loadSavedRun();
           if (this.campaignHooks.openStagingMenu) this.campaignHooks.openStagingMenu();
           else this.engine.setMode('staging');
         } else if (act === 'deploy-selected') {
           this.engine.playUiClick();
           this.pickingSecondary = false;
+          this.resetConfirmMap = null;
+          this.resetNotice = null;
           const snap = this.currentSnap;
           if (snap) {
             const targetId = this.resolveStagingSector(snap, this.getSectorSummaries(snap));
@@ -974,13 +1014,52 @@ export class HudRenderer {
         } else if (act === 'deploy-endless') {
           this.engine.playUiClick();
           this.pickingSecondary = false;
+          this.resetConfirmMap = null;
+          this.resetNotice = null;
           const snap = this.currentSnap;
           if (snap) this.engine.deployToSector(this.resolveStagingSector(snap, this.getSectorSummaries(snap)), true);
         } else if (act === 'deploy-order') {
           this.engine.playUiClick();
           this.pickingSecondary = false;
+          this.resetConfirmMap = null;
+          this.resetNotice = null;
           const snap = this.currentSnap;
           if (snap && this.orderPick) this.engine.deployToSector(this.resolveStagingSector(snap, this.getSectorSummaries(snap)), false, this.orderPick);
+        } else if (act === 'arm-reset-map') {
+          this.engine.playUiClick();
+          const snap = this.currentSnap;
+          if (snap) {
+            const summaries = this.getSectorSummaries(snap);
+            const sel = summaries.find((s) => s.id === this.resolveStagingSector(snap, summaries));
+            if (sel) {
+              this.resetConfirmMap = sel.mapId;
+              this.resetNotice = null;
+              this.forceRerender();
+            }
+          }
+        } else if (act === 'cancel-reset-map') {
+          this.engine.playUiClick();
+          this.resetConfirmMap = null;
+          this.forceRerender();
+        } else if (act === 'confirm-reset-map') {
+          const snap = this.currentSnap;
+          if (snap) {
+            const summaries = this.getSectorSummaries(snap);
+            const sel = summaries.find((s) => s.id === this.resolveStagingSector(snap, summaries));
+            if (sel) {
+              this.resetConfirmMap = null;
+              const res = this.engine.resetMap(sel.mapId);
+              const defLabel = res.clearedTowers === 1 ? '1 defense' : `${res.clearedTowers} defenses`;
+              this.resetNotice = {
+                mapId: sel.mapId,
+                text:
+                  res.clearedTowers > 0
+                    ? `Cleared ${defLabel}${res.refundedScrap > 0 ? ` (+${res.refundedScrap.toLocaleString('en-US')} scrap)` : ''}. Ready from the start.`
+                    : 'Map reset. Ready from the start.',
+              };
+              this.forceRerender();
+            }
+          }
         } else if (act === 'toggle-showcase-sectors') {
           this.engine.playUiClick();
           const next = !Boolean(this.currentSnap?.showcaseAllSectorsUnlocked);

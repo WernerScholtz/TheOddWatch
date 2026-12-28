@@ -280,8 +280,9 @@ export const aqueductBay = prop((m, l: number, w: number, pierL: number, pierR: 
     const len = 0.7 + rnd() * 1.1;
     m.sheet(0.45 + rnd() * 0.5, len, M.leaf(pick([0x2f4a2a, 0x3c5630, 0x284026], rnd())), { at: [s * (w / 2 + 0.18), deckLow - len * 0.5 + 0.15, z], rot: [0, 90, 0] });
   }
-  // Solid walkable bridge deck at y = [-0.36, 0] so Patch walks smoothly across in every act without blocking the street below
+  // Solid walkable bridge deck at y = [-0.36, 0] and stone parapets along both edges so players and enemies stay on the deck
   m.solid(w - 0.4, 0.36, l + 0.12, [0, -0.36, 0]);
+  for (const s of [-1, 1]) m.solid(0.54, 0.85, l + 0.04, [s * (w / 2 - 0.21), 0, 0]);
 });
 
 /**
