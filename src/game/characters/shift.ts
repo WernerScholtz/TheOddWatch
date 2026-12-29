@@ -47,6 +47,8 @@ export interface ShiftHost {
   /** Middle of an alien, where one would aim */
   middle(a: AlienEntity): number;
   damage(a: AlienEntity, amount: number, hit: HitImpulseInfo, source?: 'player' | 'tower'): void;
+  stun(a: AlienEntity, duration: number, scaled?: boolean): boolean;
+  pin(a: AlienEntity, duration: number, scaled?: boolean): boolean;
   mark(a: AlienEntity, key: string): void;
   launch(a: AlienEntity, dx: number, dz: number, out: number, up: number): void;
   explode(x: number, y: number, z: number, radius: number, damage: number, push: number, key: string): void;
@@ -230,7 +232,7 @@ export class Shift {
       host.damage(a, stats.ram * host.power(), { kind: 'ram', key: 'ram_duchess', dirX: dir.x, dirZ: dir.z });
       // Four tons against forty
       if (a.species === 'matriarch' || ALIEN_SPECIES[a.species].rooted) {
-        a.stunTimer = Math.max(a.stunTimer, 0.6);
+        host.stun(a, 0.6, true);
         host.shake(1);
         go = false;
       }
@@ -549,12 +551,14 @@ export class Shift {
     const { host, stats } = this;
     const now = host.now();
     if (gun === 'rivet') {
+      // Do not stack new rivets while the target is already hard-CC'd or in post-CC immunity
+      if (a.pinTimer > 0 || a.stunTimer > 0 || a.ccImmuneTimer > 0 || a.launch) return;
       a.rivets = a.rivetTimer > 0 ? a.rivets + 1 : 1;
       a.rivetTimer = 3.5;
-      if (a.rivets < stats.rivets || a.launch) return;
+      if (a.rivets < stats.rivets) return;
       a.rivets = 0;
       const time = a.species === 'matriarch' ? 0.5 : a.species === 'juggernaut' ? 0.9 : 1.6;
-      a.pinTimer = Math.max(a.pinTimer, time);
+      if (!host.pin(a, time, true)) return;
       host.mark(a, 'rivet');
       host.sound.playRivetSet(a.pos);
       host.ring(a.pos.x, a.pos.y + 0.15, a.pos.z, 1.7, '#ffb45a', 0.25);
@@ -562,15 +566,15 @@ export class Shift {
         for (let i = 0; i < 3; i++) {
           const w = (i / 3) * Math.PI * 2 + a.id;
           const r = a.radius * 0.8;
-          this.pins.put('rivet', a.pos.x + Math.cos(w) * r, a.pos.y + 0.02, a.pos.z + Math.sin(w) * r, v1.set(Math.cos(w) * 0.25, 1, Math.sin(w) * 0.25), now + time);
+          this.pins.put('rivet', a.pos.x + Math.cos(w) * r, a.pos.y + 0.02, a.pos.z + Math.sin(w) * r, v1.set(Math.cos(w) * 0.25, 1, Math.sin(w) * 0.25), now + a.pinTimer);
         }
       }
       host.float(a.pos.x, a.pos.y + 2.4, a.pos.z, 'Riveted', '#ffc56b');
     } else if (gun === 'thornbow') {
       host.sound.playThornHit(a.pos);
       if (charge < 0.98 || !small(a) || a.flying || a.launch) return;
-      a.pinTimer = Math.max(a.pinTimer, 1.5);
-      this.pins.put('thorn', a.pos.x - dir.x * 0.3, a.pos.y + 0.5, a.pos.z - dir.z * 0.3, v1.set(-dir.x, 1.1, -dir.z), now + 1.5, 0.75 + a.radius * 0.35);
+      if (!host.pin(a, 1.5, true)) return;
+      this.pins.put('thorn', a.pos.x - dir.x * 0.3, a.pos.y + 0.5, a.pos.z - dir.z * 0.3, v1.set(-dir.x, 1.1, -dir.z), now + a.pinTimer, 0.75 + a.radius * 0.35);
     }
   }
 

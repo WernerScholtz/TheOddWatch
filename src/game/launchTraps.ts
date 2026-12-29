@@ -36,6 +36,7 @@ export interface LaunchHost {
   sound: SoundEngine;
   parent: THREE.Object3D;
   damage(a: AlienEntity, amount: number, source: 'player' | 'tower', tower: TowerEntity | undefined, hit: HitImpulseInfo): void;
+  stun(a: AlienEntity, duration: number, scaled?: boolean): boolean;
   mark(a: AlienEntity, key: string): void;
   burst(x: number, y: number, z: number, count: number, hex: string, speed: number): void;
   ring(x: number, y: number, z: number, radius: number, hex: string, life: number): void;
@@ -83,7 +84,7 @@ export class LaunchTraps {
     const k = THROW[a.species];
     const l = Math.hypot(dx, dz) || 1;
     if (k === 0) {
-      a.stunTimer = Math.max(a.stunTimer, 0.25);
+      this.host.stun(a, 0.25, true);
       return;
     }
     a.vel.set((dx / l) * out * k * this.slide, 0, (dz / l) * out * k * this.slide);
@@ -184,7 +185,7 @@ export class LaunchTraps {
       this.host.sound.playBodySlam(a.pos);
       this.host.burst(a.pos.x, a.pos.y + h, a.pos.z, 9, ALIEN_SPECIES[a.species].acidColor, 6);
       this.host.puff(this.v.set(a.pos.x, a.pos.y + h, a.pos.z), UP, 2, '#6d7a80', 0.5, 1.6, 1.5, 0.5, 0.35, 0.5, false);
-      a.stunTimer = Math.max(a.stunTimer, 1.1);
+      this.host.stun(a, 1.1);
       this.host.mark(a, 'slam');
       this.host.damage(a, 6 + slam * 7, src, f.by, { kind: 'slam', dirX: a.vel.x, dirZ: a.vel.z });
       if (a.dead) return true;
@@ -218,7 +219,7 @@ export class LaunchTraps {
       const drop = f.peakY - settledGround;
       a.launch = null;
       a.vel.multiplyScalar(0.35);
-      a.stunTimer = Math.max(a.stunTimer, 0.75);
+      this.host.stun(a, 0.75);
       a.recoilY = -0.2;
       a.recoilYVel = -3;
       this.host.sound.playBodySlam(a.pos);

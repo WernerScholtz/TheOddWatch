@@ -3045,6 +3045,7 @@ export class XenocryptEngine {
       slowTimer: 0,
       stunTimer: 0,
       numb: 0,
+      ccImmuneTimer: 0,
       pinTimer: 0,
       rivets: 0,
       rivetTimer: 0,
@@ -4718,12 +4719,14 @@ export class XenocryptEngine {
     // Only squash enemies actually contacted by the descending freight crate footprint
     for (const a of this.aliens) {
       if (this.cargoDropHitIds.has(a.id)) {
-        a.crushPressBottomY = currBottomY;
-        const desired = this.computeCrushAmountFromBottomY(a, currBottomY);
-        if (a.dead) {
-          a.rig.crushSquash = Math.max(a.rig.crushSquash ?? 0, desired);
-        } else {
-          a.crushAmount = Math.max(a.crushAmount, desired);
+        if (a.dead || a.crushPhase === 'slamming') {
+          a.crushPressBottomY = currBottomY;
+          const desired = this.computeCrushAmountFromBottomY(a, currBottomY);
+          if (a.dead) {
+            a.rig.crushSquash = Math.max(a.rig.crushSquash ?? 0, desired);
+          } else {
+            a.crushAmount = Math.max(a.crushAmount, desired);
+          }
         }
         continue;
       }
@@ -4739,8 +4742,6 @@ export class XenocryptEngine {
       const alienTopY = baseY + ALIEN_SPECIES[a.species].height;
       if (currBottomY <= alienTopY && prevBottomY >= Math.max(cargo.floorY, baseY - 0.5)) {
         this.cargoDropHitIds.add(a.id);
-        a.crushPressBottomY = currBottomY;
-        a.crushSourceId = CARGO_SOURCE_ID;
         const desired = this.computeCrushAmountFromBottomY(a, currBottomY);
         this.damageAlien(a, 240, false, true, 'tower', undefined, {
           kind: 'ceil_crusher',
@@ -4748,7 +4749,9 @@ export class XenocryptEngine {
         });
         if (a.dead) {
           a.rig.crushSquash = desired;
-        } else {
+        } else if (a.crushPhase === 'slamming') {
+          a.crushPressBottomY = currBottomY;
+          a.crushSourceId = CARGO_SOURCE_ID;
           a.crushAmount = Math.max(a.crushAmount, desired);
         }
         this.spawnBurst(a.pos.x, Math.max(a.pos.y + 0.4, currBottomY), a.pos.z, 10, '#ffaa3b', 8);
@@ -5336,6 +5339,8 @@ export class XenocryptEngine {
       ray: (from, dir, max) => this.raycastWorldSurface(from, dir, max),
       middle: (a) => this.alienAimY(a, 0.5),
       damage: (a, amount, hit, source = 'player') => this.damageAlien(a, amount, false, false, source, undefined, hit),
+      stun: (a, duration, scaled) => this.applyHardCC(a, 'stun', duration, scaled),
+      pin: (a, duration, scaled) => this.applyHardCC(a, 'pin', duration, scaled),
       mark: (a, key) => markHit(a.hitLedger, key, this.elapsed),
       launch: (a, dx, dz, out, up) => this.launchTraps.launch(a, dx, dz, out, up, undefined, true),
       explode: (x, y, z, radius, damage, push, key) => {
@@ -8818,12 +8823,14 @@ export class XenocryptEngine {
           // Squash only aliens actually contacted by the descending slab footprint!
           for (const a of this.aliens) {
             if (tw.crusherHitIds.has(a.id)) {
-              a.crushPressBottomY = currBottomY;
-              const desired = this.computeCrushAmountFromBottomY(a, currBottomY);
-              if (a.dead) {
-                a.rig.crushSquash = Math.max(a.rig.crushSquash ?? 0, desired);
-              } else {
-                a.crushAmount = Math.max(a.crushAmount, desired);
+              if (a.dead || a.crushPhase === 'slamming') {
+                a.crushPressBottomY = currBottomY;
+                const desired = this.computeCrushAmountFromBottomY(a, currBottomY);
+                if (a.dead) {
+                  a.rig.crushSquash = Math.max(a.rig.crushSquash ?? 0, desired);
+                } else {
+                  a.crushAmount = Math.max(a.crushAmount, desired);
+                }
               }
               continue;
             }
@@ -8836,8 +8843,6 @@ export class XenocryptEngine {
             const alienTopY = baseY + ALIEN_SPECIES[a.species].height;
             if (currBottomY <= alienTopY && prevBottomY >= Math.max(a.pos.y, baseY - 0.5)) {
               tw.crusherHitIds.add(a.id);
-              a.crushPressBottomY = currBottomY;
-              a.crushSourceId = tw.id;
               const desired = this.computeCrushAmountFromBottomY(a, currBottomY);
               this.damageAlien(a, damage, true, false, 'tower', tw, {
                 kind: 'ceil_crusher',
@@ -8845,7 +8850,9 @@ export class XenocryptEngine {
               });
               if (a.dead) {
                 a.rig.crushSquash = desired;
-              } else {
+              } else if (a.crushPhase === 'slamming') {
+                a.crushPressBottomY = currBottomY;
+                a.crushSourceId = tw.id;
                 a.crushAmount = Math.max(a.crushAmount, desired);
               }
               this.pathfinder.recordHazardHitAt(a.pos.x, a.pos.z, 0.9);
@@ -9438,8 +9445,7 @@ export class XenocryptEngine {
               lightSparks: true,
             });
           }
-          cur.stunTimer = Math.max(cur.stunTimer, (0.65 + (tw.tier - 1) * 0.25 + this.mods.arcStunBonus) * (1 - cur.numb));
-          cur.numb = Math.min(0.92, cur.numb + (1 - cur.numb) * (cur.species === 'juggernaut' || cur.species === 'matriarch' ? 0.42 : 0.24));
+          this.applyHardCC(cur, 'stun', 0.65 + (tw.tier - 1) * 0.25 + this.mods.arcStunBonus);
           const arcDx = curPos.x - prevPos.x;
           const arcDz = curPos.z - prevPos.z;
           const arcL = Math.hypot(arcDx, arcDz) || 1;
@@ -9574,7 +9580,7 @@ export class XenocryptEngine {
   /** Walking against a post or the corner of a cupboard: notices it, and picks the side to go round it */
   private watchProgress(a: AlienEntity, dx: number, dz: number, wanted: number, moved: number, dt: number): void {
     const s = a.stall;
-    if (wanted < a.speed * dt * 0.2) return;
+    if (wanted < a.speed * dt * 0.2 || a.vel.lengthSq() > 0.25 || a.stunTimer > 0 || a.pinTimer > 0 || a.crushPhase !== 'none') return;
     s.still += dt;
     if (Math.hypot(a.pos.x - s.x, a.pos.z - s.z) > 2.2) {
       s.x = a.pos.x;
@@ -9824,6 +9830,39 @@ export class XenocryptEngine {
   private readonly tmpLaserB = new THREE.Vector3();
   private readonly tmpLaserDir = new THREE.Vector3();
 
+  /** Guaranteed uninterrupted march after hard CC finishes before new hard CC can stop this alien again */
+  private ccImmuneDuration(species: AlienSpeciesId): number {
+    if (species === 'matriarch') return 4.0;
+    if (species === 'juggernaut') return 2.2;
+    return 0.8;
+  }
+
+  /** Unified hard-CC gate (stuns, pins) with diminishing returns and a guaranteed post-CC immunity window */
+  private applyHardCC(a: AlienEntity, kind: 'stun' | 'pin', baseDuration: number, alreadyScaled = false): boolean {
+    if (a.dead || baseDuration <= 0) return false;
+    if (ALIEN_SPECIES[a.species].rooted) {
+      const dur = baseDuration * (1 - a.numb);
+      if (dur <= 0.05) return false;
+      if (kind === 'stun') a.stunTimer = Math.max(a.stunTimer, dur);
+      else a.pinTimer = Math.max(a.pinTimer, dur);
+      a.numb = Math.min(0.85, a.numb + (1 - a.numb) * 0.35);
+      return true;
+    }
+    if (a.ccImmuneTimer > 0 || a.stunTimer > 0 || a.pinTimer > 0 || a.crushPhase === 'slamming' || a.crushPhase === 'pinned') {
+      return false;
+    }
+    const heavyScale = alreadyScaled ? 1.0 : a.species === 'matriarch' ? 0.65 : a.species === 'juggernaut' ? 0.8 : 1.0;
+    const cap = a.species === 'matriarch' ? 1.15 : a.species === 'juggernaut' ? 1.5 : 3.0;
+    const dur = Math.min(cap, baseDuration * heavyScale) * (1 - a.numb);
+    if (dur <= 0.05) return false;
+    if (kind === 'stun') a.stunTimer = dur;
+    else a.pinTimer = dur;
+    const numbStep = a.species === 'matriarch' ? 0.34 : a.species === 'juggernaut' ? 0.28 : 0.16;
+    a.numb = Math.min(0.65, a.numb + (1 - a.numb) * numbStep);
+    a.ccImmuneTimer = this.ccImmuneDuration(a.species);
+    return true;
+  }
+
   /** Everything on an alien that wears off, whether it walks or not */
   private tickStatus(a: AlienEntity, dt: number): void {
     a.age += dt;
@@ -9832,9 +9871,13 @@ export class XenocryptEngine {
       a.slowTimer -= dt;
       if (a.slowTimer <= 0) a.slowAmount = 0;
     }
-    if (a.stunTimer > 0) a.stunTimer -= dt;
-    else if (a.numb > 0) a.numb = Math.max(0, a.numb - dt * 0.14);
-    if (a.pinTimer > 0) a.pinTimer -= dt;
+    const hardCC = a.stunTimer > 0 || a.pinTimer > 0 || a.crushPhase === 'slamming' || a.crushPhase === 'pinned';
+    if (a.stunTimer > 0) a.stunTimer = Math.max(0, a.stunTimer - dt);
+    if (a.pinTimer > 0) a.pinTimer = Math.max(0, a.pinTimer - dt);
+    if (!hardCC) {
+      if (a.ccImmuneTimer > 0) a.ccImmuneTimer = Math.max(0, a.ccImmuneTimer - dt);
+      if (a.numb > 0) a.numb = Math.max(0, a.numb - dt * 0.14);
+    }
     if (a.rivetTimer > 0) a.rivetTimer -= dt;
     if (a.markTimer > 0) a.markTimer -= dt;
     if (a.flashTimer > 0) a.flashTimer -= dt;
@@ -10130,7 +10173,8 @@ export class XenocryptEngine {
         }
       }
 
-      const speedMult = a.stunTimer > 0 || a.pinTimer > 0 ? 0.0 : Math.max(0.24, 1 - a.slowAmount) * crushSpeedMult;
+      const minSlowSpeed = a.species === 'matriarch' ? 0.55 : a.species === 'juggernaut' ? 0.4 : 0.24;
+      const speedMult = a.stunTimer > 0 || a.pinTimer > 0 ? 0.0 : Math.max(minSlowSpeed, 1 - a.slowAmount) * crushSpeedMult;
       // Active tactical prop environmental effects
       if (this.airlockVentTimer > 0 && !a.flying && (a.species === 'drone' || a.species === 'stalker' || a.species === 'spitter')) {
         const vx = this.airlockVentCenter.x - a.pos.x;
@@ -10345,6 +10389,7 @@ export class XenocryptEngine {
         dx = aiRes.dx;
         dz = aiRes.dz;
       } else if (!attackingBarrier && aiSpeedMult > 0.01) {
+        const myInv = this.getAlienMassInv(a.species);
         for (let j = 0; j < this.aliens.length; j++) {
           if (i === j || this.aliens[j].dead) continue;
           const o = this.aliens[j];
@@ -10354,7 +10399,9 @@ export class XenocryptEngine {
           const d2 = sx * sx + sz * sz;
           if (d2 > 0.001 && d2 < minSep * minSep) {
             const d = Math.sqrt(d2);
-            const push = ((minSep - d) / minSep) * 0.85;
+            const oInv = this.getAlienMassInv(o.species);
+            const share = myInv + oInv > 0 ? myInv / (myInv + oInv) : 0.5;
+            const push = ((minSep - d) / minSep) * 1.4 * share;
             dx += (sx / d) * push;
             dz += (sz / d) * push;
           }
@@ -11033,11 +11080,16 @@ export class XenocryptEngine {
     });
   }
 
-  private applyAlienHitImpulse(a: AlienEntity, impulse?: HitImpulseInfo): void {
+  private applyAlienHitImpulse(a: AlienEntity, impulse?: HitImpulseInfo, source: 'player' | 'tower' = 'tower'): void {
     const kind = impulse?.kind ?? 'generic';
     const str = impulse?.strength ?? 1.0;
     const massInv = this.getAlienMassInv(a.species);
     const eff = massInv * str;
+    const heavyOrBoss = a.species === 'juggernaut' || a.species === 'matriarch';
+    // Towers never push aliens back (except light/medium slip under the "Fresh wax" order);
+    // character weapons keep their punchy shove on light/medium aliens, while heavies & bosses hold their ground.
+    const canPush = !heavyOrBoss && (source === 'player' || this.rules.waxed);
+    const pushScale = source === 'player' ? 1.0 : 0.65;
 
     // Resolve horizontal world impulse direction (fallback: away from player)
     let wx = impulse?.dirX ?? 0;
@@ -11057,13 +11109,24 @@ export class XenocryptEngine {
     const lx = wx * cy - wz * sy;
     const lz = wx * sy + wz * cy;
 
+    // Soft-saturate visual recoil so rapid turret fire produces a weighty shudder instead of pinning the torso backward
+    const pitchHeadroom = Math.max(0.08, 1 - Math.abs(a.recoilPitch) / 0.62);
+    const rollHeadroom = Math.max(0.08, 1 - Math.abs(a.recoilRoll) / 0.58);
+    const posHeadroom = Math.max(0.08, 1 - Math.hypot(a.recoilX, a.recoilZ) / 0.36);
+    const rapidDamp = kind === 'sentry' && heavyOrBoss ? 0.45 : 1.0;
+
+    const addPush = (power: number, mult = eff) => {
+      if (!canPush) return;
+      a.vel.x += wx * power * mult * pushScale;
+      a.vel.z += wz * power * mult * pushScale;
+    };
     const addAngular = (power: number) => {
-      a.recoilPitchVel += lz * power * eff;
-      a.recoilRollVel += -lx * power * eff;
+      a.recoilPitchVel += lz * power * eff * pitchHeadroom * rapidDamp;
+      a.recoilRollVel += -lx * power * eff * rollHeadroom * rapidDamp;
     };
     const addLocalOffset = (power: number) => {
-      a.recoilVx += lx * power * eff;
-      a.recoilVz += lz * power * eff;
+      a.recoilVx += lx * power * eff * posHeadroom * rapidDamp;
+      a.recoilVz += lz * power * eff * posHeadroom * rapidDamp;
     };
     const setTint = (hex: number, amount: number) => {
       a.hitTintHex = hex;
@@ -11071,37 +11134,48 @@ export class XenocryptEngine {
     };
 
     switch (kind) {
-      case 'ceil_crusher':
-        // Smash straight to the floor, pin flat while the slab sits down, then get back up!
-        a.vel.set(0, 0, 0);
-        a.recoilX = 0;
-        a.recoilZ = 0;
-        a.recoilVx = 0;
-        a.recoilVz = 0;
+      case 'ceil_crusher': {
         a.recoilY = -0.18;
         a.recoilYVel = -4.5;
-        a.recoilPitchVel = 0;
         a.recoilRollVel = (Math.random() - 0.5) * 2.2 * Math.min(1, massInv);
-        a.crushPhase = 'slamming';
-        a.crushTimer = 0;
-        a.crushRecover = 0;
-        if (a.ai.intent === 'leap' || a.ai.intent === 'leap_windup') {
-          a.ai.intent = 'advance';
-          a.ai.intentTimer = 0;
+        a.rig.hitFlash = Math.max(a.rig.hitFlash, 0.3);
+        const canCrushPin =
+          a.ccImmuneTimer <= 0 &&
+          a.stunTimer <= 0 &&
+          a.pinTimer <= 0 &&
+          a.crushPhase === 'none';
+        if (canCrushPin) {
+          // Smash straight to the floor, pin flat while the slab sits down, then get back up!
+          a.vel.set(0, 0, 0);
+          a.recoilX = 0;
+          a.recoilZ = 0;
+          a.recoilVx = 0;
+          a.recoilVz = 0;
+          a.recoilPitchVel = 0;
+          a.crushPhase = 'slamming';
+          a.crushTimer = 0;
+          a.crushRecover = 0;
+          const numbStep = a.species === 'matriarch' ? 0.34 : a.species === 'juggernaut' ? 0.28 : 0.16;
+          a.numb = Math.min(0.65, a.numb + (1 - a.numb) * numbStep);
+          a.ccImmuneTimer = this.ccImmuneDuration(a.species);
+          if (a.ai.intent === 'leap' || a.ai.intent === 'leap_windup') {
+            a.ai.intent = 'advance';
+            a.ai.intentTimer = 0;
+          }
         }
         break;
+      }
       case 'spikes':
         // Floor spikes impale & pop upward, arresting horizontal charge
         a.vel.multiplyScalar(0.25);
         a.recoilYVel = Math.max(a.recoilYVel, 6.2 * Math.max(0.45, eff));
-        a.recoilPitchVel -= 6.5 * eff;
-        a.recoilRollVel += (Math.random() - 0.5) * 3.0 * eff;
+        a.recoilPitchVel -= 6.5 * eff * pitchHeadroom;
+        a.recoilRollVel += (Math.random() - 0.5) * 3.0 * eff * rollHeadroom;
         a.rig.hitFlash = Math.max(a.rig.hitFlash, 0.28);
         break;
       case 'rail':
-        // Cannon-punch knockback & dramatic torso snap-back (even heavy aliens feel it!)
-        a.vel.x += wx * 9.5 * Math.max(0.32, eff);
-        a.vel.z += wz * 9.5 * Math.max(0.32, eff);
+        // Dramatic torso snap-back (visual recoil only on bosses/towers, slip on Fresh wax)
+        addPush(9.5, Math.max(0.32, eff));
         addAngular(10.5);
         addLocalOffset(4.8);
         a.recoilYVel += 2.2 * eff;
@@ -11110,30 +11184,26 @@ export class XenocryptEngine {
         break;
       case 'shotgun':
         // Heavy pellet kick, capped slightly so 7 pellets sum into a punchy blast
-        a.vel.x += wx * 2.1 * eff;
-        a.vel.z += wz * 2.1 * eff;
+        addPush(2.1);
         addAngular(3.1);
         addLocalOffset(1.45);
         a.rig.hitFlash = Math.max(a.rig.hitFlash, 0.22);
         break;
       case 'bullet':
-        a.vel.x += wx * 2.4 * eff;
-        a.vel.z += wz * 2.4 * eff;
+        addPush(2.4);
         addAngular(3.4);
         addLocalOffset(1.6);
         a.rig.hitFlash = Math.max(a.rig.hitFlash, 0.20);
         break;
       case 'plasma':
-        a.vel.x += wx * 1.45 * eff;
-        a.vel.z += wz * 1.45 * eff;
+        addPush(1.45);
         addAngular(2.1);
         addLocalOffset(0.95);
         setTint(0x28ffb8, 0.16);
         break;
       case 'sentry':
         // Steady hailstone micro-flinches while aliens push through sentry fire
-        a.vel.x += wx * 1.35 * eff;
-        a.vel.z += wz * 1.35 * eff;
+        addPush(1.35);
         addAngular(1.8);
         addLocalOffset(0.8);
         a.rig.hitFlash = Math.max(a.rig.hitFlash, 0.12);
@@ -11141,65 +11211,57 @@ export class XenocryptEngine {
       case 'laser': {
         // Continuous thermal beam pressure drag (no strobe!)
         const ldt = Math.min(0.05, impulse?.dt ?? 0.016);
-        a.vel.x += wx * 9.0 * ldt * eff;
-        a.vel.z += wz * 9.0 * ldt * eff;
+        addPush(9.0 * ldt);
         addAngular(14.0 * ldt);
         addLocalOffset(6.5 * ldt);
-        a.recoilRollVel += (Math.random() - 0.5) * 8.0 * ldt * eff;
+        a.recoilRollVel += (Math.random() - 0.5) * 8.0 * ldt * eff * rollHeadroom;
         setTint(0xff4a72, 0.16);
         break;
       }
       case 'ceil_laser':
         // Overhead thermal beam presses the target downward toward the deck
         a.recoilYVel -= 4.2 * Math.max(0.45, eff);
-        a.recoilPitchVel -= 3.8 * eff;
-        a.vel.x += wx * 2.0 * eff;
-        a.vel.z += wz * 2.0 * eff;
+        a.recoilPitchVel -= 3.8 * eff * pitchHeadroom;
+        addPush(2.0);
         setTint(0xff3870, 0.20);
         break;
       case 'saw':
-        // Sharp tangential slice knock along the saw's flight direction
-        a.vel.x += wx * 5.8 * eff;
-        a.vel.z += wz * 5.8 * eff;
+        // Sharp tangential slice flinch along the saw's flight direction
+        addPush(5.8);
         addAngular(6.8);
         addLocalOffset(3.2);
         a.recoilYVel += 1.1 * eff;
         a.rig.hitFlash = Math.max(a.rig.hitFlash, 0.24);
         break;
       case 'flame':
-        // Heat-wave pushback (burnWrithe handles cowering/ember glow)
-        a.vel.x += wx * 3.4 * eff;
-        a.vel.z += wz * 3.4 * eff;
+        // Heat-wave flinch (burnWrithe handles cowering/ember glow)
+        addPush(3.4);
         addAngular(2.6);
         addLocalOffset(1.2);
         break;
       case 'cryo':
-        // Radial frost blast shove
-        a.vel.x += wx * 5.2 * eff;
-        a.vel.z += wz * 5.2 * eff;
+        // Radial frost blast jolt
+        addPush(5.2);
         addAngular(5.0);
         addLocalOffset(2.1);
         setTint(0x5ee0ff, 0.24);
         break;
       case 'arc':
         // Crisp electrical jolt (arc stun visual handled by electrocute + blue glow)
-        a.vel.x += wx * 1.4 * eff;
-        a.vel.z += wz * 1.4 * eff;
-        a.recoilRollVel += (Math.random() < 0.5 ? -1 : 1) * 4.2 * eff;
-        a.recoilPitchVel -= 2.2 * eff;
+        addPush(1.4);
+        a.recoilRollVel += (Math.random() < 0.5 ? -1 : 1) * 4.2 * eff * rollHeadroom;
+        a.recoilPitchVel -= 2.2 * eff * pitchHeadroom;
         break;
       case 'singularity':
         // Violent collapse blast outward from the singularity center
-        a.vel.x += wx * 10.5 * Math.max(0.35, eff);
-        a.vel.z += wz * 10.5 * Math.max(0.35, eff);
+        addPush(10.5, Math.max(0.35, eff));
         addAngular(9.0);
         addLocalOffset(4.0);
         a.recoilYVel += 2.6 * eff;
         setTint(0xc864ff, 0.26);
         break;
       case 'barricade':
-        a.vel.x += wx * 2.8 * eff;
-        a.vel.z += wz * 2.8 * eff;
+        addPush(2.8);
         addAngular(3.2);
         setTint(0x4ae8ff, 0.18);
         break;
@@ -11287,7 +11349,7 @@ export class XenocryptEngine {
       a.flashTimer = 0.08;
     }
     const flightVel = a.launch ? this.tmpLaserDir.copy(a.vel) : null;
-    if (!rooted) this.applyAlienHitImpulse(a, impulse);
+    if (!rooted) this.applyAlienHitImpulse(a, impulse, source);
     if (flightVel) a.vel.copy(flightVel);
     notifyAlienAIHit(a.ai, dmg, a.maxHp, fromX, fromZ);
 
@@ -11548,6 +11610,7 @@ export class XenocryptEngine {
       sound: this.sound,
       parent: this.gameplayGroup,
       damage: (a, amount, source, tower, hit) => this.damageAlien(a, amount, false, false, source, tower, hit),
+      stun: (a, duration, scaled) => this.applyHardCC(a, 'stun', duration, scaled),
       mark: (a, key) => markHit(a.hitLedger, key, this.elapsed),
       burst: (x, y, z, n, hex, speed) => this.spawnBurst(x, y, z, n, hex, speed),
       ring: (x, y, z, r, hex, life) => this.spawnShockwave(x, y, z, r, hex, life),
