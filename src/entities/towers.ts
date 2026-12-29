@@ -43,7 +43,7 @@ function buildSentryRig(
   root: THREE.Group,
   head: THREE.Group,
   muzzlePoint: THREE.Object3D,
-  haloRings: THREE.Object3D[],
+  _haloRings: THREE.Object3D[],
   tier: 1 | 2 | 3,
   barrelCount: 1 | 3 | 6,
   tex: TextureLibrary,
@@ -260,11 +260,12 @@ function buildSentryRig(
   }
 
   if (tier === 3) {
+    // Kept static (not in haloRings): engine rotates haloRings around Y in XYZ Euler order,
+    // which tumbles an x=PI/2 torus vertically through the pedestal and floor.
     const halo = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.04, 8, 28), accentMat);
     halo.rotation.x = Math.PI / 2;
     halo.position.y = 0.68;
     root.add(halo);
-    haloRings.push(halo);
   }
 
   // ── 2. SLEEK YAW C-YOKE GIMBAL (`head`, rotates around Y) ─────────────────
@@ -538,11 +539,11 @@ function buildSentryRig(
     }
   }
   if (tier === 3) {
-    // Twin plasma focusing coil rings straddling forward collar
+    // Plasma focusing coil ring straddling forward collar (kept static: rotating a Z-axis ring
+    // around Y slices it through the collar and barrels).
     const coil = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.032, 8, 20), accentMat);
     coil.position.set(0, 0.01, 0.72);
     pitchPivot.add(coil);
-    haloRings.push(coil);
   }
 
   // ── 4. RECOILING BARREL CARRIER (`recoilGroup`, slides along -Z) ──────────
