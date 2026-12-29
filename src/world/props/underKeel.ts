@@ -99,10 +99,12 @@ export const lidMobile = tinMobile;
 /** Frame of the door: fills an opening `w` x `h` whose sill is `sill` over the deck, and leaves a round hole. Front at z = 0 towards +Z */
 export const doorRing = prop((m, w: number = 8.6, h: number = 8.2) => {
   const cy = h / 2;
-  const hole: V2[] = Array.from({ length: 56 }, (_, i) => [Math.cos((i / 56) * TAU) * HOLE, cy + Math.sin((i / 56) * TAU) * HOLE]);
+  // Clear the steel throat so the plate's hole wall never z-fights with it; the front bezel ring hides the seam.
+  const holeR = HOLE + 0.06;
+  const hole: V2[] = Array.from({ length: 56 }, (_, i) => [Math.cos((i / 56) * TAU) * holeR, cy + Math.sin((i / 56) * TAU) * holeR]);
   m.plate([[-w / 2, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]], 1.1, WHITE, { at: [0, 0, -1.1], holes: [hole], bevel: 0.03 });
   // The throat, stepped like the door that fits it
-  const throat = (r0: number, z0: number, r1: number, z1: number, mat: Matter): void => void m.surface(56, 1, (u, v) => { const a = u * TAU; const r = r0 + (r1 - r0) * v; return [Math.cos(a) * r, cy + Math.sin(a) * r, z0 + (z1 - z0) * v]; }, mat, { leaf: true });
+  const throat = (r0: number, z0: number, r1: number, z1: number, mat: Matter): void => void m.surface(56, 1, (u, v) => { const a = u * TAU; const r = r0 + (r1 - r0) * v; return [Math.cos(a) * r, cy + Math.sin(a) * r, z0 + (z1 - z0) * v]; }, mat, { closeU: true });
   throat(HOLE, 0, HOLE, -0.7, STEEL);
   throat(HOLE, -0.7, HOLE - 0.22, -0.7, STEEL);
   throat(HOLE - 0.22, -0.7, HOLE - 0.22, -1.5, STEEL);
