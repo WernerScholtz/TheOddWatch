@@ -18,6 +18,8 @@ export interface SlabOptions extends CeilingOptions {
   accent?: number;
   /** Share of the slabs that are stained by what runs above them. Default 0.07 */
   stains?: number;
+  /** Which ceilings: the hall, the tunnel roofs or all. Default all */
+  level?: 'hall' | 'roofs' | 'all';
 }
 
 const ROW = 3.2;
@@ -90,7 +92,7 @@ export function slabCeiling(stage: Stage, opts: SlabOptions = {}): Underside {
   const accent = opts.accent ?? 0x9e6aff;
   const density = opts.density ?? 1;
   const stains = opts.stains ?? 0.07;
-  const all = levels(stage, opts.where, 'all');
+  const all = levels(stage, opts.where, opts.level ?? 'all');
   const skins = [1, 0.965, 1.025].map((k) => M.ceramic(mixHex(tone, k), { rough: 0.34, wear: 0.015 }));
   const band = M.ceramic(mixHex(tone, 1.03), { rough: 0.24, wear: 0.02 });
   const lit = M.glow(glow, 2.4, 'steady');
@@ -208,6 +210,7 @@ export function slabCeiling(stage: Stage, opts: SlabOptions = {}): Underside {
         const r = small ? 0.42 : wide > 6 ? 1.15 : 0.8;
         const f = fate.get(slabAt(level, p.x, p.z));
         if (f === 'gone' || f === 'loose') continue;
+        if (!level.where(p.x + r + 0.4, p.z) || !level.where(p.x - r - 0.4, p.z) || !level.where(p.x, p.z + r + 0.4) || !level.where(p.x, p.z - r - 0.4)) continue;
         over.hang(discLamp(r, 0.06, state, glow), p.x, p.z, 0, face);
       }
       if (!small && !low) for (const p of level.spots(17, 2, 11, true)) if (level.hive(p.x, p.z) > 9) over.uplight(p.x, p.z, glow, 2.2, 13);
@@ -216,7 +219,9 @@ export function slabCeiling(stage: Stage, opts: SlabOptions = {}): Underside {
   }
   return (x, z) => {
     const level = [...all].reverse().find((l) => l.at(x, z) > -0.4) ?? all[0];
-    return level.y + (level.roof ? -0.36 : level.at(x, z) < 1.6 ? -1 : FACE);
+    if (level.roof) return level.y - 0.36;
+    const t = Math.max(0, Math.min(1, (level.at(x, z) - 1) / 0.8));
+    return level.y + (-1 + (FACE + 1) * t * t * (3 - 2 * t));
   };
 }
 

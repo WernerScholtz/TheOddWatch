@@ -34,7 +34,7 @@ export function* buildSectorLamps(
   glowTex: THREE.Texture,
   housing: THREE.Material,
   /** What the dressing brought: its own lamps, rooms behind the walls, and which of the ship's lamps it does without */
-  own: { lights: StageLight[]; rooms: FittedRoom[]; without: ReadonlySet<ShipPart>; goo?: number; lanterns?: number },
+  own: { lights: StageLight[]; rooms: FittedRoom[]; without: ReadonlySet<ShipPart>; goo?: number; lanterns?: number; wallDepth?: (x: number, y: number, z: number, nx: number, nz: number) => number },
   track: { geo: (g: THREE.BufferGeometry) => void; mat: (m: THREE.Material) => void; tex: (t: THREE.Texture) => void }
 ): Steps<SectorLamps> {
   const group = new THREE.Group();
@@ -116,11 +116,16 @@ export function* buildSectorLamps(
       lights.push({ x, y, z, color, strength: closeUp(0.6 * mood.lamp, 3.4, 13, 2.4), reach: 13, core: 2.4 });
     } else if (beacons.every(([x, z]) => Math.hypot(x - a.x, z - a.z) > 17)) {
       beacons.push([a.x, a.z]);
-      put('metal', cyl, placeAt(0, 0, 0.2, 0.2, 0.18, 0.2, Math.PI / 2), 0x2a2f36);
-      put('beacon', dome, placeAt(0, 0, 0.28, 0.17, 0.26, 0.17, Math.PI / 2), 0xffffff);
+      const wallFrame = placeAt(a.x, y, a.z, 1, 1, 1, 0, yaw, 0);
+      const depth = own.wallDepth ? own.wallDepth(a.x, y, a.z, a.nx, a.nz) : 0.26;
+      const back = -0.06;
+      const front = depth + 0.11;
+      kit.add('metal', cyl, wallFrame.clone().multiply(placeAt(0, 0, (back + front) * 0.5, 0.2, front - back, 0.2, Math.PI / 2)), 0x2a2f36);
+      kit.add('beacon', dome, wallFrame.clone().multiply(placeAt(0, 0, front - 0.01, 0.17, 0.26, 0.17, Math.PI / 2)), 0xffffff);
       const x = a.x + a.nx * 1.0;
       const z = a.z + a.nz * 1.0;
-      halos.push({ x: a.x + a.nx * 0.75, y, z: a.z + a.nz * 0.75, size: 3.8, color: new THREE.Color(1, 1, 1), alarm: true });
+      const haloDist = Math.max(0.55, front + 0.22);
+      halos.push({ x: a.x + a.nx * haloDist, y, z: a.z + a.nz * haloDist, size: 3.8, color: new THREE.Color(1, 1, 1), alarm: true });
       lights.push({ x, y: y + 0.2, z, color: main, strength: closeUp(1.3, 3.6, 21, 6), reach: 21, core: 6, alarm: true });
     }
   }

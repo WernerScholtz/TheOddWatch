@@ -21,9 +21,10 @@ import { HOLE, WELL, cradleLedge, craneCard, denialSign, doorLeaf, doorRing, egg
 import { brokenShell, burrowCutCorridor, containmentCylinder, observationWindow, pencilTallies, reelTapeRecorder, sampleDrawers, sealedGreyCrate } from '../props/vault';
 import type { RoomSpot, Stage, WallBay } from '../stage/stage';
 import type { RoomWish } from '../stage/wallRuns';
+import { mix, smooth } from '../props/organic';
 import { M } from '../stage/matter';
 import { Model } from '../stage/model';
-import { burrowGrowth, burrowWalls } from '../walls/burrow';
+import { burrowWalls } from '../walls/burrow';
 import { resinCeiling, slabCeiling, speakerCluster } from '../walls/ceilings';
 import { companyWalls } from '../walls/company';
 import { STYLED } from '../walls/kit';
@@ -36,7 +37,7 @@ import { type WallThing, alongWalls, arc, cradle, patchWasHere } from './scenes'
  */
 
 /** The company's halls: tile and half-axes */
-const WHITE: Array<[number, number, number, number]> = [[30, 7, 6.4, 4.6], [52, 9, 5.4, 4.2], [61, 35, 5, 6.4], [45, 27, 10.4, 9.4]];
+const WHITE: Array<[number, number, number, number]> = [[30, 7, 6.4, 4.6], [52, 9, 5.4, 4.2], [61.06, 35, 5, 6.4], [45, 27, 10.4, 9.4]];
 
 const ROOMS: RoomWish[] = [
   { id: 'corridor', at: [22, 45.6], w: 6.4, h: 3, sill: 0.1, floor: 0, depth: 4.6, roomW: 8, roomH: 3.2 },
@@ -311,6 +312,15 @@ function burrows(stage: Stage): void {
 
 /** Lamps they carried home. Somebody down here does not like the dark. */
 function nightLights(stage: Stage): void {
+  for (const [i, [c, r]] of ([[11.6, 40.6], [17.8, 25], [76, 15], [69.4, 44.8], [36.6, 60], [30.6, 36.6], [70, 12.2]] as const).entries()) stage.wall(c, r, 1.6, (w) => {
+    if (i % 2) w.put(floorLamp([0xb08a4a, 0x8a5a6a][i % 2]), 0, 0.9, i * 30);
+    else w.put(sideTable(0x5a3a22), 0, 0.8, i * 20).put(deskLampOf(i), 0, 0.8, i * 40, { y: 0.56, solid: false });
+    w.light(0, 1.8, 1.4, 0xffc880, 3, 7);
+  });
+}
+
+/** Hanging hive pods anchored flush to the finished ceiling (or tunnel roof). */
+function hangingLights(stage: Stage, lid: (x: number, z: number) => number): void {
   const at: Array<[number, number]> = [[9, 14], [5.4, 20], [18.8, 7.6], [15.6, 17.8], [26.6, 14.6], [19, 24.6], [27, 21.4], [21.8, 25.6], [32, 24], [7.6, 27.4], [12.4, 35], [8, 39], [19.4, 39.4], [27, 38.4], [30.4, 42], [34.4, 34], [38, 6], [44.8, 7], [49.4, 15.6], [61.6, 10], [69.4, 14.6], [74.4, 18], [67.4, 25], [55, 31], [64, 43.4], [66, 51], [71, 49.4], [55, 57.6], [44.6, 57.6], [38, 57.4], [33.6, 50.6], [44.6, 47], [45.4, 38]];
   for (const [i, [c, r]] of at.entries()) if (!underSky(c, r)) stage.spot(c, r, i * 50, (s) => {
     const color = i % 4 === 3 ? 0xa080e8 : 0xffb060;
@@ -335,23 +345,18 @@ function nightLights(stage: Stage): void {
     } else {
       const len = 1.6 + (i % 3) * 0.5;
       const size = 0.42;
-      const hangY = 6.4;
-      s.put(hangingPodStalk(len, size, i), 0, 0, 0, { y: hangY, solid: false, over: true });
+      const hangY = lid(p.x, p.z) + 0.05;
+      s.put(hangingPodStalk(len, size, i), 0, 0, 0, { abs: hangY, solid: false, over: true });
       s.acidPod(
         hangingPodSac(size, podColor, i),
         0,
         0,
         0,
         { center: [0, -size * 0.55, 0], radius: Math.max(0.58, size * 1.25), color: podColor, poolRadius: 3.2 },
-        { y: hangY - len + size, over: true }
+        { abs: hangY - len + size, over: true }
       );
       s.light(0, 4.4, 0, color, 4, 12);
     }
-  });
-  for (const [i, [c, r]] of ([[11.6, 40.6], [17.8, 25], [76, 15], [69.4, 44.8], [36.6, 60], [30.6, 36.6], [70, 12.2]] as const).entries()) stage.wall(c, r, 1.6, (w) => {
-    if (i % 2) w.put(floorLamp([0xb08a4a, 0x8a5a6a][i % 2]), 0, 0.9, i * 30);
-    else w.put(sideTable(0x5a3a22), 0, 0.8, i * 20).put(deskLampOf(i), 0, 0.8, i * 40, { y: 0.56, solid: false });
-    w.light(0, 1.8, 1.4, 0xffc880, 3, 7);
   });
 }
 const deskLampOf = (i: number): Model => companyLamp(i % 3 !== 1);
@@ -393,8 +398,24 @@ export const nest: Dressing = {
   },
   *dress(stage) {
     const { cols, rows } = stage.map;
-    const inWhite = (x: number, z: number, k = 1.14): boolean => WHITE.some(([c, r, rx, ry]) => ((x / 3.2 + cols / 2 - c) / rx) ** 2 + ((z / 3.2 + rows / 2 - r) / ry) ** 2 < k * k);
-    const mine = (b: WallBay): boolean => inWhite(b.x, b.z);
+    const tile = (x: number, z: number): [number, number] => [x / 3.2 + cols / 2 - 0.5, z / 3.2 + rows / 2 - 0.5];
+    /** Signed distance in metres outside the four company halls and the short passage linking the core to the egg door */
+    const whiteDist = (x: number, z: number): number => {
+      const [tc, tr] = tile(x, z);
+      let d = Infinity;
+      for (const [c, r, rx, ry] of WHITE) {
+        const px = (tc - c) / rx;
+        const py = (tr - r) / ry;
+        const k = Math.hypot(px, py);
+        d = Math.min(d, k < 1e-4 ? -Math.min(rx, ry) : (k * (k - 1)) / Math.hypot(px / rx, py / ry));
+      }
+      const ex = 57 - 53;
+      const ez = 32 - 30;
+      const t = Math.max(0, Math.min(1, ((tc - 53) * ex + (tr - 30) * ez) / (ex * ex + ez * ez)));
+      d = Math.min(d, Math.hypot(tc - (53 + ex * t), tr - (30 + ez * t)) - 2);
+      return d * 3.2;
+    };
+    const mine = (b: WallBay): boolean => whiteDist(b.x, b.z) < 1.1;
     yield companyWalls(stage, { where: mine, loose: 0.14 });
     yield burrowWalls(stage, { where: (b) => !mine(b), remains: 0.3 });
     yield rooms(stage);
@@ -404,12 +425,12 @@ export const nest: Dressing = {
     yield burrows(stage);
     yield nightLights(stage);
     stage.spot(45, 27, 0).put(speakerCluster(), 0, 0, 0, { abs: 12, solid: false, over: true });
-    const over = slabCeiling(stage, { where: (x, z) => inWhite(x, z), tone: 0x6e7478, glow: 0xeaf2ff, accent: 0xa890d8, stains: 0.2 });
+    const slabOver = slabCeiling(stage, { level: 'hall', where: (x, z) => whiteDist(x, z) < 1.8, tone: 0x6e7478, glow: 0xeaf2ff, accent: 0xa890d8, stains: 0.2 });
     yield;
-    yield burrowGrowth(stage, { where: mine, reach: 46 });
-    const tile = (x: number, z: number): [number, number] => [x / 3.2 + cols / 2 - 0.5, z / 3.2 + rows / 2 - 0.5];
-    const lid = resinCeiling(stage, { over, reach: Infinity, lamps: true, glow: 0xffa850, glowAt: (x, z) => (underSky(...tile(x, z), 1.06) ? 0 : undefined), where: (x, z) => !inWhite(x, z, 1.02) });
+    const over = (x: number, z: number): number => mix(slabOver(x, z), stage.terrain.ceilingY, smooth(1.8, 3.6, whiteDist(x, z)));
+    const lid = resinCeiling(stage, { over, reach: Infinity, lamps: true, glow: 0xffa850, glowAt: (x, z) => (underSky(...tile(x, z), 1.06) ? 0 : undefined), where: (x, z) => whiteDist(x, z) > 0.95 });
     yield;
+    yield hangingLights(stage, lid);
     yield skies(stage, lid);
     yield mobile(stage, lid);
     yield alongWalls(stage, WHITE_THINGS, { every: [2, 4], z: 0.2, where: mine });

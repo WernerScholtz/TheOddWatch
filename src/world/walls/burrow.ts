@@ -379,11 +379,12 @@ class Rind {
     e = Math.min(e, d * 3.4);
     const cover = smooth(0, 0.5, e);
     const clad = this.under.at(w.x, y, w.z, w.nx, w.nz, this.most) * smooth(0, 0.55, e);
-    let out = clad + cover * (1 - clad) * (0.03 + 0.33 * crest * amp + 0.13 * lump + 0.05 * smooth(0.7, 0.1, d));
-    if (over > 1.25 && over < 5.1) out = Math.min(out, this.cap);
     const h = span.top - w.base;
+    const cove = h > 5.4 && !span.open ? Math.pow(clamp((over - h + 2.4) / 2.4), 1.8) : 0;
+    let out = clad + cover * (1 - clad) * (0.03 + 0.33 * crest * amp * (1 - 0.55 * cove) + 0.13 * lump + 0.05 * smooth(0.7, 0.1, d));
+    if (over > 1.25 && over < 5.1) out = Math.min(out, this.cap);
     if (h > 2) out += cover * 0.42 * Math.pow(clamp(1 - over / 1.25), 2) * (0.4 + lump);
-    if (h > 5.4 && !span.open) out += cover * 0.75 * Math.pow(clamp((over - h + 2.4) / 2.4), 2.2) * (0.5 + lump);
+    if (cove > 0) out += cover * 0.7 * cove * (0.5 + lump);
     let py = y;
     if (span.open && j >= this.rows.length - 2) {
       // Over the top of a wall that ends in the open
@@ -391,7 +392,7 @@ class Rind {
       if (j === this.rows.length - 1) out = -0.34;
     }
     if (e <= 0) out = Math.max(-0.03, e * 0.2);
-    const high = clamp((0.62 * crest * amp + 0.5 * lump) * 1.1 - 0.08);
+    const high = clamp((0.62 * crest * amp * (1 - 0.45 * cove) + 0.5 * lump) * 1.1 - 0.08);
     const n: Node = {
       s,
       y,

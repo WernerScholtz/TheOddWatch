@@ -113,6 +113,70 @@ export function resinCeiling(stage: Stage, opts: ResinOptions = {}): Underside {
   const { halfW, halfD } = stage.terrain;
   const all = levels(stage, opts.where, opts.level ?? 'all');
   const depths: Array<[Level, (x: number, z: number) => number]> = [];
+  const nu = Math.ceil((halfW * 2) / CELL);
+  const nv = Math.ceil((halfD * 2) / CELL);
+  const X = (i: number): number => i * CELL - halfW;
+  const Z = (j: number): number => j * CELL - halfD;
+
+  // Signed distance (metres) to the `where` boundary so ceiling edges feather smoothly instead of cutting vertically
+  let whereDist: Float32Array | null = null;
+  if (opts.where) {
+    const W = nu + 1;
+    const H = nv + 1;
+    const inside = new Uint8Array(W * H);
+    for (let j = 0; j < H; j++) {
+      const z = Z(j);
+      for (let i = 0; i < W; i++) inside[j * W + i] = opts.where(X(i), z) ? 1 : 0;
+    }
+    const dist = new Float32Array(W * H).fill(1e6);
+    for (let j = 0; j < H; j++) {
+      for (let i = 0; i < W; i++) {
+        const k = j * W + i;
+        const v = inside[k];
+        if ((i > 0 && inside[k - 1] !== v) || (i + 1 < W && inside[k + 1] !== v) || (j > 0 && inside[k - W] !== v) || (j + 1 < H && inside[k + W] !== v)) {
+          dist[k] = CELL * 0.5;
+        }
+      }
+    }
+    const d1 = CELL;
+    const d2 = CELL * Math.SQRT2;
+    for (let j = 0; j < H; j++) {
+      for (let i = 0; i < W; i++) {
+        const k = j * W + i;
+        let best = dist[k];
+        if (i > 0) best = Math.min(best, dist[k - 1] + d1);
+        if (j > 0) best = Math.min(best, dist[k - W] + d1);
+        if (i > 0 && j > 0) best = Math.min(best, dist[k - W - 1] + d2);
+        if (i + 1 < W && j > 0) best = Math.min(best, dist[k - W + 1] + d2);
+        dist[k] = best;
+      }
+    }
+    for (let j = H - 1; j >= 0; j--) {
+      for (let i = W - 1; i >= 0; i--) {
+        const k = j * W + i;
+        let best = dist[k];
+        if (i + 1 < W) best = Math.min(best, dist[k + 1] + d1);
+        if (j + 1 < H) best = Math.min(best, dist[k + W] + d1);
+        if (i + 1 < W && j + 1 < H) best = Math.min(best, dist[k + W + 1] + d2);
+        if (i > 0 && j + 1 < H) best = Math.min(best, dist[k + W - 1] + d2);
+        dist[k] = best;
+      }
+    }
+    for (let k = 0; k < W * H; k++) if (!inside[k]) dist[k] = -dist[k];
+    whereDist = dist;
+  }
+  const edgeAt = (x: number, z: number): number => {
+    if (!whereDist) return 9;
+    const W = nu + 1;
+    const fx = clamp((x + halfW) / CELL, 0, nu - 0.001);
+    const fz = clamp((z + halfD) / CELL, 0, nv - 0.001);
+    const c = Math.floor(fx);
+    const r = Math.floor(fz);
+    const u = fx - c;
+    const v = fz - r;
+    const k = r * W + c;
+    return (whereDist[k] * (1 - u) + whereDist[k + 1] * u) * (1 - v) + (whereDist[k + W] * (1 - u) + whereDist[k + W + 1] * u) * v;
+  };
 
   for (const level of all) {
     const under = (x: number, z: number): number => {
@@ -130,7 +194,7 @@ export function resinCeiling(stage: Stage, opts: ResinOptions = {}): Underside {
       const nook = 0.45 * Math.exp(-Math.max(0, d) / 1.3);
       const e = near * 1.7 - 0.72 + (density - 1) * 0.8 + nook + (fbm(x * 0.17 + 31, z * 0.17) - 0.5) * 1.9;
       const sky = level.skylights.reduce((m, k) => Math.min(m, Math.hypot(x - k.x, z - k.z) - k.r), 9);
-      const held = level.where(x, z) ? 9 : -1;
+      const held = whereDist ? edgeAt(x, z) * 1.05 - 0.25 + (fbm(x * 0.25 + 7, z * 0.25) - 0.5) * 0.35 : 9;
       return Math.min(e, sky * 1.2 - 0.3, held, level.roof ? d * 3 : 9);
     };
     const deep = (x: number, z: number, e: number): { y: number; fold: number } => {
@@ -147,10 +211,6 @@ export function resinCeiling(stage: Stage, opts: ResinOptions = {}): Underside {
       return { y: cover * body * (0.75 + 0.25 * density), fold: fold * 0.75 + lump * 0.4 };
     };
 
-    const nu = Math.ceil((halfW * 2) / CELL);
-    const nv = Math.ceil((halfD * 2) / CELL);
-    const X = (i: number): number => i * CELL - halfW;
-    const Z = (j: number): number => j * CELL - halfD;
     laySkin(stage, {
       nu,
       nv,
@@ -165,7 +225,7 @@ export function resinCeiling(stage: Stage, opts: ResinOptions = {}): Underside {
       at: (i, j) => {
         const [x, z] = [X(i), Z(j)];
         const e = strength(x, z);
-        if (e <= -1) return { p: [x, level.y, z], n: [0, -1, 0], t: -1, c: [0, 0, 0] };
+        if (e <= -1.2) return { p: [x, under(x, z) + 0.12, z], n: [0, -1, 0], t: -1.2, c: [0, 0, 0] };
         const { y, fold } = deep(x, z, Math.max(0, e));
         return {
           p: [x, under(x, z) - (e > 0 ? y : -0.12), z],
@@ -196,7 +256,7 @@ export function resinCeiling(stage: Stage, opts: ResinOptions = {}): Underside {
         const pts: V3[] = [];
         for (let t = 0; t <= l; t += 0.7) {
           const e = strength(x, z);
-          if (t > 0 && (level.at(x, z) < 0.1 || e < -0.4)) break;
+          if (t > 0 && (level.at(x, z) < 0.1 || e < 0.05)) break;
           pts.push([x, skin(x, z) - 0.03 - (t === 0 ? 0.7 : 0), z]);
           a += (noise(t * 0.8, k, 3) - 0.5) * 0.9;
           x += Math.cos(a) * 0.7;

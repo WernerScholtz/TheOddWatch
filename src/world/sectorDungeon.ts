@@ -655,10 +655,8 @@ export function* raiseSectorDungeon(tex: TextureLibrary, sector: SectorDef): Ste
     breachSites,
     sector.index,
     steelFrameMat,
-    (x, z, r) => propColliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.radius + r) || terrain.propDistance(x, z, deckY(x, z), deckY(x, z) + 2, r + 0.1) < r,
     track
   );
-  for (const p of breaches.posts) propColliders.push({ shape: 'circle', x: p.x, z: p.z, halfW: p.r, halfD: p.r, radius: p.r });
   group.add(breaches.group);
 
   yield;
@@ -730,7 +728,22 @@ export function* raiseSectorDungeon(tex: TextureLibrary, sector: SectorDef): Ste
   };
 
   // ================== LAMPS & EVERYDAY SHIP CLUTTER ==================
-  const lamps = yield* buildSectorLamps(sector, terrain, mood, architecture.wallAnchors, tex.particleSoft, steelFrameMat, { lights: stage?.lights ?? [], rooms: architecture.rooms, without, goo: own?.pits?.goo?.bright, lanterns: own?.lanterns }, track);
+  const props = stage ? yield* stage.finish(tex.noise, own?.dust ?? 0.6, track) : null;
+  clearShelves();
+  const surfaces = props ? new DrawnSurfaces(props.still, own?.decks ?? {}) : null;
+  const ribDepth = without.has('ribs') ? 0 : 0.24;
+  const probeOrigin = new THREE.Vector3();
+  const probeDir = new THREE.Vector3();
+  const wallDepth = (x: number, y: number, z: number, nx: number, nz: number): number => {
+    if (!surfaces) return ribDepth;
+    const reach = 0.62;
+    probeOrigin.set(x + nx * reach, y, z + nz * reach);
+    probeDir.set(-nx, 0, -nz);
+    const hit = surfaces.touch(probeOrigin, probeDir, reach + 0.05);
+    const drawn = hit && hit.stuff !== 'leaf' && hit.stuff !== 'glass' ? Math.max(0, Math.min(0.55, reach - hit.distance)) : 0;
+    return Math.max(ribDepth, drawn);
+  };
+  const lamps = yield* buildSectorLamps(sector, terrain, mood, architecture.wallAnchors, tex.particleSoft, steelFrameMat, { lights: stage?.lights ?? [], rooms: architecture.rooms, without, goo: own?.pits?.goo?.bright, lanterns: own?.lanterns, wallDepth }, track);
   group.add(lamps.group);
   raftersGroup.add(lamps.overhead);
   const clutter = stage ? null : buildSectorDressing(tex, sector, terrain, architecture.wallBays, breachSites, track);
@@ -738,8 +751,6 @@ export function* raiseSectorDungeon(tex: TextureLibrary, sector: SectorDef): Ste
     group.add(clutter.group);
     raftersGroup.add(clutter.overhead);
   }
-  const props = stage ? yield* stage.finish(tex.noise, own?.dust ?? 0.6, track) : null;
-  clearShelves();
   if (stage && props) {
     group.add(stage.group);
     if (props.loose) group.add(props.loose.group);
@@ -918,7 +929,7 @@ export function* raiseSectorDungeon(tex: TextureLibrary, sector: SectorDef): Ste
     keepOut: stage?.keepOut ?? [],
     hums: stage?.hums ?? [],
     loose: props?.loose ?? null,
-    surfaces: props ? new DrawnSurfaces(props.still, own?.decks ?? {}) : null,
+    surfaces,
     life: props?.life ?? null,
     balloons: props?.balloons ?? [],
     acidPods: props?.acidPods ?? [],

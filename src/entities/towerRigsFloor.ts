@@ -1458,14 +1458,21 @@ export function buildRailRig(
   head.add(chargeBar);
 
   if (tier === 3) {
-    // Twin-bank rear fusion reactor pods
+    // Twin-bank rear fusion reactor pods flanking the counterweight pack, clear of the
+    // pitching receiver (|x| <= 0.29) and breech collar (|x| <= 0.26) across all elevations
     for (const s of [-1, 1]) {
-      const pod = makeMesh(new THREE.CylinderGeometry(0.16, 0.16, 0.52, 12), pal.armorMat, true, true);
+      const podX = s * 0.48;
+      const podY = 0.34;
+      const pod = makeMesh(new THREE.CylinderGeometry(0.13, 0.13, 0.36, 12), pal.armorMat, true, true);
       pod.rotation.x = Math.PI / 2;
-      pod.position.set(s * 0.30, 0.54, -0.58);
+      pod.position.set(podX, podY, -0.60);
       head.add(pod);
-      const glowRing = makeMesh(new THREE.TorusGeometry(0.14, 0.022, 6, 16), accentMat, false, false);
-      glowRing.position.set(s * 0.30, 0.54, -0.84);
+      const podCore = makeMesh(new THREE.CylinderGeometry(0.092, 0.092, 0.024, 12), pal.boreDarkMat, false, false);
+      podCore.rotation.x = Math.PI / 2;
+      podCore.position.set(podX, podY, -0.782);
+      head.add(podCore);
+      const glowRing = makeMesh(new THREE.TorusGeometry(0.112, 0.020, 6, 16), accentMat, false, false);
+      glowRing.position.set(podX, podY, -0.79);
       head.add(glowRing);
     }
   }

@@ -3,7 +3,7 @@ import { fbmTileable, type TextureLibrary } from '../graphics/textures';
 import type { GateStatus } from '../game/spawnGates';
 import { BreachRelief } from './breachRelief';
 import { BreachSeal, MOUTH_Y, holeRadius, inHole } from './breachSeal';
-import { BreachSign, type GateLook } from './breachSign';
+type GateLook = 'sealed' | 'next' | 'active' | 'quiet';
 import { Kit, placeAt, seededRandom, tubeThrough } from './kit';
 import { createResinMaterial } from './sectorDressing';
 import type { SectorTerrain } from './terrain';
@@ -24,8 +24,6 @@ export interface BreachSite {
 
 export interface HiveBreaches {
   group: THREE.Group;
-  /** Feet of the warning posts */
-  posts: Array<{ x: number; z: number; r: number }>;
   /** What moves or vanishes when a gate opens: nothing should rely on it as fixed scenery */
   seals: THREE.Object3D[];
   /**
@@ -117,8 +115,6 @@ export function buildHiveBreaches(
   sites: BreachSite[],
   seed: number,
   hull: THREE.Material,
-  /** Whether scenery already stands within `r` of a spot */
-  occupied: (x: number, z: number, r: number) => boolean,
   track: { geo: (g: THREE.BufferGeometry) => void; mat: (m: THREE.Material) => void; tex: (t: THREE.Texture) => void }
 ): HiveBreaches {
   const group = new THREE.Group();
@@ -129,7 +125,6 @@ export function buildHiveBreaches(
     throat: THREE.ShaderMaterial;
     light: THREE.PointLight;
     seal: BreachSeal;
-    sign: BreachSign | null;
     /** Solid shape with the hole open, and with the hull still over it */
     open: BreachRelief;
     shut: BreachRelief;
@@ -137,7 +132,6 @@ export function buildHiveBreaches(
     glow: number;
     flash: number;
   }> = [];
-  const posts: HiveBreaches['posts'] = [];
   const plateMat = new THREE.MeshStandardMaterial({
     map: tex.hullPanel.map,
     normalMap: tex.hullPanel.normalMap,
@@ -339,33 +333,7 @@ export function buildHiveBreaches(
     light.position.set(s.x + s.nx * 2.4, s.y + 3.4, s.z + s.nz * 2.4);
     group.add(light);
 
-    // ---- the warning post: as close to the hull as there is room, clear of the eggs and the lane
-    let spot: { x: number; z: number; lx: number; lz: number } | null = null;
-    let best = Infinity;
-    for (const side of [-1, 1]) {
-      for (let lx = 5.4; lx <= 9.6; lx += 0.4) {
-        for (let lz = -2; lz <= 4.6; lz += 0.4) {
-          const x = s.x + side * lx * s.nz + lz * s.nx;
-          const z = s.z - side * lx * s.nx + lz * s.nz;
-          const cost = lx - 5.4 + Math.abs(lz - 1.4) * 0.6;
-          if (cost >= best || terrain.kindAt(x, z) !== 'floor' || Math.abs(terrain.heightAt(x, z) - s.y) > 0.05) continue;
-          if (terrain.wallDistance(x, z) < 0.95 || terrain.edgeDistance(x, z) < 0.7 || occupied(x, z, 0.9)) continue;
-          if (shut.push(x, z, 0.95, s.y)) continue;
-          best = cost;
-          spot = { x, z, lx: side * lx, lz };
-        }
-      }
-    }
-    let sign: BreachSign | null = null;
-    if (spot) {
-      sign = new BreachSign(s.number, hull, tex.particleSoft, track);
-      sign.group.position.set(spot.x, s.y, spot.z);
-      // Turned a little towards the lane, where it is read from
-      sign.group.rotation.y = yaw - Math.sign(spot.lx) * 0.35;
-      group.add(sign.group);
-      posts.push({ x: spot.x, z: spot.z, r: 0.36 });
-    }
-    gates.push({ site: s, throat, light, seal, sign, open: relief, shut, look: 'sealed', glow: 0, flash: 0 });
+    gates.push({ site: s, throat, light, seal, open: relief, shut, look: 'sealed', glow: 0, flash: 0 });
   });
 
   const resin = createResinMaterial(tex);
@@ -394,7 +362,6 @@ export function buildHiveBreaches(
 
   const breaches: HiveBreaches = {
     group,
-    posts,
     seals: gates.map((g) => g.seal.group),
     onBurst: null,
     setStatus: (statuses, animate) => {
@@ -403,7 +370,6 @@ export function buildHiveBreaches(
         const st = statuses.find((o) => o.number === g.site.number);
         if (!st) continue;
         g.look = st.role === 'active' ? 'active' : st.role === 'next' ? 'next' : st.open ? 'quiet' : 'sealed';
-        g.sign?.set(g.look);
         if (animate && st.open && g.seal.shut) {
           g.seal.burst();
           bursting.push(g.site.number);
@@ -423,7 +389,6 @@ export function buildHiveBreaches(
           g.flash = 1;
           breaches.onBurst?.(g.site);
         }
-        g.sign?.update(t);
         g.glow += (EMBER[look] + (look === 'active' ? spawning * 0.3 : 0) - g.glow) * ease;
         g.flash *= Math.exp(-dt * 5);
         g.throat.uniforms.uTime.value = t;
