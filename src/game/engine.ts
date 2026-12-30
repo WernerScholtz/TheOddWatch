@@ -4820,7 +4820,7 @@ export class XenocryptEngine {
     const atSentry = (tw: TowerEntity | null): boolean => tw?.type === 'sentry' && Math.hypot(tw.pos.x - p.x, tw.pos.z - p.z) < 4.2 && Math.abs(tw.pos.y - p.y) < 2.5;
     // The one with the ring round it is the one that is meant, not its neighbour
     const aimed = this.getAimedTower();
-    const marked = atSentry(aimed);
+    const marked = this.tacticalCam ? atSentry(aimed) : aimed !== null;
     for (const tw of this.towers) {
       // One round short is reason enough. A full one gives way to anything else there is to do here
       if (atSentry(tw) && (!marked || tw === aimed)) offer({ kind: 'sentry', tower: tw }, tw.pos.x, tw.pos.y + 1.2, tw.pos.z, this.needsRounds(tw) ? 0 : 20);
