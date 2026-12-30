@@ -95,24 +95,29 @@ const treeTub = prop((m) => {
 const [ISLE_L, ISLE_R] = [8, 3.84];
 /** Point on the outline of an island, `inset` in from the wall; `t` runs once round it. Returns the yaw of the outside too. */
 function onIsle(t: number, inset: number): { x: number; z: number; yaw: number } {
-  const r = ISLE_R - inset;
+  const r = Math.max(0, ISLE_R - inset);
   const whole = ISLE_L * 4 + Math.PI * 2 * r;
   let s = (((t % 1) + 1) % 1) * whole;
   if (s < ISLE_L * 2) return { x: -ISLE_L + s, z: r, yaw: 0 };
   s -= ISLE_L * 2;
-  if (s < Math.PI * r) return { x: ISLE_L + Math.sin(s / r) * r, z: Math.cos(s / r) * r, yaw: (s / r) * 57.2958 };
+  if (r > 0 && s < Math.PI * r) return { x: ISLE_L + Math.sin(s / r) * r, z: Math.cos(s / r) * r, yaw: (s / r) * 57.2958 };
   s -= Math.PI * r;
   if (s < ISLE_L * 2) return { x: ISLE_L - s, z: -r, yaw: 180 };
   s -= ISLE_L * 2;
+  if (r <= 0) return { x: -ISLE_L, z: 0, yaw: 270 };
   return { x: -ISLE_L - Math.sin(s / r) * r, z: -Math.cos(s / r) * r, yaw: 180 + (s / r) * 57.2958 };
 }
-/** The garden on top of a walled island in the road. One looks at it at the height of one's eyes: hedge first, flowers behind. */
-const isleGarden = prop((m, seed: number) => {
+/** The lawn mound on top of a walled island in the road */
+const isleLawn = prop((m, seed: number) => {
   const N = 64;
   m.surface(N, 5, (u, v) => {
-    const p = onIsle(-u, 0.12 + (1 - v) * (ISLE_R - 0.2));
+    const p = onIsle(-u, 0.12 + (1 - v) * (ISLE_R - 0.12));
     return [p.x, [0.42, 0.38, 0.32, 0.24, 0.12, 0.02][Math.round(v * 5)] + Math.sin(p.x * 1.7 + seed) * 0.04 * (1 - v), p.z];
   }, M.cloth(0x3f5228, { rough: 1 }), { closeU: true });
+});
+
+/** Hedge, flowers and rose bushes planted on the island lawn */
+const islePlants = prop((m, seed: number) => {
   const kinds = ['lavender', 'daisy', 'marigold', 'tulip', 'poppy'] as const;
   for (let i = 0; i < 26; i++) {
     const p = onIsle((i + 0.5) / 26, 0.62);
@@ -128,7 +133,8 @@ const isleGarden = prop((m, seed: number) => {
 
 /** Garden on top, ivy and posters down its sides, and the Admiral's gnomes, who have been moved here for safety */
 function isle(s: Spot, seed: number): Spot {
-  s.put(isleGarden(seed), 0, 0, 0, { y: 1.72, solid: false });
+  s.put(isleLawn(seed), 0, 0, 0, { y: 1.72, solid: false, mound: true });
+  s.put(islePlants(seed), 0, 0, 0, { y: 1.72, solid: false });
   for (const [i, t] of [0.03, 0.12, 0.2, 0.3, 0.42, 0.52, 0.6, 0.69, 0.82, 0.93].entries()) {
     const p = onIsle(t + seed * 0.017, -0.24);
     const h = 0.8 + ((i * 7) % 4) * 0.2;

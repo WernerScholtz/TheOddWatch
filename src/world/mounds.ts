@@ -29,6 +29,8 @@ export interface MoundSource {
 interface Deck {
   heightAt(x: number, z: number): number;
   isWalkable(x: number, z: number): boolean;
+  kindAt?(x: number, z: number): string;
+  ceilingY?: number;
 }
 
 /**
@@ -88,8 +90,11 @@ export class Mounds {
         const x = this.x0 + q * CELL;
         const v = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / area;
         const w = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / area;
-        if (v < 0 || w < 0 || v + w > 1 || !this.deck.isWalkable(x, z)) continue;
-        const h = ay + (by - ay) * v + (cy - ay) * w - this.deck.heightAt(x, z);
+        if (v < 0 || w < 0 || v + w > 1) continue;
+        const base = this.deck.heightAt(x, z);
+        const onFlatSolid = this.deck.kindAt?.(x, z) === 'solid' && base < (this.deck.ceilingY ?? Infinity);
+        if (!this.deck.isWalkable(x, z) && !onFlatSolid) continue;
+        const h = ay + (by - ay) * v + (cy - ay) * w - base;
         const k = r * this.cols + q;
         if (h < TALL && h > this.rise[k]) this.rise[k] = h;
       }
