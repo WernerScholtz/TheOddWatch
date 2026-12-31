@@ -261,14 +261,23 @@ export const carpPole = prop((m, h: number = 8, colors: number[] = [0x1c1c22, 0x
 
 // ================================================================== boats
 
-const hull = (m: Model, L: number, W: number, H: number, paint: ReturnType<typeof M.paint>, trim: ReturnType<typeof M.paint>, blunt = 0.5): void => {
+/** A hull about y = 0, the bow towards +X, with a floor or deck at `floor` that reaches the planking all round */
+const hull = (m: Model, L: number, W: number, H: number, floor: number, paint: ReturnType<typeof M.paint>, trim: ReturnType<typeof M.paint>, blunt = 0.5): void => {
   const half = (t: number): number => (W / 2) * Math.pow(Math.max(0, 1 - Math.abs(t) ** (t < 0 ? 3.6 : 2.1)), blunt) + 0.02;
   const sheer = (t: number): number => H * (0.82 + 0.22 * t * t);
-  m.surface(30, 12, (u, v) => {
+  const deep = (t: number): number => (H + 0.35) * (1 - 0.24 * t ** 4);
+  const skin = (u: number, v: number): V3 => {
     const t = u * 2 - 1;
     const a = (v - 0.5) * Math.PI;
-    return [-(t * L) / 2, sheer(t) - Math.cos(a) ** 0.7 * (H + 0.35) * (1 - 0.24 * t ** 4), Math.sin(a) * half(t)];
-  }, paint);
+    return [-(t * L) / 2, sheer(t) - Math.cos(a) ** 0.7 * deep(t), Math.sin(a) * half(t)];
+  };
+  // A surface is seen from one side only: the planking outside and the lining inside are one each
+  m.surface(30, 12, (u, v) => skin(u, 1 - v), paint).surface(30, 12, skin, paint);
+  m.surface(30, 2, (u, v) => {
+    const t = u * 2 - 1;
+    const c = Math.min(1, (sheer(t) - floor) / deep(t)) ** (1 / 0.7);
+    return [-(t * L) / 2, floor, (v * 2 - 1) * Math.sqrt(1 - c * c) * half(t)];
+  }, PALE);
   for (const s of [-1, 1]) m.tube(Array.from({ length: 15 }, (_, i): V3 => { const t = (i / 14) * 2 - 1; return [(t * L) / 2, sheer(t), s * half(t)]; }), 0.05, trim, { sides: 7, segments: 30 });
 };
 
@@ -276,16 +285,18 @@ const hull = (m: Model, L: number, W: number, H: number, paint: ReturnType<typeo
 export const swanBoat = prop((m, tint: number = 0xc8c0ac, seed: number = 1) => {
   const white = M.gloss(tint, { rough: 0.4, wear: 0.5 });
   const red = M.gloss(0x8a3a1c, { rough: 0.4 });
-  hull(m, 2.6, 1.5, 0.42, white, M.gloss(0x5e1c16), 0.6);
-  m.box(2, 0.04, 1.1, PALE, { at: [0, 0.12, 0], bevel: 0 });
+  hull(m, 2.6, 1.5, 0.42, 0.16, white, M.gloss(0x5e1c16), 0.6);
   // Wings along both sides: one full surface with an edge of feathers, raised at the back
-  for (const s of [-1, 1]) m.surface(26, 10, (u, v) => {
-    const feather = 0.07 * Math.abs(Math.sin(u * Math.PI * 6)) * v;
-    const top = 0.5 + 0.5 * u ** 1.4;
-    const k = s > 0 ? u : 1 - u;
-    const h = s > 0 ? top : 0.5 + 0.5 * k ** 1.4;
-    return [0.86 - k * 1.9 - v * 0.24 * k, 0.3 + (h - 0.3) * v + feather, s * (0.7 + Math.sin(v * 2.5) * 0.14 - 0.12 * k * k)];
-  }, white);
+  for (const s of [-1, 1]) {
+    const wing = (u: number, v: number): V3 => {
+      const feather = 0.07 * Math.abs(Math.sin(u * Math.PI * 6)) * v;
+      const top = 0.5 + 0.5 * u ** 1.4;
+      const k = s > 0 ? u : 1 - u;
+      const h = s > 0 ? top : 0.5 + 0.5 * k ** 1.4;
+      return [0.86 - k * 1.9 - v * 0.24 * k, 0.3 + (h - 0.3) * v + feather, s * (0.7 + Math.sin(v * 2.5) * 0.14 - 0.12 * k * k)];
+    };
+    m.surface(26, 10, wing, white).surface(26, 10, (u, v) => wing(1 - u, v), white);
+  }
   m.tube([[1, 0.3, 0], [1.42, 0.66, 0], [1.28, 1.24, 0], [1.02, 1.66, 0], [1.2, 2, 0], [1.42, 1.94, 0]], 0.17, white, { sides: 12, segments: 30, r2: 0.12 });
   m.ball(0.2, white, { at: [1.32, 1.96, 0], sides: 14 }).lathe([[0.1, 0], [0.085, 0.12], [0.03, 0.3], [0, 0.31]], red, { at: [1.46, 1.94, 0], rot: [0, 0, -104], sides: 10 });
   for (const s of [-1, 1]) m.ball(0.032, M.gloss(0x0c0c10), { at: [1.4, 2.01, s * 0.155], sides: 8 });
@@ -298,8 +309,7 @@ export const ferry = prop((m) => {
   const paint = M.paint(0x1f4040, { rough: 0.4, wear: 0.5 });
   const cream = M.paint(0xb5a684, { rough: 0.45, wear: 0.5 });
   const red = M.gloss(0x5e1c16, { rough: 0.35 });
-  hull(m, 9.4, 3.2, 1, paint, red, 0.55);
-  m.box(8.4, 0.08, 2.4, PALE, { at: [-0.1, 0.72, 0], bevel: 0 });
+  hull(m, 9.4, 3.2, 1, 0.8, paint, red, 0.55);
   m.box(4.4, 0.7, 1.9, cream, { at: [-0.5, 0.8, 0], bevel: 0.03 });
   for (let i = 0; i < 6; i++) {
     const x = -2.55 + i * 0.82;
