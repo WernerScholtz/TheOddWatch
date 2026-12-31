@@ -6,6 +6,7 @@ import type { AlienEntity } from '../combatTypes';
 import type { MissionMark } from '../missions/types';
 import type { MissionOffer } from '../missions/mission';
 import { sectorGridToWorld } from '../sectors';
+import { Boats } from '../../world/boats';
 import { createSoftBeamMaterial } from '../../graphics/softLight';
 import { type SkyLanterns, createSkyLanterns } from '../../world/skyLanterns';
 import { bridgeFilm, dawnFilm, floodFilm, headFilm, lanternFilm } from './films';
@@ -94,8 +95,8 @@ export class Siege {
   private readonly heard = new THREE.Vector3(1e6, 0, 0);
   private readonly doors: Array<{ gate: TownGate; leaves: THREE.Object3D[]; base: THREE.Quaternion[]; open: number; want: number }> = [];
   private readonly spans: Array<{ o: THREE.Object3D; at: THREE.Vector3; turn: THREE.Quaternion; v: THREE.Vector3; spin: THREE.Vector3; falls: number }> = [];
-  /** Boats: they ride on the lake, wherever it stands */
-  private readonly fleet: Array<{ o: THREE.Object3D; x: number; z: number; yaw: number; phase: number }> = [];
+  /** They ride on the lake, wherever it stands */
+  readonly boats: Boats;
   /** What happens in the scene that runs, by its second */
   private beats: Array<[number, () => void]> = [];
   private level: { from: number; to: number; t: number; seconds: number } | null = null;
@@ -127,11 +128,9 @@ export class Siege {
       if (!o) break;
       this.spans.push({ o, at: o.position.clone(), turn: o.quaternion.clone(), v: new THREE.Vector3(), spin: new THREE.Vector3(), falls: -1 });
     }
-    for (let i = 0; ; i++) {
-      const o = puppets.get(`float_${i}`);
-      if (!o) break;
-      this.fleet.push({ o, x: o.position.x, z: o.position.z, yaw: o.rotation.y, phase: i * 2.1 });
-    }
+    const afloat: THREE.Object3D[] = [];
+    for (let o; (o = puppets.get(`float_${afloat.length}`)); ) afloat.push(o);
+    this.boats = new Boats(afloat);
     this.mid = this.at(this.def.acts[this.def.acts.length - 1].heart);
     this.heron = new Heron(host, { mid: this.mid, head: this.at(this.def.heron.head) });
   }
@@ -180,6 +179,8 @@ export class Siege {
     this.act = act;
     const { plan } = this;
     this.host.lay(act, this.shut());
+    // Where one was pushed to may be dry land now
+    this.boats.reset();
     // Only when somebody jumps from one act to another: the way up by foot ends where there is ground
     if (!fresh && !this.host.terrain.isWalkable(this.host.player.x, this.host.player.z)) this.host.rescue(...this.at(plan.start));
     const [x, z] = this.at(plan.heart);
@@ -281,29 +282,12 @@ export class Siege {
     this.heron.update(dt);
     if (this.act < 3 && this.phase === 'hold') this.heron.yawn(dt, this.deep);
     this.show(dt);
-    this.float();
+    const { lake, surfaces } = this.host.dungeon;
+    if (lake) this.boats.update(dt, lake, this.host.terrain, surfaces);
     if (this.phase === 'hold') return (this.doomed || this.final) && this.running ? 'busy' : 'free';
     return this.phase === 'done' ? 'won' : 'busy';
   }
 
-  private readonly lean = new THREE.Vector2();
-
-  /** The boats: they lie on the waves, and drift about more when the lake is restless */
-  private float(): void {
-    const { lake } = this.host.dungeon;
-    if (!lake) return;
-    const k = 1 + lake.unrest * 3;
-    for (const b of this.fleet) {
-      const t = this.clock * (0.7 + 0.5 * lake.unrest) + b.phase;
-      const x = b.x + Math.sin(t * 0.31) * 0.5 * k;
-      const z = b.z + Math.cos(t * 0.27) * 0.5 * k;
-      const yaw = b.yaw + Math.sin(t * 0.19) * 0.14;
-      b.o.position.set(x, lake.heightAt(x, z, this.lean) + Math.sin(t) * 0.02 * k, z);
-      // They are longer than the short waves, and do not follow every one of them
-      const { x: east, y: south } = this.lean.clampLength(0, 0.3);
-      b.o.rotation.set(Math.sin(t * 0.9) * 0.012 * k - south * 0.6, yaw, Math.cos(t * 0.7) * 0.015 * k + (east * Math.cos(yaw) - south * Math.sin(yaw)) * 0.6);
-    }
-  }
 
   private enter(phase: Phase): void {
     this.phase = phase;

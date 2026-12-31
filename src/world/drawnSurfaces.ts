@@ -14,6 +14,8 @@ export interface SurfaceTouch {
   color: THREE.Color;
   /** Found among the triangles; false where only the deck or the hull is known to be there */
   drawn?: boolean;
+  /** It moves about: no mark is left on it, it would be left hanging in the air */
+  moving?: boolean;
 }
 
 const STUFF: Record<(typeof DETAIL_KINDS)[number], Stuff> = {

@@ -2115,6 +2115,7 @@ export class XenocryptEngine {
     this.sectorDungeon!.forgetHarm();
     this.cleanupSwarm.setHatches(this.dungeon.droneHatches, this.flightSpace);
     this.pathfinder.forgetFights();
+    this.siege?.boats.reset();
   }
 
   private siege: Siege | null = null;
@@ -8147,6 +8148,12 @@ export class XenocryptEngine {
       };
     }
 
+    const afloat = this.siege?.boats.hit(origin, dir, best ? (best as SurfaceHit).distance : maxDist);
+    if (afloat) {
+      const { touch, boat } = afloat;
+      best = { point: touch.point, normal: touch.normal, distance: touch.distance, kind: 'wall', touch, boat };
+    }
+
     if (this.dungeon.raftersGroup.visible && dir.y > 0.001) {
       const ceilHits = this.raycaster.intersectObjects(this.dungeon.ceilingSurfaces, false);
       if (ceilHits.length > 0) considerCeiling(ceilHits[0]);
@@ -8274,6 +8281,7 @@ export class XenocryptEngine {
     this.loose?.shot(muzzle, dir, maxLen, 24 * dt, true);
     this.pokeBalloons(muzzle, dir, maxLen, 9 * dt);
     this.hitAcidPodsRay(muzzle, dir, maxLen);
+    if (surfaceHit?.boat !== undefined) this.siege?.boats.push(surfaceHit.boat, surfaceHit.point, dir, 5 * dt, this.sectorDungeon?.lake);
 
     if (surfaceHit) {
       const touch = this.seen(surfaceHit, dir);
@@ -11671,6 +11679,7 @@ export class XenocryptEngine {
         if (wet) this.liquidSplash.blast(wet, x, level, z, radius, Math.max(0, y - level));
         const at = new THREE.Vector3(x, y, z);
         for (const b of (this.dungeon as SectorDungeonVisuals).balloons ?? []) if (b.blast(at, radius * 2.5, 6) > 1) this.sound.playBalloon(at);
+        this.siege?.boats.blast(x, y, z, radius, this.sectorDungeon?.lake);
         this.blastAcidPods(x, y, z, radius * 1.35);
         this.life?.startle(x, y, z, 16);
         this.splatterScenery(x, y, z, radius);
@@ -12330,6 +12339,7 @@ export class XenocryptEngine {
                     scale: p.weaponId === 'cryo' ? 2.2 : 1.5,
                     skipRing: true,
                     lightSparks: true,
+                    touch: floorCheck.boat === undefined ? undefined : floorCheck.touch,
                   });
                 }
               }
@@ -12406,11 +12416,14 @@ export class XenocryptEngine {
         remove = true;
         p.pos.copy(surfaceHit.point);
         p.mesh.position.copy(surfaceHit.point);
+        if (surfaceHit.boat !== undefined && !p.isFlame) {
+          this.siege?.boats.push(surfaceHit.boat, surfaceHit.point, stepDir, THREE.MathUtils.clamp(p.damage * 0.02, 0.4, 6), this.sectorDungeon?.lake);
+        }
 
         if (p.weaponId === 'singularity' && p.aoeRadius) {
           const vortexPos = surfaceHit.point.clone().addScaledVector(surfaceHit.normal, 0.95);
           this.spawnVortex(vortexPos, p.aoeRadius, p.pullStrength ?? 12, p.damage);
-          this.spawnSurfaceImpact('singularity', surfaceHit.point, surfaceHit.normal, hex, { scale: 1.9 });
+          this.spawnSurfaceImpact('singularity', surfaceHit.point, surfaceHit.normal, hex, { scale: 1.9, touch: surfaceHit.boat === undefined ? undefined : surfaceHit.touch });
         } else if (p.aoeRadius) {
           if (p.weaponId === 'cryo') this.sound.playCryoDetonate(surfaceHit.point);
           const touch = this.seen(surfaceHit, stepDir);
@@ -12559,6 +12572,7 @@ export class XenocryptEngine {
           this.spawnSurfaceImpact('singularity', floorMark.point, floorMark.normal, '#c975ff', {
             scale: 2.8,
             skipRing: true,
+            touch: floorMark.boat === undefined ? undefined : floorMark.touch,
           });
         }
         this.recoilShake = 0.95;
@@ -13055,7 +13069,9 @@ export class XenocryptEngine {
     colorHex: string,
     opts?: { scale?: number; tangentDir?: THREE.Vector3; skipRing?: boolean; lightSparks?: boolean; touch?: SurfaceTouch; /** 1 = a pistol bullet */ force?: number }
   ): void {
-    const wet = normal.y > 0.9 ? this.liquidAt(point) : null;
+    // The floor of a boat lies about as high as the water, and is not it
+    const moving = opts?.touch?.moving;
+    const wet = normal.y > 0.9 && !moving ? this.liquidAt(point) : null;
     if (wet) return this.shootLiquid(wet, kind, point, opts?.tangentDir ?? null, opts?.force ?? 1, opts?.scale ?? 1);
     const s = opts?.scale ?? 1.0;
     const sparkMult = opts?.lightSparks ? 0.55 : 1.0;
@@ -13068,6 +13084,11 @@ export class XenocryptEngine {
       if (touch.stuff === 'leaf') return;
     }
 
+    // No scorch or frost is left hanging where a boat was
+    const mark: XenocryptEngine['spawnSurfaceMark'] = (...what) => {
+      if (!moving) this.spawnSurfaceMark(...what);
+    };
+
     switch (kind) {
       // What a bullet does is up to what it hits, see above
       case 'bullet':
@@ -13079,7 +13100,7 @@ export class XenocryptEngine {
         }
         this.spawnDirectionalBurst(point, normal, Math.ceil(9 * sparkMult), colorHex, 8.2, 0.95, 11, 0.28);
         this.spawnPuff(point, normal, 1, colorHex, 0.3, 1.05, 1.6, 0.36, 0.44, 0.9, true);
-        this.spawnSurfaceMark(point, normal, this.tex.scorchBurn, '#ffffff', 1.05 * s, 20, {
+        mark(point, normal, this.tex.scorchBurn, '#ffffff', 1.05 * s, 20, {
           opacity: 0.82,
           glowMap: this.tex.plasmaSplash,
           glowHex: colorHex,
@@ -13099,7 +13120,7 @@ export class XenocryptEngine {
         this.spawnDirectionalBurst(point, normal, Math.ceil(3 * sparkMult), '#fff0b8', 5.8, 0.55, 8, 0.16);
         this.spawnPuff(point, normal, 1, '#ff6438', 0.26, 0.92, 1.5, 0.42, 0.46, 2.2, true);
         this.spawnPuff(point, normal, 1, '#261e1a', 0.3, 1.25, 0.9, 0.68, 0.42, 2.0, false);
-        this.spawnSurfaceMark(point, normal, this.tex.scorchBurn, '#ffffff', 0.98 * s, 24, {
+        mark(point, normal, this.tex.scorchBurn, '#ffffff', 0.98 * s, 24, {
           opacity: 0.92,
           glowMap: this.tex.emberGlow,
           glowHex: '#ffcf66',
@@ -13117,7 +13138,7 @@ export class XenocryptEngine {
         }
         this.spawnDirectionalBurst(point, normal, Math.ceil(12 * sparkMult), '#b8f8ff', 8.0, 1.05, 12, 0.38);
         this.spawnPuff(point, normal, 3, '#c8f5ff', 0.45, 2.1, 2.4, 0.72, 0.42, 0.45);
-        this.spawnSurfaceMark(point, normal, this.tex.frostRime, '#d6f8ff', 1.45 * s, 20, {
+        mark(point, normal, this.tex.frostRime, '#d6f8ff', 1.45 * s, 20, {
           opacity: 0.88,
           glowMap: this.tex.frostRime,
           glowHex: '#7ef0ff',
@@ -13134,7 +13155,7 @@ export class XenocryptEngine {
         }
         this.spawnDirectionalBurst(point, normal, Math.ceil(14 * sparkMult), '#c975ff', 9.0, 1.15, 6, 0.42);
         this.spawnPuff(point, normal, 2, '#9a46e8', 0.42, 1.85, 2.0, 0.58, 0.5, 0.7, true);
-        this.spawnSurfaceMark(point, normal, this.tex.voidCrater, '#ffffff', 1.55 * s, 26, {
+        mark(point, normal, this.tex.voidCrater, '#ffffff', 1.55 * s, 26, {
           opacity: 0.92,
           glowMap: this.tex.plasmaSplash,
           glowHex: '#df9eff',
@@ -13153,7 +13174,7 @@ export class XenocryptEngine {
         this.spawnDirectionalBurst(point, normal, Math.ceil(6 * sparkMult), '#ff9c38', 6.8, 1.1, 6, 0.32);
         this.spawnPuff(point, normal, 2, '#ff7824', 0.42, 1.45, 2.1, 0.52, 0.62, 2.6, true);
         this.spawnPuff(point, normal, 1, '#261a14', 0.4, 1.75, 1.2, 0.85, 0.46, 2.4, false);
-        this.spawnSurfaceMark(point, normal, this.tex.scorchBurn, '#ffffff', 1.35 * s, 22, {
+        mark(point, normal, this.tex.scorchBurn, '#ffffff', 1.35 * s, 22, {
           opacity: 0.86,
           glowMap: this.tex.emberGlow,
           glowHex: '#ffbe44',
@@ -13169,7 +13190,7 @@ export class XenocryptEngine {
         this.spawnDirectionalBurst(point, normal, Math.ceil(14 * sparkMult), '#fff0c8', 11.5, 0.95, 18, 0.24);
         this.spawnDirectionalBurst(point, normal, 5, '#9ed8ff', 9.0, 0.8, 14, 0.2);
         this.spawnPuff(point, normal, 1, '#b8c4d0', 0.28, 0.95, 1.8, 0.38, 0.34, 0.5);
-        this.spawnSurfaceMark(point, normal, this.tex.slashMark, '#ffffff', 1.35 * s, 22, {
+        mark(point, normal, this.tex.slashMark, '#ffffff', 1.35 * s, 22, {
           opacity: 0.94,
           tangentDir: opts?.tangentDir,
           stretchX: 1.55,
@@ -13188,7 +13209,7 @@ export class XenocryptEngine {
         }
         this.spawnDirectionalBurst(point, normal, Math.ceil(16 * sparkMult), colorHex, 12.0, 0.9, 14, 0.32);
         this.spawnPuff(point, normal, 2, colorHex, 0.38, 1.5, 2.2, 0.44, 0.46, 1.2, true);
-        this.spawnSurfaceMark(point, normal, this.tex.scorchBurn, '#ffffff', 1.65 * s, 26, {
+        mark(point, normal, this.tex.scorchBurn, '#ffffff', 1.65 * s, 26, {
           opacity: 0.95,
           glowMap: this.tex.emberGlow,
           glowHex: '#ffdaf0',
@@ -13202,7 +13223,7 @@ export class XenocryptEngine {
       }
       case 'arc': {
         this.spawnDirectionalBurst(point, normal, Math.ceil(8 * sparkMult), '#8ef2ff', 8.8, 1.1, 8, 0.22);
-        this.spawnSurfaceMark(point, normal, this.tex.voidCrater, '#78e6ff', 0.9 * s, 14, {
+        mark(point, normal, this.tex.voidCrater, '#78e6ff', 0.9 * s, 14, {
           opacity: 0.52,
           glowMap: this.tex.plasmaSplash,
           glowHex: '#8ef6ff',
@@ -13219,7 +13240,7 @@ export class XenocryptEngine {
         this.spawnPuff(point, normal, 2, colorHex, 0.22, 0.72, 0.9, 0.36, 0.32, 1.1, false);
         // Only leave a flat wall/ceiling decal when not covered by a live 3D floor goo pool
         if (!this.isDeckPoint(point, normal)) {
-          this.spawnSurfaceMark(point, normal, this.tex.acidSplash, colorHex, 1.35 * s, 14, {
+          mark(point, normal, this.tex.acidSplash, colorHex, 1.35 * s, 14, {
             opacity: 0.78,
           });
         }
@@ -13228,7 +13249,7 @@ export class XenocryptEngine {
       case 'crush': {
         this.spawnDirectionalBurst(point, normal, 18, '#ffd27a', 10.5, 1.15, 18, 0.42);
         this.spawnPuff(point, normal, 4, '#9a8e7a', 0.65, 2.5, 3.0, 0.65, 0.48, 0.9);
-        this.spawnSurfaceMark(point, normal, this.tex.scorchBurn, '#dcd0bc', 2.1 * s, 24, {
+        mark(point, normal, this.tex.scorchBurn, '#dcd0bc', 2.1 * s, 24, {
           opacity: 0.86,
           glowMap: this.tex.bulletMark,
           glowHex: '#ffb84d',

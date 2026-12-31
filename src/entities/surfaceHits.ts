@@ -138,7 +138,7 @@ export class SurfaceHits {
       this.host.sparks(t.point, t.normal, Math.ceil(r.sparks * Math.min(1.4, force)), t.stuff === 'metal' ? hot : '#ffd9a0', 8.5);
     }
     if (r.puff) this.host.puff(t.point, t.normal, `#${col.copy(t.color).lerp(PALE, 0.25).getHexString()}`, r.puff);
-    if (r.mark && !bare) this.mark(t, r, force);
+    if (r.mark && !bare && !t.moving) this.mark(t, r, force);
     const n = Math.round(r.bits * force);
     for (let i = 0; i < n; i++) this.throwBit(t, r);
     this.bitsMesh.instanceColor!.needsUpdate = true;

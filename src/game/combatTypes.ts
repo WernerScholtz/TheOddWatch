@@ -333,6 +333,8 @@ export interface SurfaceHit {
   kind: 'wall' | 'ceiling' | 'floor';
   /** What was hit, when it had to be looked up to know that anything was */
   touch?: SurfaceTouch;
+  /** Which boat on the lake it struck */
+  boat?: number;
 }
 
 export type ImpactKind =
