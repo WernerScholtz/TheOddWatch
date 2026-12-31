@@ -1,4 +1,4 @@
-import type { AlienSpeciesId, RadioMessage, SectorId, TowerType, WeaponId, WingId } from '../types';
+import type { AlienSpeciesId, RadioMessage, SectorId, TowerType, WingId } from '../types';
 
 import { CREW_LINES, type RadioLine } from './characters/lines';
 import { FILM_TALK } from './filmTalk';
@@ -48,25 +48,7 @@ export function getStoryActForWave(wave: number, cryoUnlocked: boolean): StoryAc
   return STORY_ACTS[0];
 }
 
-export function getStoryUnlockedWeaponsForWave(wave: number): WeaponId[] {
-  const unlocked: WeaponId[] = ['pistol'];
-  if (wave >= 2) unlocked.push('shotgun');
-  if (wave >= 3) unlocked.push('plasma');
-  if (wave >= 4) unlocked.push('laser');
-  if (wave >= 5) unlocked.push('cryo', 'singularity');
-  return unlocked;
-}
-
 export const STARTING_TOWERS: TowerType[] = ['barricade', 'sentry', 'spikes'];
-
-export function getStoryUnlockedTowersForWave(wave: number): TowerType[] {
-  const unlocked: TowerType[] = [...STARTING_TOWERS];
-  if (wave >= 2) unlocked.push('mag_plate', 'cryo', 'wall_blades', 'tar');
-  if (wave >= 3) unlocked.push('arc', 'wall_flame', 'mine');
-  if (wave >= 4) unlocked.push('ceil_laser', 'wall_ram');
-  if (wave >= 5) unlocked.push('rail', 'ceil_crusher');
-  return unlocked;
-}
 
 /** Radio talk by beat. Time on air follows the length of the line. */
 const LINES: Record<string, RadioLine[]> = {
@@ -79,6 +61,17 @@ const LINES: Record<string, RadioLine[]> = {
   sector_airlock_intro: [
     ['solaris', 'They are coming in by the freight doors, straight for the core. You have sentries, spikes and a very good mop.'],
     ['patch', 'Sentries first. Then spikes where they have to walk. Then, if anyone is left, the mop.', 'build'],
+  ],
+  // `gear_<sector>_<waves held>`: about what is found there (`gear.ts`), said once in a run
+  gear_airlock_1: [
+    ['solaris', 'Dock rule fourteen says no jumping on the freight. I have just crossed it out.'],
+    ['patch', 'I have two hundred years of jumps saved up.', 'happy'],
+    ['solaris', 'Then take them two at a time.'],
+  ],
+  gear_airlock_2: [
+    ['solaris', 'There is a drum of hull sealant behind the crates. It was meant to set within the hour. That was in year one.'],
+    ['patch', 'I stepped in it in year three. It was a good boot.', 'idle'],
+    ['solaris', 'Then pour it where they have to walk.'],
   ],
   sector_airlock_w3: [
     ['solaris', 'Odd. They walked straight past the food stores, the reactor and two unlocked escape pods.'],
@@ -103,6 +96,20 @@ const LINES: Record<string, RadioLine[]> = {
     ['solaris', 'The smelter. Something down here spits acid over your barricades, so shoot the ones that stand still.'],
     ['patch', 'Lava on the left, acid on the right, and a wet floor sign in the middle. We are compliant.', 'combat'],
   ],
+  gear_smelter_0: [
+    ['solaris', 'Take the cutting torch off the rack, and a burner from under the ladles for the wall. The night shift will not need them.'],
+    ['patch', 'I will leave them a note.', 'build'],
+  ],
+  gear_smelter_1: [
+    ['solaris', 'There are plates in the floor here that used to throw pig iron up to the ladles. They still work.'],
+    ['patch', 'And if somebody is standing on one?', 'idle'],
+    ['solaris', 'Then it throws somebody. There is a great deal of lava, Patch. It is hard to miss.'],
+  ],
+  gear_smelter_2: [
+    ['solaris', 'When a furnace would not open, they blew the plug out with a small charge. There is half a crate left.'],
+    ['patch', 'How small is small?', 'idle'],
+    ['solaris', 'Stand further back than that.'],
+  ],
   sector_smelter_w2: [['solaris', 'A launch plate next to the slag does most of your work for you. I am only saying.']],
   sector_smelter_w3: [
     ['solaris', 'I turned the lullaby down for one minute. Every alien on the ship stopped walking.'],
@@ -114,6 +121,16 @@ const LINES: Record<string, RadioLine[]> = {
   sector_hydroponics_intro: [
     ['solaris', 'Hydroponics. The Mind-Squids float, so floor traps will not touch them. Use the ceiling.'],
     ['patch', 'I watered those palms this morning. Nobody bleeds on the palms.', 'combat'],
+  ],
+  gear_hydroponics_0: [
+    ['solaris', 'Bashir had two sun lamps for the seedlings. One of them fits the ceiling. The other one fits you.'],
+    ['patch', 'Which setting do I use?', 'build'],
+    ['solaris', 'The one that says desert.'],
+  ],
+  gear_hydroponics_2: [
+    ['solaris', 'There are electric hedge trimmers in the garden shed. Bashir took the guards off in year six.'],
+    ['patch', 'I have done those hedges with scissors for two hundred years, Solaris.', 'hit'],
+    ['solaris', 'And beautifully. Now hang the trimmers on a wall.'],
   ],
   sector_hydroponics_w3: [
     ['solaris', 'Found it. The lullaby matches a signal from under our own keel. From a deck that is not on my plans.'],
@@ -127,6 +144,16 @@ const LINES: Record<string, RadioLine[]> = {
     ['solaris', 'Crew commons. Juggernauts this time. Small arms only annoy them. Aim for the vents on their backs.'],
     ['patch', 'The tram sign still says on time. I intend to keep it honest.', 'combat'],
   ],
+  gear_commons_0: [
+    ['solaris', 'The laundry press does sixty-four shirts in one go. I have had it hung from the ceiling.'],
+    ['patch', 'They will come out very flat.', 'idle'],
+    ['solaris', 'That is the idea, Patch.'],
+  ],
+  gear_commons_1: [
+    ['solaris', 'The tram line still carries four thousand volts, and the tram is not using them.'],
+    ['patch', 'The tram is on time.', 'idle'],
+    ['solaris', 'It can be on time without them. Put the current where they walk.'],
+  ],
   sector_commons_w3: [
     ['patch', 'Solaris, when does the crew wake up?', 'idle'],
     ['solaris', 'When we arrive. Earth has not answered in eleven years, Patch. We may be all that is left.'],
@@ -137,6 +164,11 @@ const LINES: Record<string, RadioLine[]> = {
   sector_bridge_intro: [
     ['solaris', 'The bridge. Long lines of sight, thin glass, nowhere to hide. Rail obelisks were made for this room.'],
     ['patch', 'There is a squid stuck to the captain\'s window. It is waving. I am not waving back.', 'hit'],
+  ],
+  gear_bridge_1: [
+    ['solaris', 'The blast bulkhead up here is slammed shut by a ram. There is a spare one in the wall.'],
+    ['patch', 'What does a ram do without a bulkhead?', 'idle'],
+    ['solaris', 'The same thing, to whoever is standing there.'],
   ],
   sector_bridge_w3: [
     ['solaris', 'I have the captain\'s log. The company loaded an egg under the keel before launch. Project Xenocrypt.'],
@@ -185,7 +217,7 @@ const LINES: Record<string, RadioLine[]> = {
   prop_cargo_drop: [['solaris', 'Freight released. I will log it as delivered.']],
   prop_cryo_valve: [['patch', 'Coolant line open. Anyone without a jumper is in trouble.', 'build']],
   prop_holo_decoy: [['solaris', 'I am broadcasting free coffee. It works on everybody.']],
-  prop_blast_shutter: [['patch', 'Gate shut. This way please, past the sawblades.', 'combat']],
+  prop_blast_shutter: [['patch', 'Gate shut. This way please, past the sentries.', 'combat']],
   prop_repair_terminal: [['patch', 'Fresh parts for me, fresh power for the guns.', 'happy']],
   sentry_dry: [['solaris', 'A sentry ran dry. It reloads itself in a few seconds, or you can walk over and slap a magazine in.']],
   patch_down: [

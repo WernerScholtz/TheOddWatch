@@ -181,6 +181,29 @@ In the game now, year 212, Patch can finish the list (`src/game/mending.ts`). Ea
 | islands | Home | The stretch nobody painted has its hills, and a family of plywood stands on them |
 | hill | The party | The second one ever, by the lake, with every lantern on the hill alight. Two people, a robot, a hunter and a cake |
 
+## What the defenses used to be
+
+Nothing is handed out. Every gun and every defense was something else on the ship, and is found where that thing was, on
+a map where it is of use (`src/game/gear.ts`; what is said about it is `gear_<sector>_<waves held>` in `story.ts`):
+
+| Where | When | What | What it was |
+| --- | --- | --- | --- |
+| Cargo Airlock | On arrival | Pistol, barricade, sentry, spikes | The kit of the dock: spare hull plate, dock security, freight clamps |
+| | Wave 1 held | Double jump | Dock rule fourteen, no jumping on the freight, crossed out |
+| | Wave 2 held | Sealant Slick | Hull sealant that never set |
+| Cryo Med-Bay | On arrival | Shotgun, Cryo Vent | The crash locker, and a spare outlet of the pod cooling |
+| | A coolant line is burst | Frost Cannon | Charged from that line. Whoever leaves it alone gets it when the med-bay is held |
+| Magma Smelter | On arrival | Plasma Rifle, Incinerator | The night shift's cutting torch, and a burner from under a ladle |
+| | Wave 1 held | Mag-Launch Plate | Threw pig iron up to the ladles. The first map with a liquid to throw somebody into |
+| | Wave 2 held | Breaching Charge | Opened furnaces that would not open |
+| Hydroponics | On arrival | Tri-Beam Laser, Beam Gimbal | Bashir's two sun lamps |
+| | Wave 2 held | Sawblade Ripper | Hedge trimmers without the guards |
+| Crew Commons | On arrival | Hydraulic Crusher | The laundry press |
+| | Wave 1 held | Arc Pylon | The current of the tram line |
+| Command Bridge | On arrival | Rail Obelisk | For rocks in the way of the ship |
+| | Wave 1 held | Bulkhead Ram | A spare ram of the blast bulkhead |
+| Any, at the latest the Vault | The first Matriarch | Nova Launcher | Behind glass, for Matriarchs only |
+
 ## The coil, second visit
 
 - The walls were full of sleepers, but the air over the walk was empty and nothing said that they are people. Now you can see what they dream. Everything new is in `src/world/props/dreams.ts` (`--bench dreams`), placed by `dreams` in `src/world/dressing/nautilus.ts`.

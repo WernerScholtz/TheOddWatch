@@ -61,6 +61,7 @@ import {
   type SectorDef,
 } from './sectors';
 import { MAPS, MAP_MAP, mainMap, mapsOf, placeName } from './maps';
+import { type Find, type FoundHere, GUNS, TRAPS, gearOf, haul, nothingFound, readyIn, whereabouts } from './gear';
 import { titleMap, titleShot } from './titleViews';
 import { actionCap, padInHand } from './pad/caps';
 import { PadControl, type PadHost, type PadTarget } from './pad/control';
@@ -641,6 +642,8 @@ export class XenocryptEngine {
   private unlockedTowers = new Set<TowerType>(STARTING_TOWERS);
   private newlyUnlockedTowers = new Set<TowerType>();
   private newlyUnlockedTowersTimer = 0;
+  /** Since the last deployment. The guns among it are carried on this map on top of the loadout */
+  private found: FoundHere = nothingFound();
   private fireCooldown = 0;
   private recoilShake = 0;
   /** What the breaches last showed; empty makes the next `refreshGates` set them afresh */
@@ -1620,6 +1623,7 @@ export class XenocryptEngine {
       lockedLoadout: [...this.lockedLoadout],
       unlockedWeapons: Array.from(this.unlockedWeapons),
       unlockedTowers: Array.from(this.unlockedTowers),
+      found: resetCompleted ? nothingFound() : { guns: [...this.found.guns], traps: [...this.found.traps], after: [...this.found.after] },
       upgradeRanks: { ...this.upgrades.ranks },
       mended: mendedMaps(),
       savedTowers,
@@ -1673,6 +1677,9 @@ export class XenocryptEngine {
     this.unlockedWeapons = new Set<WeaponId>(data.unlockedWeapons.length > 0 ? data.unlockedWeapons : ['pistol']);
     this.unlockedWeapons.add('pistol');
     this.unlockedTowers = new Set<TowerType>(data.unlockedTowers.length > 0 ? data.unlockedTowers : STARTING_TOWERS);
+    this.found = { ...nothingFound(), ...data.found };
+    // Saves from when things lay elsewhere: whoever has held a sector, or part of it, has what is found there by then
+    this.pickUp((f) => this.clearedSectors.has(f.sector) || (f.sector === data.activeSectorId && typeof f.when === 'number' && f.when < data.activeSectorWave), false);
     this.putOnShift(isCharacter(data.character) ? data.character : 'patch', data.activeWeapon);
     if (data.preferredLoadout) {
       this.preferredLoadout = this.normalizeLoadout(data.preferredLoadout, true);
@@ -1995,9 +2002,11 @@ export class XenocryptEngine {
     this.turretOverchargeTimer = 0;
 
     if (unlockGear) {
+      this.found = nothingFound();
       if (nextSector.index >= 1) this.unlockDoubleJump({ silent: true });
-      for (const wId of nextSector.unlocksWeaponsOnEnter) this.unlockWeapon(wId, { silent: true });
-      for (const tType of nextSector.unlocksTowersOnEnter) this.unlockTower(tType, { silent: true });
+      // For the last stand, and off the ship, everything there is comes along
+      if (nextSector.isFinale || nextSector.mission) this.pickUp(() => true, false);
+      else this.pickUp(readyIn(nextSector.id));
     }
 
     if (restoreTowers) {
@@ -2445,8 +2454,7 @@ export class XenocryptEngine {
         deckH: s.deckH,
         connections: s.connections,
         enemyPreview: s.enemyPreview,
-        unlocksWeapons: s.unlocksWeaponsOnEnter,
-        unlocksTowers: s.unlocksTowersOnEnter,
+        ...gearOf(s.id),
         propLabels: s.props.map((p) => p.label),
         hasSpaceWindows: s.hasSpaceWindows,
         hasHullAliens: s.hasHullAliens,
@@ -4450,7 +4458,6 @@ export class XenocryptEngine {
       bannerColor
     );
     if (this.siege) {
-      if (def.entries.some((e) => e.species === 'matriarch')) this.unlockWeapon('singularity', { silent: true });
       this.radio.say(`map_${this.activeSector.mapId}_w${this.activeSectorWave}`);
     } else if (this.activeSector.id === 'atrium' && def.number === sectorWaves.length) {
       this.radio.say('sector_atrium_finale_wave7', 'story');
@@ -4458,7 +4465,7 @@ export class XenocryptEngine {
       this.radio.say(`${this.shift.who}_${this.activeSector.id}_s${this.activeSectorWave}`, 'story');
     } else {
       if (def.entries.some((e) => e.species === 'matriarch')) {
-        this.unlockWeapon('singularity', { silent: true });
+        if (this.pickUp((f) => f.when === 'matriarch').length > 0) this.sound.playUpgrade();
         this.radio.say('boss_spawn', 'urgent');
       }
       this.radio.say(`map_${this.activeSector.mapId}_w${this.activeSectorWave}`);
@@ -4552,7 +4559,7 @@ export class XenocryptEngine {
     this.wavePrepDuration = 0;
     this.lastPrepBeepSec = 0;
     this.sendThroughGates(['matriarch', 'squid', 'squid']);
-    const unlockedNova = this.unlockWeapon('singularity', { silent: true });
+    const unlockedNova = this.pickUp((f) => f.when === 'matriarch').length > 0;
     this.sound.playWaveHorn();
     this.showBanner(
       unlockedNova
@@ -4630,21 +4637,13 @@ export class XenocryptEngine {
     );
     if (!silent) {
       if (unlocked) {
-        const unlockedShotgun = this.unlockWeapon('shotgun', { silent: true });
-        const unlockedCryoVent = this.unlockTower('cryo', { silent: true });
-        const unlockedWallBlades = this.unlockTower('wall_blades', { silent: true });
+        const news = this.pickUp(readyIn('cryo'), false);
         this.sound.playBulkheadUnlock();
         this.sound.playPatchChirp('alert');
         this.playerRig.triggerHappyBounce?.();
         this.patchHappyTimer = 1.6;
-        const unlockedGear: string[] = [];
-        if (unlockedShotgun) unlockedGear.push('SHOTGUN');
-        if (unlockedCryoVent) unlockedGear.push('CRYO VENT');
-        if (unlockedWallBlades) unlockedGear.push('WALL BLADES');
         this.showBanner(
-          unlockedGear.length > 0
-            ? `Med-bay open. New: ${unlockedGear.join(', ')}`
-            : 'Med-bay open',
+          news.length > 0 ? `Med-bay open. New: ${news.join(', ')}` : 'Med-bay open',
           '#66f0ff'
         );
         this.radio.say('cryo_unlock');
@@ -4687,14 +4686,14 @@ export class XenocryptEngine {
       this.cryoValveTimer = prop.activeDuration;
       this.cryoValveCenter.set(tx, ty, tz);
       this.cryoValveRadius = prop.effectRadius;
-      const unlockedCryo = this.unlockWeapon('cryo', { silent: true });
+      const unlockedCryo = this.pickUp((f) => f.when === 'coolant').length > 0;
       this.sound.playCryoBurst();
       this.sound.playPatchChirp(unlockedCryo ? 'happy' : 'curious');
       if (unlockedCryo) {
         this.sound.playUpgrade();
         this.playerRig.triggerHappyBounce?.();
         this.patchHappyTimer = 1.6;
-        this.showBanner('Coolant burst. Frost cannon unlocked', '#66f0ff');
+        this.showBanner('Coolant burst. Frost cannon charged', '#66f0ff');
         this.radio.say('unlock_cryo_cannon');
       } else {
         this.showBanner('Coolant burst', '#66f0ff');
@@ -5235,11 +5234,14 @@ export class XenocryptEngine {
   }
 
   private isWeaponEquipped(id: WeaponId): boolean {
-    return this.lockedLoadout[0] === id || this.lockedLoadout[1] === id;
+    return this.carried().includes(id);
   }
 
-  private lockedWeaponIds(): WeaponId[] {
-    return this.lockedLoadout[1] ? [this.lockedLoadout[0], this.lockedLoadout[1]] : [this.lockedLoadout[0]];
+  /** The loadout of this map, and every gun that was found on it since */
+  private carried(): WeaponId[] {
+    const [own, second] = this.lockedLoadout;
+    const all = second ? [own, second] : [own];
+    return [...all, ...this.found.guns.filter((id) => !all.includes(id))];
   }
 
   /** Keeps a [primary, secondary] pair valid: Primary is always the active character's personal weapon, Secondary is an unlocked ship weapon */
@@ -5535,7 +5537,23 @@ export class XenocryptEngine {
     this.lockedLoadout = ['pistol', null];
     this.newlyUnlockedWeapon = null;
     this.newlyUnlockedTimer = 0;
+    this.found = nothingFound();
     this.putOnShift('patch', 'pistol');
+  }
+
+  /**
+   * Hands over whatever `want` says of the things that lie about the ship (`gear.ts`), as far as nobody has it yet.
+   * Returns their names. `here`: found on this map, and not just made up for.
+   */
+  private pickUp(want: (f: Find) => boolean, here = true): string[] {
+    const { guns, traps } = haul(want);
+    const newGuns = guns.filter((id) => this.unlockWeapon(id, { silent: true }));
+    const newTraps = traps.filter((id) => this.unlockTower(id, { silent: true }));
+    if (here) {
+      this.found.guns.push(...newGuns);
+      this.found.traps.push(...newTraps);
+    }
+    return [...newGuns.map((id) => WEAPON_MAP[id].name), ...newTraps.map((id) => TOWER_MAP[id].name)];
   }
 
   private unlockWeapon(id: WeaponId, options?: { silent?: boolean; banner?: boolean }): boolean {
@@ -5630,7 +5648,7 @@ export class XenocryptEngine {
     if (!this.isWeaponUnlocked(id)) {
       const spec = WEAPON_MAP[id];
       this.sound.playError();
-      this.showBanner(`${spec.name} is still locked`, '#ffaa3b');
+      this.showBanner(`${spec.name}. ${whereabouts(GUNS[id])}`, '#ffaa3b');
       this.emitHud();
       return;
     }
@@ -5670,7 +5688,7 @@ export class XenocryptEngine {
     if (type !== null && !this.atHand(type)) {
       const spec = TOWER_MAP[type];
       this.sound.playError();
-      this.showBanner(this.unlockedTowers.has(type) ? `${spec.name} has been switched off to save electricity` : `${spec.name} is still locked`, '#ffaa3b');
+      this.showBanner(this.unlockedTowers.has(type) ? `${spec.name} has been switched off to save electricity` : `${spec.name}. ${whereabouts(TRAPS[type])}`, '#ffaa3b');
       this.emitHud();
       return;
     }
@@ -6254,7 +6272,7 @@ export class XenocryptEngine {
   }
 
   private stepWeapon(step: number): void {
-    const have = this.lockedWeaponIds();
+    const have = this.carried();
     if (have.length <= 1) return;
     const i = Math.max(0, have.indexOf(this.activeWeapon));
     this.selectWeapon(have[(i + step + have.length) % have.length]);
@@ -6466,7 +6484,10 @@ export class XenocryptEngine {
     if (this.mode !== 'play') return;
 
     if (e.code === 'Digit1' || e.code === 'Digit2') {
-      const pick = this.lockedLoadout[e.code === 'Digit1' ? 0 : 1];
+      if (e.repeat) return;
+      const [own, ...others] = this.carried();
+      // Pressed again, 2 goes on to what was found here
+      const pick = e.code === 'Digit1' ? own : others[(others.indexOf(this.activeWeapon) + 1) % others.length];
       if (pick) this.selectWeapon(pick);
       return;
     }
@@ -8689,12 +8710,13 @@ export class XenocryptEngine {
         this.playerRig.triggerHappyBounce?.();
         this.patchHappyTimer = 1.8;
         if (!this.mission) this.cleanupSwarm.deploy();
-        if (this.activeSectorWave === 1 && !this.doubleJumpUnlocked) {
-          this.unlockDoubleJump({ silent: true });
+        const news = this.pickUp((f) => f.sector === sector.id && f.when === this.activeSectorWave);
+        if (this.activeSectorWave === 1 && this.unlockDoubleJump({ silent: true })) news.push('Double jump');
+        if (news.length > 0) {
+          this.found.after.push(this.activeSectorWave);
           this.sound.playUpgrade();
-          this.showBanner(`Wave 1 held. +${bonus} scrap. Double jump unlocked`, '#56f2ff');
+          this.showBanner(`Wave ${this.activeSectorWave} held. +${bonus} scrap. New: ${news.join(', ')}`, '#56f2ff');
         }
-        if (sector.id === 'airlock' && this.activeSectorWave === 2) this.unlockTower('mag_plate', { banner: true });
         this.activeSectorWave++;
         this.wave = this.activeSectorWave;
         this.wavePrepDuration = this.rules.breaks ?? Math.round(XenocryptEngine.BETWEEN_WAVE_PREP_SECONDS * DIFFICULTY_MAP[this.difficulty].prep);
@@ -8757,10 +8779,8 @@ export class XenocryptEngine {
           }
         }
         const nextDef = nextSectorId ? SECTOR_MAP[nextSectorId] : null;
-        const unlockedW = nextDef ? nextDef.unlocksWeaponsOnEnter.filter((w) => !this.unlockedWeapons.has(w)) : [];
-        const unlockedT = nextDef ? nextDef.unlocksTowersOnEnter.filter((t) => !this.unlockedTowers.has(t)) : [];
-        for (const w of unlockedW) this.unlockWeapon(w, { silent: true });
-        for (const t of unlockedT) this.unlockTower(t, { silent: true });
+        // Whatever nobody has picked up on the way, such as the frost cannon when the coolant line was left alone
+        this.pickUp((f) => f.sector === sector.id);
 
         this.lastClearReport = {
           sectorId: sector.id,
@@ -8777,8 +8797,8 @@ export class XenocryptEngine {
           coreHpPct: corePct,
           durationSec: Math.max(1, Math.round(this.elapsed - this.sectorStartElapsed)),
           grade,
-          unlockedWeapons: unlockedW,
-          unlockedTowers: unlockedT,
+          unlockedWeapons: [...this.found.guns],
+          unlockedTowers: [...this.found.traps],
           joined,
           sewn: [...this.sectorSewn],
           debriefSpeaker: SECTOR_DEBRIEF[sector.id][0],
@@ -11979,6 +11999,7 @@ export class XenocryptEngine {
   private briefOnRadio(): void {
     const { id } = this.activeSector;
     this.radio.say(this.activeSector.siege ? `map_${this.activeSector.mapId}_intro` : `sector_${id}_intro`, 'story');
+    if (this.found.guns.length + this.found.traps.length > 0) this.radio.say(`gear_${id}_0`, 'story');
     this.radio.say(`${this.shift.who}_in_${id}`);
   }
 
@@ -11990,6 +12011,7 @@ export class XenocryptEngine {
     if (this.mission || this.order || this.waveActive || this.mapCompleted) return;
     const { id, siege, waves } = this.activeSector;
     const wave = this.activeSectorWave;
+    if (this.found.after.includes(wave - 1)) this.radio.say(`gear_${id}_${wave - 1}`, 'story');
     if (!siege && wave >= 3) this.radio.say(`sector_${id}_w3`, 'story');
     if (wave >= 4) this.radio.say(`${this.shift.who}_talk_${id}`);
     if (siege && wave >= waves.length) this.radio.say('sector_atrium_song', 'story');
@@ -11999,7 +12021,7 @@ export class XenocryptEngine {
   private fetchTalk(): void {
     const { id, mapId } = this.activeSector;
     const { who } = this.shift;
-    const near = (beat: string): boolean => beat.startsWith(`sector_${id}_`) || beat.startsWith(`map_${mapId}_`) || beat.startsWith(`${id}_won`) || beat.startsWith(`${who}_${id}_`) || beat === `${who}_in_${id}` || beat === `${who}_talk_${id}` || beat === `reel_${mapId}` || (this.activeSector.siege !== undefined && beat.startsWith(`${who}_siege_`));
+    const near = (beat: string): boolean => beat.startsWith(`sector_${id}_`) || beat.startsWith(`gear_${id}_`) || beat.startsWith(`map_${mapId}_`) || beat.startsWith(`${id}_won`) || beat.startsWith(`${who}_${id}_`) || beat === `${who}_in_${id}` || beat === `${who}_talk_${id}` || beat === `reel_${mapId}` || (this.activeSector.siege !== undefined && beat.startsWith(`${who}_siege_`));
     this.sound.prepareVoices(Object.entries(STORY_BEATS).flatMap(([beat, lines]) => (near(beat) ? lines : [])), false);
   }
 
@@ -14067,6 +14089,7 @@ export class XenocryptEngine {
       activeWeapon: this.activeWeapon,
       preferredLoadout: [...this.preferredLoadout],
       lockedLoadout: [...this.lockedLoadout],
+      carried: this.carried(),
       unlockedWeapons: this.availableWeapons(),
       newlyUnlockedWeapon: this.newlyUnlockedWeapon,
       unlockedTowers: Array.from(this.unlockedTowers).filter((t) => this.atHand(t)),

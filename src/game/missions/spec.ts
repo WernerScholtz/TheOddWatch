@@ -1,4 +1,4 @@
-import type { AlienSpeciesId, MapId, MissionId, SectorId, TowerType, WeaponId } from '../../types';
+import type { AlienSpeciesId, MapId, MissionId, SectorId } from '../../types';
 import type { SectorPlan } from '../sectorPlans';
 import { SECTOR_TILE_SIZE, type SectorDef, type SectorPalette, finalizeSector, makeWaves } from '../sectors';
 import type { MissionDef, Spot } from './types';
@@ -26,9 +26,6 @@ export interface MissionSpec {
   views?: SectorPlan['views'];
   mission: MissionDef;
 }
-
-const WEAPONS: WeaponId[] = ['pistol', 'shotgun', 'plasma', 'laser', 'cryo', 'singularity'];
-const TOWERS: TowerType[] = ['barricade', 'sentry', 'arc', 'cryo', 'rail', 'spikes', 'wall_blades', 'wall_flame', 'ceil_laser', 'ceil_crusher', 'mag_plate', 'tar', 'mine', 'wall_ram'];
 
 /** Middle of the four tiles round a spot: where the bucket stands to begin with */
 const under = ([c, r]: Spot): Spot[] => [[Math.round(c), Math.round(r)]];
@@ -61,8 +58,6 @@ export function defineMission(s: MissionSpec): SectorDef {
       startingScrapBonus: s.scrap.start,
       clearBonusScrap: s.scrap.clear,
       enemyPreview: s.preview,
-      unlocksWeaponsOnEnter: WEAPONS,
-      unlocksTowersOnEnter: TOWERS,
       palette: s.palette,
       props: [],
       mission: s.mission,

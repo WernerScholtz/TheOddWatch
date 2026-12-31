@@ -6,8 +6,6 @@ import type {
   SectorTheme,
   ShipSectorId,
   TileZone,
-  TowerType,
-  WeaponId,
 } from '../types';
 import type { MissionDef } from './missions/types';
 import type { SiegeDef } from './siege/types';
@@ -140,8 +138,6 @@ export interface SectorDef {
   startingScrapBonus: number;
   clearBonusScrap: number;
   enemyPreview: AlienSpeciesId[];
-  unlocksWeaponsOnEnter: WeaponId[];
-  unlocksTowersOnEnter: TowerType[];
   palette: SectorPalette;
   /** Off the ship: what there is to do instead of holding on; see `missions/` */
   mission?: MissionDef;
@@ -333,8 +329,6 @@ export const SECTORS: SectorDef[] = [
       startingScrapBonus: 0,
       clearBonusScrap: 450,
       enemyPreview: ['drone', 'stalker', 'squid'],
-      unlocksWeaponsOnEnter: ['pistol'],
-      unlocksTowersOnEnter: ['barricade', 'sentry', 'spikes'],
       palette: {
         floorPrimary: 0x8ea08e,
         floorSecondary: 0x7c8e9e,
@@ -466,8 +460,6 @@ export const SECTORS: SectorDef[] = [
       startingScrapBonus: 550,
       clearBonusScrap: 600,
       enemyPreview: ['stalker', 'squid', 'drone', 'spitter'],
-      unlocksWeaponsOnEnter: ['shotgun'],
-      unlocksTowersOnEnter: ['mag_plate', 'cryo', 'wall_blades', 'tar'],
       palette: {
         floorPrimary: 0x9bd6ff,
         floorSecondary: 0x7cb8e0,
@@ -606,8 +598,6 @@ export const SECTORS: SectorDef[] = [
       startingScrapBonus: 650,
       clearBonusScrap: 750,
       enemyPreview: ['spitter', 'juggernaut', 'stalker', 'drone'],
-      unlocksWeaponsOnEnter: ['plasma'],
-      unlocksTowersOnEnter: ['arc', 'wall_flame', 'mine'],
       palette: {
         floorPrimary: 0xb88464,
         floorSecondary: 0x8f6048,
@@ -746,8 +736,6 @@ export const SECTORS: SectorDef[] = [
       startingScrapBonus: 800,
       clearBonusScrap: 900,
       enemyPreview: ['squid', 'stalker', 'spitter', 'juggernaut'],
-      unlocksWeaponsOnEnter: ['laser'],
-      unlocksTowersOnEnter: ['ceil_laser', 'wall_ram'],
       palette: {
         floorPrimary: 0x5da882,
         floorSecondary: 0x458068,
@@ -898,8 +886,6 @@ export const SECTORS: SectorDef[] = [
       startingScrapBonus: 950,
       clearBonusScrap: 1100,
       enemyPreview: ['juggernaut', 'spitter', 'stalker', 'squid'],
-      unlocksWeaponsOnEnter: ['cryo'],
-      unlocksTowersOnEnter: ['ceil_crusher'],
       palette: {
         floorPrimary: 0x9aa4c2,
         floorSecondary: 0x7e88a6,
@@ -1049,8 +1035,6 @@ export const SECTORS: SectorDef[] = [
       startingScrapBonus: 1150,
       clearBonusScrap: 1300,
       enemyPreview: ['squid', 'juggernaut', 'spitter', 'stalker'],
-      unlocksWeaponsOnEnter: [],
-      unlocksTowersOnEnter: ['rail'],
       palette: {
         floorPrimary: 0xb2c8dc,
         floorSecondary: 0x8ea4ba,
@@ -1202,8 +1186,6 @@ export const SECTORS: SectorDef[] = [
       startingScrapBonus: 1400,
       clearBonusScrap: 1700,
       enemyPreview: ['matriarch', 'juggernaut', 'squid', 'spitter'],
-      unlocksWeaponsOnEnter: ['singularity'],
-      unlocksTowersOnEnter: [],
       palette: {
         floorPrimary: 0x665884,
         floorSecondary: 0x463a62,
@@ -1355,8 +1337,6 @@ export const SECTORS: SectorDef[] = [
       startingScrapBonus: 2200,
       clearBonusScrap: 5000,
       enemyPreview: ['matriarch', 'juggernaut', 'squid', 'spitter', 'stalker', 'drone'],
-      unlocksWeaponsOnEnter: ['pistol', 'shotgun', 'plasma', 'laser', 'cryo', 'singularity'],
-      unlocksTowersOnEnter: ['barricade', 'sentry', 'arc', 'cryo', 'rail', 'spikes', 'wall_blades', 'wall_flame', 'ceil_laser', 'ceil_crusher', 'mag_plate', 'tar', 'mine', 'wall_ram'],
       palette: {
         floorPrimary: 0xc2d8e4,
         floorSecondary: 0x9ab8cc,

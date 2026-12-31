@@ -13,6 +13,7 @@ import type {
 import { SHORTEST, type RoutePreference } from '../world/pathfinding';
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from './data';
 import type { CharacterId } from './characters/roster';
+import type { FoundHere } from './gear';
 import type { OrderId } from './orders';
 import { ALL_UPGRADES } from './upgrades';
 import { MAP_MAP, placeName } from './maps';
@@ -120,6 +121,8 @@ export interface SaveGameData {
   lockedLoadout?: WeaponLoadout;
   unlockedWeapons: WeaponId[];
   unlockedTowers: TowerType[];
+  /** What was found on the active map since it was deployed to */
+  found?: FoundHere;
   upgradeRanks: Record<string, number>;
   /** Maps whose big repair is done */
   mended?: MapId[];

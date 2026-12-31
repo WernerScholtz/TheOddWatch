@@ -466,23 +466,22 @@ export class PlayHud {
 
   private updateWeapon(s: HudSnapshot): void {
     const [prim, sec] = s.lockedLoadout;
-    const rackIds: WeaponId[] = sec ? [prim, sec] : [prim];
-    this.set('rack', rackIds.join('|'), () => {
-      this.rack = rackIds.map((id) => WEAPON_MAP[id]);
+    const slotOf = (id: WeaponId): string => (id === prim ? 'Primary' : id === sec ? 'Secondary' : 'Found here');
+    this.set('rack', s.carried.join('|'), () => {
+      this.rack = s.carried.map((id) => WEAPON_MAP[id]);
       const list = this.el('gunList');
       list.innerHTML = this.rack
         .map(
           (x, i) =>
-            `<button class="ph-gun have" data-weapon="${x.id}" title="${esc(x.name)}"><kbd>${i + 1}</kbd>${iconImg('w:' + x.id)}<span class="ph-gun-meta"><em class="${i === 0 ? 'p' : 's'}">${i === 0 ? 'Primary' : 'Secondary'}</em><b>${esc(x.shortName)}</b></span></button>`
+            `<button class="ph-gun have" data-weapon="${x.id}" title="${esc(x.name)}"><kbd>${i === 0 ? 1 : 2}</kbd>${iconImg('w:' + x.id)}<span class="ph-gun-meta"><em class="${i === 0 ? 'p' : 's'}">${slotOf(x.id)}</em><b>${esc(x.shortName)}</b></span></button>`
         )
         .join('');
-      this.cache.delete('w0');
-      this.cache.delete('w1');
+      this.rack.forEach((_, i) => this.cache.delete(`w${i}`));
       this.bind(list);
     });
 
     const w = WEAPON_MAP[s.activeWeapon];
-    const slotLabel = s.activeWeapon === prim ? 'Primary' : s.activeWeapon === sec ? 'Secondary' : '';
+    const slotLabel = s.carried.includes(s.activeWeapon) ? slotOf(s.activeWeapon) : '';
     this.set('gun', s.unarmed ? 'locker' : `${s.activeWeapon}|${slotLabel}`, () => {
       this.el('gunPic').hidden = this.el('gunList').hidden = s.unarmed;
       if (s.unarmed) {
@@ -495,7 +494,7 @@ export class PlayHud {
     this.rack.forEach((x, i) => {
       const btn = this.el('gunList').children[i] as HTMLElement | undefined;
       if (!btn) return;
-      this.set('w' + i, `${x.id === s.activeWeapon ? 'on' : ''}`, (v) => (btn.className = `ph-gun have ${v}`));
+      this.set('w' + i, `${x.id === s.activeWeapon ? 'on' : ''} ${x.id === s.newlyUnlockedWeapon ? 'fresh' : ''}`, (v) => (btn.className = `ph-gun have ${v}`));
     });
     this.show('gunList', !s.unarmed);
   }

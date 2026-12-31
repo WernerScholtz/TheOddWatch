@@ -1,7 +1,7 @@
 import type { HudSnapshot, WeaponId } from '../types';
 import { CHARACTER_MAP } from '../game/characters/roster';
 import { WEAPON_MAP, loadout } from '../game/data';
-import { SECTORS } from '../game/sectors';
+import { GUNS, whereabouts } from '../game/gear';
 import { iconImg } from './playHud';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -30,10 +30,9 @@ export function loadoutMarkup(snap: HudSnapshot, pickingSecondary: boolean): str
       .map((w) => {
         const got = unlocked.has(w.id);
         const isCurrent = w.id === secondary;
-        const from = SECTORS.find((s) => s.unlocksWeaponsOnEnter.includes(w.id));
-        const lockNote = from ? `Found in ${from.shortName}` : 'Not found yet';
+        const lockNote = whereabouts(GUNS[w.id]);
         const badge = isCurrent ? '<i class="dp-badge s">Equipped</i>' : '';
-        const tip = !got ? `${w.name}. ${lockNote}` : w.name;
+        const tip = `${w.name}. ${got ? (GUNS[w.id]?.from ?? '') : lockNote}`;
         return `<button type="button" class="dp-armory-item${got ? '' : ' shut'}${isCurrent ? ' on' : ''}" data-pick-weapon="${w.id}"${got ? '' : ' disabled'} title="${esc(tip)}">
           ${badge}
           <span class="dp-armory-img">${iconImg('hero:' + w.id)}</span>
@@ -63,7 +62,7 @@ export function loadoutMarkup(snap: HudSnapshot, pickingSecondary: boolean): str
         <span class="dp-slot-top"><kbd>2</kbd><span class="dp-slot-tag s">Secondary</span></span>
         <span class="dp-slot-empty">Locked</span>
         <strong>No secondary yet</strong>
-        <small>Unlocks in next sector</small>
+        <small>Nobody has found one so far</small>
       </div>`;
 
   return `<section class="dp-loadout" aria-label="Weapon loadout">

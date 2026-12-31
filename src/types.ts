@@ -91,8 +91,9 @@ export interface SectorSummaryHud {
   deckH: number;
   connections: SectorId[];
   enemyPreview: AlienSpeciesId[];
-  unlocksWeapons: WeaponId[];
-  unlocksTowers: TowerType[];
+  /** What lies there, whether it has been found or not */
+  guns: WeaponId[];
+  traps: TowerType[];
   propLabels: string[];
   hasSpaceWindows: boolean;
   hasHullAliens: boolean;
@@ -118,6 +119,7 @@ export interface SectorClearReport {
   coreHpPct: number;
   durationSec: number;
   grade: 'S' | 'A' | 'B' | 'C';
+  /** What was found on the way */
   unlockedWeapons: WeaponId[];
   unlockedTowers: TowerType[];
   /** Who joined the watch because of it */
@@ -306,8 +308,6 @@ export interface WeaponSpec {
   color: string;
   emissive: string;
   unlockCost: number;
-  unlockShortTag: string;
-  unlockEventLabel: string;
   description: string;
   isContinuous?: boolean;
   slowAmount?: number;
@@ -339,8 +339,6 @@ export interface TowerSpec {
   isFloorTrap: boolean;
   blocksGround: boolean;
   accentColor: string;
-  unlockShortTag: string;
-  unlockEventLabel: string;
   description: string;
   tierNames: [string, string, string];
 }
@@ -358,7 +356,6 @@ export interface UpgradeNodeDef {
   requires: string[];
   icon: string;
   statLabel: string;
-  unlocksWeapon?: WeaponId;
   accentColor: string;
 }
 
@@ -514,6 +511,8 @@ export interface HudSnapshot {
   preferredLoadout: WeaponLoadout;
   /** The 2-weapon [primary, secondary] loadout locked in for the active map */
   lockedLoadout: WeaponLoadout;
+  /** Everything in the hands on this map: the loadout, and the guns that were found here */
+  carried: WeaponId[];
   unlockedWeapons?: WeaponId[];
   newlyUnlockedWeapon?: WeaponId | null;
   unlockedTowers?: TowerType[];

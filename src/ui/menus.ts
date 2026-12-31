@@ -1,7 +1,7 @@
 import type { AlienAnimState, ComputedModifiers, HudSnapshot, UpgradeBranch, UpgradeNodeDef } from '../types';
 import { CHARACTER_MAP, heroStats, type PersonalNode } from '../game/characters/roster';
 import { ALIEN_SPECIES, ALIEN_SPECIES_ORDER, ROOTED_ORDER, UPGRADE_TREE, loadout } from '../game/data';
-import { SECTORS } from '../game/sectors';
+import { GUNS, whereabouts } from '../game/gear';
 import { PATCH_FIELD_NOTES } from '../game/story';
 import { STRAINS } from '../game/strains';
 import { ALL_UPGRADES, modifiersFor, type UpgradeState } from '../game/upgrades';
@@ -171,10 +171,9 @@ export function upgradeTreeMarkup(snap: HudSnapshot, upgrades: UpgradeState, sel
   const [, sec] = snap.preferredLoadout;
   const rack = loadout(me.weapon).map((w) => {
     const got = have.has(w.id);
-    const from = SECTORS.find((s) => s.unlocksWeaponsOnEnter.includes(w.id));
     const dmg = Math.round(w.damage * upgrades.computeModifiers().weaponDamageMult);
     const slotTag = w.id === me.weapon ? '<i class="ut-slot p">Primary</i>' : w.id === sec ? '<i class="ut-slot s">Secondary</i>' : '';
-    const line = got ? `${dmg}${w.pellets > 1 ? ` × ${w.pellets}` : ''} damage${w.isContinuous ? ' a second' : ''}` : from ? `Found in ${from.shortName}` : 'Not found yet';
+    const line = got ? `${dmg}${w.pellets > 1 ? ` × ${w.pellets}` : ''} damage${w.isContinuous ? ' a second' : ''}` : whereabouts(GUNS[w.id]);
     return `<li class="${got ? '' : 'shut'}">${iconImg('w:' + w.id)}<b>${esc(w.name)}${slotTag}</b><small>${esc(line)}</small></li>`;
   }).join('');
 

@@ -696,7 +696,8 @@
 .ph-gun-slot.s { color: var(--green); }
 .ph-gun-pic { height: 108px; margin: 6px 0 8px; }
 .ph-gun-pic img { width: 256px; height: 108px; object-fit: contain; object-position: right center; filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.75)); }
-.ph-gun-list { display: none; justify-content: flex-end; gap: 6px; }
+/* What was found on this map lies on top of the two that were brought along: side by side they would reach the build bar */
+.ph-gun-list { display: none; flex-wrap: wrap-reverse; justify-content: flex-end; gap: 6px; }
 .ph-gun-list.on { display: flex; }
 .ph .ph-gun {
   position: relative;

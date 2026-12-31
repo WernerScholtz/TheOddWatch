@@ -18,7 +18,7 @@ const FILMS: Record<string, SectorId> = { film_intro: 'airlock', film_finale: 'a
 const PLACES = [...SECTORS, ...MISSIONS].map((s) => s.id);
 const place = PLACES.join('|');
 /** Everything whose name says which sector it is about */
-const NAMED = [new RegExp(`^sector_(${place})_(?:intro|w3|song|finale_wave7)$`), new RegExp(`^[a-z]+_(?:in|talk)_(${place})$`), new RegExp(`^[a-z]+_(${place})_s\\d$`), new RegExp(`^(${place})_won_\\d$`)];
+const NAMED = [new RegExp(`^sector_(${place})_(?:intro|w3|song|finale_wave7)$`), new RegExp(`^gear_(${place})_\\d$`), new RegExp(`^[a-z]+_(?:in|talk)_(${place})$`), new RegExp(`^[a-z]+_(${place})_s\\d$`), new RegExp(`^(${place})_won_\\d$`)];
 
 export function placeOf(beat: string): SectorId | null {
   if (FILMS[beat]) return FILMS[beat];

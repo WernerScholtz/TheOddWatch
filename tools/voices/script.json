@@ -5688,6 +5688,60 @@
    "sector_airlock_intro"
   ]
  },
+ "solaris/1rwr7bjsgai": {
+  "mark": 0.992,
+  "seconds": 4.63,
+  "seed": 11,
+  "text": "Dock rule fourteen says no jumping on the freight. I have just crossed it out.",
+  "where": [
+   "gear_airlock_1"
+  ]
+ },
+ "patch/271fgtd3qh1": {
+  "mark": 1.0,
+  "seconds": 2.5,
+  "seed": 11,
+  "text": "I have two hundred years of jumps saved up.",
+  "where": [
+   "gear_airlock_1"
+  ]
+ },
+ "solaris/1x9hwe6x1sa": {
+  "mark": 1.0,
+  "seconds": 2.09,
+  "seed": 11,
+  "text": "Then take them two at a time.",
+  "where": [
+   "gear_airlock_1"
+  ]
+ },
+ "solaris/150w6kzv8cf": {
+  "mark": 1.0,
+  "seconds": 6.97,
+  "seed": 11,
+  "text": "There is a drum of hull sealant behind the crates. It was meant to set within the hour. That was in year one.",
+  "where": [
+   "gear_airlock_2"
+  ]
+ },
+ "patch/0jrlnruhnia": {
+  "mark": 1.0,
+  "seconds": 3.36,
+  "seed": 11,
+  "text": "I stepped in it in year three. It was a good boot.",
+  "where": [
+   "gear_airlock_2"
+  ]
+ },
+ "solaris/03lwp5ecna3": {
+  "mark": 1.0,
+  "seconds": 2.31,
+  "seed": 11,
+  "text": "Then pour it where they have to walk.",
+  "where": [
+   "gear_airlock_2"
+  ]
+ },
  "solaris/0jt2khif2ck": {
   "mark": 0.978,
   "seconds": 6.65,
@@ -5787,6 +5841,78 @@
    "sector_smelter_intro"
   ]
  },
+ "solaris/136w0lhql8d": {
+  "mark": 1.0,
+  "seconds": 7.43,
+  "seed": 11,
+  "text": "Take the cutting torch off the rack, and a burner from under the ladles for the wall. The night shift will not need them.",
+  "where": [
+   "gear_smelter_0"
+  ]
+ },
+ "patch/14xyjhavy28": {
+  "mark": 1.0,
+  "seconds": 1.52,
+  "seed": 11,
+  "text": "I will leave them a note.",
+  "where": [
+   "gear_smelter_0"
+  ]
+ },
+ "solaris/2cgpvrbpxc2": {
+  "mark": 1.0,
+  "seconds": 5.65,
+  "seed": 11,
+  "text": "There are plates in the floor here that used to throw pig iron up to the ladles. They still work.",
+  "where": [
+   "gear_smelter_1"
+  ]
+ },
+ "patch/0wkcbd0sa9q": {
+  "mark": 1.0,
+  "seconds": 1.84,
+  "seed": 11,
+  "text": "And if somebody is standing on one?",
+  "where": [
+   "gear_smelter_1"
+  ]
+ },
+ "solaris/09srti83qyj": {
+  "mark": 1.0,
+  "seconds": 5.53,
+  "seed": 11,
+  "text": "Then it throws somebody. There is a great deal of lava, Patch. It is hard to miss.",
+  "where": [
+   "gear_smelter_1"
+  ]
+ },
+ "solaris/2c6b4lljpex": {
+  "mark": 1.0,
+  "seconds": 6.49,
+  "seed": 11,
+  "text": "When a furnace would not open, they blew the plug out with a small charge. There is half a crate left.",
+  "where": [
+   "gear_smelter_2"
+  ]
+ },
+ "patch/1nr6nctvmao": {
+  "mark": 1.0,
+  "seconds": 1.6,
+  "seed": 11,
+  "text": "How small is small?",
+  "where": [
+   "gear_smelter_2"
+  ]
+ },
+ "solaris/207z65vbqrk": {
+  "mark": 1.0,
+  "seconds": 2.05,
+  "seed": 11,
+  "text": "Stand further back than that.",
+  "where": [
+   "gear_smelter_2"
+  ]
+ },
  "solaris/0vew5bad7yq": {
   "mark": 1.0,
   "seconds": 5.25,
@@ -5839,6 +5965,60 @@
   "text": "I watered those palms this morning. Nobody bleeds on the palms.",
   "where": [
    "sector_hydroponics_intro"
+  ]
+ },
+ "solaris/0wd3s8eeyyd": {
+  "mark": 1.0,
+  "seconds": 5.65,
+  "seed": 11,
+  "text": "Bashir had two sun lamps for the seedlings. One of them fits the ceiling. The other one fits you.",
+  "where": [
+   "gear_hydroponics_0"
+  ]
+ },
+ "patch/1x0k3olubzc": {
+  "mark": 1.0,
+  "seconds": 1.58,
+  "seed": 11,
+  "text": "Which setting do I use?",
+  "where": [
+   "gear_hydroponics_0"
+  ]
+ },
+ "solaris/1gg1n2gs9ir": {
+  "mark": 1.0,
+  "seconds": 1.79,
+  "seed": 11,
+  "text": "The one that says desert.",
+  "where": [
+   "gear_hydroponics_0"
+  ]
+ },
+ "solaris/0j2i4nby1vc": {
+  "mark": 1.0,
+  "seconds": 5.77,
+  "seed": 11,
+  "text": "There are electric hedge trimmers in the garden shed. Bashir took the guards off in year six.",
+  "where": [
+   "gear_hydroponics_2"
+  ]
+ },
+ "patch/1nsdo0an1gb": {
+  "mark": 1.0,
+  "seconds": 4.08,
+  "seed": 11,
+  "text": "I have done those hedges with scissors for two hundred years, Solaris.",
+  "where": [
+   "gear_hydroponics_2"
+  ]
+ },
+ "solaris/17wr91chsqq": {
+  "mark": 1.0,
+  "seconds": 3.35,
+  "seed": 11,
+  "text": "And beautifully. Now hang the trimmers on a wall.",
+  "where": [
+   "gear_hydroponics_2"
   ]
  },
  "solaris/2c5k7r3v3oj": {
@@ -5895,6 +6075,60 @@
    "sector_commons_intro"
   ]
  },
+ "solaris/12eklzrozd4": {
+  "mark": 1.0,
+  "seconds": 5.23,
+  "seed": 11,
+  "text": "The laundry press does sixty-four shirts in one go. I have had it hung from the ceiling.",
+  "where": [
+   "gear_commons_0"
+  ]
+ },
+ "patch/28w2qpwhlno": {
+  "mark": 1.0,
+  "seconds": 1.9,
+  "seed": 11,
+  "text": "They will come out very flat.",
+  "where": [
+   "gear_commons_0"
+  ]
+ },
+ "solaris/1k8h7o1282s": {
+  "mark": 1.0,
+  "seconds": 1.87,
+  "seed": 11,
+  "text": "That is the idea, Patch.",
+  "where": [
+   "gear_commons_0"
+  ]
+ },
+ "solaris/0hj45xbkr6g": {
+  "mark": 1.0,
+  "seconds": 5.21,
+  "seed": 11,
+  "text": "The tram line still carries four thousand volts, and the tram is not using them.",
+  "where": [
+   "gear_commons_1"
+  ]
+ },
+ "patch/22fcp3zkmwp": {
+  "mark": 1.0,
+  "seconds": 1.6,
+  "seed": 11,
+  "text": "The tram is on time.",
+  "where": [
+   "gear_commons_1"
+  ]
+ },
+ "solaris/0owtc8sqbyn": {
+  "mark": 1.0,
+  "seconds": 4.45,
+  "seed": 11,
+  "text": "It can be on time without them. Put the current where they walk.",
+  "where": [
+   "gear_commons_1"
+  ]
+ },
  "patch/0uved8hjvng": {
   "mark": 1.0,
   "seconds": 2.9,
@@ -5938,6 +6172,33 @@
   "text": "There is a squid stuck to the captain's window. It is waving. I am not waving back.",
   "where": [
    "sector_bridge_intro"
+  ]
+ },
+ "solaris/22m95lrb6q6": {
+  "mark": 1.0,
+  "seconds": 6.05,
+  "seed": 11,
+  "text": "The blast bulkhead up here is slammed shut by a ram. There is a spare one in the wall.",
+  "where": [
+   "gear_bridge_1"
+  ]
+ },
+ "patch/12y4no3h2fy": {
+  "mark": 1.0,
+  "seconds": 2.68,
+  "seed": 11,
+  "text": "What does a ram do without a bulkhead?",
+  "where": [
+   "gear_bridge_1"
+  ]
+ },
+ "solaris/0ngww3dxpqh": {
+  "mark": 1.0,
+  "seconds": 2.79,
+  "seed": 11,
+  "text": "The same thing, to whoever is standing there.",
+  "where": [
+   "gear_bridge_1"
   ]
  },
  "solaris/0j2u7uhy40z": {
@@ -6156,11 +6417,11 @@
    "prop_holo_decoy"
   ]
  },
- "patch/04gymski2d8": {
-  "mark": 0.973,
-  "seconds": 4.08,
+ "patch/1dns796jrav": {
+  "mark": 0.972,
+  "seconds": 3.84,
   "seed": 11,
-  "text": "Gate shut. This way please, past the sawblades.",
+  "text": "Gate shut. This way please, past the sentries.",
   "where": [
    "prop_blast_shutter"
   ]

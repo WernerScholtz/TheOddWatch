@@ -2,6 +2,7 @@ import type { HudSnapshot, MapId, MapSummaryHud, MissionId, SectorId, SectorSumm
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from '../game/data';
 import { foundOn, notesOf } from '../game/notes';
 import { DIFFICULTIES, DIFFICULTY_MAP } from '../game/difficulty';
+import { GUNS, TRAPS } from '../game/gear';
 import { MEND_MAP, isMended, mendsLeft } from '../game/mending';
 import { ORDERS, ORDER_MAP, stampsOn } from '../game/orders';
 import { PATCH_MAP } from '../game/patchwork';
@@ -134,9 +135,9 @@ export function deckPlanMarkup(
         </div>
         ${
           r.unlockedWeapons.length + r.unlockedTowers.length > 0
-            ? `<div class="dp-loot"><h4>New on the bench</h4>${[
-                ...r.unlockedWeapons.map((w) => `<span>${iconImg('w:' + w)}${esc(WEAPON_MAP[w].shortName)}</span>`),
-                ...r.unlockedTowers.map((t) => `<span>${iconImg(t)}${esc(TOWER_MAP[t].shortName)}</span>`),
+            ? `<div class="dp-loot"><h4>Found on the way</h4>${[
+                ...r.unlockedWeapons.map((w) => `<span title="${esc(GUNS[w]?.from ?? '')}">${iconImg('w:' + w)}${esc(WEAPON_MAP[w].shortName)}</span>`),
+                ...r.unlockedTowers.map((t) => `<span title="${esc(TRAPS[t].from)}">${iconImg(t)}${esc(TOWER_MAP[t].shortName)}</span>`),
               ].join('')}</div>`
             : ''
         }
@@ -160,7 +161,7 @@ export function deckPlanMarkup(
       : '';
 
   const ready = open(sel);
-  const gear = [...sel.unlocksWeapons.map((w) => [iconImg('w:' + w), WEAPON_MAP[w].shortName]), ...sel.unlocksTowers.map((t) => [iconImg(t), TOWER_MAP[t].shortName])];
+  const gear = [...sel.guns.map((w) => ({ pic: iconImg('w:' + w), name: WEAPON_MAP[w].shortName, from: GUNS[w]!.from })), ...sel.traps.map((t) => ({ pic: iconImg(t), name: TOWER_MAP[t].shortName, from: TRAPS[t].from }))];
   const endless = !away && (sel.cleared || snap.showcaseAllSectorsUnlocked);
   const map = sel.maps.find((m) => m.chosen);
   const canReset = ready && (sel.savedTowers > 0 || sel.inProgress);
@@ -203,7 +204,7 @@ export function deckPlanMarkup(
         ${isMission(sel.id) ? stageList(sel.id) : mapChooser(sel.maps, open(sel) ? mendLine(sel.mapId) : '')}
         <div class="dp-kit">
           <section><h4>Expect</h4><ul class="dp-foes">${sel.enemyPreview.filter((id) => !ALIEN_SPECIES[id].rooted).map((id) => `<li title="${esc(ALIEN_SPECIES[id].name)}">${iconImg(id)}<span>${esc(shortSpecies(ALIEN_SPECIES[id].name))}</span></li>`).join('')}</ul></section>
-          ${gear.length > 0 ? `<section><h4>You get</h4><ul class="dp-gear">${gear.map(([i, n]) => `<li>${i}<span>${esc(n)}</span></li>`).join('')}</ul></section>` : ''}
+          ${gear.length > 0 ? `<section><h4>To be found there</h4><ul class="dp-gear">${gear.map((g) => `<li title="${esc(`${g.name}. ${g.from}`)}">${g.pic}<span>${esc(g.name)}</span></li>`).join('')}</ul></section>` : ''}
         </div>
         ${sel.propLabels.length > 0 ? `<p class="dp-props"><span>In the room</span> ${esc(sentence(sel.propLabels.join(', ').toLowerCase()))}</p>` : ''}
         ${loadoutMarkup(snap, pickingSecondary)}
