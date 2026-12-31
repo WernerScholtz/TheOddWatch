@@ -116,6 +116,8 @@ Things to check that the sketches do not prove:
 
 ## Long maps must stay busy
 
+> Out of date since 31 December 2026: waves have no delays any more. All species of a wave come as one mixed stream, see `src/game/waveStream.ts`. What is said here about the Matriarch still holds and is done with `lasts`.
+
 A wave is a list of `{ species, count, interval, delay }` in `src/game/sectors.ts`. If fast aliens spawn with the Matriarch they die in the first minute and she walks alone. Base speeds and the time they need for the longest walk (618 m):
 
 | Species | Speed | 618 m |

@@ -414,7 +414,8 @@ export interface DefenseMark {
 /** What moves about on the minimap: sent every frame, or the marks would hop */
 export interface MinimapMovers {
   player: { x: number; z: number; yaw: number };
-  enemies: Array<{ x: number; z: number; boss: boolean }>;
+  /** `last`: one of the last few of a wave, drawn so that it is found */
+  enemies: Array<{ x: number; z: number; boss: boolean; last: boolean }>;
   /** Off the ship: nests, goals and the bucket. In a siege: the heart, shut gates and what there is to do. */
   mission: MissionMark[] | null;
 }
@@ -474,6 +475,8 @@ export interface HudSnapshot {
   wavePrepDuration: number;
   enemiesAlive: number;
   enemiesRemainingToSpawn: number;
+  /** Everybody of this wave is out: `enemiesAlive` is all there is left */
+  allOut: boolean;
   coreHp: number;
   coreMaxHp: number;
   coreShield: number;

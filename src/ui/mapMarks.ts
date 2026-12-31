@@ -60,7 +60,16 @@ export function drawGateMark(ctx: CanvasRenderingContext2D, g: Pick<GateMark, 'r
   ctx.textBaseline = 'alphabetic';
 }
 
-export function drawAlienMark(ctx: CanvasRenderingContext2D, x: number, y: number, boss: boolean, u: number): void {
+/** `t`: the time, for the ring that closes in on one of the last few of a wave */
+export function drawAlienMark(ctx: CanvasRenderingContext2D, x: number, y: number, boss: boolean, u: number, t: number | null = null): void {
+  if (t !== null) {
+    const k = (t * 0.9) % 1;
+    ctx.beginPath();
+    ctx.arc(x, y, (boss ? 9 : 6) * u + (1 - k) * 10 * u, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255, 132, 142, ${0.35 + 0.6 * k})`;
+    ctx.lineWidth = 2 * u;
+    ctx.stroke();
+  }
   ctx.beginPath();
   ctx.arc(x, y, (boss ? 7 : 3.4) * u, 0, Math.PI * 2);
   ctx.fillStyle = '#ff2b3f';

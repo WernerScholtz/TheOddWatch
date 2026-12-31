@@ -39,7 +39,7 @@ export const FACING = { north: 0, west: Math.PI / 2, south: Math.PI, east: -Math
 
 /**
  * The ways on these maps are longer, so a defense has more time for everybody who comes along. `tough`: hit points,
- * `crowd`: how many more come in the same time, `pay`: scrap for each. Measured with `tools/play/autoplay.js`,
+ * `crowd`: how many more come, `pay`: scrap for each. Measured with `tools/play/autoplay.js`,
  * campaign: what gets close to the core, and what is left over to spend. A crowd does more than hit points, because a
  * pit does not ask for them.
  */
@@ -53,27 +53,22 @@ const LONG_WAY: Partial<Record<SectorId, { tough: number; crowd: number; pay: nu
   atrium: { tough: 1.6, crowd: 1.25, pay: 0.6 },
 };
 /** One or two of a kind are an event of their own, and stay one */
-const more = (e: SectorWaveEntry, crowd: number): SectorWaveEntry => (e.count < 3 ? e : { ...e, count: Math.round(e.count * crowd), interval: e.interval / crowd });
+const more = (e: SectorWaveEntry, crowd: number): SectorWaveEntry => (e.count < 3 ? e : { ...e, count: Math.round(e.count * crowd) });
 
 /**
  * The waves of one map, as tough and as well paid as the same wave of its sector (`bounty` changes the pay), times what
- * `LONG_WAY` says. Send something new every 10 to 15 seconds for as long as the slowest alien walks: `check_routes.ts --waves` shows it.
+ * `LONG_WAY` says. All of them come as one mixed crowd, through all breaches of the wave at once (`waveStream.ts`). A wave
+ * with a Matriarch says how long it `lasts`, so that somebody walks with her: `check_routes.ts --waves` shows it.
  */
-export function ownWaves(sector: SectorId, waves: Array<{ title: string; bounty?: number; entries: SectorWaveEntry[] }>): WaveSpec[] {
+export function ownWaves(sector: SectorId, waves: Array<{ title: string; bounty?: number; lasts?: number; entries: SectorWaveEntry[] }>): WaveSpec[] {
   const { tough, crowd, pay } = LONG_WAY[sector] ?? { tough: 1, crowd: 1, pay: 1 };
   const like = SECTOR_MAP[sector].waves;
   return waves.map((w, i) => {
     const { hpScale, speedScale, bountyScale = 1 } = like[Math.min(i, like.length - 1)];
     const gates = [...new Set(w.entries.flatMap((e) => e.gates ?? [1]))].sort((a, b) => a - b);
-    return { title: w.title, hpScale: (hpScale ?? 1) * tough, speedScale, bountyScale: bountyScale * (w.bounty ?? 1) * pay, gates, entries: w.entries.map((e) => more(e, crowd)) };
+    return { title: w.title, hpScale: (hpScale ?? 1) * tough, speedScale, bountyScale: bountyScale * (w.bounty ?? 1) * pay, gates, lasts: w.lasts, entries: w.entries.map((e) => more(e, crowd)) };
   });
 }
 
-/** `count` of a kind, one every `interval` seconds, the first `delay` seconds into the wave, dealt out over its gates */
-export const group = (species: SectorWaveEntry['species'], count: number, interval: number, delay: number, gates: number[] = [1]): SectorWaveEntry => ({
-  species,
-  count,
-  interval,
-  delay,
-  gates,
-});
+/** `count` of a kind, dealt out over its gates */
+export const group = (species: SectorWaveEntry['species'], count: number, gates: number[] = [1]): SectorWaveEntry => ({ species, count, gates });

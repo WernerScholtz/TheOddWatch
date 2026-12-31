@@ -22,8 +22,6 @@ export const ORIGINAL_MAP_WALKABLE_SQM = 450 * SECTOR_TILE_SIZE * SECTOR_TILE_SI
 export interface SectorWaveEntry {
   species: AlienSpeciesId;
   count: number;
-  interval: number;
-  delay: number;
   /** Breaches only this group comes through; without it the group is dealt out over the gates of the wave */
   gates?: number[];
 }
@@ -36,7 +34,10 @@ export interface SectorWaveDef {
   bountyScale?: number;
   /** Which breaches this wave comes through, by number (see `spawnGates.ts`) */
   gates: number[];
+  /** Who comes, and how many of each. When they come is worked out in `waveStream.ts` */
   entries: SectorWaveEntry[];
+  /** Keep them coming for at least so many seconds. For a wave with a Matriarch, or she walks the last stretch alone */
+  lasts?: number;
 }
 
 export interface WindowWallSpan {
@@ -198,6 +199,7 @@ export interface WaveSpec {
   bountyScale?: number;
   gates: number[];
   entries: SectorWaveEntry[];
+  lasts?: number;
 }
 
 export function makeWaves(specs: WaveSpec[]): SectorWaveDef[] {
@@ -209,6 +211,7 @@ export function makeWaves(specs: WaveSpec[]): SectorWaveDef[] {
     bountyScale: s.bountyScale ?? 1,
     gates: s.gates,
     entries: s.entries,
+    lasts: s.lasts,
   }));
 }
 
@@ -383,8 +386,7 @@ export const SECTORS: SectorDef[] = [
           gates: [1],
           hpScale: 0.9,
           entries: [
-            { species: 'drone', count: 16, interval: 0.65, delay: 0 },
-            { species: 'drone', count: 12, interval: 0.55, delay: 14 },
+            { species: 'drone', count: 28 },
           ],
         },
         {
@@ -392,9 +394,8 @@ export const SECTORS: SectorDef[] = [
           gates: [2],
           hpScale: 1,
           entries: [
-            { species: 'drone', count: 20, interval: 0.55, delay: 0 },
-            { species: 'stalker', count: 5, interval: 1.8, delay: 6 },
-            { species: 'drone', count: 14, interval: 0.5, delay: 18 },
+            { species: 'drone', count: 34 },
+            { species: 'stalker', count: 5 },
           ],
         },
         {
@@ -402,9 +403,9 @@ export const SECTORS: SectorDef[] = [
           gates: [1, 2],
           hpScale: 1.08,
           entries: [
-            { species: 'drone', count: 22, interval: 0.48, delay: 0 },
-            { species: 'stalker', count: 8, interval: 1.4, delay: 5 },
-            { species: 'squid', count: 3, interval: 3.0, delay: 12 },
+            { species: 'drone', count: 22 },
+            { species: 'stalker', count: 8 },
+            { species: 'squid', count: 3 },
           ],
         },
         {
@@ -412,10 +413,10 @@ export const SECTORS: SectorDef[] = [
           gates: [1],
           hpScale: 1.15,
           entries: [
-            { species: 'stalker', count: 10, interval: 1.15, delay: 0 },
-            { species: 'drone', count: 28, interval: 0.42, delay: 4 },
-            { species: 'squid', count: 5, interval: 2.2, delay: 10 },
-            { species: 'spitter', count: 3, interval: 2.8, delay: 16 },
+            { species: 'stalker', count: 10 },
+            { species: 'drone', count: 28 },
+            { species: 'squid', count: 5 },
+            { species: 'spitter', count: 3 },
           ],
         },
         {
@@ -424,11 +425,11 @@ export const SECTORS: SectorDef[] = [
           hpScale: 1.25,
           bountyScale: 1.09,
           entries: [
-            { species: 'drone', count: 32, interval: 0.36, delay: 0 },
-            { species: 'stalker', count: 12, interval: 1.0, delay: 4 },
-            { species: 'spitter', count: 5, interval: 2.2, delay: 9 },
-            { species: 'squid', count: 6, interval: 1.9, delay: 12 },
-            { species: 'juggernaut', count: 2, interval: 5.5, delay: 18 },
+            { species: 'drone', count: 32 },
+            { species: 'stalker', count: 12 },
+            { species: 'spitter', count: 5 },
+            { species: 'squid', count: 6 },
+            { species: 'juggernaut', count: 2 },
           ],
         },
       ]),
@@ -519,8 +520,8 @@ export const SECTORS: SectorDef[] = [
           hpScale: 1.24,
           bountyScale: 0.95,
           entries: [
-            { species: 'stalker', count: 8, interval: 1.4, delay: 0 },
-            { species: 'drone', count: 22, interval: 0.45, delay: 3 },
+            { species: 'stalker', count: 8 },
+            { species: 'drone', count: 22 },
           ],
         },
         {
@@ -529,9 +530,9 @@ export const SECTORS: SectorDef[] = [
           hpScale: 1.35,
           bountyScale: 0.95,
           entries: [
-            { species: 'stalker', count: 12, interval: 1.15, delay: 0 },
-            { species: 'squid', count: 6, interval: 2.0, delay: 4 },
-            { species: 'drone', count: 24, interval: 0.42, delay: 10 },
+            { species: 'stalker', count: 12 },
+            { species: 'squid', count: 6 },
+            { species: 'drone', count: 24 },
           ],
         },
         {
@@ -540,10 +541,10 @@ export const SECTORS: SectorDef[] = [
           hpScale: 1.46,
           bountyScale: 0.95,
           entries: [
-            { species: 'spitter', count: 7, interval: 1.8, delay: 0 },
-            { species: 'stalker', count: 14, interval: 1.0, delay: 4 },
-            { species: 'juggernaut', count: 2, interval: 6.0, delay: 12 },
-            { species: 'squid', count: 7, interval: 1.8, delay: 15 },
+            { species: 'spitter', count: 7 },
+            { species: 'stalker', count: 14 },
+            { species: 'juggernaut', count: 2 },
+            { species: 'squid', count: 7 },
           ],
         },
         {
@@ -552,10 +553,10 @@ export const SECTORS: SectorDef[] = [
           hpScale: 1.57,
           bountyScale: 0.95,
           entries: [
-            { species: 'drone', count: 36, interval: 0.32, delay: 0 },
-            { species: 'stalker', count: 16, interval: 0.85, delay: 3 },
-            { species: 'spitter', count: 8, interval: 1.5, delay: 8 },
-            { species: 'juggernaut', count: 3, interval: 4.5, delay: 14 },
+            { species: 'drone', count: 36 },
+            { species: 'stalker', count: 16 },
+            { species: 'spitter', count: 8 },
+            { species: 'juggernaut', count: 3 },
           ],
         },
         {
@@ -564,11 +565,11 @@ export const SECTORS: SectorDef[] = [
           hpScale: 1.67,
           bountyScale: 1.06,
           entries: [
-            { species: 'stalker', count: 18, interval: 0.8, delay: 0 },
-            { species: 'squid', count: 10, interval: 1.4, delay: 3 },
-            { species: 'spitter', count: 9, interval: 1.4, delay: 7 },
-            { species: 'juggernaut', count: 4, interval: 4.0, delay: 12 },
-            { species: 'drone', count: 36, interval: 0.3, delay: 18 },
+            { species: 'stalker', count: 18 },
+            { species: 'squid', count: 10 },
+            { species: 'spitter', count: 9 },
+            { species: 'juggernaut', count: 4 },
+            { species: 'drone', count: 36 },
           ],
         },
       ]),
@@ -659,8 +660,8 @@ export const SECTORS: SectorDef[] = [
           hpScale: 1.67,
           bountyScale: 0.85,
           entries: [
-            { species: 'spitter', count: 8, interval: 1.6, delay: 0 },
-            { species: 'drone', count: 28, interval: 0.4, delay: 3 },
+            { species: 'spitter', count: 8 },
+            { species: 'drone', count: 28 },
           ],
         },
         {
@@ -669,9 +670,9 @@ export const SECTORS: SectorDef[] = [
           hpScale: 1.8,
           bountyScale: 0.85,
           entries: [
-            { species: 'spitter', count: 12, interval: 1.35, delay: 0 },
-            { species: 'juggernaut', count: 3, interval: 4.5, delay: 5 },
-            { species: 'stalker', count: 12, interval: 1.0, delay: 8 },
+            { species: 'spitter', count: 12 },
+            { species: 'juggernaut', count: 3 },
+            { species: 'stalker', count: 12 },
           ],
         },
         {
@@ -680,10 +681,10 @@ export const SECTORS: SectorDef[] = [
           hpScale: 1.99,
           bountyScale: 0.85,
           entries: [
-            { species: 'juggernaut', count: 5, interval: 3.8, delay: 0 },
-            { species: 'drone', count: 36, interval: 0.32, delay: 4 },
-            { species: 'spitter', count: 10, interval: 1.4, delay: 10 },
-            { species: 'squid', count: 8, interval: 1.6, delay: 14 },
+            { species: 'juggernaut', count: 5 },
+            { species: 'drone', count: 36 },
+            { species: 'spitter', count: 10 },
+            { species: 'squid', count: 8 },
           ],
         },
         {
@@ -692,10 +693,10 @@ export const SECTORS: SectorDef[] = [
           hpScale: 2.17,
           bountyScale: 0.85,
           entries: [
-            { species: 'spitter', count: 15, interval: 1.15, delay: 0 },
-            { species: 'stalker', count: 18, interval: 0.78, delay: 4 },
-            { species: 'juggernaut', count: 6, interval: 3.5, delay: 9 },
-            { species: 'squid', count: 9, interval: 1.5, delay: 14 },
+            { species: 'spitter', count: 15 },
+            { species: 'stalker', count: 18 },
+            { species: 'juggernaut', count: 6 },
+            { species: 'squid', count: 9 },
           ],
         },
         {
@@ -704,11 +705,11 @@ export const SECTORS: SectorDef[] = [
           hpScale: 2.35,
           bountyScale: 0.98,
           entries: [
-            { species: 'juggernaut', count: 8, interval: 3.2, delay: 0 },
-            { species: 'spitter', count: 16, interval: 1.1, delay: 4 },
-            { species: 'drone', count: 44, interval: 0.28, delay: 8 },
-            { species: 'stalker', count: 18, interval: 0.75, delay: 14 },
-            { species: 'squid', count: 10, interval: 1.4, delay: 18 },
+            { species: 'juggernaut', count: 8 },
+            { species: 'spitter', count: 16 },
+            { species: 'drone', count: 44 },
+            { species: 'stalker', count: 18 },
+            { species: 'squid', count: 10 },
           ],
         },
       ]),
@@ -799,8 +800,8 @@ export const SECTORS: SectorDef[] = [
           hpScale: 2.58,
           bountyScale: 0.72,
           entries: [
-            { species: 'squid', count: 10, interval: 1.35, delay: 0 },
-            { species: 'drone', count: 32, interval: 0.35, delay: 3 },
+            { species: 'squid', count: 10 },
+            { species: 'drone', count: 32 },
           ],
         },
         {
@@ -809,9 +810,9 @@ export const SECTORS: SectorDef[] = [
           hpScale: 2.81,
           bountyScale: 0.72,
           entries: [
-            { species: 'squid', count: 12, interval: 1.25, delay: 0 },
-            { species: 'stalker', count: 18, interval: 0.78, delay: 4 },
-            { species: 'spitter', count: 10, interval: 1.4, delay: 10 },
+            { species: 'squid', count: 12 },
+            { species: 'stalker', count: 18 },
+            { species: 'spitter', count: 10 },
           ],
         },
         {
@@ -820,10 +821,10 @@ export const SECTORS: SectorDef[] = [
           hpScale: 2.95,
           bountyScale: 0.72,
           entries: [
-            { species: 'drone', count: 42, interval: 0.28, delay: 0 },
-            { species: 'squid', count: 14, interval: 1.15, delay: 4 },
-            { species: 'juggernaut', count: 5, interval: 3.6, delay: 10 },
-            { species: 'spitter', count: 12, interval: 1.3, delay: 16 },
+            { species: 'drone', count: 42 },
+            { species: 'squid', count: 14 },
+            { species: 'juggernaut', count: 5 },
+            { species: 'spitter', count: 12 },
           ],
         },
         {
@@ -832,10 +833,10 @@ export const SECTORS: SectorDef[] = [
           hpScale: 3.17,
           bountyScale: 0.72,
           entries: [
-            { species: 'squid', count: 18, interval: 1.0, delay: 0 },
-            { species: 'stalker', count: 22, interval: 0.7, delay: 5 },
-            { species: 'juggernaut', count: 6, interval: 3.3, delay: 11 },
-            { species: 'spitter', count: 14, interval: 1.2, delay: 16 },
+            { species: 'squid', count: 18 },
+            { species: 'stalker', count: 22 },
+            { species: 'juggernaut', count: 6 },
+            { species: 'spitter', count: 14 },
           ],
         },
         {
@@ -844,25 +845,23 @@ export const SECTORS: SectorDef[] = [
           hpScale: 3.36,
           bountyScale: 0.72,
           entries: [
-            { species: 'juggernaut', count: 8, interval: 2.9, delay: 0 },
-            { species: 'squid', count: 20, interval: 0.9, delay: 3 },
-            { species: 'drone', count: 48, interval: 0.26, delay: 7 },
-            { species: 'spitter', count: 15, interval: 1.1, delay: 12 },
+            { species: 'juggernaut', count: 8 },
+            { species: 'squid', count: 20 },
+            { species: 'drone', count: 48 },
+            { species: 'spitter', count: 15 },
           ],
         },
         {
           title: 'Bio-Dome Sovereign',
+          lasts: 100,
           gates: [1, 2, 3, 4],
           hpScale: 3.61,
           bountyScale: 0.85,
           entries: [
-            { species: 'matriarch', count: 1, interval: 1.0, delay: 4 },
-            { species: 'squid', count: 10, interval: 1.0, delay: 0 },
-            { species: 'stalker', count: 10, interval: 0.72, delay: 6 },
-            { species: 'juggernaut', count: 3, interval: 3.4, delay: 14 },
-            { species: 'squid', count: 8, interval: 1.4, delay: 44 },
-            { species: 'juggernaut', count: 3, interval: 3.4, delay: 58 },
-            { species: 'stalker', count: 10, interval: 1.4, delay: 82 },
+            { species: 'matriarch', count: 1 },
+            { species: 'squid', count: 18 },
+            { species: 'stalker', count: 20 },
+            { species: 'juggernaut', count: 6 },
           ],
         },
       ]),
@@ -953,9 +952,9 @@ export const SECTORS: SectorDef[] = [
           hpScale: 3.95,
           bountyScale: 0.6,
           entries: [
-            { species: 'juggernaut', count: 5, interval: 3.4, delay: 0 },
-            { species: 'drone', count: 40, interval: 0.3, delay: 2 },
-            { species: 'stalker', count: 16, interval: 0.85, delay: 6 },
+            { species: 'juggernaut', count: 5 },
+            { species: 'drone', count: 40 },
+            { species: 'stalker', count: 16 },
           ],
         },
         {
@@ -964,9 +963,9 @@ export const SECTORS: SectorDef[] = [
           hpScale: 4.3,
           bountyScale: 0.6,
           entries: [
-            { species: 'juggernaut', count: 8, interval: 2.9, delay: 0 },
-            { species: 'spitter', count: 14, interval: 1.15, delay: 4 },
-            { species: 'squid', count: 12, interval: 1.25, delay: 8 },
+            { species: 'juggernaut', count: 8 },
+            { species: 'spitter', count: 14 },
+            { species: 'squid', count: 12 },
           ],
         },
         {
@@ -975,9 +974,9 @@ export const SECTORS: SectorDef[] = [
           hpScale: 4.6,
           bountyScale: 0.6,
           entries: [
-            { species: 'stalker', count: 24, interval: 0.65, delay: 0 },
-            { species: 'juggernaut', count: 9, interval: 2.7, delay: 5 },
-            { species: 'drone', count: 48, interval: 0.25, delay: 10 },
+            { species: 'stalker', count: 24 },
+            { species: 'juggernaut', count: 9 },
+            { species: 'drone', count: 48 },
           ],
         },
         {
@@ -986,9 +985,9 @@ export const SECTORS: SectorDef[] = [
           hpScale: 4.9,
           bountyScale: 0.6,
           entries: [
-            { species: 'spitter', count: 18, interval: 1.0, delay: 0 },
-            { species: 'squid', count: 16, interval: 1.05, delay: 3 },
-            { species: 'juggernaut', count: 10, interval: 2.6, delay: 8 },
+            { species: 'spitter', count: 18 },
+            { species: 'squid', count: 16 },
+            { species: 'juggernaut', count: 10 },
           ],
         },
         {
@@ -997,25 +996,23 @@ export const SECTORS: SectorDef[] = [
           hpScale: 5.2,
           bountyScale: 0.6,
           entries: [
-            { species: 'drone', count: 56, interval: 0.22, delay: 0 },
-            { species: 'stalker', count: 26, interval: 0.6, delay: 4 },
-            { species: 'juggernaut', count: 11, interval: 2.4, delay: 10 },
-            { species: 'spitter', count: 18, interval: 0.95, delay: 14 },
+            { species: 'drone', count: 56 },
+            { species: 'stalker', count: 26 },
+            { species: 'juggernaut', count: 11 },
+            { species: 'spitter', count: 18 },
           ],
         },
         {
           title: 'Plaza Matriarch Break',
+          lasts: 90,
           gates: [1, 2, 3, 4],
           hpScale: 5.45,
           bountyScale: 0.73,
           entries: [
-            { species: 'matriarch', count: 1, interval: 1.0, delay: 3 },
-            { species: 'juggernaut', count: 4, interval: 2.8, delay: 0 },
-            { species: 'squid', count: 8, interval: 1.0, delay: 5 },
-            { species: 'stalker', count: 12, interval: 0.62, delay: 12 },
-            { species: 'juggernaut', count: 4, interval: 2.8, delay: 38 },
-            { species: 'squid', count: 8, interval: 1.4, delay: 56 },
-            { species: 'stalker', count: 12, interval: 1.2, delay: 76 },
+            { species: 'matriarch', count: 1 },
+            { species: 'juggernaut', count: 8 },
+            { species: 'squid', count: 16 },
+            { species: 'stalker', count: 24 },
           ],
         },
       ]),
@@ -1106,9 +1103,9 @@ export const SECTORS: SectorDef[] = [
           hpScale: 5.55,
           bountyScale: 0.52,
           entries: [
-            { species: 'squid', count: 16, interval: 1.0, delay: 0 },
-            { species: 'stalker', count: 22, interval: 0.65, delay: 4 },
-            { species: 'spitter', count: 12, interval: 1.2, delay: 8 },
+            { species: 'squid', count: 16 },
+            { species: 'stalker', count: 22 },
+            { species: 'spitter', count: 12 },
           ],
         },
         {
@@ -1117,9 +1114,9 @@ export const SECTORS: SectorDef[] = [
           hpScale: 5.99,
           bountyScale: 0.52,
           entries: [
-            { species: 'juggernaut', count: 10, interval: 2.5, delay: 0 },
-            { species: 'drone', count: 48, interval: 0.24, delay: 4 },
-            { species: 'squid', count: 18, interval: 0.9, delay: 10 },
+            { species: 'juggernaut', count: 10 },
+            { species: 'drone', count: 48 },
+            { species: 'squid', count: 18 },
           ],
         },
         {
@@ -1128,24 +1125,22 @@ export const SECTORS: SectorDef[] = [
           hpScale: 6.42,
           bountyScale: 0.52,
           entries: [
-            { species: 'spitter', count: 20, interval: 0.9, delay: 0 },
-            { species: 'stalker', count: 26, interval: 0.58, delay: 3 },
-            { species: 'juggernaut', count: 11, interval: 2.4, delay: 9 },
+            { species: 'spitter', count: 20 },
+            { species: 'stalker', count: 26 },
+            { species: 'juggernaut', count: 11 },
           ],
         },
         {
           title: 'Command Deck Surge',
+          lasts: 85,
           gates: [1, 4],
           hpScale: 6.75,
           bountyScale: 0.52,
           entries: [
-            { species: 'matriarch', count: 1, interval: 1.0, delay: 6 },
-            { species: 'squid', count: 10, interval: 0.88, delay: 0 },
-            { species: 'juggernaut', count: 5, interval: 2.6, delay: 12 },
-            { species: 'drone', count: 26, interval: 0.22, delay: 16 },
-            { species: 'juggernaut', count: 4, interval: 2.6, delay: 40 },
-            { species: 'squid', count: 10, interval: 1.2, delay: 54 },
-            { species: 'drone', count: 26, interval: 0.5, delay: 76 },
+            { species: 'matriarch', count: 1 },
+            { species: 'squid', count: 20 },
+            { species: 'juggernaut', count: 9 },
+            { species: 'drone', count: 52 },
           ],
         },
         {
@@ -1154,24 +1149,22 @@ export const SECTORS: SectorDef[] = [
           hpScale: 7.17,
           bountyScale: 0.52,
           entries: [
-            { species: 'juggernaut', count: 14, interval: 2.2, delay: 0 },
-            { species: 'spitter', count: 22, interval: 0.85, delay: 4 },
-            { species: 'stalker', count: 28, interval: 0.55, delay: 10 },
+            { species: 'juggernaut', count: 14 },
+            { species: 'spitter', count: 22 },
+            { species: 'stalker', count: 28 },
           ],
         },
         {
           title: 'Nebula Reckoning',
+          lasts: 80,
           gates: [1, 2, 3, 4],
           hpScale: 7.62,
           bountyScale: 0.65,
           entries: [
-            { species: 'matriarch', count: 1, interval: 1.0, delay: 2 },
-            { species: 'squid', count: 12, interval: 0.82, delay: 0 },
-            { species: 'juggernaut', count: 6, interval: 2.3, delay: 8 },
-            { species: 'spitter', count: 10, interval: 0.9, delay: 14 },
-            { species: 'juggernaut', count: 6, interval: 2.3, delay: 38 },
-            { species: 'spitter', count: 10, interval: 1.4, delay: 54 },
-            { species: 'squid', count: 12, interval: 1.2, delay: 72 },
+            { species: 'matriarch', count: 1 },
+            { species: 'squid', count: 24 },
+            { species: 'juggernaut', count: 12 },
+            { species: 'spitter', count: 20 },
           ],
         },
       ]),
@@ -1262,9 +1255,9 @@ export const SECTORS: SectorDef[] = [
           hpScale: 7.94,
           bountyScale: 0.46,
           entries: [
-            { species: 'stalker', count: 24, interval: 0.6, delay: 0 },
-            { species: 'squid', count: 18, interval: 0.9, delay: 4 },
-            { species: 'juggernaut', count: 10, interval: 2.5, delay: 10 },
+            { species: 'stalker', count: 24 },
+            { species: 'squid', count: 18 },
+            { species: 'juggernaut', count: 10 },
           ],
         },
         {
@@ -1273,22 +1266,21 @@ export const SECTORS: SectorDef[] = [
           hpScale: 8.45,
           bountyScale: 0.46,
           entries: [
-            { species: 'drone', count: 60, interval: 0.2, delay: 0 },
-            { species: 'spitter', count: 22, interval: 0.85, delay: 4 },
-            { species: 'juggernaut', count: 12, interval: 2.3, delay: 9 },
+            { species: 'drone', count: 60 },
+            { species: 'spitter', count: 22 },
+            { species: 'juggernaut', count: 12 },
           ],
         },
         {
           title: 'Warp Ring Assault',
+          lasts: 115,
           gates: [2, 3],
           hpScale: 9.07,
           bountyScale: 0.46,
           entries: [
-            { species: 'matriarch', count: 1, interval: 1.0, delay: 4 },
-            { species: 'squid', count: 11, interval: 0.8, delay: 0 },
-            { species: 'stalker', count: 13, interval: 0.56, delay: 8 },
-            { species: 'squid', count: 11, interval: 1.6, delay: 46 },
-            { species: 'stalker', count: 13, interval: 2, delay: 82 },
+            { species: 'matriarch', count: 1 },
+            { species: 'squid', count: 22 },
+            { species: 'stalker', count: 26 },
           ],
         },
         {
@@ -1297,39 +1289,35 @@ export const SECTORS: SectorDef[] = [
           hpScale: 9.59,
           bountyScale: 0.46,
           entries: [
-            { species: 'juggernaut', count: 16, interval: 2.0, delay: 0 },
-            { species: 'spitter', count: 24, interval: 0.82, delay: 4 },
-            { species: 'squid', count: 24, interval: 0.78, delay: 10 },
+            { species: 'juggernaut', count: 16 },
+            { species: 'spitter', count: 24 },
+            { species: 'squid', count: 24 },
           ],
         },
         {
           title: 'Sub-Deck Rupture',
+          lasts: 65,
           gates: [3, 4, 5],
           hpScale: 10.1,
           bountyScale: 0.46,
           entries: [
-            { species: 'matriarch', count: 1, interval: 1.0, delay: 2 },
-            { species: 'juggernaut', count: 7, interval: 2.1, delay: 6 },
-            { species: 'drone', count: 32, interval: 0.19, delay: 10 },
-            { species: 'spitter', count: 12, interval: 0.8, delay: 14 },
-            { species: 'juggernaut', count: 7, interval: 2.1, delay: 34 },
-            { species: 'spitter', count: 12, interval: 1.2, delay: 46 },
-            { species: 'drone', count: 32, interval: 0.5, delay: 60 },
+            { species: 'matriarch', count: 1 },
+            { species: 'juggernaut', count: 14 },
+            { species: 'drone', count: 64 },
+            { species: 'spitter', count: 24 },
           ],
         },
         {
           title: 'Cradle Matriarch Vanguard',
+          lasts: 125,
           gates: [1, 2, 3, 4, 5],
           hpScale: 10.74,
           bountyScale: 0.58,
           entries: [
-            { species: 'matriarch', count: 2, interval: 12.0, delay: 3 },
-            { species: 'squid', count: 12, interval: 0.76, delay: 0 },
-            { species: 'stalker', count: 15, interval: 0.5, delay: 6 },
-            { species: 'juggernaut', count: 6, interval: 2.2, delay: 14 },
-            { species: 'juggernaut', count: 6, interval: 2.6, delay: 46 },
-            { species: 'squid', count: 12, interval: 1.4, delay: 68 },
-            { species: 'stalker', count: 15, interval: 1.6, delay: 98 },
+            { species: 'matriarch', count: 2, gates: [1, 3] },
+            { species: 'squid', count: 24 },
+            { species: 'stalker', count: 30 },
+            { species: 'juggernaut', count: 12 },
           ],
         },
       ]),
@@ -1431,9 +1419,9 @@ export const SECTORS: SectorDef[] = [
           hpScale: 11.26,
           bountyScale: 0.27,
           entries: [
-            { species: 'drone', count: 50, interval: 0.24, delay: 0 },
-            { species: 'stalker', count: 24, interval: 0.62, delay: 3 },
-            { species: 'squid', count: 16, interval: 0.95, delay: 6 },
+            { species: 'drone', count: 50 },
+            { species: 'stalker', count: 24 },
+            { species: 'squid', count: 16 },
           ],
         },
         {
@@ -1442,9 +1430,9 @@ export const SECTORS: SectorDef[] = [
           hpScale: 12.26,
           bountyScale: 0.27,
           entries: [
-            { species: 'squid', count: 24, interval: 0.78, delay: 0 },
-            { species: 'spitter', count: 22, interval: 0.85, delay: 4 },
-            { species: 'juggernaut', count: 12, interval: 2.3, delay: 8 },
+            { species: 'squid', count: 24 },
+            { species: 'spitter', count: 22 },
+            { species: 'juggernaut', count: 12 },
           ],
         },
         {
@@ -1453,10 +1441,10 @@ export const SECTORS: SectorDef[] = [
           hpScale: 13.25,
           bountyScale: 0.27,
           entries: [
-            { species: 'juggernaut', count: 16, interval: 2.0, delay: 0 },
-            { species: 'stalker', count: 32, interval: 0.48, delay: 4 },
-            { species: 'drone', count: 64, interval: 0.19, delay: 8 },
-            { species: 'squid', count: 22, interval: 0.8, delay: 14 },
+            { species: 'juggernaut', count: 16 },
+            { species: 'stalker', count: 32 },
+            { species: 'drone', count: 64 },
+            { species: 'squid', count: 22 },
           ],
         },
         {
@@ -1465,10 +1453,10 @@ export const SECTORS: SectorDef[] = [
           hpScale: 14.08,
           bountyScale: 0.27,
           entries: [
-            { species: 'matriarch', count: 1, interval: 1.0, delay: 4 },
-            { species: 'spitter', count: 26, interval: 0.75, delay: 0 },
-            { species: 'juggernaut', count: 14, interval: 2.1, delay: 10 },
-            { species: 'squid', count: 26, interval: 0.72, delay: 15 },
+            { species: 'matriarch', count: 1 },
+            { species: 'spitter', count: 26 },
+            { species: 'juggernaut', count: 14 },
+            { species: 'squid', count: 26 },
           ],
         },
         {
@@ -1477,36 +1465,38 @@ export const SECTORS: SectorDef[] = [
           hpScale: 14.9,
           bountyScale: 0.27,
           entries: [
-            { species: 'drone', count: 72, interval: 0.18, delay: 0 },
-            { species: 'stalker', count: 36, interval: 0.45, delay: 3 },
-            { species: 'juggernaut', count: 18, interval: 1.9, delay: 8 },
-            { species: 'spitter', count: 26, interval: 0.76, delay: 12 },
+            { species: 'drone', count: 72 },
+            { species: 'stalker', count: 36 },
+            { species: 'juggernaut', count: 18 },
+            { species: 'spitter', count: 26 },
           ],
         },
         {
           title: 'Twin Matriarch Siege',
+          lasts: 85,
           gates: [1, 2, 4],
           hpScale: 15.89,
           bountyScale: 0.27,
           entries: [
-            { species: 'matriarch', count: 2, interval: 10.0, delay: 3 },
-            { species: 'squid', count: 28, interval: 0.7, delay: 0 },
-            { species: 'juggernaut', count: 16, interval: 2.0, delay: 8 },
-            { species: 'stalker', count: 32, interval: 0.5, delay: 14 },
+            { species: 'matriarch', count: 2 },
+            { species: 'squid', count: 28 },
+            { species: 'juggernaut', count: 16 },
+            { species: 'stalker', count: 32 },
           ],
         },
         {
           title: 'Quiet Stars',
+          lasts: 95,
           gates: [1, 2, 3, 4],
           hpScale: 17.23,
           bountyScale: 0.37,
           entries: [
-            { species: 'matriarch', count: 3, interval: 14.0, delay: 4 },
-            { species: 'drone', count: 80, interval: 0.17, delay: 0 },
-            { species: 'squid', count: 32, interval: 0.65, delay: 3 },
-            { species: 'spitter', count: 28, interval: 0.72, delay: 8 },
-            { species: 'juggernaut', count: 20, interval: 1.85, delay: 12 },
-            { species: 'stalker', count: 36, interval: 0.48, delay: 18 },
+            { species: 'matriarch', count: 3 },
+            { species: 'drone', count: 80 },
+            { species: 'squid', count: 32 },
+            { species: 'spitter', count: 28 },
+            { species: 'juggernaut', count: 20 },
+            { species: 'stalker', count: 36 },
           ],
         },
       ]),

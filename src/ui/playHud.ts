@@ -295,7 +295,7 @@ export class PlayHud {
     });
     const from = s.nextWave?.gates ?? [];
     const breaches = prep && from.length > 0 ? `From breach ${from.length > 1 ? `${from.slice(0, -1).join(', ')} and ` : ''}${from[from.length - 1]}` : '';
-    this.html('from', leaving ? (leaving.task ? `<span class="ph-task">${esc(leaving.task)}</span><b class="ph-steps">${esc(leaving.step)}</b>` : '') : breaches);
+    this.html('from', leaving ? (leaving.task ? `<span class="ph-task">${esc(leaving.task)}</span><b class="ph-steps">${esc(leaving.step)}</b>` : '') : s.allOut ? `<span class="ph-task">${s.enemiesAlive} left, nobody else is coming</span>` : breaches);
     this.show('go', prep);
     this.html('go', `<kbd>${actionCap(s.settings.keyboard, 'sendWave')}</kbd> Start now`);
     const total = s.enemiesAlive + s.enemiesRemainingToSpawn;

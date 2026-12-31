@@ -4,7 +4,8 @@ import { sectorGridToWorld, type SectorDef, type SectorWaveDef } from './sectors
 
 /**
  * The hive breaches of a sector as numbered gates. Which gates a wave uses is written down in
- * `sectors.ts` and `maps/` (`gates` on every wave, and on a group that wants its own), so a map plays the same on every run. Everything here follows
+ * `sectors.ts` and `maps/` (`gates` on every wave, and on a group that wants its own), so a map plays the same on every run.
+ * When somebody comes through them is worked out in `waveStream.ts`. Everything here follows
  * from the sector and the wave alone: nothing about gates needs saving.
  */
 export interface SpawnGate {

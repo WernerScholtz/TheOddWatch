@@ -85,7 +85,7 @@ export class Minimap {
     for (const m of missionInOrder(movers.mission ?? [])) drawMissionMark(ctx, m, this.toX(m.x), this.toY(m.z), U, t);
     if (map.reel) drawReelMark(ctx, this.toX(map.reel.x), this.toY(map.reel.z), U);
     if (map.job) drawJobMark(ctx, this.toX(map.job.x), this.toY(map.job.z), U);
-    for (const e of movers.enemies) drawAlienMark(ctx, this.toX(e.x), this.toY(e.z), e.boss, U);
+    for (const e of movers.enemies) drawAlienMark(ctx, this.toX(e.x), this.toY(e.z), e.boss, U, e.last ? t : null);
     const { x, z, yaw } = movers.player;
     drawPatchMark(ctx, this.toX(x), this.toY(z), Math.atan2(Math.cos(yaw), Math.sin(yaw)), U);
   }

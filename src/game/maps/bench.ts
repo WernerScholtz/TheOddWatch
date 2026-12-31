@@ -27,7 +27,7 @@ export const bench: MapSpec = {
   ceilingHeight: 12,
   openGates: [1],
   lanes: [],
-  waves: ownWaves('commons', [{ title: 'Bench', entries: [group('drone', 1, 1, 0)] }]),
+  waves: ownWaves('commons', [{ title: 'Bench', entries: [group('drone', 1)] }]),
   plan: {
     layout: layout(),
     spawnTiles: [[55, 24]],

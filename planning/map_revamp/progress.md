@@ -160,7 +160,13 @@ Eleven short scenes, 30 to 62 s, one per new map and one in the atrium. The note
 
 ## Waves on the new maps
 
-The ways are up to twice as long as on the originals, so a defense had twice as long to shoot and nothing came near the core after the second sector. `LONG_WAY` in `src/game/maps/spec.ts` sends more of them at once, makes them tougher and pays less for each, per sector, and leaves the originals alone.
+The ways are up to twice as long as on the originals, so a defense had twice as long to shoot and nothing came near the core after the second sector. `LONG_WAY` in `src/game/maps/spec.ts` sends more of them, makes them tougher and pays less for each, per sector, and leaves the originals alone.
+
+**One crowd instead of groups (31 December 2026).** A wave used to be a list of groups of one kind, each with its own delay and its own breach, up to two minutes apart. It played like several small waves in one, and the number on the screen said nothing of it. Now a wave is only who and how many through which breaches, and `src/game/waveStream.ts` sends all of them as one mixed stream through all breaches at once.
+
+- About two a second, 60 s at most. On the newer maps the last one used to come out after 88 s on average, now after 33 s. The waves of a Matriarch last as long as her walk needs: 126 s before, 90 s now.
+- Drones walk nearly three times as fast as juggernauts. Sent all at once, or drawn from a hat, they sort themselves on the way and arrive kind by kind. So the slow ones leave early. On the longest ways (dock, casting line) the small first waves still come in order of speed.
+- `check_routes.ts --waves` says for every wave how long it sends, how many are out at once and when the slowest is home if nobody shoots.
 
 ## Commands
 

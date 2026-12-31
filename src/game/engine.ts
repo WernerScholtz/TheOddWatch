@@ -194,6 +194,7 @@ import { raiseSectorDungeon, type SectorDungeonVisuals } from '../world/sectorDu
 import { BuildAhead, type RaisedMap } from '../world/buildAhead';
 import type { Steps } from '../world/steps';
 import type { BreachSite } from '../world/hiveBreach';
+import { headcount, waveStream } from './waveStream';
 import { gateExit, gateForSpawn, gateSpawnPoint, gateStatuses, gatesForWave, sectorGates, waveDef, type GateStatus, type SpawnGate } from './spawnGates';
 import type { ShipPropsSystem } from '../world/props';
 import { createSectorProps, type SectorShipPropsSystem } from '../world/sectorProps';
@@ -247,6 +248,8 @@ const SPECIES_TAGLINES: Record<AlienSpeciesId, string> = {
 const CRUSHER_MAX_DROP = 13;
 /** How close to the core's middle the vortex takes an alien: the edge of the dais, before it can walk into the machine */
 const CORE_REACH = 5.2;
+/** When no more than this many are left of a wave, the maps put a ring round each of them */
+const LAST_ONES = 5;
 
 /** Metres from which Patch can read a note */
 const NOTE_REACH = 2.4;
@@ -4343,23 +4346,15 @@ export class XenocryptEngine {
     this.activeWaveSpeedScale = def.speedScale ?? 1;
     this.activeWaveBountyScale = def.bountyScale ?? 1;
 
-    this.spawnQueue = [];
     // Gates of earlier waves are simply open; the new ones of this wave tear before the first alien comes
     this.refreshGates(false, 'prep');
     this.waveClock = this.refreshGates(true, 'fight') ? -XenocryptEngine.GATE_OPENING_SECONDS : 0;
-    def.entries.forEach((e, entry) => {
-      const count = e.species === 'matriarch' ? e.count : Math.max(1, Math.round(e.count * swarm));
-      for (let i = 0; i < count; i++) {
-        this.spawnQueue.push({
-          species: e.species,
-          strain: (e.species === 'drone' ? this.rules.drones : null) ?? strainForSpawn(this.activeSector.index, this.activeSectorWave, e.species, i),
-          spawnAt: e.delay + (i * e.interval * e.count) / count,
-          gate: gateForSpawn(e.gates ?? def.gates, entry, i),
-        });
-      }
-    });
-    this.spawnQueue.sort((a, b) => a.spawnAt - b.spawnAt);
-    if (this.mission) this.spawnQueue = [];
+    this.spawnQueue = waveStream(this.activeSector, this.activeSectorWave, swarm).map(({ species, at, gate, index }) => ({
+      species,
+      strain: (species === 'drone' ? this.rules.drones : null) ?? strainForSpawn(this.activeSector.index, this.activeSectorWave, species, index),
+      spawnAt: at,
+      gate,
+    }));
     this.waveActive = true;
     this.waveBook = { shots: 0, built: this.towers.length > 0 };
     this.stageWon = false;
@@ -8493,6 +8488,11 @@ export class XenocryptEngine {
   /** Set by the mission in the frame in which its stage is won */
   private stageWon = false;
 
+  /** Everybody of this wave is out and nobody follows. A wave that cannot be won never gets there: they come again */
+  private get allOut(): boolean {
+    return this.waveActive && !this.mission && this.spawnQueue.length === 0 && !this.siege?.doomed;
+  }
+
   private updateWaveSpawner(dt: number): void {
     if (!this.waveActive || this.mode !== 'play') return;
     this.waveClock += dt;
@@ -8501,11 +8501,14 @@ export class XenocryptEngine {
       return;
     }
     if (this.siegeSays === 'won') return this.finishWave();
+    const coming = this.spawnQueue.length;
     while (this.spawnQueue.length > 0 && this.spawnQueue[0].spawnAt <= this.waveClock) {
       const next = this.spawnQueue.shift()!;
       this.spawnAlien(next.species, undefined, undefined, next.strain ?? null, next.gate);
     }
-    if (this.siegeSays !== 'busy' && this.spawnQueue.length === 0 && this.walkingAliens() === 0 && !this.corePortals.busy) this.finishWave();
+    const left = this.walkingAliens();
+    if (coming > 0 && this.allOut && left > LAST_ONES) this.showBanner('That is all of them', '#ffb84d');
+    if (this.siegeSays !== 'busy' && this.spawnQueue.length === 0 && left === 0 && !this.corePortals.busy) this.finishWave();
   }
 
   /** Nothing is left of the wave, or the stage has been won: pay, save, and on to the next, or to the report */
@@ -13685,9 +13688,10 @@ export class XenocryptEngine {
       const at = project(g.x, this.terrain.heightAt(g.x, g.z), g.z);
       if (at) drawGateMark(ctx, g, ...at, u * 1.1, performance.now() / 1000);
     }
+    const last = this.onlyLastOnes();
     for (const a of this.aliens) {
       const at = a.dead || ALIEN_SPECIES[a.species].rooted ? null : project(a.pos.x, a.pos.y + a.hoverY, a.pos.z);
-      if (at) drawAlienMark(ctx, ...at, a.species === 'matriarch', u);
+      if (at) drawAlienMark(ctx, ...at, a.species === 'matriarch', u, last ? performance.now() / 1000 : null);
     }
     const { x, y, z } = this.playerPos;
     const at = project(x, y, z);
@@ -13696,10 +13700,16 @@ export class XenocryptEngine {
   }
 
   private gateMarks(): MinimapSnapshot['gates'] {
+    const { allOut } = this;
     return this.currentGates().map((g) => {
       const { x, z } = sectorGates(this.activeSector)[g.number - 1];
-      return { ...g, x, z };
+      return { ...g, role: allOut ? 'idle' : g.role, x, z };
     });
+  }
+
+  /** So few are left that they get a ring on the map, or one looks for them for minutes */
+  private onlyLastOnes(): boolean {
+    return this.allOut && this.walkingAliens() <= LAST_ONES;
   }
 
   private getCurrentPlayerZone(): string {
@@ -13712,10 +13722,7 @@ export class XenocryptEngine {
     if (!def) return null;
     const counts = new Map<AlienSpeciesId, number>();
     const swarm = DIFFICULTY_MAP[this.difficulty].count * this.rules.count * (1 + Math.max(0, this.activeSectorWave - waves.length) * 0.05);
-    for (const e of def.entries) {
-      const n = e.species === 'matriarch' ? e.count : Math.max(1, Math.round(e.count * swarm));
-      counts.set(e.species, (counts.get(e.species) ?? 0) + n);
-    }
+    for (const e of def.entries) counts.set(e.species, (counts.get(e.species) ?? 0) + headcount(e, swarm));
     const entries = [...counts].map(([species, count]) => ({ species, count })).sort((a, b) => ALIEN_SPECIES[a.species].hp - ALIEN_SPECIES[b.species].hp);
     return { title: def.title, entries, gates: def.gates };
   }
@@ -13762,6 +13769,7 @@ export class XenocryptEngine {
       wavePrepDuration: this.wavePrepDuration,
       enemiesAlive: this.siege ? this.walkingAliens() : this.aliens.filter((a) => !a.dead).length,
       enemiesRemainingToSpawn: this.spawnQueue.length,
+      allOut: this.allOut,
       coreHp: Math.round(this.coreHp),
       coreMaxHp: this.coreMaxHp,
       coreShield: Math.round(this.coreShield),
@@ -13901,8 +13909,9 @@ export class XenocryptEngine {
 
   private minimapMovers(): MinimapMovers {
     const enemies: MinimapSnapshot['enemies'] = [];
+    const last = this.onlyLastOnes();
     for (const a of this.aliens) {
-      if (!a.dead && !ALIEN_SPECIES[a.species].rooted) enemies.push({ x: a.pos.x, z: a.pos.z, boss: a.species === 'matriarch' });
+      if (!a.dead && !ALIEN_SPECIES[a.species].rooted) enemies.push({ x: a.pos.x, z: a.pos.z, boss: a.species === 'matriarch', last });
     }
     return {
       player: { x: this.playerPos.x, z: this.playerPos.z, yaw: this.playerYaw },

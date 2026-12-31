@@ -1,7 +1,8 @@
 import { MAPS } from '../../src/game/maps';
 import { ALIEN_SPECIES, ALIEN_SPECIES_ORDER } from '../../src/game/data';
 import { SECTOR_TILE_SIZE as T, type SectorDef } from '../../src/game/sectors';
-import { gateForSpawn, sectorGates } from '../../src/game/spawnGates';
+import { sectorGates } from '../../src/game/spawnGates';
+import { waveStream } from '../../src/game/waveStream';
 import type { AlienSpeciesId } from '../../src/types';
 import { dressBlind } from '../../src/world/dressing';
 import { SectorTerrain, getSectorTerrain, layGround } from '../../src/world/terrain';
@@ -13,7 +14,7 @@ import { SKETCHES } from './sketches';
  *
  * Walks every gate of every map to its core, around all furniture, and prints the distance, or BLOCKED. Also names
  * furniture that stands on a gate, the core, a room prop or the player's start. With `--waves` it also prints every
- * wave: how long it sends, and how long a Matriarch or the last heavy walks with nobody new coming. Run from the repo root:
+ * wave: how long it sends, how many are out at once, how long the slowest walks if nobody shoots, and how long a Matriarch is without company. Run from the repo root:
  *   npx esbuild planning/map_revamp/check_routes.ts --bundle --platform=node --outfile=/tmp/check_routes.cjs && node /tmp/check_routes.cjs [--waves] [map ...]
  */
 type Pt = [number, number];
@@ -87,15 +88,9 @@ function waves(s: SectorDef, metres: number[]): void {
   const gates = sectorGates(s);
   const dist = new Map(gates.map((g) => [g.number, Math.min(...g.tiles.map((t) => metres[s.spawnTiles.findIndex((o) => o[0] === t[0] && o[1] === t[1])]))]));
   for (const w of s.waves) {
-    const all: Array<{ sp: AlienSpeciesId; at: number; end: number }> = [];
-    w.entries.forEach((e, k) => {
-      for (let i = 0; i < e.count; i++) {
-        const walkTime = dist.get(gateForSpawn(e.gates ?? w.gates, k, i))! / (ALIEN_SPECIES[e.species].speed * (w.speedScale ?? 1));
-        const at = e.delay + i * e.interval;
-        all.push({ sp: e.species, at, end: at + walkTime });
-      }
-    });
-    all.sort((a, b) => a.at - b.at);
+    const all = waveStream(s, w.number).map(({ species: sp, at, gate }) => ({ sp, at, gate, end: at + dist.get(gate)! / (ALIEN_SPECIES[sp].speed * (w.speedScale ?? 1)) }));
+    // On a mission nobody is sent
+    if (all.length === 0) continue;
     const count = (sp: AlienSpeciesId): number => all.filter((a) => a.sp === sp).length;
     const scrap = all.reduce((n, a) => n + ALIEN_SPECIES[a.sp].bounty, 0) * (w.bountyScale ?? 1);
     /** Longest stretch between `from` and `to` in which nothing fresh is on the deck */
@@ -111,11 +106,18 @@ function waves(s: SectorDef, metres: number[]): void {
       return Math.max(longest, to - busy);
     };
     const last = all[all.length - 1].at;
-    const boss = all.find((a) => a.sp === 'matriarch') ?? null;
+    const slowest = Math.max(...all.map((a) => a.end));
+    /** Most of them on the deck at once, if everybody gets a little over half way */
+    const crowd = Math.max(...all.map((a) => all.filter((o) => o.at <= a.at && a.at < o.at + (o.end - o.at) * 0.6).length));
+    const late = w.gates.filter((g) => !all.some((a) => a.gate === g && a.at < 3));
+    /** A Matriarch must not walk alone for more than 15 s. The one who has the least company */
+    const mothers = all.filter((a) => a.sp === 'matriarch').map((a) => ({ walks: a.end - a.at, alone: quiet(a.at, a.end, a) }));
+    const boss = mothers.sort((a, b) => b.alone - a.alone || b.walks - a.walks)[0];
     const mix = ALIEN_SPECIES_ORDER.filter((k) => count(k)).map((k) => `${count(k)} ${k}`).join(', ');
     console.log(
-      `  wave ${w.number} gates ${w.gates.join('+')}: ${mix}; sends for ${last.toFixed(0)} s, quiet up to ${quiet(0, last, null).toFixed(0)} s, ${scrap.toFixed(0)} scrap` +
-        (boss ? `; Matriarch walks ${(boss.end - boss.at).toFixed(0)} s, alone up to ${quiet(boss.at, boss.end, boss).toFixed(0)} s` : '')
+      `  wave ${w.number} gates ${w.gates.join('+')}: ${mix}; sends for ${last.toFixed(0)} s, up to ${crowd} at once, the last one home after ${slowest.toFixed(0)} s, ${scrap.toFixed(0)} scrap` +
+        (boss ? `; Matriarch walks ${boss.walks.toFixed(0)} s, alone up to ${boss.alone.toFixed(0)} s${boss.alone > 15 ? ' !' : ''}` : '') +
+        (late.length > 0 ? `; ! nobody comes through breach ${late.join(', ')} at the start` : '')
     );
   }
 }

@@ -263,7 +263,7 @@ export class Siege {
   }
 
   /** The wave that cannot be won */
-  private get doomed(): boolean {
+  get doomed(): boolean {
     const next = this.def.acts[this.act + 1];
     return next !== undefined && this.wave === next.from - 1;
   }
