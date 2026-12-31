@@ -1,0 +1,7062 @@
+{
+ "patch/149gg7ui0ad": {
+  "mark": 1.0,
+  "seconds": 4.0,
+  "seed": 11,
+  "text": "Back on shift. I mopped the core while I was waiting. Twice.",
+  "where": [
+   "shift_patch_0"
+  ]
+ },
+ "patch/01wnnrv2l9w": {
+  "mark": 1.0,
+  "seconds": 3.16,
+  "seed": 11,
+  "text": "My turn. I have been looking after the kettle.",
+  "where": [
+   "shift_patch_1"
+  ]
+ },
+ "solaris/1m632fzrnz2": {
+  "mark": 1.0,
+  "seconds": 1.65,
+  "seed": 11,
+  "text": "Welcome back, little one.",
+  "where": [
+   "shift_patch_2"
+  ]
+ },
+ "patch/1vme3wuqvni": {
+  "mark": 1.0,
+  "seconds": 1.78,
+  "seed": 11,
+  "text": "I was only over there.",
+  "where": [
+   "shift_patch_2"
+  ]
+ },
+ "mags/12tulv9xywr": {
+  "mark": 0.98,
+  "seconds": 4.26,
+  "seed": 11,
+  "text": "Right. Duchess is warm, I'm awake, and somebody's scratched my dock.",
+  "where": [
+   "shift_mags_0"
+  ]
+ },
+ "mags/0aue4emmfp5": {
+  "mark": 1.0,
+  "seconds": 3.24,
+  "seed": 11,
+  "text": "Forks up, girl. Ladies and gentlemen, mind your ankles.",
+  "where": [
+   "shift_mags_1"
+  ]
+ },
+ "mags/22ltdyjylwm": {
+  "mark": 1.0,
+  "seconds": 1.82,
+  "seed": 11,
+  "text": "Go and have a sit-down, Patch.",
+  "where": [
+   "shift_mags_2"
+  ]
+ },
+ "patch/0w2ms11sul9": {
+  "mark": 1.0,
+  "seconds": 2.74,
+  "seed": 11,
+  "text": "I do not sit, Mags. But thank you.",
+  "where": [
+   "shift_mags_2"
+  ]
+ },
+ "oona/1854zyp3ceg": {
+  "mark": 0.989,
+  "seconds": 3.54,
+  "seed": 11,
+  "text": "Marchetti, on shift. Nobody touch anything I have labelled.",
+  "where": [
+   "shift_oona_0"
+  ]
+ },
+ "oona/2fc8w8zqvfl": {
+  "mark": 1.0,
+  "seconds": 3.84,
+  "seed": 11,
+  "text": "Three springs, eight teeth each. Let us see who runs out first.",
+  "where": [
+   "shift_oona_1"
+  ]
+ },
+ "oona/1z12xhm53fa": {
+  "mark": 1.0,
+  "seconds": 2.76,
+  "seed": 11,
+  "text": "I have counted the bolts. Let us keep it that way.",
+  "where": [
+   "shift_oona_2"
+  ]
+ },
+ "hunter/0rzhi5omg95": {
+  "mark": 1.0,
+  "seconds": 1.86,
+  "seed": 11,
+  "text": "I walk in front now.",
+  "where": [
+   "shift_hunter_0"
+  ]
+ },
+ "solaris/0thsm2psyrq": {
+  "mark": 1.0,
+  "seconds": 4.29,
+  "seed": 11,
+  "text": "It also said something about your ceiling. I will not repeat it.",
+  "where": [
+   "shift_hunter_0"
+  ]
+ },
+ "hunter/1wwlk5wxz45": {
+  "mark": 1.0,
+  "seconds": 1.58,
+  "seed": 12,
+  "text": "What is a shift?",
+  "where": [
+   "shift_hunter_1"
+  ]
+ },
+ "patch/1ovyac0toxm": {
+  "mark": 1.0,
+  "seconds": 1.68,
+  "seed": 11,
+  "text": "It is when it is your turn.",
+  "where": [
+   "shift_hunter_1"
+  ]
+ },
+ "hunter/0hmhw2modv6": {
+  "mark": 1.0,
+  "seconds": 2.31,
+  "seed": 11,
+  "text": "Good. It is my turn.",
+  "where": [
+   "shift_hunter_1"
+  ]
+ },
+ "hunter/237r69jio9j": {
+  "mark": 1.0,
+  "seconds": 1.88,
+  "seed": 11,
+  "text": "The string is dry.",
+  "where": [
+   "shift_hunter_2"
+  ]
+ },
+ "solaris/0u6otntlpoc": {
+  "mark": 1.0,
+  "seconds": 3.67,
+  "seed": 11,
+  "text": "Either it is ready, or it would like a drink.",
+  "where": [
+   "shift_hunter_2"
+  ]
+ },
+ "patch/17pitm8i8p1": {
+  "mark": 1.0,
+  "seconds": 3.3,
+  "seed": 11,
+  "text": "All ten! That is two hundred and twelve.",
+  "where": [
+   "patch_play_skittles"
+  ]
+ },
+ "solaris/0nr7zrsnm73": {
+  "mark": 1.0,
+  "seconds": 3.91,
+  "seed": 11,
+  "text": "I have asked you before. How am I supposed to throw?",
+  "where": [
+   "patch_play_skittles"
+  ]
+ },
+ "patch/0o1aw1mq6lb": {
+  "mark": 1.0,
+  "seconds": 1.1,
+  "seed": 11,
+  "text": "You could cheer.",
+  "where": [
+   "patch_play_skittles"
+  ]
+ },
+ "patch/1jsn39iyru8": {
+  "mark": 1.0,
+  "seconds": 3.14,
+  "seed": 11,
+  "text": "Every one. Nobody liked the fish anyway.",
+  "where": [
+   "patch_play_tins"
+  ]
+ },
+ "solaris/04sy4x8et2q": {
+  "mark": 0.977,
+  "seconds": 3.07,
+  "seed": 11,
+  "text": "You realise you will be the one who stacks them again.",
+  "where": [
+   "patch_play_tins"
+  ]
+ },
+ "patch/0ctwt3qtjxs": {
+  "mark": 1.0,
+  "seconds": 2.0,
+  "seed": 11,
+  "text": "That is my second favourite part.",
+  "where": [
+   "patch_play_tins"
+  ]
+ },
+ "patch/28wva2d3u58": {
+  "mark": 1.0,
+  "seconds": 3.5,
+  "seed": 11,
+  "text": "Goal! Aegis two, rest of the universe nothing!",
+  "where": [
+   "patch_play_goal"
+  ]
+ },
+ "solaris/11d7zdotnt1": {
+  "mark": 1.0,
+  "seconds": 3.03,
+  "seed": 11,
+  "text": "The rest of the universe did not have a keeper.",
+  "where": [
+   "patch_play_goal"
+  ]
+ },
+ "patch/0q2gippk6qw": {
+  "mark": 1.0,
+  "seconds": 3.04,
+  "seed": 11,
+  "text": "It never does. That is its weakness.",
+  "where": [
+   "patch_play_goal"
+  ]
+ },
+ "mags/2ekcwvu2oez": {
+  "mark": 1.0,
+  "seconds": 3.08,
+  "seed": 12,
+  "text": "Ha! Ten. Write that down, Patch.",
+  "where": [
+   "mags_play_skittles"
+  ]
+ },
+ "patch/2dn8e1r2m4m": {
+  "mark": 1.0,
+  "seconds": 1.86,
+  "seed": 11,
+  "text": "On the board or in the drawer?",
+  "where": [
+   "mags_play_skittles"
+  ]
+ },
+ "mags/1vt5nh1qdic": {
+  "mark": 1.0,
+  "seconds": 0.6,
+  "seed": 11,
+  "text": "Both.",
+  "where": [
+   "mags_play_skittles"
+  ]
+ },
+ "mags/0n6vcnijr5z": {
+  "mark": 1.0,
+  "seconds": 2.36,
+  "seed": 12,
+  "text": "Six tins, no survivors.",
+  "where": [
+   "mags_play_tins"
+  ]
+ },
+ "solaris/2gbr2p5x0dg": {
+  "mark": 1.0,
+  "seconds": 2.41,
+  "seed": 11,
+  "text": "Those were your peaches, Mags.",
+  "where": [
+   "mags_play_tins"
+  ]
+ },
+ "mags/0126bk70lzz": {
+  "mark": 0.987,
+  "seconds": 2.78,
+  "seed": 11,
+  "text": "Two hundred years old. I've done them a favour.",
+  "where": [
+   "mags_play_tins"
+  ]
+ },
+ "mags/1kpf6f7jsxo": {
+  "mark": 1.0,
+  "seconds": 2.06,
+  "seed": 11,
+  "text": "And they said Duchess had no left foot.",
+  "where": [
+   "mags_play_goal"
+  ]
+ },
+ "solaris/0uh2b6u4tku": {
+  "mark": 1.0,
+  "seconds": 1.49,
+  "seed": 11,
+  "text": "She has two forks.",
+  "where": [
+   "mags_play_goal"
+  ]
+ },
+ "mags/1pgtbmiuva3": {
+  "mark": 1.0,
+  "seconds": 1.34,
+  "seed": 11,
+  "text": "Her left fork, then.",
+  "where": [
+   "mags_play_goal"
+  ]
+ },
+ "oona/2cet9daxg20": {
+  "mark": 1.0,
+  "seconds": 3.18,
+  "seed": 11,
+  "text": "Ten. It is only levers, with extra steps.",
+  "where": [
+   "oona_play_skittles"
+  ]
+ },
+ "patch/0a6mk9j9bfo": {
+  "mark": 1.0,
+  "seconds": 1.38,
+  "seed": 11,
+  "text": "Do you want to go again?",
+  "where": [
+   "oona_play_skittles"
+  ]
+ },
+ "oona/28p6nh5hn2k": {
+  "mark": 1.0,
+  "seconds": 2.2,
+  "seed": 11,
+  "text": "No. Yes. Set them up.",
+  "where": [
+   "oona_play_skittles"
+  ]
+ },
+ "oona/2duk8vqkyah": {
+  "mark": 1.0,
+  "seconds": 1.88,
+  "seed": 11,
+  "text": "That is one way to test a tin.",
+  "where": [
+   "oona_play_tins"
+  ]
+ },
+ "solaris/1ev58nrp2rz": {
+  "mark": 1.0,
+  "seconds": 1.21,
+  "seed": 11,
+  "text": "And the result?",
+  "where": [
+   "oona_play_tins"
+  ]
+ },
+ "oona/1we804tcdco": {
+  "mark": 1.0,
+  "seconds": 2.5,
+  "seed": 11,
+  "text": "The tin is fine. The stacking was sloppy.",
+  "where": [
+   "oona_play_tins"
+  ]
+ },
+ "oona/26hc1wa2o7f": {
+  "mark": 1.0,
+  "seconds": 3.58,
+  "seed": 11,
+  "text": "Goal. Do not tell the furnace crew, they will want me back on the team.",
+  "where": [
+   "oona_play_goal"
+  ]
+ },
+ "patch/0kgpf7xc3zc": {
+  "mark": 1.0,
+  "seconds": 1.24,
+  "seed": 11,
+  "text": "They are asleep.",
+  "where": [
+   "oona_play_goal",
+   "order_quiet"
+  ]
+ },
+ "oona/0eq8hri2rbp": {
+  "mark": 1.0,
+  "seconds": 1.6,
+  "seed": 11,
+  "text": "They will hear about it anyway.",
+  "where": [
+   "oona_play_goal"
+  ]
+ },
+ "hunter/11sr9od86y5": {
+  "mark": 1.0,
+  "seconds": 4.03,
+  "seed": 11,
+  "text": "They stood in a row and waited. What did they do wrong?",
+  "where": [
+   "hunter_play_skittles"
+  ]
+ },
+ "patch/1w9f11fy3ok": {
+  "mark": 1.0,
+  "seconds": 2.28,
+  "seed": 11,
+  "text": "Nothing! It is a game.",
+  "where": [
+   "hunter_play_skittles"
+  ]
+ },
+ "hunter/1gmwqpbjbjl": {
+  "mark": 1.0,
+  "seconds": 4.7,
+  "seed": 11,
+  "text": "Then I am sorry. Stand them up. I will do it again.",
+  "where": [
+   "hunter_play_skittles"
+  ]
+ },
+ "hunter/1dnne41zsao": {
+  "mark": 1.0,
+  "seconds": 2.97,
+  "seed": 11,
+  "text": "I have killed the small shining ones.",
+  "where": [
+   "hunter_play_tins"
+  ]
+ },
+ "solaris/1yzti4q4jzl": {
+  "mark": 1.0,
+  "seconds": 3.11,
+  "seed": 11,
+  "text": "It is very proud. I did not have the heart.",
+  "where": [
+   "hunter_play_tins"
+  ]
+ },
+ "hunter/166koj4z34k": {
+  "mark": 1.0,
+  "seconds": 5.6,
+  "seed": 11,
+  "text": "The round one ran between the orange ones. I chased it. Is that good?",
+  "where": [
+   "hunter_play_goal"
+  ]
+ },
+ "patch/19su9kirr42": {
+  "mark": 1.0,
+  "seconds": 1.68,
+  "seed": 11,
+  "text": "That is as good as it gets.",
+  "where": [
+   "hunter_play_goal"
+  ]
+ },
+ "patch/11jwa8eyxv3": {
+  "mark": 1.0,
+  "seconds": 3.18,
+  "seed": 11,
+  "text": "Careful! That one took four hours to pump.",
+  "where": [
+   "patch_play_balloon"
+  ]
+ },
+ "solaris/1zbvjbqr1xq": {
+  "mark": 1.0,
+  "seconds": 1.75,
+  "seed": 11,
+  "text": "You have shot the parade.",
+  "where": [
+   "patch_play_balloon"
+  ]
+ },
+ "patch/1w93u0id62n": {
+  "mark": 1.0,
+  "seconds": 2.32,
+  "seed": 11,
+  "text": "It is all right. I have tape.",
+  "where": [
+   "patch_play_balloon"
+  ]
+ },
+ "mags/211ymjmvhbg": {
+  "mark": 1.0,
+  "seconds": 2.54,
+  "seed": 11,
+  "text": "It had it coming. It was looking at me.",
+  "where": [
+   "mags_play_balloon"
+  ]
+ },
+ "solaris/0glciqxgwld": {
+  "mark": 1.0,
+  "seconds": 1.67,
+  "seed": 11,
+  "text": "It is a balloon, Mags.",
+  "where": [
+   "mags_play_balloon"
+  ]
+ },
+ "mags/1uvb5rv3lmi": {
+  "mark": 1.0,
+  "seconds": 1.2,
+  "seed": 11,
+  "text": "Then it won't mind.",
+  "where": [
+   "mags_play_balloon"
+  ]
+ },
+ "oona/1o730jqz0lm": {
+  "mark": 1.0,
+  "seconds": 2.96,
+  "seed": 11,
+  "text": "Hmm. Good seam. That is one of mine.",
+  "where": [
+   "oona_play_balloon"
+  ]
+ },
+ "patch/22peay7pial": {
+  "mark": 1.0,
+  "seconds": 1.02,
+  "seed": 11,
+  "text": "It held!",
+  "where": [
+   "oona_play_balloon"
+  ]
+ },
+ "oona/0ezq4y2dyk3": {
+  "mark": 1.0,
+  "seconds": 1.04,
+  "seed": 11,
+  "text": "Of course it held.",
+  "where": [
+   "oona_play_balloon"
+  ]
+ },
+ "hunter/1mfraf7mpsl": {
+  "mark": 1.0,
+  "seconds": 4.12,
+  "seed": 11,
+  "text": "It is very large and it does not run away. Is it ill?",
+  "where": [
+   "hunter_play_balloon"
+  ]
+ },
+ "patch/1pwdum5q11i": {
+  "mark": 1.0,
+  "seconds": 1.44,
+  "seed": 11,
+  "text": "It is full of air.",
+  "where": [
+   "hunter_play_balloon"
+  ]
+ },
+ "hunter/0c6m7qqhcio": {
+  "mark": 1.0,
+  "seconds": 2.25,
+  "seed": 13,
+  "text": "Ah. A chief.",
+  "where": [
+   "hunter_play_balloon"
+  ]
+ },
+ "patch/1txjpd1ank9": {
+  "mark": 1.0,
+  "seconds": 2.46,
+  "seed": 11,
+  "text": "Solaris. One of them scored.",
+  "where": [
+   "play_own"
+  ]
+ },
+ "solaris/1m1y1mx1mfv": {
+  "mark": 1.0,
+  "seconds": 2.91,
+  "seed": 11,
+  "text": "I saw. We never speak of this.",
+  "where": [
+   "play_own"
+  ]
+ },
+ "mags/24wty51echz": {
+  "mark": 1.0,
+  "seconds": 5.28,
+  "seed": 11,
+  "text": "Two hundred years, and the soup's still hot. Don't ask how. I asked how.",
+  "where": [
+   "mags_party"
+  ]
+ },
+ "patch/0xgwih2w5hu": {
+  "mark": 1.0,
+  "seconds": 2.22,
+  "seed": 11,
+  "text": "I started again every morning.",
+  "where": [
+   "mags_party"
+  ]
+ },
+ "oona/07ldzt0nqmx": {
+  "mark": 1.0,
+  "seconds": 2.88,
+  "seed": 11,
+  "text": "I said I would not come. Then I heard the band.",
+  "where": [
+   "oona_party"
+  ]
+ },
+ "solaris/0myu5y18xq1": {
+  "heard": "There is no band, Una. It is a record.",
+  "mark": 0.945,
+  "seconds": 3.03,
+  "seed": 11,
+  "text": "There is no band, Oona. It is a record.",
+  "where": [
+   "oona_party"
+  ]
+ },
+ "oona/08ayk180qlm": {
+  "mark": 1.0,
+  "seconds": 1.26,
+  "seed": 11,
+  "text": "I know what I heard.",
+  "where": [
+   "oona_party"
+  ]
+ },
+ "hunter/1xth5k3oymm": {
+  "mark": 1.0,
+  "seconds": 3.62,
+  "seed": 11,
+  "text": "Everybody here is food, and nobody has been eaten.",
+  "where": [
+   "hunter_party"
+  ]
+ },
+ "patch/0qt96ckiwns": {
+  "mark": 1.0,
+  "seconds": 2.1,
+  "seed": 11,
+  "text": "That is what makes it a good party.",
+  "where": [
+   "hunter_party"
+  ]
+ },
+ "hunter/0vbzzh84w0q": {
+  "mark": 1.0,
+  "seconds": 2.33,
+  "seed": 11,
+  "text": "I will remember how it is done.",
+  "where": [
+   "hunter_party"
+  ]
+ },
+ "patch/03fffi1z4k5": {
+  "mark": 1.0,
+  "seconds": 2.88,
+  "seed": 11,
+  "text": "Solaris. There is a bird on my head.",
+  "where": [
+   "patch_visit"
+  ]
+ },
+ "solaris/1dzghrid260": {
+  "mark": 1.0,
+  "seconds": 1.19,
+  "seed": 11,
+  "text": "I can see it.",
+  "where": [
+   "patch_visit"
+  ]
+ },
+ "patch/1c84d6icorv": {
+  "mark": 1.0,
+  "seconds": 1.12,
+  "seed": 11,
+  "text": "What do I do?",
+  "where": [
+   "patch_visit"
+  ]
+ },
+ "solaris/1dvsrboqfb8": {
+  "mark": 1.0,
+  "seconds": 2.61,
+  "seed": 11,
+  "text": "Nothing. That is how you got it.",
+  "where": [
+   "patch_visit"
+  ]
+ },
+ "mags/0vk7r06ncrr": {
+  "mark": 1.0,
+  "seconds": 1.68,
+  "seed": 11,
+  "text": "Something just sat down on me.",
+  "where": [
+   "mags_visit"
+  ]
+ },
+ "patch/1s74mivxrjd": {
+  "mark": 0.983,
+  "seconds": 5.98,
+  "seed": 11,
+  "text": "That is one of Eddo's! Its great, great, great. Actually, I would need a minute.",
+  "where": [
+   "mags_visit"
+  ]
+ },
+ "mags/04ahscg6bv4": {
+  "mark": 1.0,
+  "seconds": 1.54,
+  "seed": 11,
+  "text": "Tell it the meter's running.",
+  "where": [
+   "mags_visit"
+  ]
+ },
+ "oona/0kay0icwxon": {
+  "mark": 1.0,
+  "seconds": 0.98,
+  "seed": 11,
+  "text": "Nobody breathe.",
+  "where": [
+   "oona_visit"
+  ]
+ },
+ "solaris/17vcrtkv0cr": {
+  "mark": 1.0,
+  "seconds": 1.09,
+  "seed": 11,
+  "text": "I do not.",
+  "where": [
+   "oona_visit"
+  ]
+ },
+ "oona/19xm4cgne39": {
+  "mark": 1.0,
+  "seconds": 3.32,
+  "seed": 11,
+  "text": "Its feet are warm. I never thought they would have warm feet.",
+  "where": [
+   "oona_visit"
+  ]
+ },
+ "hunter/2gm7ypcxo8u": {
+  "mark": 1.0,
+  "seconds": 2.53,
+  "seed": 11,
+  "text": "There is a small animal on my head.",
+  "where": [
+   "hunter_visit"
+  ]
+ },
+ "patch/084tvblnd8p": {
+  "mark": 1.0,
+  "seconds": 2.32,
+  "seed": 11,
+  "text": "It means you stood still very well.",
+  "where": [
+   "hunter_visit"
+  ]
+ },
+ "hunter/1uwvi8t2hqm": {
+  "mark": 1.0,
+  "seconds": 2.12,
+  "seed": 11,
+  "text": "It does not know what I am.",
+  "where": [
+   "hunter_visit"
+  ]
+ },
+ "solaris/26v4dby6q8j": {
+  "mark": 1.0,
+  "seconds": 1.23,
+  "seed": 11,
+  "text": "Shall I tell it?",
+  "where": [
+   "hunter_visit"
+  ]
+ },
+ "hunter/0qz8g2o7j98": {
+  "mark": 1.0,
+  "seconds": 0.85,
+  "seed": 11,
+  "text": "No.",
+  "where": [
+   "hunter_visit"
+  ]
+ },
+ "solaris/2gdm1crsvhh": {
+  "mark": 1.0,
+  "seconds": 5.87,
+  "seed": 11,
+  "text": "The needle in the laundry was still threaded. I have been wondering for two hundred years what for.",
+  "where": [
+   "first_patch"
+  ]
+ },
+ "patch/038gamm2ksq": {
+  "mark": 1.0,
+  "seconds": 3.04,
+  "seed": 11,
+  "text": "I have sewn it on. It is a little crooked.",
+  "where": [
+   "first_patch"
+  ]
+ },
+ "solaris/1euykvg859b": {
+  "mark": 1.0,
+  "seconds": 3.51,
+  "seed": 11,
+  "text": "It is very crooked. Leave it exactly like that.",
+  "where": [
+   "first_patch"
+  ]
+ },
+ "patch/21dam7lxdkp": {
+  "mark": 1.0,
+  "seconds": 3.08,
+  "seed": 11,
+  "text": "That was the last pattern. The tin is empty.",
+  "where": [
+   "last_patch"
+  ]
+ },
+ "solaris/0mgxk9hc6ac": {
+  "mark": 1.0,
+  "seconds": 2.93,
+  "seed": 11,
+  "text": "And what does one do with an empty tin?",
+  "where": [
+   "last_patch"
+  ]
+ },
+ "patch/1uwg73xe8v8": {
+  "mark": 1.0,
+  "seconds": 1.08,
+  "seed": 11,
+  "text": "Draw some more.",
+  "where": [
+   "last_patch"
+  ]
+ },
+ "patch/1iezgepnnke": {
+  "mark": 1.0,
+  "seconds": 3.22,
+  "seed": 11,
+  "text": "The pigeons are down again. That means it is over.",
+  "where": [
+   "birds_back"
+  ]
+ },
+ "solaris/1uygm5tpky2": {
+  "mark": 0.976,
+  "seconds": 3.59,
+  "seed": 12,
+  "text": "Two hundred years of sensors, and he goes by the pigeons.",
+  "where": [
+   "birds_back"
+  ]
+ },
+ "patch/2dgbiusuyic": {
+  "mark": 1.0,
+  "seconds": 1.64,
+  "seed": 11,
+  "text": "Have they ever been wrong?",
+  "where": [
+   "birds_back"
+  ]
+ },
+ "solaris/1xzgfqol802": {
+  "mark": 1.0,
+  "seconds": 2.37,
+  "seed": 11,
+  "text": "No. It is very annoying.",
+  "where": [
+   "birds_back"
+  ]
+ },
+ "solaris/1rdot5azgb1": {
+  "mark": 1.0,
+  "seconds": 3.47,
+  "seed": 11,
+  "text": "That camera over there. It is not one of mine.",
+  "where": [
+   "reel_first"
+  ]
+ },
+ "patch/08bgy86ipi3": {
+  "mark": 1.0,
+  "seconds": 1.38,
+  "seed": 11,
+  "text": "It is very clean.",
+  "where": [
+   "reel_first"
+  ]
+ },
+ "solaris/0nq2qb2ggkd": {
+  "mark": 1.0,
+  "seconds": 2.51,
+  "seed": 11,
+  "text": "Yes. That is how I know.",
+  "where": [
+   "reel_first"
+  ]
+ },
+ "solaris/0ahrl1srp02": {
+  "mark": 1.0,
+  "seconds": 6.65,
+  "seed": 11,
+  "text": "Now that I know what to look for, I can see the other ones. Ten more. None of them are on any list.",
+  "where": [
+   "reel_marks"
+  ]
+ },
+ "patch/1sl10g19mhe": {
+  "mark": 1.0,
+  "seconds": 1.44,
+  "seed": 11,
+  "text": "Can you put them on my map?",
+  "where": [
+   "reel_marks"
+  ]
+ },
+ "solaris/0ggajb2uwwi": {
+  "mark": 1.0,
+  "seconds": 2.63,
+  "seed": 11,
+  "text": "I have. In grey. It seemed right.",
+  "where": [
+   "reel_marks"
+  ]
+ },
+ "patch/072ltg0skgj": {
+  "mark": 1.0,
+  "seconds": 2.82,
+  "seed": 11,
+  "text": "I have been checking as well. Every Monday.",
+  "where": [
+   "reel_dock"
+  ]
+ },
+ "solaris/0cclfrrabxw": {
+  "mark": 1.0,
+  "seconds": 0.83,
+  "seed": 11,
+  "text": "And?",
+  "where": [
+   "reel_dock",
+   "reel_quarters",
+   "hunter_nursery_s3"
+  ]
+ },
+ "patch/23bsjtfr98k": {
+  "mark": 1.0,
+  "seconds": 0.74,
+  "seed": 12,
+  "text": "Ten.",
+  "where": [
+   "reel_dock"
+  ]
+ },
+ "patch/0o1hgfl6xoh": {
+  "mark": 1.0,
+  "seconds": 2.06,
+  "seed": 11,
+  "text": "I did go and do other things.",
+  "where": [
+   "reel_nautilus"
+  ]
+ },
+ "solaris/0761alu2f3o": {
+  "mark": 1.0,
+  "seconds": 2.95,
+  "seed": 11,
+  "text": "I know. You were always back by four.",
+  "where": [
+   "reel_nautilus"
+  ]
+ },
+ "solaris/159iiuovryd": {
+  "mark": 1.0,
+  "seconds": 2.29,
+  "seed": 11,
+  "text": "I have known since the first sketch.",
+  "where": [
+   "reel_switchback"
+  ]
+ },
+ "patch/1hxkf1v5akv": {
+  "mark": 1.0,
+  "seconds": 1.58,
+  "seed": 11,
+  "text": "You did not say anything.",
+  "where": [
+   "reel_switchback"
+  ]
+ },
+ "solaris/1689gd095qp": {
+  "mark": 1.0,
+  "seconds": 1.83,
+  "seed": 11,
+  "text": "It was going so well.",
+  "where": [
+   "reel_switchback"
+  ]
+ },
+ "patch/0zu076o4iq4": {
+  "mark": 1.0,
+  "seconds": 3.82,
+  "seed": 11,
+  "text": "I waited with the broom until ten. They were still dancing.",
+  "where": [
+   "reel_clover"
+  ]
+ },
+ "solaris/17ngaindtdp": {
+  "mark": 1.0,
+  "seconds": 3.15,
+  "seed": 11,
+  "text": "I kept the light on. It was not on the plan.",
+  "where": [
+   "reel_clover"
+  ]
+ },
+ "solaris/103vd4zm6lp": {
+  "mark": 1.0,
+  "seconds": 3.05,
+  "seed": 11,
+  "text": "It was four minutes past. I moved the clock.",
+  "where": [
+   "reel_corner"
+  ]
+ },
+ "patch/1i596joxgcs": {
+  "mark": 1.0,
+  "seconds": 2.24,
+  "seed": 11,
+  "text": "You are not allowed to move the clock.",
+  "where": [
+   "reel_corner"
+  ]
+ },
+ "solaris/0qz8g2o7j98": {
+  "mark": 1.0,
+  "seconds": 0.91,
+  "seed": 11,
+  "text": "No.",
+  "where": [
+   "reel_corner"
+  ]
+ },
+ "patch/1r6upprbnys": {
+  "mark": 1.0,
+  "seconds": 2.94,
+  "seed": 11,
+  "text": "I counted as well, after they had gone.",
+  "where": [
+   "reel_hourglass"
+  ]
+ },
+ "solaris/0ijs4ec85bk": {
+  "mark": 1.0,
+  "seconds": 1.41,
+  "seed": 11,
+  "text": "And what did you get?",
+  "where": [
+   "reel_hourglass"
+  ]
+ },
+ "patch/0d7r0vojf8p": {
+  "mark": 1.0,
+  "seconds": 0.72,
+  "seed": 11,
+  "text": "One.",
+  "where": [
+   "reel_hourglass"
+  ]
+ },
+ "solaris/05gdygfgqzz": {
+  "mark": 1.0,
+  "seconds": 3.31,
+  "seed": 11,
+  "text": "Two, little one. You always forget me.",
+  "where": [
+   "reel_hourglass"
+  ]
+ },
+ "patch/0hmajawp328": {
+  "mark": 1.0,
+  "seconds": 1.82,
+  "seed": 11,
+  "text": "I went back every spring.",
+  "where": [
+   "reel_quarters"
+  ]
+ },
+ "patch/2bvn3w6tqml": {
+  "mark": 1.0,
+  "seconds": 0.96,
+  "seed": 11,
+  "text": "The same.",
+  "where": [
+   "reel_quarters"
+  ]
+ },
+ "solaris/01euovjubel": {
+  "mark": 0.984,
+  "seconds": 3.05,
+  "seed": 11,
+  "text": "That is all right, little one. Next year.",
+  "where": [
+   "reel_quarters"
+  ]
+ },
+ "patch/16gu8vzgxmt": {
+  "mark": 1.0,
+  "seconds": 3.2,
+  "seed": 11,
+  "text": "Fold, fold, tuck, pinch.",
+  "where": [
+   "reel_horseshoe"
+  ]
+ },
+ "solaris/0jnbsas7rhg": {
+  "mark": 1.0,
+  "seconds": 4.07,
+  "seed": 11,
+  "text": "I look at them more than the other ones. Do not tell the other ones.",
+  "where": [
+   "reel_horseshoe"
+  ]
+ },
+ "solaris/1236js1u22q": {
+  "mark": 1.0,
+  "seconds": 2.63,
+  "seed": 11,
+  "text": "Nobody was awake in year thirteen.",
+  "where": [
+   "reel_nest"
+  ]
+ },
+ "patch/09yh47w1uvo": {
+  "mark": 1.0,
+  "seconds": 1.26,
+  "seed": 11,
+  "text": "He put it up straight.",
+  "where": [
+   "reel_nest"
+  ]
+ },
+ "solaris/1hhz2dc6i5d": {
+  "mark": 1.0,
+  "seconds": 1.55,
+  "seed": 11,
+  "text": "Yes. He did.",
+  "where": [
+   "reel_nest"
+  ]
+ },
+ "solaris/04wnqzs50ri": {
+  "mark": 1.0,
+  "seconds": 5.37,
+  "seed": 11,
+  "text": "Rows forty to forty-two. They have been dreaming about that window ever since.",
+  "where": [
+   "reel_islands"
+  ]
+ },
+ "patch/1ujqn1ym5ra": {
+  "mark": 1.0,
+  "seconds": 1.84,
+  "seed": 11,
+  "text": "I clean it on Thursdays.",
+  "where": [
+   "reel_islands"
+  ]
+ },
+ "solaris/01z0ja10smt": {
+  "mark": 1.0,
+  "seconds": 1.69,
+  "seed": 11,
+  "text": "You were the last one.",
+  "where": [
+   "reel_hill"
+  ]
+ },
+ "patch/1mh9wil8eu8": {
+  "mark": 1.0,
+  "seconds": 0.68,
+  "seed": 11,
+  "text": "Yes.",
+  "where": [
+   "reel_hill"
+  ]
+ },
+ "solaris/12pkgie3o2t": {
+  "mark": 1.0,
+  "seconds": 1.25,
+  "seed": 11,
+  "text": "You left it on.",
+  "where": [
+   "reel_hill"
+  ]
+ },
+ "patch/0cb9ld8o09a": {
+  "mark": 1.0,
+  "seconds": 1.72,
+  "seed": 11,
+  "text": "Somebody might come back.",
+  "where": [
+   "reel_hill"
+  ]
+ },
+ "patch/0r120g1jyud": {
+  "mark": 1.0,
+  "seconds": 5.36,
+  "seed": 11,
+  "text": "I have counted. There is enough in the box for the crane. The order is right next to it.",
+  "where": [
+   "mend_dock"
+  ]
+ },
+ "solaris/14xkwjeb9v6": {
+  "mark": 1.0,
+  "seconds": 2.25,
+  "seed": 11,
+  "text": "Then put her sofa down, little one.",
+  "where": [
+   "mend_dock"
+  ]
+ },
+ "patch/0ynedvkjlyv": {
+  "mark": 1.0,
+  "seconds": 4.38,
+  "seed": 11,
+  "text": "Four hundred small bulbs. We could afford four hundred small bulbs.",
+  "where": [
+   "mend_nautilus"
+  ]
+ },
+ "solaris/27haom02dap": {
+  "mark": 1.0,
+  "seconds": 4.73,
+  "seed": 11,
+  "text": "The order is up on the second turn. You put it there in year nine.",
+  "where": [
+   "mend_nautilus"
+  ]
+ },
+ "patch/1u58z8cgiq0": {
+  "mark": 1.0,
+  "seconds": 4.5,
+  "seed": 11,
+  "text": "We have enough to finish the pour. The order is down by the casting beds.",
+  "where": [
+   "mend_switchback"
+  ]
+ },
+ "solaris/12joiwaub2f": {
+  "mark": 1.0,
+  "seconds": 4.25,
+  "seed": 11,
+  "text": "I have put something in my ears. In so far as I have any.",
+  "where": [
+   "mend_switchback"
+  ]
+ },
+ "patch/1pnk5tzqb0d": {
+  "mark": 1.0,
+  "seconds": 5.32,
+  "seed": 11,
+  "text": "Eleven valves. We have enough for eleven valves. The order is by the pond.",
+  "where": [
+   "mend_clover"
+  ]
+ },
+ "solaris/0c8idmioukf": {
+  "mark": 1.0,
+  "seconds": 3.69,
+  "seed": 11,
+  "text": "The tulips have been leaning towards that pipe for two hundred years.",
+  "where": [
+   "mend_clover"
+  ]
+ },
+ "patch/23xeqvarx6h": {
+  "mark": 1.0,
+  "seconds": 4.48,
+  "seed": 11,
+  "text": "We could open the picture house. The order is next to the ticket window.",
+  "where": [
+   "mend_corner"
+  ]
+ },
+ "solaris/07030v1hcka": {
+  "mark": 1.0,
+  "seconds": 4.15,
+  "seed": 11,
+  "text": "I will be late. I always am. Start without me.",
+  "where": [
+   "mend_corner"
+  ]
+ },
+ "patch/1ydqpp244sp": {
+  "mark": 1.0,
+  "seconds": 2.38,
+  "seed": 11,
+  "text": "I have been thinking about the clock again.",
+  "where": [
+   "mend_hourglass"
+  ]
+ },
+ "solaris/2bfkg1exjyn": {
+  "mark": 1.0,
+  "seconds": 1.31,
+  "seed": 11,
+  "text": "Of course you have.",
+  "where": [
+   "mend_hourglass"
+  ]
+ },
+ "patch/10kt7sxc1rp": {
+  "mark": 1.0,
+  "seconds": 4.52,
+  "seed": 11,
+  "text": "This time I can pay for the part. The order is up by the stairs.",
+  "where": [
+   "mend_hourglass"
+  ]
+ },
+ "patch/0vebalfzwwv": {
+  "mark": 1.0,
+  "seconds": 5.82,
+  "seed": 11,
+  "text": "Sixty-four candles and soup. We have enough. The order is by the long table.",
+  "where": [
+   "mend_quarters"
+  ]
+ },
+ "solaris/1a8s4bo5uuu": {
+  "mark": 1.0,
+  "seconds": 3.19,
+  "seed": 11,
+  "text": "You have been carrying that list since year forty.",
+  "where": [
+   "mend_quarters"
+  ]
+ },
+ "patch/1hgt5rtafm4": {
+  "mark": 1.0,
+  "seconds": 6.28,
+  "seed": 11,
+  "text": "There is enough for one very good lamp. The order is at the end of the walk, where one can see them all.",
+  "where": [
+   "mend_horseshoe"
+  ]
+ },
+ "solaris/10yfdw3s87r": {
+  "mark": 1.0,
+  "seconds": 3.85,
+  "seed": 11,
+  "text": "Do it, please. I have only ever seen the other stars.",
+  "where": [
+   "mend_horseshoe"
+  ]
+ },
+ "patch/1tv7vm4i1pk": {
+  "mark": 0.992,
+  "seconds": 5.0,
+  "seed": 11,
+  "text": "I would like to climb up to that loudspeaker. There is an order for it, near the nests.",
+  "where": [
+   "mend_nest"
+  ]
+ },
+ "solaris/1dcchdio14j": {
+  "mark": 1.0,
+  "seconds": 2.75,
+  "seed": 11,
+  "text": "Up there? With all of them down here?",
+  "where": [
+   "mend_nest"
+  ]
+ },
+ "patch/0z5uiprr930": {
+  "mark": 1.0,
+  "seconds": 2.34,
+  "seed": 11,
+  "text": "They are only cross because of the song.",
+  "where": [
+   "mend_nest"
+  ]
+ },
+ "patch/1jnvmvxdxkm": {
+  "mark": 1.0,
+  "seconds": 5.34,
+  "seed": 11,
+  "text": "Nine tins of paint. We could get nine tins of paint! The order is on the show deck.",
+  "where": [
+   "mend_islands"
+  ]
+ },
+ "solaris/1k7tq61oa19": {
+  "mark": 1.0,
+  "seconds": 2.27,
+  "seed": 11,
+  "text": "Is there still such a colour as seven?",
+  "where": [
+   "mend_islands"
+  ]
+ },
+ "patch/1ipsfqfmz7w": {
+  "mark": 1.0,
+  "seconds": 3.5,
+  "seed": 11,
+  "text": "That was the whole list. There is one thing left on it.",
+  "where": [
+   "mend_hill"
+  ]
+ },
+ "solaris/0wicjaqpn1k": {
+  "mark": 0.967,
+  "seconds": 2.73,
+  "seed": 11,
+  "text": "I have been practising. Go and read it out.",
+  "where": [
+   "mend_hill"
+  ]
+ },
+ "solaris/2499v7xcyub": {
+  "mark": 1.0,
+  "seconds": 5.39,
+  "seed": 11,
+  "text": "Somebody has taken the gravity out. I can see it in the corridor, in a bucket.",
+  "where": [
+   "order_plates"
+  ]
+ },
+ "patch/0dgka2wobub": {
+  "mark": 1.0,
+  "seconds": 2.3,
+  "seed": 11,
+  "text": "I will put it back in when it is dry.",
+  "where": [
+   "order_plates"
+  ]
+ },
+ "solaris/09phepqzvdi": {
+  "mark": 1.0,
+  "seconds": 3.27,
+  "seed": 11,
+  "text": "I can hear rather a lot of very small footsteps.",
+  "where": [
+   "order_wash"
+  ]
+ },
+ "patch/1fy8umiz13h": {
+  "mark": 1.0,
+  "seconds": 2.88,
+  "seed": 11,
+  "text": "They shrank. It says so on the label.",
+  "where": [
+   "order_wash"
+  ]
+ },
+ "patch/0h5kn76eaft": {
+  "mark": 1.0,
+  "seconds": 3.6,
+  "seed": 11,
+  "text": "Solaris. The one in the door does not fit through the door.",
+  "where": [
+   "order_print"
+  ]
+ },
+ "solaris/24qot3zjf2d": {
+  "mark": 1.0,
+  "seconds": 3.25,
+  "seed": 11,
+  "text": "It is trying very hard. One has to respect that.",
+  "where": [
+   "order_print"
+  ]
+ },
+ "solaris/0jw5p16evh7": {
+  "mark": 1.0,
+  "seconds": 4.91,
+  "seed": 11,
+  "text": "This is a drill. Please proceed calmly to whatever is furthest away from them.",
+  "where": [
+   "order_drill"
+  ]
+ },
+ "patch/1drgm3otauj": {
+  "mark": 1.0,
+  "seconds": 1.5,
+  "seed": 11,
+  "text": "I have brought the whistle.",
+  "where": [
+   "order_drill"
+  ]
+ },
+ "solaris/29g5tsa2mkt": {
+  "mark": 1.0,
+  "seconds": 5.87,
+  "seed": 11,
+  "text": "They have switched off everything with a plug. I am running on a battery, in case anybody wonders.",
+  "where": [
+   "order_power"
+  ]
+ },
+ "patch/1rh54q3v1lr": {
+  "mark": 1.0,
+  "seconds": 1.66,
+  "seed": 11,
+  "text": "Shall I bring you a blanket?",
+  "where": [
+   "order_power"
+  ]
+ },
+ "solaris/1mh9wil8eu8": {
+  "mark": 1.0,
+  "seconds": 0.81,
+  "seed": 11,
+  "text": "Yes.",
+  "where": [
+   "order_power"
+  ]
+ },
+ "solaris/2cjjur95fv9": {
+  "mark": 1.0,
+  "seconds": 3.89,
+  "seed": 11,
+  "text": "Your break begins now. Your break is over.",
+  "where": [
+   "order_breaks"
+  ]
+ },
+ "patch/0djez1p2fj4": {
+  "mark": 1.0,
+  "seconds": 2.04,
+  "seed": 11,
+  "text": "I had only just sat down.",
+  "where": [
+   "order_breaks"
+  ]
+ },
+ "solaris/0mt2595grtu": {
+  "mark": 1.0,
+  "seconds": 3.39,
+  "seed": 11,
+  "text": "Everybody has been copied in. Everybody.",
+  "where": [
+   "order_reply"
+  ]
+ },
+ "patch/0q6vezmhrkx": {
+  "mark": 1.0,
+  "seconds": 1.26,
+  "seed": 11,
+  "text": "Can they unsubscribe?",
+  "where": [
+   "order_reply"
+  ]
+ },
+ "solaris/0g56o5tbdk9": {
+  "mark": 1.0,
+  "seconds": 1.51,
+  "seed": 11,
+  "text": "Nobody ever has.",
+  "where": [
+   "order_reply"
+  ]
+ },
+ "patch/06kr4vcfgqj": {
+  "mark": 1.0,
+  "seconds": 3.74,
+  "seed": 11,
+  "text": "Nobody walks on it for four hours. That is the rule.",
+  "where": [
+   "order_wax"
+  ]
+ },
+ "solaris/2g9q6l3e2qy": {
+  "mark": 1.0,
+  "seconds": 2.27,
+  "seed": 11,
+  "text": "They are coming in now, Patch.",
+  "where": [
+   "order_wax"
+  ]
+ },
+ "patch/2c0mjv1kevp": {
+  "mark": 1.0,
+  "seconds": 1.38,
+  "seed": 11,
+  "text": "With their shoes on?",
+  "where": [
+   "order_wax"
+  ]
+ },
+ "solaris/0urdeh8ec4j": {
+  "mark": 1.0,
+  "seconds": 4.53,
+  "seed": 11,
+  "text": "No shooting until further notice. The sleepers have complained.",
+  "where": [
+   "order_quiet"
+  ]
+ },
+ "solaris/0ibwcm2n4k1": {
+  "mark": 1.0,
+  "seconds": 1.95,
+  "seed": 11,
+  "text": "They complained in their sleep.",
+  "where": [
+   "order_quiet"
+  ]
+ },
+ "solaris/2fp3pk16gtx": {
+  "mark": 1.0,
+  "seconds": 4.27,
+  "seed": 11,
+  "text": "Duchess has stalled. Hold on, Mags, I am turning her over from here.",
+  "where": [
+   "mags_down"
+  ]
+ },
+ "mags/0013xon3xbd": {
+  "mark": 1.0,
+  "seconds": 2.84,
+  "seed": 11,
+  "text": "She's never stalled in her life. She was resting.",
+  "where": [
+   "mags_down"
+  ]
+ },
+ "patch/1g1quyfycag": {
+  "mark": 0.962,
+  "seconds": 3.3,
+  "seed": 11,
+  "text": "I have you, Oona. You weigh less than the mop bucket.",
+  "where": [
+   "oona_down"
+  ]
+ },
+ "oona/086jlhbsnc9": {
+  "mark": 1.0,
+  "seconds": 2.56,
+  "seed": 11,
+  "text": "Put me down by the core. And tell nobody.",
+  "where": [
+   "oona_down"
+  ]
+ },
+ "solaris/1trncd5ctro": {
+  "mark": 1.0,
+  "seconds": 4.23,
+  "seed": 11,
+  "text": "It says it is not hurt. It says the floor came up to meet it.",
+  "where": [
+   "hunter_down"
+  ]
+ },
+ "hunter/0v3hc3rhqnw": {
+  "mark": 1.0,
+  "seconds": 2.12,
+  "seed": 11,
+  "text": "The floor here is rude.",
+  "where": [
+   "hunter_down"
+  ]
+ },
+ "mags/003ks173d1x": {
+  "mark": 1.0,
+  "seconds": 5.04,
+  "seed": 11,
+  "text": "That's my dock. Whoever left those doors open is going to sweep it, and then get swept.",
+  "where": [
+   "mags_in_airlock"
+  ]
+ },
+ "mags/0iz7rxm6wo2": {
+  "mark": 1.0,
+  "seconds": 5.54,
+  "seed": 11,
+  "text": "Patch. There's a table laid in crew quarters. Cups, plates, the lot. It's clean.",
+  "where": [
+   "mags_talk_airlock"
+  ]
+ },
+ "patch/1yjitim1ton": {
+  "mark": 1.0,
+  "seconds": 3.5,
+  "seed": 11,
+  "text": "I lay it every spring. In case you came back early.",
+  "where": [
+   "mags_talk_airlock"
+  ]
+ },
+ "mags/0dg2oilpu9l": {
+  "mark": 1.0,
+  "seconds": 4.52,
+  "seed": 11,
+  "text": "Two hundred springs. Duchess, did you know about this? She knew about this.",
+  "where": [
+   "mags_talk_airlock"
+  ]
+ },
+ "mags/137iyjdhgtp": {
+  "mark": 1.0,
+  "seconds": 3.54,
+  "seed": 11,
+  "text": "Forty thousand people having a lie-in, and they wake the one with the forklift.",
+  "where": [
+   "mags_in_cryo"
+  ]
+ },
+ "solaris/1q6io0frp3f": {
+  "mark": 1.0,
+  "seconds": 4.21,
+  "seed": 11,
+  "text": "Your pod is still open, Mags. I could warm it up for you.",
+  "where": [
+   "mags_talk_cryo"
+  ]
+ },
+ "mags/0lite48h9p1": {
+  "mark": 0.973,
+  "seconds": 5.32,
+  "seed": 11,
+  "text": "When I'm done here. A hundred and twenty-eight more years, I was promised. I've got it in writing.",
+  "where": [
+   "mags_talk_cryo"
+  ]
+ },
+ "patch/2btqxn5ckc5": {
+  "mark": 1.0,
+  "seconds": 4.08,
+  "seed": 11,
+  "text": "I have the writing. It is in the drawer with the important things.",
+  "where": [
+   "mags_talk_cryo"
+  ]
+ },
+ "mags/1x5wqwevsry": {
+  "mark": 1.0,
+  "seconds": 4.04,
+  "seed": 11,
+  "text": "Mind the edge, girl. You're a forklift, not a fondue.",
+  "where": [
+   "mags_in_smelter"
+  ]
+ },
+ "mags/0qbdynv54lg": {
+  "mark": 0.994,
+  "seconds": 5.96,
+  "seed": 11,
+  "text": "Tomas swore we had one deck too many down here. I told him to count again. He counted eleven times.",
+  "where": [
+   "mags_talk_smelter"
+  ]
+ },
+ "solaris/1yv16i8rjmo": {
+  "mark": 1.0,
+  "seconds": 3.15,
+  "seed": 11,
+  "text": "He was right. I only found out recently.",
+  "where": [
+   "mags_talk_smelter"
+  ]
+ },
+ "mags/1gp747rh575": {
+  "mark": 1.0,
+  "seconds": 2.24,
+  "seed": 11,
+  "text": "He's going to be unbearable about that.",
+  "where": [
+   "mags_talk_smelter"
+  ]
+ },
+ "mags/09z0b6l31va": {
+  "mark": 1.0,
+  "seconds": 4.72,
+  "seed": 11,
+  "text": "Bashir will bury me if I drive over his marrows. Keep left, Duchess. Your other left.",
+  "where": [
+   "mags_in_hydroponics"
+  ]
+ },
+ "mags/1k63dfq6d36": {
+  "mark": 1.0,
+  "seconds": 3.94,
+  "seed": 11,
+  "text": "We bowled in here once. With melons. Don't write that down, Patch.",
+  "where": [
+   "mags_talk_hydroponics"
+  ]
+ },
+ "patch/0wzlaefzcd9": {
+  "mark": 1.0,
+  "seconds": 3.18,
+  "seed": 11,
+  "text": "It is already in the log. You got a strike.",
+  "where": [
+   "mags_talk_hydroponics"
+  ]
+ },
+ "mags/1ypnhjhf8rs": {
+  "mark": 1.0,
+  "seconds": 0.84,
+  "seed": 11,
+  "text": "Course I did.",
+  "where": [
+   "mags_talk_hydroponics"
+  ]
+ },
+ "mags/26nc7yx1lje": {
+  "mark": 1.0,
+  "seconds": 5.54,
+  "seed": 11,
+  "text": "There's my bar. There's my stool. And there's something with horns sitting on it. Forks up.",
+  "where": [
+   "mags_in_commons"
+  ]
+ },
+ "patch/245i8r45i8y": {
+  "mark": 1.0,
+  "seconds": 4.54,
+  "seed": 11,
+  "text": "The bowling shoes are in the locker. I polished yours on Sundays.",
+  "where": [
+   "mags_talk_commons"
+  ]
+ },
+ "mags/0d950ux1vvn": {
+  "mark": 1.0,
+  "seconds": 3.76,
+  "seed": 11,
+  "text": "You're going to make a grown woman cry inside a forklift, Patch.",
+  "where": [
+   "mags_talk_commons"
+  ]
+ },
+ "patch/18ssf1tmcnq": {
+  "mark": 1.0,
+  "seconds": 4.12,
+  "seed": 11,
+  "text": "There are tissues under the seat. I put them there in year 40.",
+  "where": [
+   "mags_talk_commons"
+  ]
+ },
+ "mags/2ffi3sv1dla": {
+  "mark": 1.0,
+  "seconds": 4.84,
+  "seed": 11,
+  "text": "Never liked it up here. You can't trust a room without a single puddle in it.",
+  "where": [
+   "mags_in_bridge"
+  ]
+ },
+ "mags/0edvud8o86m": {
+  "mark": 1.0,
+  "seconds": 3.98,
+  "seed": 11,
+  "text": "Solaris. A pod that's been opened once. How do you close it again?",
+  "where": [
+   "mags_talk_bridge"
+  ]
+ },
+ "solaris/16pq8skhbp9": {
+  "mark": 1.0,
+  "seconds": 1.07,
+  "seed": 12,
+  "text": "Mags.",
+  "where": [
+   "mags_talk_bridge"
+  ]
+ },
+ "mags/1i7fang8cr9": {
+  "mark": 1.0,
+  "seconds": 2.64,
+  "seed": 11,
+  "text": "That's what I thought. Not a word to Patch.",
+  "where": [
+   "mags_talk_bridge"
+  ]
+ },
+ "patch/0qhjjkwl7ji": {
+  "mark": 1.0,
+  "seconds": 1.84,
+  "seed": 11,
+  "text": "I am on this channel, Mags.",
+  "where": [
+   "mags_talk_bridge"
+  ]
+ },
+ "mags/1jauauv2tww": {
+  "mark": 1.0,
+  "seconds": 5.1,
+  "seed": 11,
+  "text": "So this is the extra deck. Tomas bet me a drink on it in year 9. I owe him a drink.",
+  "where": [
+   "mags_in_xenocrypt"
+  ]
+ },
+ "mags/16qao6akuqj": {
+  "mark": 1.0,
+  "seconds": 5.34,
+  "seed": 11,
+  "text": "Thirty years I've shifted freight. You don't strap a thing down like this unless it's already moved.",
+  "where": [
+   "mags_talk_xenocrypt"
+  ]
+ },
+ "solaris/177zczlf0do": {
+  "mark": 1.0,
+  "seconds": 2.09,
+  "seed": 11,
+  "text": "I do not remember loading it.",
+  "where": [
+   "mags_talk_xenocrypt"
+  ]
+ },
+ "mags/0876vjoe0zc": {
+  "mark": 1.0,
+  "seconds": 4.66,
+  "seed": 11,
+  "text": "No. Somebody made sure of that. When I find him, he can carry it back.",
+  "where": [
+   "mags_talk_xenocrypt"
+  ]
+ },
+ "mags/0n05ij2if9d": {
+  "mark": 1.0,
+  "seconds": 4.74,
+  "seed": 11,
+  "text": "Big room, no end of doors, one forklift. I've had worse Saturdays.",
+  "where": [
+   "mags_in_atrium"
+  ]
+ },
+ "mags/1bkzg3ye7zm": {
+  "mark": 1.0,
+  "seconds": 3.58,
+  "seed": 11,
+  "text": "I went by the shift board. Somebody had wiped my name off it.",
+  "where": [
+   "mags_talk_atrium"
+  ]
+ },
+ "patch/00e2k29m5b2": {
+  "mark": 1.0,
+  "seconds": 3.1,
+  "seed": 11,
+  "text": "That was me. I thought you would want to sleep.",
+  "where": [
+   "mags_talk_atrium"
+  ]
+ },
+ "mags/1s6yclpzelj": {
+  "mark": 1.0,
+  "seconds": 4.96,
+  "seed": 11,
+  "text": "Well, I've put it back. In chalk. If I have to be up, I'm having the good shifts.",
+  "where": [
+   "mags_talk_atrium"
+  ]
+ },
+ "oona/1q2oaa3c1xk": {
+  "mark": 1.0,
+  "seconds": 4.48,
+  "seed": 11,
+  "text": "Nine bolts are missing from that door, and all nine are on the floor. Tidy, for a break-in.",
+  "where": [
+   "oona_in_airlock"
+  ]
+ },
+ "oona/080dkdv4x1v": {
+  "mark": 1.0,
+  "seconds": 6.4,
+  "seed": 11,
+  "text": "Patch, there is a small tin dog on the crane. I left it there in year 6. It should have dust on it.",
+  "where": [
+   "oona_talk_airlock"
+  ]
+ },
+ "patch/0mky4oy1x6s": {
+  "mark": 1.0,
+  "seconds": 3.26,
+  "seed": 11,
+  "text": "I dust him on Tuesdays. His name is Bolt.",
+  "where": [
+   "oona_talk_airlock"
+  ]
+ },
+ "oona/10xatnf4tnh": {
+  "mark": 1.0,
+  "seconds": 2.28,
+  "seed": 11,
+  "text": "Bolt. Yes. That is a good name.",
+  "where": [
+   "oona_talk_airlock"
+  ]
+ },
+ "oona/23lz6gzwhvw": {
+  "mark": 1.0,
+  "seconds": 5.26,
+  "seed": 11,
+  "text": "I was asleep in here until very recently. It was a good pod. Quiet bearings.",
+  "where": [
+   "oona_in_cryo"
+  ]
+ },
+ "solaris/0n1zl0vw18w": {
+  "mark": 0.98,
+  "seconds": 6.99,
+  "seed": 11,
+  "text": "I was not allowed to wake you, Oona. I am allowed one mistake every hundred years, and I had saved two.",
+  "where": [
+   "oona_talk_cryo"
+  ]
+ },
+ "oona/0rewdn53ytq": {
+  "mark": 1.0,
+  "seconds": 2.62,
+  "seed": 11,
+  "text": "Then you have one left. Do not waste it on me.",
+  "where": [
+   "oona_talk_cryo"
+  ]
+ },
+ "oona/0qftw1pvjiv": {
+  "mark": 1.0,
+  "seconds": 3.46,
+  "seed": 11,
+  "text": "My smelter. Nobody told the slag it could be that colour.",
+  "where": [
+   "oona_in_smelter"
+  ]
+ },
+ "oona/02a0zww6xib": {
+  "mark": 1.0,
+  "seconds": 5.24,
+  "seed": 11,
+  "text": "There is a weld on that wall that is not mine. It is better than mine. That does not happen.",
+  "where": [
+   "oona_talk_smelter"
+  ]
+ },
+ "patch/2acb515l7wc": {
+  "mark": 1.0,
+  "seconds": 4.0,
+  "seed": 11,
+  "text": "It was there when I was new. I thought you were having a good day.",
+  "where": [
+   "oona_talk_smelter"
+  ]
+ },
+ "oona/2doiq0sfb9y": {
+  "mark": 1.0,
+  "seconds": 3.86,
+  "seed": 11,
+  "text": "I taught one person to weld like that. He asked very politely.",
+  "where": [
+   "oona_talk_smelter"
+  ]
+ },
+ "oona/1c7bzms0jlu": {
+  "mark": 1.0,
+  "seconds": 5.64,
+  "seed": 11,
+  "text": "Eleven pumps, ten running. Somebody has been talking to the eleventh. It is wearing a ribbon.",
+  "where": [
+   "oona_in_hydroponics"
+  ]
+ },
+ "oona/1cka5xqmy4x": {
+  "mark": 1.0,
+  "seconds": 5.4,
+  "seed": 11,
+  "text": "The core is loose in its mounts. It should hum a low E. It hums a low E and an apology.",
+  "where": [
+   "oona_talk_hydroponics"
+  ]
+ },
+ "solaris/1gutf8fy0lx": {
+  "mark": 1.0,
+  "seconds": 3.81,
+  "seed": 11,
+  "text": "I hear it too. It is the note I start the lullaby on.",
+  "where": [
+   "oona_talk_hydroponics"
+  ]
+ },
+ "oona/04w4vkba88q": {
+  "mark": 1.0,
+  "seconds": 2.62,
+  "seed": 11,
+  "text": "Then keep singing. I am tightening it by ear.",
+  "where": [
+   "oona_talk_hydroponics"
+  ]
+ },
+ "oona/29o85tqil9b": {
+  "mark": 1.0,
+  "seconds": 4.92,
+  "seed": 11,
+  "text": "I wired that jukebox. It cheats. B7 always plays the trumpet.",
+  "where": [
+   "oona_in_commons"
+  ]
+ },
+ "oona/1n3wrlndg3u": {
+  "mark": 0.973,
+  "seconds": 7.48,
+  "seed": 11,
+  "text": "Pim painted this mask. I said a welder cannot smile on the job. Pim said, then the mask will do it.",
+  "where": [
+   "oona_talk_commons"
+  ]
+ },
+ "patch/0bvds2h1561": {
+  "mark": 1.0,
+  "seconds": 4.08,
+  "seed": 11,
+  "text": "It is a very good smile. I have a sticker by the same artist.",
+  "where": [
+   "oona_talk_commons"
+  ]
+ },
+ "oona/0yoiqhu7ncf": {
+  "mark": 1.0,
+  "seconds": 7.64,
+  "seed": 11,
+  "text": "Four hundred panes of glass, and they knock on every one. I would like a word with the designer. Ah. It is my signature.",
+  "where": [
+   "oona_in_bridge"
+  ]
+ },
+ "oona/1cu82swph9u": {
+  "mark": 1.0,
+  "seconds": 5.64,
+  "seed": 11,
+  "text": "There is a letter behind this panel, from Ruth to the next captain. Panels are my department, so I read it.",
+  "where": [
+   "oona_talk_bridge"
+  ]
+ },
+ "solaris/0ym9pr41yh7": {
+  "mark": 1.0,
+  "seconds": 1.15,
+  "seed": 11,
+  "text": "What does it say?",
+  "where": [
+   "oona_talk_bridge"
+  ]
+ },
+ "oona/1ri6w8jdpjr": {
+  "mark": 1.0,
+  "seconds": 2.4,
+  "seed": 11,
+  "text": "It says sorry. Mostly to you.",
+  "where": [
+   "oona_talk_bridge"
+  ]
+ },
+ "oona/0x78ldssrxm": {
+  "mark": 0.988,
+  "seconds": 7.2,
+  "seed": 11,
+  "text": "I followed a weld down here. Every seam is the same hand. Alban Crane. He asked me to teach him, and I was flattered.",
+  "where": [
+   "oona_in_xenocrypt"
+  ]
+ },
+ "oona/05ghtxjto2w": {
+  "mark": 1.0,
+  "seconds": 5.96,
+  "seed": 11,
+  "text": "He held the torch too tight. I told him, a thing like that you weld shut once, so be sure.",
+  "where": [
+   "oona_talk_xenocrypt"
+  ]
+ },
+ "patch/1rkf3c8vyf5": {
+  "mark": 1.0,
+  "seconds": 0.9,
+  "seed": 11,
+  "text": "Was he sure?",
+  "where": [
+   "oona_talk_xenocrypt"
+  ]
+ },
+ "oona/2g8iccr7t6r": {
+  "mark": 1.0,
+  "seconds": 2.2,
+  "seed": 11,
+  "text": "Look at the door, Patch. It is open.",
+  "where": [
+   "oona_talk_xenocrypt"
+  ]
+ },
+ "oona/1xf61y4ib8t": {
+  "mark": 1.0,
+  "seconds": 4.24,
+  "seed": 11,
+  "text": "I wired half of what is in here. I would like to keep at least a quarter of it.",
+  "where": [
+   "oona_in_atrium"
+  ]
+ },
+ "oona/28lncd4kko5": {
+  "mark": 0.98,
+  "seconds": 4.4,
+  "seed": 11,
+  "text": "They were always supposed to walk, the animals. I ran out of year.",
+  "where": [
+   "oona_talk_atrium"
+  ]
+ },
+ "patch/0zp7i447wcz": {
+  "mark": 1.0,
+  "seconds": 4.06,
+  "seed": 11,
+  "text": "All eighteen came when you whistled. I counted, the way you do.",
+  "where": [
+   "oona_talk_atrium"
+  ]
+ },
+ "oona/0u74r8hfcwj": {
+  "mark": 1.0,
+  "seconds": 2.94,
+  "seed": 11,
+  "text": "Then we are nobody short. Good. Wind them up.",
+  "where": [
+   "oona_talk_atrium"
+  ]
+ },
+ "hunter/1m91zoojfz3": {
+  "mark": 1.0,
+  "seconds": 3.14,
+  "seed": 11,
+  "text": "They came in by the big mouth. No manners.",
+  "where": [
+   "hunter_in_airlock"
+  ]
+ },
+ "patch/2b9ce92nked": {
+  "mark": 1.0,
+  "seconds": 1.86,
+  "seed": 11,
+  "text": "You are still wearing the badge.",
+  "where": [
+   "hunter_talk_airlock"
+  ]
+ },
+ "hunter/0nk1qga8cj0": {
+  "mark": 1.0,
+  "seconds": 2.42,
+  "seed": 11,
+  "text": "One does not refuse a gift.",
+  "where": [
+   "hunter_talk_airlock"
+  ]
+ },
+ "solaris/24p0e6e4mx7": {
+  "mark": 1.0,
+  "seconds": 4.45,
+  "seed": 11,
+  "text": "I believe that is the nicest thing anybody has said about our stationery.",
+  "where": [
+   "hunter_talk_airlock"
+  ]
+ },
+ "hunter/0cim21mmved": {
+  "mark": 1.0,
+  "seconds": 4.28,
+  "seed": 11,
+  "text": "So many young, and all asleep. Who guards them?",
+  "where": [
+   "hunter_in_cryo"
+  ]
+ },
+ "patch/2fqxe23e12x": {
+  "mark": 1.0,
+  "seconds": 2.84,
+  "seed": 11,
+  "text": "I do. Well. I clean.",
+  "where": [
+   "hunter_in_cryo"
+  ]
+ },
+ "hunter/0x6j8naveud": {
+  "mark": 1.0,
+  "seconds": 1.73,
+  "seed": 11,
+  "text": "It is the same word.",
+  "where": [
+   "hunter_in_cryo"
+  ]
+ },
+ "hunter/17zkljlaet5": {
+  "mark": 1.0,
+  "seconds": 4.45,
+  "seed": 11,
+  "text": "Some of these are old. And still you sing to them.",
+  "where": [
+   "hunter_talk_cryo"
+  ]
+ },
+ "solaris/2f7gj22o9lr": {
+  "mark": 1.0,
+  "seconds": 1.53,
+  "seed": 11,
+  "text": "Somebody has to.",
+  "where": [
+   "hunter_talk_cryo"
+  ]
+ },
+ "hunter/0sq8bbvwpox": {
+  "mark": 1.0,
+  "seconds": 3.33,
+  "seed": 11,
+  "text": "Where I am from, everyone who sleeps is young.",
+  "where": [
+   "hunter_talk_cryo"
+  ]
+ },
+ "hunter/05d56qxscpz": {
+  "mark": 1.0,
+  "seconds": 4.64,
+  "seed": 11,
+  "text": "Hot. Good. The small ones smell of fear here.",
+  "where": [
+   "hunter_in_smelter"
+  ]
+ },
+ "solaris/18remqlhvdn": {
+  "mark": 1.0,
+  "seconds": 2.89,
+  "seed": 11,
+  "text": "Or of soup. I am still learning.",
+  "where": [
+   "hunter_in_smelter"
+  ]
+ },
+ "hunter/24cqhtud8n1": {
+  "mark": 1.0,
+  "seconds": 5.24,
+  "seed": 11,
+  "text": "That song. My mother's mother sang it. It calls a queen to the spears.",
+  "where": [
+   "hunter_talk_smelter"
+  ]
+ },
+ "solaris/1ncjdtjhqot": {
+  "mark": 1.0,
+  "seconds": 1.33,
+  "seed": 11,
+  "text": "It is a lullaby.",
+  "where": [
+   "hunter_talk_smelter"
+  ]
+ },
+ "hunter/1rb1jew20ad": {
+  "mark": 1.0,
+  "seconds": 1.84,
+  "seed": 11,
+  "text": "Yes. For queens.",
+  "where": [
+   "hunter_talk_smelter"
+  ]
+ },
+ "hunter/1e6yv3xmsd7": {
+  "mark": 1.0,
+  "seconds": 4.48,
+  "seed": 11,
+  "text": "I came in through this roof. I am sorry about the roof.",
+  "where": [
+   "hunter_in_hydroponics"
+  ]
+ },
+ "patch/1z41i2j7mtc": {
+  "mark": 1.0,
+  "seconds": 3.42,
+  "seed": 11,
+  "text": "That was you? I filled in a form about that roof!",
+  "where": [
+   "hunter_in_hydroponics"
+  ]
+ },
+ "hunter/18z7gnx3o1f": {
+  "mark": 1.0,
+  "seconds": 1.81,
+  "seed": 11,
+  "text": "Who gave you the song?",
+  "where": [
+   "hunter_talk_hydroponics"
+  ]
+ },
+ "solaris/1k9oja1smwb": {
+  "mark": 1.0,
+  "seconds": 4.95,
+  "seed": 11,
+  "text": "It was in my library when I was switched on. The name of the sender is cut out.",
+  "where": [
+   "hunter_talk_hydroponics"
+  ]
+ },
+ "hunter/1lex5f00xfv": {
+  "mark": 1.0,
+  "seconds": 1.11,
+  "seed": 11,
+  "text": "Cut badly?",
+  "where": [
+   "hunter_talk_hydroponics"
+  ]
+ },
+ "solaris/05cvfuqz8ny": {
+  "mark": 1.0,
+  "seconds": 1.27,
+  "seed": 11,
+  "text": "Very neatly.",
+  "where": [
+   "hunter_talk_hydroponics"
+  ]
+ },
+ "hunter/27jx4aw9lv8": {
+  "mark": 1.0,
+  "seconds": 2.32,
+  "seed": 11,
+  "text": "Then it was not one of us.",
+  "where": [
+   "hunter_talk_hydroponics"
+  ]
+ },
+ "hunter/0vnoiatwrai": {
+  "mark": 1.0,
+  "seconds": 2.0,
+  "seed": 12,
+  "text": "What is this place for?",
+  "where": [
+   "hunter_in_commons"
+  ]
+ },
+ "patch/01k1dak9f5n": {
+  "mark": 1.0,
+  "seconds": 1.24,
+  "seed": 11,
+  "text": "For sitting down.",
+  "where": [
+   "hunter_in_commons"
+  ]
+ },
+ "hunter/0r0y3056m8v": {
+  "mark": 1.0,
+  "seconds": 0.95,
+  "seed": 11,
+  "text": "All of it?",
+  "where": [
+   "hunter_in_commons"
+  ]
+ },
+ "hunter/0megvtebc8x": {
+  "mark": 1.0,
+  "seconds": 4.93,
+  "seed": 11,
+  "text": "The box with the music. I gave it a coin. It gave me a trumpet.",
+  "where": [
+   "hunter_talk_commons"
+  ]
+ },
+ "patch/1ldrmhjubzy": {
+  "mark": 1.0,
+  "seconds": 3.16,
+  "seed": 11,
+  "text": "That is B7. It always does that.",
+  "where": [
+   "hunter_talk_commons"
+  ]
+ },
+ "hunter/1k54t8h0e4l": {
+  "mark": 1.0,
+  "seconds": 1.77,
+  "seed": 11,
+  "text": "I gave it another coin.",
+  "where": [
+   "hunter_talk_commons"
+  ]
+ },
+ "hunter/00dg2dvpfiw": {
+  "mark": 1.0,
+  "seconds": 4.15,
+  "seed": 11,
+  "text": "I held on to this window for two years. You never looked up.",
+  "where": [
+   "hunter_in_bridge"
+  ]
+ },
+ "patch/29t8f4zg87t": {
+  "mark": 1.0,
+  "seconds": 3.06,
+  "seed": 11,
+  "text": "I waved at you once! I thought you were ice.",
+  "where": [
+   "hunter_in_bridge"
+  ]
+ },
+ "hunter/1ib0sxdabza": {
+  "mark": 1.0,
+  "seconds": 4.94,
+  "seed": 11,
+  "text": "That star. Low, and red. The queens come from there.",
+  "where": [
+   "hunter_talk_bridge"
+  ]
+ },
+ "solaris/1cr4mzqgsx1": {
+  "mark": 1.0,
+  "seconds": 1.85,
+  "seed": 11,
+  "text": "It is not on my course.",
+  "where": [
+   "hunter_talk_bridge"
+  ]
+ },
+ "hunter/17yc9v2tzei": {
+  "mark": 1.0,
+  "seconds": 2.38,
+  "seed": 11,
+  "text": "No. It is on mine.",
+  "where": [
+   "hunter_talk_bridge"
+  ]
+ },
+ "hunter/01b2nnn0zsk": {
+  "mark": 1.0,
+  "seconds": 3.23,
+  "seed": 11,
+  "text": "I came to break the egg and to silence the singer.",
+  "where": [
+   "hunter_in_xenocrypt"
+  ]
+ },
+ "solaris/0gdyuioy7m9": {
+  "mark": 1.0,
+  "seconds": 1.33,
+  "seed": 11,
+  "text": "I am the singer.",
+  "where": [
+   "hunter_in_xenocrypt"
+  ]
+ },
+ "hunter/0uyr8wu5krf": {
+  "mark": 1.0,
+  "seconds": 4.26,
+  "seed": 11,
+  "text": "Yes. I did not know yet that you had young.",
+  "where": [
+   "hunter_in_xenocrypt"
+  ]
+ },
+ "hunter/0hw2znamdji": {
+  "mark": 1.0,
+  "seconds": 4.5,
+  "seed": 11,
+  "text": "An egg does not travel. Somebody carried it out of a nest and lived.",
+  "where": [
+   "hunter_talk_xenocrypt"
+  ]
+ },
+ "patch/030zw975i6y": {
+  "mark": 1.0,
+  "seconds": 1.08,
+  "seed": 11,
+  "text": "Is that hard?",
+  "where": [
+   "hunter_talk_xenocrypt"
+  ]
+ },
+ "hunter/253sncrt7wm": {
+  "mark": 1.0,
+  "seconds": 2.48,
+  "seed": 11,
+  "text": "In nine hundred years, nobody.",
+  "where": [
+   "hunter_talk_xenocrypt"
+  ]
+ },
+ "hunter/26iucgiy2uf": {
+  "mark": 1.0,
+  "seconds": 3.86,
+  "seed": 11,
+  "text": "Many doors. Good. A nest with one door is a grave.",
+  "where": [
+   "hunter_in_atrium"
+  ]
+ },
+ "hunter/1g40v719uqd": {
+  "mark": 1.0,
+  "seconds": 4.34,
+  "seed": 11,
+  "text": "When this is done the hunt goes on. To where they come from.",
+  "where": [
+   "hunter_talk_atrium"
+  ]
+ },
+ "patch/1uov2dm4ni4": {
+  "mark": 1.0,
+  "seconds": 1.02,
+  "seed": 11,
+  "text": "Is it far?",
+  "where": [
+   "hunter_talk_atrium"
+  ]
+ },
+ "hunter/1mh9wil8eu8": {
+  "mark": 1.0,
+  "seconds": 0.7,
+  "seed": 11,
+  "text": "Yes.",
+  "where": [
+   "hunter_talk_atrium"
+  ]
+ },
+ "patch/0qfjc9un5i4": {
+  "mark": 1.0,
+  "seconds": 1.5,
+  "seed": 11,
+  "text": "I will pack a mop.",
+  "where": [
+   "hunter_talk_atrium"
+  ]
+ },
+ "solaris/1xei5khaz6c": {
+  "mark": 1.0,
+  "seconds": 7.67,
+  "seed": 11,
+  "text": "There are three bays between that hatch and the core. You may lose one. Sentries run dry quickly, so stay close enough to feed them.",
+  "where": [
+   "map_dock_w2"
+  ]
+ },
+ "solaris/0o4pbonc7m3": {
+  "mark": 1.0,
+  "seconds": 6.39,
+  "seed": 11,
+  "text": "The late shuttle is docking in the middle bay, two centuries behind schedule. Those are not passengers.",
+  "where": [
+   "map_dock_w3"
+  ]
+ },
+ "solaris/0pxwhs91487": {
+  "mark": 1.0,
+  "seconds": 7.83,
+  "seed": 11,
+  "text": "The frost door is the short way down. Barricade it and they walk the whole coil. Leave it open and you know where they will be.",
+  "where": [
+   "map_nautilus_w2"
+  ]
+ },
+ "patch/296xo3ge119": {
+  "mark": 1.0,
+  "seconds": 5.06,
+  "seed": 11,
+  "text": "I have mopped this ramp from the top and from the bottom. It is longer from the top.",
+  "where": [
+   "map_nautilus_w4"
+  ]
+ },
+ "solaris/25y5jsxb5l0": {
+  "mark": 1.0,
+  "seconds": 7.03,
+  "seed": 11,
+  "text": "Those two crane bridges save them half the walk. A barricade on each, and they take the long way past everything you own.",
+  "where": [
+   "map_switchback_w2"
+  ]
+ },
+ "solaris/0ms6fnfr70y": {
+  "mark": 1.0,
+  "seconds": 4.89,
+  "seed": 11,
+  "text": "The side door has gone. That one skips the top terrace altogether.",
+  "where": [
+   "map_switchback_w3"
+  ]
+ },
+ "solaris/1qfxuqqq1yl": {
+  "mark": 1.0,
+  "seconds": 8.71,
+  "seed": 11,
+  "text": "This time it is the hill. Pond, hill or maze, they all come out at the same stem. If you can only hold one place, hold that.",
+  "where": [
+   "map_clover_w2"
+  ]
+ },
+ "patch/02eq2kisw60": {
+  "mark": 1.0,
+  "seconds": 6.64,
+  "seed": 11,
+  "text": "They have found the hedge maze. It took Bashir nine years to grow. I hope it takes them as long to leave.",
+  "where": [
+   "map_clover_w4"
+  ]
+ },
+ "solaris/0srzg7x4lqy": {
+  "mark": 1.0,
+  "seconds": 6.13,
+  "seed": 11,
+  "text": "Now they are coming up Station Street. Two streets, one corner, and the corner is yours.",
+  "where": [
+   "map_corner_w2"
+  ]
+ },
+ "patch/2d6t5flq7s1": {
+  "mark": 1.0,
+  "seconds": 6.68,
+  "seed": 11,
+  "text": "The metro is running! I have waited two hundred years to say that. I had hoped for people.",
+  "where": [
+   "map_corner_w4"
+  ]
+ },
+ "solaris/25umca6zqyb": {
+  "mark": 0.989,
+  "seconds": 8.23,
+  "seed": 11,
+  "text": "Hold the neck and you hold the hall. Almost. Two service ducts go round it, so leave something unpleasant in each.",
+  "where": [
+   "map_hourglass_w2"
+  ]
+ },
+ "solaris/1h43iurvo4s": {
+  "mark": 1.0,
+  "seconds": 4.71,
+  "seed": 11,
+  "text": "There is somebody in the balcony seats, and nobody has sold a ticket since year 12.",
+  "where": [
+   "map_hourglass_w4"
+  ]
+ },
+ "patch/0qc2buwy6a0": {
+  "mark": 1.0,
+  "seconds": 4.28,
+  "seed": 11,
+  "text": "Please keep the noise down. People live here. They are only asleep.",
+  "where": [
+   "map_quarters_w2"
+  ]
+ },
+ "solaris/15iysi0erlk": {
+  "mark": 1.0,
+  "seconds": 6.23,
+  "seed": 11,
+  "text": "That is every door in the corridor. Four ways in, and the table in the middle is still laid.",
+  "where": [
+   "map_quarters_w5"
+  ]
+ },
+ "solaris/02tps6ek07h": {
+  "mark": 1.0,
+  "seconds": 7.75,
+  "seed": 11,
+  "text": "They can see the core from the first step, and they still have to walk all the way round. You could try the broken catwalk. They will not.",
+  "where": [
+   "map_horseshoe_w2"
+  ]
+ },
+ "solaris/0m60refdbii": {
+  "mark": 1.0,
+  "seconds": 7.91,
+  "seed": 11,
+  "text": "A second breach, at the bottom of the bend. That is a much shorter walk, so do not build everything on the far side.",
+  "where": [
+   "map_horseshoe_w3"
+  ]
+ },
+ "solaris/0mgo943t1wl": {
+  "mark": 1.0,
+  "seconds": 6.55,
+  "seed": 11,
+  "text": "A different hole this time. There are five of them, and no front line. Stay near the core and let them come to you.",
+  "where": [
+   "map_nest_w2"
+  ]
+ },
+ "patch/0p80ugtxveh": {
+  "mark": 1.0,
+  "seconds": 4.54,
+  "seed": 11,
+  "text": "That is hole number four. I would like to speak to whoever built this floor.",
+  "where": [
+   "map_nest_w4"
+  ]
+ },
+ "solaris/2fy285hrzhr": {
+  "mark": 1.0,
+  "seconds": 6.15,
+  "seed": 11,
+  "text": "There is nothing under these plates for a very long way. Whatever you push, you do not have to shoot.",
+  "where": [
+   "map_islands_w2"
+  ]
+ },
+ "solaris/1w7d48fun1l": {
+  "mark": 1.0,
+  "seconds": 5.11,
+  "seed": 11,
+  "text": "That breach opened below us. It is the short way up, so mind your back.",
+  "where": [
+   "map_islands_w3"
+  ]
+ },
+ "solaris/1c3p5mkgf64": {
+  "mark": 1.0,
+  "seconds": 8.49,
+  "seed": 11,
+  "text": "This is Lantern hill. The night before we left, everybody walked up there and hung up a light with their name on it. All forty thousand.",
+  "where": [
+   "map_hill_intro"
+  ]
+ },
+ "solaris/0k272ekfaqx": {
+  "mark": 1.0,
+  "seconds": 6.69,
+  "seed": 11,
+  "text": "My heart belongs on the square at the top. It is not at the top, Patch. It is in the tram station.",
+  "where": [
+   "map_hill_intro"
+  ]
+ },
+ "patch/1zb98turo9o": {
+  "mark": 1.0,
+  "seconds": 2.52,
+  "seed": 11,
+  "text": "I only took it down to mop under it.",
+  "where": [
+   "map_hill_intro"
+  ]
+ },
+ "solaris/2cf53pvr5dx": {
+  "mark": 1.0,
+  "seconds": 8.53,
+  "seed": 11,
+  "text": "They are in the north tunnel. Last stop, everybody change. Hold this shore as long as we can. It will not be long.",
+  "where": [
+   "map_hill_w1"
+  ]
+ },
+ "solaris/1scnyv5w388": {
+  "mark": 1.0,
+  "seconds": 8.31,
+  "seed": 11,
+  "text": "Both tunnels now. If we have to go, the wagon goes over the causeway, and you go with it. What you have built here is paid back.",
+  "where": [
+   "map_hill_w2"
+  ]
+ },
+ "patch/22i6oicdfqh": {
+  "mark": 0.976,
+  "seconds": 4.56,
+  "seed": 11,
+  "text": "Carp missing again. Two since Monday. Suspect heron.",
+  "where": [
+   "map_hill_w2"
+  ]
+ },
+ "solaris/0g90x4og37w": {
+  "mark": 1.0,
+  "seconds": 2.47,
+  "seed": 11,
+  "text": "There are no herons aboard, Patch.",
+  "where": [
+   "map_hill_w2"
+  ]
+ },
+ "solaris/20e4eq028nw": {
+  "mark": 1.0,
+  "seconds": 9.13,
+  "seed": 11,
+  "text": "The gate is shut and the causeway is gone, so they come by the gardens and the goods yard. The lanterns are lit down here. I had forgotten how many.",
+  "where": [
+   "map_hill_w3"
+  ]
+ },
+ "solaris/0fat5izxf2r": {
+  "mark": 1.0,
+  "seconds": 9.73,
+  "seed": 11,
+  "text": "Now over the quay as well. Three ways into the lower town. If it falls, turn the wheel at the head of the market steps to open the sluices.",
+  "where": [
+   "map_hill_w4"
+  ]
+ },
+ "solaris/0dwb1quxsx6": {
+  "mark": 1.0,
+  "seconds": 8.51,
+  "seed": 11,
+  "text": "They are walking on the aqueducts. And watch the water, little one. Something came up with the lake, and it does not care who it hits.",
+  "where": [
+   "map_hill_w5"
+  ]
+ },
+ "patch/061itljfmel": {
+  "mark": 0.981,
+  "seconds": 8.3,
+  "seed": 11,
+  "text": "I have a lantern for every evening. The first time round took a hundred and nine years. I am at number thirty-three thousand and twelve.",
+  "where": [
+   "map_hill_w6"
+  ]
+ },
+ "solaris/0hrax42cnkj": {
+  "mark": 1.0,
+  "seconds": 3.15,
+  "seed": 11,
+  "text": "Then you will not mind if we do the rest tonight.",
+  "where": [
+   "map_hill_w6"
+  ]
+ },
+ "solaris/19ps9n4i0q1": {
+  "mark": 1.0,
+  "seconds": 9.61,
+  "seed": 11,
+  "text": "I am home. Everything they have left is coming up, by the grand stair and the back stair. There is nowhere further up, Patch. This is the top.",
+  "where": [
+   "map_hill_w7"
+  ]
+ },
+ "solaris/1h8glnxz45l": {
+  "mark": 1.0,
+  "seconds": 5.71,
+  "seed": 11,
+  "text": "Three matriarchs. This is the last of them, I promise. Use everything.",
+  "where": [
+   "map_hill_w8",
+   "sector_atrium_finale_wave7"
+  ]
+ },
+ "patch/0c96gbgtdt0": {
+  "mark": 1.0,
+  "seconds": 2.82,
+  "seed": 11,
+  "text": "For the sleepers. And for the floors.",
+  "where": [
+   "map_hill_w8",
+   "sector_atrium_finale_wave7"
+  ]
+ },
+ "solaris/1fc39rqu55z": {
+  "mark": 1.0,
+  "seconds": 7.03,
+  "seed": 11,
+  "text": "They are cutting through the other dock now, the south one. Sentries run dry quickly, so stay close enough to feed them.",
+  "where": [
+   "map_airlock_w2"
+  ]
+ },
+ "solaris/0dnjw9vgq0c": {
+  "mark": 1.0,
+  "seconds": 6.07,
+  "seed": 11,
+  "text": "Patch? Patch! The bucket has your spare parts. Hold on, I am talking it through.",
+  "where": [
+   "patch_down_away"
+  ]
+ },
+ "patch/0tezn73zhl5": {
+  "mark": 1.0,
+  "seconds": 5.94,
+  "seed": 11,
+  "text": "I am back. I was put together by a bucket. I do not know how to feel about that.",
+  "where": [
+   "patch_down_away"
+  ]
+ },
+ "solaris/21kjc0zpruk": {
+  "mark": 1.0,
+  "seconds": 3.67,
+  "seed": 11,
+  "text": "Duchess has stalled. It is a long way to tow her, Mags.",
+  "where": [
+   "mags_down_away"
+  ]
+ },
+ "mags/1qnt4r42iyv": {
+  "mark": 1.0,
+  "seconds": 3.22,
+  "seed": 11,
+  "text": "Nobody's towing anybody. She was admiring the view.",
+  "where": [
+   "mags_down_away"
+  ]
+ },
+ "patch/1bkw4hp99kr": {
+  "mark": 0.961,
+  "seconds": 3.92,
+  "seed": 11,
+  "text": "I have you, Oona. The bucket says you can lean on it.",
+  "where": [
+   "oona_down_away"
+  ]
+ },
+ "oona/1j3hug4r47g": {
+  "mark": 1.0,
+  "seconds": 3.54,
+  "seed": 11,
+  "text": "I have been rescued by a mop bucket. Leave that out of the log.",
+  "where": [
+   "oona_down_away"
+  ]
+ },
+ "hunter/11cpizdba6z": {
+  "mark": 1.0,
+  "seconds": 2.24,
+  "seed": 11,
+  "text": "I was lying down on purpose.",
+  "where": [
+   "hunter_down_away"
+  ]
+ },
+ "solaris/24w0g4xp0kl": {
+  "mark": 1.0,
+  "seconds": 3.09,
+  "seed": 11,
+  "text": "Of course you were. Come back when you are finished.",
+  "where": [
+   "hunter_down_away"
+  ]
+ },
+ "patch/1yqakg3yc8v": {
+  "mark": 1.0,
+  "seconds": 6.72,
+  "seed": 11,
+  "text": "A lady has come out of the floor. She has an apron and a lamp. She looks as if she knows what she is doing.",
+  "where": [
+   "patch_auntie_comes"
+  ]
+ },
+ "solaris/1i2tujiip4c": {
+  "mark": 1.0,
+  "seconds": 3.85,
+  "seed": 11,
+  "text": "She is not looking at you, Patch. She is looking at the bucket.",
+  "where": [
+   "patch_auntie_comes"
+  ]
+ },
+ "patch/089o1r22up7": {
+  "mark": 1.0,
+  "seconds": 1.78,
+  "seed": 11,
+  "text": "I shall call her Auntie.",
+  "where": [
+   "patch_auntie_comes"
+  ]
+ },
+ "patch/1do813my8vt": {
+  "mark": 1.0,
+  "seconds": 4.4,
+  "seed": 11,
+  "text": "Excuse me. Excuse me! That is my bucket!",
+  "where": [
+   "patch_auntie_takes"
+  ]
+ },
+ "solaris/1xvbf2fazqd": {
+  "mark": 1.0,
+  "seconds": 6.77,
+  "seed": 11,
+  "text": "She is taking him to her nest. Shoot her until she puts him down. Or shut the nest, and she has nowhere to go.",
+  "where": [
+   "patch_auntie_takes"
+  ]
+ },
+ "patch/19mdbqdufna": {
+  "mark": 1.0,
+  "seconds": 4.0,
+  "seed": 11,
+  "text": "She put him down. She straightened the cloth first. I saw it.",
+  "where": [
+   "patch_auntie_back"
+  ]
+ },
+ "solaris/28glj5r0znh": {
+  "mark": 1.0,
+  "seconds": 2.49,
+  "seed": 11,
+  "text": "She will be back. I would be.",
+  "where": [
+   "patch_auntie_back"
+  ]
+ },
+ "patch/0gog7zel54n": {
+  "mark": 1.0,
+  "seconds": 4.82,
+  "seed": 11,
+  "text": "He is in a nest. He is in a nest, and he is waving.",
+  "where": [
+   "patch_auntie_home"
+  ]
+ },
+ "solaris/20pkuilw8yd": {
+  "mark": 1.0,
+  "seconds": 5.61,
+  "seed": 11,
+  "text": "He is on his way back, and he has had a fright. He cannot take that twice, little one.",
+  "where": [
+   "patch_auntie_home"
+  ]
+ },
+ "mags/0s6t7j6ddbw": {
+  "mark": 1.0,
+  "seconds": 7.78,
+  "seed": 11,
+  "text": "Who's this, then? Apron, lamp, face like a wet Monday. I know the sort. Her sort ran my school.",
+  "where": [
+   "mags_auntie_comes"
+  ]
+ },
+ "solaris/2btrd3859f1": {
+  "mark": 1.0,
+  "seconds": 2.15,
+  "seed": 11,
+  "text": "I think she wants the bucket, Mags.",
+  "where": [
+   "mags_auntie_comes"
+  ]
+ },
+ "mags/1n1w77jvvf1": {
+  "mark": 1.0,
+  "seconds": 1.28,
+  "seed": 11,
+  "text": "Auntie can want.",
+  "where": [
+   "mags_auntie_comes"
+  ]
+ },
+ "mags/0gf8dj40yxp": {
+  "mark": 1.0,
+  "seconds": 2.42,
+  "seed": 11,
+  "text": "Oi! Auntie! Put the lad down!",
+  "where": [
+   "mags_auntie_takes"
+  ]
+ },
+ "solaris/0txedqhqft6": {
+  "mark": 1.0,
+  "seconds": 4.67,
+  "seed": 11,
+  "text": "Shoot her, or shut the nest she is walking to. Then she has nowhere to put him.",
+  "where": [
+   "mags_auntie_takes"
+  ]
+ },
+ "mags/1vbl4d2z14r": {
+  "mark": 1.0,
+  "seconds": 4.96,
+  "seed": 11,
+  "text": "Set him down like an egg, she did. I've had dockers with twenty years in who couldn't do that.",
+  "where": [
+   "mags_auntie_back"
+  ]
+ },
+ "mags/023p91z3ov8": {
+  "mark": 1.0,
+  "seconds": 3.12,
+  "seed": 11,
+  "text": "She got him home. Right. That one's on me.",
+  "where": [
+   "mags_auntie_home"
+  ]
+ },
+ "solaris/0ukql9897op": {
+  "mark": 1.0,
+  "seconds": 3.03,
+  "seed": 11,
+  "text": "He is walking back. Be nice to him.",
+  "where": [
+   "mags_auntie_home"
+  ]
+ },
+ "mags/29imugmxf01": {
+  "mark": 1.0,
+  "seconds": 1.48,
+  "seed": 11,
+  "text": "I'm always nice.",
+  "where": [
+   "mags_auntie_home"
+  ]
+ },
+ "oona/2amlhcnlbhr": {
+  "mark": 1.0,
+  "seconds": 6.96,
+  "seed": 11,
+  "text": "No teeth, no claws, no interest in us at all. Keep an eye on her. That is the only one here with a plan.",
+  "where": [
+   "oona_auntie_comes"
+  ]
+ },
+ "patch/0el2xqlassv": {
+  "mark": 1.0,
+  "seconds": 1.64,
+  "seed": 11,
+  "text": "She looks like an auntie.",
+  "where": [
+   "oona_auntie_comes"
+  ]
+ },
+ "oona/13oeqzhf6nj": {
+  "mark": 1.0,
+  "seconds": 5.52,
+  "seed": 11,
+  "text": "She has picked up fifty kilos of bucket as if it were a cup of tea. Stop her before the nest.",
+  "where": [
+   "oona_auntie_takes"
+  ]
+ },
+ "oona/1cvslvlxre6": {
+  "mark": 1.0,
+  "seconds": 2.84,
+  "seed": 11,
+  "text": "Or take the nest away from her. That would do as well.",
+  "where": [
+   "oona_auntie_takes"
+  ]
+ },
+ "oona/0ljbahl91w8": {
+  "mark": 1.0,
+  "seconds": 5.38,
+  "seed": 11,
+  "text": "She had a look at my welds before she put him down. I am not offended. I am a little offended.",
+  "where": [
+   "oona_auntie_back"
+  ]
+ },
+ "oona/1y76or2jhaf": {
+  "mark": 1.0,
+  "seconds": 2.96,
+  "seed": 11,
+  "text": "He is back on his feet. Shaken. So am I.",
+  "where": [
+   "oona_auntie_home"
+  ]
+ },
+ "solaris/0gi2pgihz62": {
+  "heard": "She must not get that far again, Una.",
+  "mark": 0.947,
+  "seconds": 2.53,
+  "seed": 11,
+  "text": "She must not get that far again, Oona.",
+  "where": [
+   "oona_auntie_home"
+  ]
+ },
+ "hunter/1dwmzghtgrb": {
+  "mark": 1.0,
+  "seconds": 1.95,
+  "seed": 11,
+  "text": "That one I do not hunt.",
+  "where": [
+   "hunter_auntie_comes"
+  ]
+ },
+ "solaris/1avqi2pawa6": {
+  "mark": 1.0,
+  "seconds": 0.91,
+  "seed": 11,
+  "text": "Why not?",
+  "where": [
+   "hunter_auntie_comes"
+  ]
+ },
+ "hunter/1wxwj0m2e54": {
+  "mark": 1.0,
+  "seconds": 7.49,
+  "seed": 11,
+  "text": "I was lost once. I was this tall. She carried me home. To the wrong home, but she carried me.",
+  "where": [
+   "hunter_auntie_comes"
+  ]
+ },
+ "solaris/29n7bsr0g5p": {
+  "mark": 1.0,
+  "seconds": 1.71,
+  "seed": 11,
+  "text": "She has Crumb!",
+  "where": [
+   "hunter_auntie_takes"
+  ]
+ },
+ "hunter/21ntrxbglca": {
+  "mark": 1.0,
+  "seconds": 6.06,
+  "seed": 11,
+  "text": "Make her arms tired. She will put him down before she drops him. She always does.",
+  "where": [
+   "hunter_auntie_takes"
+  ]
+ },
+ "hunter/2g1y1noxqeq": {
+  "mark": 1.0,
+  "seconds": 2.97,
+  "seed": 11,
+  "text": "She looked at me. She knew me.",
+  "where": [
+   "hunter_auntie_back"
+  ]
+ },
+ "solaris/1jjng1oqanz": {
+  "mark": 1.0,
+  "seconds": 1.29,
+  "seed": 11,
+  "text": "What did she say?",
+  "where": [
+   "hunter_auntie_back"
+  ]
+ },
+ "hunter/13ueclw8kid": {
+  "mark": 1.0,
+  "seconds": 1.57,
+  "seed": 11,
+  "text": "That I have grown.",
+  "where": [
+   "hunter_auntie_back"
+  ]
+ },
+ "hunter/1tr2cptv7mx": {
+  "mark": 1.0,
+  "seconds": 6.61,
+  "seed": 11,
+  "text": "He is not hurt. She has never hurt anybody. But he was afraid, and I was not there.",
+  "where": [
+   "hunter_auntie_home"
+  ]
+ },
+ "patch/1d5tw2danac": {
+  "mark": 1.0,
+  "seconds": 4.06,
+  "seed": 11,
+  "text": "They are singing. All of them. Is it somebody's birthday?",
+  "where": [
+   "patch_call"
+  ]
+ },
+ "solaris/2f401kl0qcq": {
+  "mark": 1.0,
+  "seconds": 5.09,
+  "seed": 11,
+  "text": "They are calling Crumb, and whoever comes out now will run straight past you to get him.",
+  "where": [
+   "patch_call"
+  ]
+ },
+ "patch/0czjxrjceec": {
+  "mark": 1.0,
+  "seconds": 4.62,
+  "seed": 11,
+  "text": "Their doors are open, though. That is bad manners. I shall go in.",
+  "where": [
+   "patch_call"
+  ]
+ },
+ "mags/18afjvzdbri": {
+  "mark": 1.0,
+  "seconds": 1.68,
+  "seed": 11,
+  "text": "That'll be the shift whistle.",
+  "where": [
+   "mags_call"
+  ]
+ },
+ "solaris/0vpntei7vy5": {
+  "mark": 1.0,
+  "seconds": 4.83,
+  "seed": 11,
+  "text": "They are all coming for the bucket at once, Mags. They will not stop to fight you.",
+  "where": [
+   "mags_call"
+  ]
+ },
+ "mags/0reshlgnapj": {
+  "mark": 1.0,
+  "seconds": 2.24,
+  "seed": 11,
+  "text": "Then nobody's minding the shop, are they?",
+  "where": [
+   "mags_call"
+  ]
+ },
+ "oona/0qh5rq7b5zt": {
+  "mark": 1.0,
+  "seconds": 3.14,
+  "seed": 11,
+  "text": "Listen to that. Six voices and not one in tune.",
+  "where": [
+   "oona_call"
+  ]
+ },
+ "solaris/10plqedl3a9": {
+  "mark": 0.972,
+  "seconds": 5.19,
+  "seed": 11,
+  "text": "It is a call, Oona. A pack is on its way to Crumb, and it will not stop for you.",
+  "where": [
+   "oona_call"
+  ]
+ },
+ "oona/0w4r3zw9etf": {
+  "mark": 1.0,
+  "seconds": 5.06,
+  "seed": 11,
+  "text": "And every nest open as wide as it goes. Now, that is what I call an inspection hatch.",
+  "where": [
+   "oona_call"
+  ]
+ },
+ "hunter/1xroiokw20g": {
+  "mark": 1.0,
+  "seconds": 4.49,
+  "seed": 11,
+  "text": "I know this song. It means he is there, run.",
+  "where": [
+   "hunter_call"
+  ]
+ },
+ "solaris/18w2v4xltw0": {
+  "mark": 1.0,
+  "seconds": 1.99,
+  "seed": 11,
+  "text": "And what does one do about it?",
+  "where": [
+   "hunter_call"
+  ]
+ },
+ "hunter/0lh5k5hvpyr": {
+  "mark": 1.0,
+  "seconds": 5.03,
+  "seed": 11,
+  "text": "One goes where they have come from. While they sing, they do not close.",
+  "where": [
+   "hunter_call"
+  ]
+ },
+ "solaris/214do0aokh7": {
+  "mark": 1.0,
+  "seconds": 6.63,
+  "seed": 11,
+  "text": "This is the underside of it. I can feel where it is holding on to me. It is holding on very tightly.",
+  "where": [
+   "sector_guest_intro"
+  ]
+ },
+ "patch/1odhmbzf3d1": {
+  "mark": 1.0,
+  "seconds": 6.92,
+  "seed": 11,
+  "text": "Crumb is strapped in. The parasol is up. The mouth is open. That is their mouth, not mine.",
+  "where": [
+   "sector_guest_intro"
+  ]
+ },
+ "patch/0dqycfcn0hx": {
+  "mark": 1.0,
+  "seconds": 3.04,
+  "seed": 11,
+  "text": "Good evening. We are from the ship you are eating.",
+  "where": [
+   "patch_in_guest"
+  ]
+ },
+ "solaris/0gte8kreclj": {
+  "mark": 1.0,
+  "seconds": 3.99,
+  "seed": 11,
+  "text": "It is not eating, Patch. I would know. It is only holding on.",
+  "where": [
+   "patch_in_guest"
+  ]
+ },
+ "patch/1m2hywbgpnq": {
+  "mark": 1.0,
+  "seconds": 4.38,
+  "seed": 11,
+  "text": "Those are nests. Somebody has put them on a wet floor without a sign.",
+  "where": [
+   "patch_guest_s1"
+  ]
+ },
+ "solaris/08uvf398exu": {
+  "mark": 1.0,
+  "seconds": 6.87,
+  "seed": 11,
+  "text": "Shoot them when they open. Closed, they hardly notice. And when a nest goes, everything it had goes with it.",
+  "where": [
+   "patch_guest_s1"
+  ]
+ },
+ "patch/0ywchgajlnj": {
+  "mark": 1.0,
+  "seconds": 6.52,
+  "seed": 11,
+  "text": "Three hooks. I have seen them from the inside. I thought they were roots. I have been watering them.",
+  "where": [
+   "patch_guest_s2"
+  ]
+ },
+ "solaris/1xx3tahe0vb": {
+  "mark": 1.0,
+  "seconds": 2.75,
+  "seed": 11,
+  "text": "That explains a good deal about deck nine.",
+  "where": [
+   "patch_guest_s2"
+  ]
+ },
+ "patch/04ahej2m2vu": {
+  "mark": 1.0,
+  "seconds": 4.06,
+  "seed": 11,
+  "text": "There is a tram down here. So that is what happened to the late one.",
+  "where": [
+   "patch_guest_s3"
+  ]
+ },
+ "solaris/1bbnkvolt0e": {
+  "mark": 1.0,
+  "seconds": 4.33,
+  "seed": 11,
+  "text": "That one is not ours. That one has been here for nine hundred years.",
+  "where": [
+   "patch_guest_s3"
+  ]
+ },
+ "patch/2a4doprt0dq": {
+  "mark": 1.0,
+  "seconds": 1.86,
+  "seed": 11,
+  "text": "Then it is very late.",
+  "where": [
+   "patch_guest_s3"
+  ]
+ },
+ "patch/0j11dkfmmq5": {
+  "mark": 1.0,
+  "seconds": 4.64,
+  "seed": 11,
+  "text": "That is its heart. It is trying. You can see that it is trying.",
+  "where": [
+   "patch_guest_s4"
+  ]
+ },
+ "solaris/0kigse98ae7": {
+  "mark": 1.0,
+  "seconds": 3.45,
+  "seed": 11,
+  "text": "There are four nests on it. Be quick, little one.",
+  "where": [
+   "patch_guest_s4"
+  ]
+ },
+ "mags/1520x9g00b5": {
+  "mark": 0.978,
+  "seconds": 4.22,
+  "seed": 11,
+  "text": "Thirty years I've wondered what's on the other side of my dock doors. It's a throat.",
+  "where": [
+   "mags_in_guest"
+  ]
+ },
+ "mags/1wwqk979kbw": {
+  "mark": 0.991,
+  "seconds": 4.0,
+  "seed": 11,
+  "text": "So that's where the little beggars get delivered. Right. Dock's closed.",
+  "where": [
+   "mags_guest_s1"
+  ]
+ },
+ "solaris/1w3otet3fjt": {
+  "mark": 1.0,
+  "seconds": 5.51,
+  "seed": 11,
+  "text": "Wait until a nest opens, Mags. Closed, it hardly notices you.",
+  "where": [
+   "mags_guest_s1"
+  ]
+ },
+ "mags/2a8wg8gfnzr": {
+  "mark": 1.0,
+  "seconds": 1.3,
+  "seed": 11,
+  "text": "Everybody notices me.",
+  "where": [
+   "mags_guest_s1"
+  ]
+ },
+ "mags/14qjeka3dij": {
+  "mark": 1.0,
+  "seconds": 5.44,
+  "seed": 11,
+  "text": "Those are the hooks that went through my bay. One charge each, and then we all stand back and enjoy it.",
+  "where": [
+   "mags_guest_s2"
+  ]
+ },
+ "patch/0j9m1u87pj4": {
+  "mark": 1.0,
+  "seconds": 1.2,
+  "seed": 11,
+  "text": "How far back?",
+  "where": [
+   "mags_guest_s2"
+  ]
+ },
+ "mags/2b9e9hajn5g": {
+  "mark": 1.0,
+  "seconds": 0.96,
+  "seed": 11,
+  "text": "Further than that.",
+  "where": [
+   "mags_guest_s2"
+  ]
+ },
+ "mags/0g28wklq2mx": {
+  "mark": 1.0,
+  "seconds": 5.86,
+  "seed": 11,
+  "text": "A lake of acid, two bridges, and not one railing. I want the name of whoever signed this off.",
+  "where": [
+   "mags_guest_s3"
+  ]
+ },
+ "solaris/1bdg0106e5k": {
+  "mark": 1.0,
+  "seconds": 2.01,
+  "seed": 11,
+  "text": "I believe it grew, Mags.",
+  "where": [
+   "mags_guest_s3"
+  ]
+ },
+ "mags/0kwy9xhqijf": {
+  "mark": 1.0,
+  "seconds": 1.36,
+  "seed": 11,
+  "text": "That's what they all say.",
+  "where": [
+   "mags_guest_s3"
+  ]
+ },
+ "mags/1zt3mg0o9gh": {
+  "mark": 1.0,
+  "seconds": 4.66,
+  "seed": 11,
+  "text": "I've had engines like that. Nobody looks after them, and then everybody's surprised.",
+  "where": [
+   "mags_guest_s4"
+  ]
+ },
+ "mags/1mkltgenurz": {
+  "mark": 1.0,
+  "seconds": 2.66,
+  "seed": 11,
+  "text": "Four of those things sitting on it. Get off her!",
+  "where": [
+   "mags_guest_s4"
+  ]
+ },
+ "oona/067dbsg76bc": {
+  "mark": 1.0,
+  "seconds": 6.76,
+  "seed": 11,
+  "text": "No seams. No rivets. Somebody has made a ship and never once picked up a tool. I do not know whether to salute or be sick.",
+  "where": [
+   "oona_in_guest"
+  ]
+ },
+ "oona/238q2823ww0": {
+  "mark": 1.0,
+  "seconds": 5.14,
+  "seed": 11,
+  "text": "It opens every six and a half seconds. Shoot it then. The rest of the time you are only polishing it.",
+  "where": [
+   "oona_guest_s1"
+  ]
+ },
+ "patch/2dkurl26pb9": {
+  "mark": 1.0,
+  "seconds": 1.82,
+  "seed": 11,
+  "text": "I do not mind polishing.",
+  "where": [
+   "oona_guest_s1"
+  ]
+ },
+ "oona/1cr55axnpmc": {
+  "mark": 1.0,
+  "seconds": 4.64,
+  "seed": 11,
+  "text": "Look at the pads on that hook. That is not how you hold a meal. That is how you hold a hand.",
+  "where": [
+   "oona_guest_s2"
+  ]
+ },
+ "solaris/0iwlmzngw7d": {
+  "heard": "It is hurting me, Una.",
+  "mark": 0.909,
+  "seconds": 1.83,
+  "seed": 11,
+  "text": "It is hurting me, Oona.",
+  "where": [
+   "oona_guest_s2"
+  ]
+ },
+ "oona/1ii5ecfnoe5": {
+  "mark": 1.0,
+  "seconds": 4.74,
+  "seed": 11,
+  "text": "People do that, too, when they are frightened. Charges on all three. Small ones.",
+  "where": [
+   "oona_guest_s2"
+  ]
+ },
+ "oona/0m2jhn39jhp": {
+  "mark": 1.0,
+  "seconds": 4.04,
+  "seed": 11,
+  "text": "There is a lighthouse in here, and the lamp still has a wick. I could get that going.",
+  "where": [
+   "oona_guest_s3"
+  ]
+ },
+ "patch/20x6crfx4qs": {
+  "heard": "Afterwards, Una.",
+  "mark": 0.889,
+  "seconds": 1.34,
+  "seed": 11,
+  "text": "Afterwards, Oona?",
+  "where": [
+   "oona_guest_s3"
+  ]
+ },
+ "oona/0zqv75t8tx9": {
+  "mark": 1.0,
+  "seconds": 2.34,
+  "seed": 12,
+  "text": "Afterwards. Yes. Obviously.",
+  "where": [
+   "oona_guest_s3"
+  ]
+ },
+ "oona/0f8nasdvygo": {
+  "mark": 1.0,
+  "seconds": 7.72,
+  "seed": 11,
+  "text": "It is a pump. It wants to do one beat in four seconds and it manages one in twenty. I have kept worse alive with wire.",
+  "where": [
+   "oona_guest_s4"
+  ]
+ },
+ "oona/15f3s7k52rj": {
+  "mark": 1.0,
+  "seconds": 4.2,
+  "seed": 11,
+  "text": "Take those four things off it, and it will do the rest. It is well made.",
+  "where": [
+   "oona_guest_s4"
+  ]
+ },
+ "hunter/157z2gmd0dz": {
+  "mark": 1.0,
+  "seconds": 5.76,
+  "seed": 11,
+  "text": "I know this skin. I have slept on it. I have never been asked inside.",
+  "where": [
+   "hunter_in_guest"
+  ]
+ },
+ "solaris/1vqqnrmzaw0": {
+  "mark": 1.0,
+  "seconds": 2.79,
+  "seed": 11,
+  "text": "I do not think anybody is asking us now.",
+  "where": [
+   "hunter_in_guest"
+  ]
+ },
+ "hunter/23mofl211ib": {
+  "mark": 1.0,
+  "seconds": 3.26,
+  "seed": 11,
+  "text": "A nest breathes out, and is soft. Then.",
+  "where": [
+   "hunter_guest_s1"
+  ]
+ },
+ "patch/18th4bjso3n": {
+  "mark": 1.0,
+  "seconds": 0.98,
+  "seed": 11,
+  "text": "Then what?",
+  "where": [
+   "hunter_guest_s1"
+  ]
+ },
+ "hunter/201tglfk9k7": {
+  "mark": 1.0,
+  "seconds": 0.83,
+  "seed": 11,
+  "text": "Then.",
+  "where": [
+   "hunter_guest_s1"
+  ]
+ },
+ "hunter/0mh0yusmxqs": {
+  "mark": 1.0,
+  "seconds": 4.21,
+  "seed": 11,
+  "text": "I have seen this one bite. This is not biting.",
+  "where": [
+   "hunter_guest_s2"
+  ]
+ },
+ "solaris/2avn71jr0gm": {
+  "mark": 1.0,
+  "seconds": 1.25,
+  "seed": 11,
+  "text": "What is it, then?",
+  "where": [
+   "hunter_guest_s2"
+  ]
+ },
+ "hunter/0rhk3m53d4i": {
+  "mark": 1.0,
+  "seconds": 3.94,
+  "seed": 11,
+  "text": "You are warm, and you sing. I also held on.",
+  "where": [
+   "hunter_guest_s2"
+  ]
+ },
+ "hunter/1pgfqgt3t4s": {
+  "mark": 1.0,
+  "seconds": 6.36,
+  "seed": 11,
+  "text": "The tall one throws far. It cannot throw near. Stand at its foot. It does not like that.",
+  "where": [
+   "hunter_guest_s3"
+  ]
+ },
+ "patch/0ldgn0zo839": {
+  "mark": 1.0,
+  "seconds": 3.84,
+  "seed": 11,
+  "text": "We had a plant like that in the canteen. We called him Gerald.",
+  "where": [
+   "hunter_guest_s3"
+  ]
+ },
+ "hunter/125qacdo909": {
+  "mark": 1.0,
+  "seconds": 5.82,
+  "seed": 11,
+  "text": "I did not know that it has a heart. I have lain on it for nine hundred years.",
+  "where": [
+   "hunter_guest_s4"
+  ]
+ },
+ "solaris/1l2qkusquwy": {
+  "mark": 1.0,
+  "seconds": 1.41,
+  "seed": 11,
+  "text": "Did you never hear it?",
+  "where": [
+   "hunter_guest_s4"
+  ]
+ },
+ "hunter/0q3jndzpab0": {
+  "mark": 1.0,
+  "seconds": 1.77,
+  "seed": 11,
+  "text": "I thought that was mine.",
+  "where": [
+   "hunter_guest_s4"
+  ]
+ },
+ "patch/0jt3reyxuo0": {
+  "mark": 1.0,
+  "seconds": 3.64,
+  "seed": 11,
+  "text": "Crumb is humming. He does that when it gets quiet.",
+  "where": [
+   "guest_won_1"
+  ]
+ },
+ "solaris/0fbiyqd3ucg": {
+  "mark": 1.0,
+  "seconds": 3.55,
+  "seed": 11,
+  "text": "He is not the only one. Put your hand on the wall.",
+  "where": [
+   "guest_won_1"
+  ]
+ },
+ "patch/25xbw5ardnz": {
+  "mark": 1.0,
+  "seconds": 7.44,
+  "seed": 11,
+  "text": "Solaris, there are letters stuck to it. They say USV Aegis-IX. There must be thousands.",
+  "where": [
+   "guest_won_1"
+  ]
+ },
+ "solaris/165mcne6sue": {
+  "mark": 1.0,
+  "seconds": 5.55,
+  "seed": 11,
+  "text": "Eleven years. I asked them every evening whether anybody was there. I thought they had stopped.",
+  "where": [
+   "guest_won_1"
+  ]
+ },
+ "patch/08zdyoy28i5": {
+  "mark": 1.0,
+  "seconds": 2.94,
+  "seed": 11,
+  "text": "They did not stop. It ate the post.",
+  "where": [
+   "guest_won_1"
+  ]
+ },
+ "solaris/1935sep5bmx": {
+  "mark": 1.0,
+  "seconds": 4.17,
+  "seed": 11,
+  "text": "That was the last hook. It could leave now. It is staying.",
+  "where": [
+   "guest_won_2"
+  ]
+ },
+ "patch/1gr049ldoey": {
+  "mark": 1.0,
+  "seconds": 2.48,
+  "seed": 11,
+  "text": "Maybe nobody has told it that it may.",
+  "where": [
+   "guest_won_2"
+  ]
+ },
+ "patch/2ea5qext0pz": {
+  "mark": 1.0,
+  "seconds": 3.12,
+  "seed": 11,
+  "text": "Something hiccuped. I think it was the floor.",
+  "where": [
+   "guest_won_3"
+  ]
+ },
+ "solaris/0swem33nin7": {
+  "mark": 1.0,
+  "seconds": 3.43,
+  "seed": 11,
+  "text": "It is feeling a little better, and it is embarrassed about it.",
+  "where": [
+   "guest_won_3"
+  ]
+ },
+ "solaris/20kjqkxa99i": {
+  "mark": 1.0,
+  "seconds": 7.49,
+  "seed": 11,
+  "text": "This is as far as Biscuit goes. It does not like sand. I will be up here if you need me, and also if you do not.",
+  "where": [
+   "sector_shore_intro"
+  ]
+ },
+ "patch/1kkq1sfhdi8": {
+  "mark": 1.0,
+  "seconds": 4.72,
+  "seed": 11,
+  "text": "Solaris. There is no ceiling. Somebody has taken the whole ceiling.",
+  "where": [
+   "sector_shore_intro"
+  ]
+ },
+ "patch/07vlgviq7jn": {
+  "mark": 1.0,
+  "seconds": 5.76,
+  "seed": 11,
+  "text": "I have brought the wet floor sign. I did not know that the floor would be wet all the way to the edge.",
+  "where": [
+   "patch_in_shore"
+  ]
+ },
+ "patch/1aj7ukdjxg8": {
+  "mark": 1.0,
+  "seconds": 5.18,
+  "seed": 11,
+  "text": "Somebody with a lot of feet has been here. And here. And over there.",
+  "where": [
+   "patch_shore_s1"
+  ]
+ },
+ "solaris/28uhn7yqbgs": {
+  "mark": 1.0,
+  "seconds": 6.65,
+  "seed": 11,
+  "text": "There are two nests between the rock pools. The sea goes round them. It has more sense than we do.",
+  "where": [
+   "patch_shore_s1"
+  ]
+ },
+ "patch/1z9t8whz31g": {
+  "mark": 1.0,
+  "seconds": 5.32,
+  "seed": 11,
+  "text": "That is a harp? I dusted a harp once. I did not need a crane for it.",
+  "where": [
+   "patch_shore_s2"
+  ]
+ },
+ "solaris/0g0yfuwiwk6": {
+  "mark": 1.0,
+  "seconds": 5.13,
+  "seed": 11,
+  "text": "Stand in its ring until it is in tune. It slips back when nobody is there.",
+  "where": [
+   "patch_shore_s2"
+  ]
+ },
+ "patch/019gwpkp887": {
+  "mark": 1.0,
+  "seconds": 1.72,
+  "seed": 11,
+  "text": "I know somebody like that.",
+  "where": [
+   "patch_shore_s2"
+  ]
+ },
+ "patch/15gro32rel8": {
+  "mark": 1.0,
+  "seconds": 5.4,
+  "seed": 12,
+  "text": "Crumb, this is the sea. Sea, this is Crumb. Nobody is to touch anybody.",
+  "where": [
+   "patch_shore_s3"
+  ]
+ },
+ "solaris/1cy11o0giju": {
+  "mark": 1.0,
+  "seconds": 6.87,
+  "seed": 11,
+  "text": "The bucket only walks when it has company. The lashes strike once and then they lie down. Go then.",
+  "where": [
+   "patch_shore_s3"
+  ]
+ },
+ "patch/0yt8g7kg2bx": {
+  "mark": 1.0,
+  "seconds": 4.6,
+  "seed": 11,
+  "text": "The last one. It is the same song, only with a whole cliff to sing it.",
+  "where": [
+   "patch_shore_s4"
+  ]
+ },
+ "solaris/0bjxnzhrfq2": {
+  "mark": 1.0,
+  "seconds": 4.59,
+  "seed": 11,
+  "text": "I think I will be quiet for this. I have never heard how it really goes.",
+  "where": [
+   "patch_shore_s4"
+  ]
+ },
+ "mags/0yhqc9kte9j": {
+  "mark": 1.0,
+  "seconds": 4.4,
+  "seed": 11,
+  "text": "Thirty years I've been packing crates for a planet. Nobody said they come this big.",
+  "where": [
+   "mags_in_shore"
+  ]
+ },
+ "patch/15z9c6u65ya": {
+  "mark": 1.0,
+  "seconds": 1.18,
+  "seed": 11,
+  "text": "Do you like it?",
+  "where": [
+   "mags_in_shore"
+  ]
+ },
+ "mags/26dlf07e98r": {
+  "mark": 1.0,
+  "seconds": 1.3,
+  "seed": 11,
+  "text": "It wants sweeping.",
+  "where": [
+   "mags_in_shore"
+  ]
+ },
+ "mags/25oi16djb86": {
+  "mark": 1.0,
+  "seconds": 5.36,
+  "seed": 11,
+  "text": "Black beach, red sun, no bar. This is the worst holiday I've ever had.",
+  "where": [
+   "mags_shore_s1"
+  ]
+ },
+ "patch/21ko19w9lr0": {
+  "mark": 1.0,
+  "seconds": 2.88,
+  "seed": 11,
+  "text": "It is the only one you have ever had, Mags.",
+  "where": [
+   "mags_shore_s1"
+  ]
+ },
+ "mags/0m97m5jphge": {
+  "mark": 1.0,
+  "seconds": 1.76,
+  "seed": 11,
+  "text": "Then it's also the best.",
+  "where": [
+   "mags_shore_s1"
+  ]
+ },
+ "mags/05kep70s2k3": {
+  "mark": 1.0,
+  "seconds": 4.16,
+  "seed": 11,
+  "text": "That's not a harp, that's a crane with strings on. I can work a crane.",
+  "where": [
+   "mags_shore_s2"
+  ]
+ },
+ "solaris/1cyiyjof9oa": {
+  "mark": 0.976,
+  "seconds": 4.57,
+  "seed": 11,
+  "text": "You only have to stand in the ring, Mags. It wants to know that somebody is there.",
+  "where": [
+   "mags_shore_s2"
+  ]
+ },
+ "mags/1dkcr38gpad": {
+  "mark": 1.0,
+  "seconds": 1.36,
+  "seed": 11,
+  "text": "So did my first husband.",
+  "where": [
+   "mags_shore_s2"
+  ]
+ },
+ "mags/2d7mfpsldss": {
+  "mark": 1.0,
+  "seconds": 7.08,
+  "seed": 11,
+  "text": "Narrow road, low tide, one small passenger. That's a Tuesday. Stay by the bucket, and nobody looks at the water.",
+  "where": [
+   "mags_shore_s3"
+  ]
+ },
+ "patch/18wfct8ai6r": {
+  "mark": 1.0,
+  "seconds": 1.36,
+  "seed": 11,
+  "text": "I looked at the water.",
+  "where": [
+   "mags_shore_s3"
+  ]
+ },
+ "mags/12gcm720krg": {
+  "mark": 1.0,
+  "seconds": 7.32,
+  "seed": 11,
+  "text": "When that thing starts playing, every set of claws on this beach comes to complain about the noise. I've lived over a bar. Forks up.",
+  "where": [
+   "mags_shore_s4"
+  ]
+ },
+ "oona/17nzj0ct36n": {
+  "mark": 1.0,
+  "seconds": 5.14,
+  "seed": 11,
+  "text": "Sand. It will be in everything by tonight. I can hear my bearings thinking about it.",
+  "where": [
+   "oona_in_shore"
+  ]
+ },
+ "oona/1hy6ittqd7e": {
+  "mark": 1.0,
+  "seconds": 6.0,
+  "seed": 11,
+  "text": "The water glows where something moves in it. So do not look at the pretty parts. Look at the ones that are getting closer.",
+  "where": [
+   "oona_shore_s1"
+  ]
+ },
+ "oona/2br7uqq01oy": {
+  "mark": 1.0,
+  "seconds": 5.12,
+  "seed": 11,
+  "text": "Bone for a frame, one string, low E. That is the note my core hums in.",
+  "where": [
+   "oona_shore_s2"
+  ]
+ },
+ "solaris/13hxe1i1q02": {
+  "mark": 1.0,
+  "seconds": 1.75,
+  "seed": 11,
+  "text": "It is the note I start on.",
+  "where": [
+   "oona_shore_s2"
+  ]
+ },
+ "oona/0g9jpez0dqu": {
+  "mark": 1.0,
+  "seconds": 4.26,
+  "seed": 11,
+  "text": "Then somebody tuned a whole ship to this beach, and forgot to put it in the manual.",
+  "where": [
+   "oona_shore_s2"
+  ]
+ },
+ "oona/1qbugnbr6up": {
+  "mark": 1.0,
+  "seconds": 6.26,
+  "seed": 11,
+  "text": "I welded those legs for a deck, not for a causeway. If the bucket trips, nobody laughs. I would know.",
+  "where": [
+   "oona_shore_s3"
+  ]
+ },
+ "oona/0n1ffw3se38": {
+  "mark": 1.0,
+  "seconds": 4.36,
+  "seed": 11,
+  "text": "And watch the lashes. One swing, then two seconds of nothing. I timed it.",
+  "where": [
+   "oona_shore_s3"
+  ]
+ },
+ "oona/02pz3zh4ww2": {
+  "mark": 1.0,
+  "seconds": 6.28,
+  "seed": 11,
+  "text": "The big one is out by less than a hair. After nine hundred years of salt. I would like to shake that person by the hand.",
+  "where": [
+   "oona_shore_s4"
+  ]
+ },
+ "hunter/1f0sbnhwj10": {
+  "mark": 1.0,
+  "seconds": 2.03,
+  "seed": 11,
+  "text": "That was my mother's mother.",
+  "where": [
+   "oona_shore_s4"
+  ]
+ },
+ "oona/1gtcswkdxp8": {
+  "mark": 1.0,
+  "seconds": 1.2,
+  "seed": 11,
+  "text": "Of course it was.",
+  "where": [
+   "oona_shore_s4"
+  ]
+ },
+ "hunter/200okwithdj": {
+  "mark": 1.0,
+  "seconds": 1.83,
+  "seed": 11,
+  "text": "Here I learned to walk.",
+  "where": [
+   "hunter_in_shore"
+  ]
+ },
+ "patch/20wds8unaui": {
+  "mark": 1.0,
+  "seconds": 2.24,
+  "seed": 11,
+  "text": "Is that why you are called Walks-After?",
+  "where": [
+   "hunter_in_shore"
+  ]
+ },
+ "hunter/1cdcpgeaeuj": {
+  "mark": 1.0,
+  "seconds": 4.0,
+  "seed": 11,
+  "text": "No. That is because of what I did next.",
+  "where": [
+   "hunter_in_shore"
+  ]
+ },
+ "hunter/1u92rrtonuv": {
+  "mark": 1.0,
+  "seconds": 5.95,
+  "seed": 11,
+  "text": "The great bones are queens. That one, that one, and the two over there. My mother's mother.",
+  "where": [
+   "hunter_shore_s1"
+  ]
+ },
+ "solaris/05senz36kyu": {
+  "mark": 1.0,
+  "seconds": 1.03,
+  "seed": 11,
+  "text": "All of them?",
+  "where": [
+   "hunter_shore_s1"
+  ]
+ },
+ "hunter/2ewi7cqykrx": {
+  "mark": 1.0,
+  "seconds": 2.23,
+  "seed": 11,
+  "text": "Afterwards she was tired.",
+  "where": [
+   "hunter_shore_s1"
+  ]
+ },
+ "hunter/0pzizudfqn6": {
+  "mark": 1.0,
+  "seconds": 6.68,
+  "seed": 11,
+  "text": "Stand in the ring. Do not touch the string. It has to hear that somebody is there.",
+  "where": [
+   "hunter_shore_s2"
+  ]
+ },
+ "patch/25nc8urdphf": {
+  "mark": 1.0,
+  "seconds": 1.26,
+  "seed": 11,
+  "text": "And then it plays?",
+  "where": [
+   "hunter_shore_s2"
+  ]
+ },
+ "hunter/2gmtw8332gh": {
+  "mark": 1.0,
+  "seconds": 4.06,
+  "seed": 11,
+  "text": "Then it stops being alone. The rest it knows.",
+  "where": [
+   "hunter_shore_s2"
+  ]
+ },
+ "hunter/1flfrbuangc": {
+  "mark": 1.0,
+  "seconds": 6.06,
+  "seed": 11,
+  "text": "The arms in the water strike once. Then they are tired. Walk when they are tired.",
+  "where": [
+   "hunter_shore_s3"
+  ]
+ },
+ "patch/03tvkmjpt28": {
+  "mark": 1.0,
+  "seconds": 1.68,
+  "seed": 11,
+  "text": "And if they are not tired?",
+  "where": [
+   "hunter_shore_s3"
+  ]
+ },
+ "hunter/0b6aqs5m3q2": {
+  "mark": 1.0,
+  "seconds": 2.77,
+  "seed": 11,
+  "text": "Then you are the one who is tired.",
+  "where": [
+   "hunter_shore_s3"
+  ]
+ },
+ "hunter/15tfanssxop": {
+  "mark": 1.0,
+  "seconds": 4.98,
+  "seed": 11,
+  "text": "When the last one sings, a queen comes. It is what they are for.",
+  "where": [
+   "hunter_shore_s4"
+  ]
+ },
+ "solaris/0fa4p2ona5y": {
+  "mark": 1.0,
+  "seconds": 0.95,
+  "seed": 11,
+  "text": "And then?",
+  "where": [
+   "hunter_shore_s4"
+  ]
+ },
+ "hunter/1372goq01d4": {
+  "mark": 1.0,
+  "seconds": 2.77,
+  "seed": 11,
+  "text": "There used to be more of us for that part.",
+  "where": [
+   "hunter_shore_s4"
+  ]
+ },
+ "patch/2cwp2da1izb": {
+  "mark": 1.0,
+  "seconds": 5.42,
+  "seed": 11,
+  "text": "Crumb found a shell. There was somebody in it. He said sorry and put it back.",
+  "where": [
+   "shore_won_1"
+  ]
+ },
+ "solaris/04cbrasjeeo": {
+  "mark": 1.0,
+  "seconds": 1.03,
+  "seed": 11,
+  "text": "He said sorry?",
+  "where": [
+   "shore_won_1"
+  ]
+ },
+ "patch/2b9thc6ou0b": {
+  "mark": 1.0,
+  "seconds": 2.96,
+  "seed": 11,
+  "text": "He hummed it. It was very clear.",
+  "where": [
+   "shore_won_1"
+  ]
+ },
+ "patch/1rcpmoxr7ig": {
+  "mark": 1.0,
+  "seconds": 5.9,
+  "seed": 11,
+  "text": "There is a light on the other side of the water, Solaris. It goes on, and then it goes off.",
+  "where": [
+   "shore_won_1"
+  ]
+ },
+ "solaris/0wcsu9mrt2o": {
+  "mark": 1.0,
+  "seconds": 5.91,
+  "seed": 11,
+  "text": "Every six seconds. I have been counting since we landed. Somebody is getting up to look after that.",
+  "where": [
+   "shore_won_1"
+  ]
+ },
+ "solaris/1i6hq2ls4hb": {
+  "mark": 1.0,
+  "seconds": 3.31,
+  "seed": 11,
+  "text": "That is my song. But it stops in the middle.",
+  "where": [
+   "shore_won_2"
+  ]
+ },
+ "hunter/0rux9jau9z5": {
+  "mark": 1.0,
+  "seconds": 6.65,
+  "seed": 11,
+  "text": "It stops where it stops. The rest is not ours. Somebody added that, to make it kind.",
+  "where": [
+   "shore_won_2"
+  ]
+ },
+ "solaris/1u7lljlekeo": {
+  "mark": 1.0,
+  "seconds": 2.79,
+  "seed": 11,
+  "text": "Oh. I think I know her handwriting.",
+  "where": [
+   "shore_won_2"
+  ]
+ },
+ "patch/0bbnpf0574j": {
+  "mark": 1.0,
+  "seconds": 4.16,
+  "seed": 11,
+  "text": "The tide is coming in again. It waited for us. I said thank you.",
+  "where": [
+   "shore_won_3"
+  ]
+ },
+ "solaris/21aie80bysm": {
+  "mark": 1.0,
+  "seconds": 7.31,
+  "seed": 11,
+  "text": "Whisper, please, all of you. There are ten thousand cradles in here, and nobody in them has done anything yet.",
+  "where": [
+   "sector_nursery_intro"
+  ]
+ },
+ "patch/1xnilmatonx": {
+  "mark": 1.0,
+  "seconds": 2.32,
+  "seed": 11,
+  "text": "I have put felt under my boots.",
+  "where": [
+   "sector_nursery_intro"
+  ]
+ },
+ "patch/0cgahes8yq8": {
+  "mark": 0.993,
+  "seconds": 7.76,
+  "seed": 11,
+  "text": "It is all made of soft things. That is a curtain. That is a mitten. That is one of Mags's socks.",
+  "where": [
+   "patch_in_nursery"
+  ]
+ },
+ "mags/1h4acq0cbnh": {
+  "mark": 1.0,
+  "seconds": 1.4,
+  "seed": 11,
+  "text": "So that's where they go.",
+  "where": [
+   "patch_in_nursery"
+  ]
+ },
+ "patch/1q4f3mtx7v3": {
+  "mark": 1.0,
+  "seconds": 4.08,
+  "seed": 11,
+  "text": "Sorry. Excuse me. So sorry. One moment. Sorry.",
+  "where": [
+   "patch_nursery_s1"
+  ]
+ },
+ "solaris/1uulszuksme": {
+  "mark": 0.97,
+  "seconds": 2.57,
+  "seed": 11,
+  "text": "Are you apologising to every one of them?",
+  "where": [
+   "patch_nursery_s1"
+  ]
+ },
+ "patch/01klsswh34b": {
+  "mark": 1.0,
+  "seconds": 2.08,
+  "seed": 11,
+  "text": "There are only ten thousand.",
+  "where": [
+   "patch_nursery_s1"
+  ]
+ },
+ "patch/0z3bo72v5na": {
+  "mark": 1.0,
+  "seconds": 8.34,
+  "seed": 11,
+  "text": "Three loudspeakers, so that she can hear who it is. I have tested them. One two. One two. Hello, madam.",
+  "where": [
+   "patch_nursery_s2"
+  ]
+ },
+ "patch/2dawy2i61lk": {
+  "mark": 1.0,
+  "seconds": 2.36,
+  "seed": 11,
+  "text": "Madam? It is about your child.",
+  "where": [
+   "patch_nursery_s3"
+  ]
+ },
+ "solaris/14qpzkenn4m": {
+  "mark": 1.0,
+  "seconds": 6.35,
+  "seed": 11,
+  "text": "She cannot hear you, little one. She is too frightened. Get her to hold still, and I will sing.",
+  "where": [
+   "patch_nursery_s3"
+  ]
+ },
+ "mags/03h1xz4xo12": {
+  "mark": 1.0,
+  "seconds": 5.7,
+  "seed": 11,
+  "text": "That's my scarf. That's my other scarf. I've been blaming the laundry for that since year 6.",
+  "where": [
+   "mags_in_nursery"
+  ]
+ },
+ "mags/1ycb8feujog": {
+  "mark": 1.0,
+  "seconds": 1.94,
+  "seed": 11,
+  "text": "Right. We do this quietly.",
+  "where": [
+   "mags_nursery_s1"
+  ]
+ },
+ "solaris/0cdq7xyuc8i": {
+  "mark": 1.0,
+  "seconds": 3.15,
+  "seed": 11,
+  "text": "Duchess beeps when she goes backwards, Mags.",
+  "where": [
+   "mags_nursery_s1"
+  ]
+ },
+ "mags/0y8z2ylbx0h": {
+  "mark": 1.0,
+  "seconds": 1.94,
+  "seed": 11,
+  "text": "Then she won't be going backwards.",
+  "where": [
+   "mags_nursery_s1"
+  ]
+ },
+ "mags/26dkavd85tk": {
+  "mark": 1.0,
+  "seconds": 5.68,
+  "seed": 11,
+  "text": "So we're plugging in a stereo, in the one place in the world where everybody's asleep. Whose idea was that?",
+  "where": [
+   "mags_nursery_s2"
+  ]
+ },
+ "patch/11ecs5dnxss": {
+  "mark": 1.0,
+  "seconds": 0.76,
+  "seed": 11,
+  "text": "Mine!",
+  "where": [
+   "mags_nursery_s2"
+  ]
+ },
+ "mags/1gtcswkdxp8": {
+  "mark": 1.0,
+  "seconds": 1.66,
+  "seed": 12,
+  "text": "Of course it was.",
+  "where": [
+   "mags_nursery_s2"
+  ]
+ },
+ "mags/09kd81g990l": {
+  "mark": 1.0,
+  "seconds": 4.6,
+  "seed": 11,
+  "text": "One mother, one of hers missing, and strangers in the hall. I'd be swinging as well.",
+  "where": [
+   "mags_nursery_s3"
+  ]
+ },
+ "mags/0p9gulhyqgs": {
+  "mark": 1.0,
+  "seconds": 3.86,
+  "seed": 11,
+  "text": "We hold her still. We don't hurt her more than that. Duchess, you heard me.",
+  "where": [
+   "mags_nursery_s3"
+  ]
+ },
+ "oona/0ki70mljiiz": {
+  "mark": 1.0,
+  "seconds": 5.32,
+  "seed": 11,
+  "text": "They have lined them. Every single one, with whatever was warm. I did not want to know that.",
+  "where": [
+   "oona_in_nursery"
+  ]
+ },
+ "oona/0xjtfnlc05a": {
+  "mark": 1.0,
+  "seconds": 6.16,
+  "seed": 11,
+  "text": "Aim at the nests, not at the cradles. I have counted the cradles on the way in, and I am going to count them on the way out.",
+  "where": [
+   "oona_nursery_s1"
+  ]
+ },
+ "oona/061ucs5mf6k": {
+  "mark": 1.0,
+  "seconds": 3.78,
+  "seed": 11,
+  "text": "Three speakers, one song. No echo, if they stand where I marked it.",
+  "where": [
+   "oona_nursery_s2"
+  ]
+ },
+ "patch/0mynx85d31c": {
+  "mark": 1.0,
+  "seconds": 3.52,
+  "seed": 11,
+  "text": "I have moved one a little. It was in the way of a cradle.",
+  "where": [
+   "oona_nursery_s2"
+  ]
+ },
+ "oona/1r1g25bzsyx": {
+  "mark": 1.0,
+  "seconds": 3.38,
+  "seed": 11,
+  "text": "Then there will be an echo. Good. Leave it.",
+  "where": [
+   "oona_nursery_s2"
+  ]
+ },
+ "oona/0s04b0q87xg": {
+  "mark": 1.0,
+  "seconds": 7.2,
+  "seed": 11,
+  "text": "She is not attacking. She is standing in front of something. There is a difference, and I would like us to be exact about it.",
+  "where": [
+   "oona_nursery_s3"
+  ]
+ },
+ "hunter/1700bscjwu6": {
+  "mark": 1.0,
+  "seconds": 3.21,
+  "seed": 11,
+  "text": "Nobody has ever come in here and gone out again.",
+  "where": [
+   "hunter_in_nursery"
+  ]
+ },
+ "patch/28a9nzxqq8p": {
+  "mark": 1.0,
+  "seconds": 3.08,
+  "seed": 11,
+  "text": "Somebody did. Somebody carried Crumb out.",
+  "where": [
+   "hunter_in_nursery"
+  ]
+ },
+ "hunter/0fpnu1k0zkb": {
+  "mark": 1.0,
+  "seconds": 3.62,
+  "seed": 11,
+  "text": "Yes. That one I would like to meet, too.",
+  "where": [
+   "hunter_in_nursery"
+  ]
+ },
+ "hunter/1wjmaohjakp": {
+  "mark": 1.0,
+  "seconds": 2.02,
+  "seed": 11,
+  "text": "I was going to burn this.",
+  "where": [
+   "hunter_nursery_s1"
+  ]
+ },
+ "patch/0oix7z0id62": {
+  "mark": 1.0,
+  "seconds": 0.7,
+  "seed": 11,
+  "text": "Was?",
+  "where": [
+   "hunter_nursery_s1"
+  ]
+ },
+ "hunter/0dczzntr5eg": {
+  "mark": 1.0,
+  "seconds": 1.29,
+  "seed": 11,
+  "text": "I am thinking.",
+  "where": [
+   "hunter_nursery_s1"
+  ]
+ },
+ "hunter/1o6m1dezlmj": {
+  "mark": 1.0,
+  "seconds": 2.57,
+  "seed": 11,
+  "text": "With this song we killed her daughters.",
+  "where": [
+   "hunter_nursery_s2"
+  ]
+ },
+ "solaris/0o2fi8v7vwu": {
+  "mark": 1.0,
+  "seconds": 3.29,
+  "seed": 11,
+  "text": "I know. I am going to sing her the other half.",
+  "where": [
+   "hunter_nursery_s2"
+  ]
+ },
+ "hunter/0rmwrshuh2a": {
+  "mark": 1.0,
+  "seconds": 3.65,
+  "seed": 11,
+  "text": "Nine hundred years. There she is. Here I am.",
+  "where": [
+   "hunter_nursery_s3"
+  ]
+ },
+ "hunter/0km83pkorj6": {
+  "mark": 1.0,
+  "seconds": 2.69,
+  "seed": 11,
+  "text": "She looks as tired as I do.",
+  "where": [
+   "hunter_nursery_s3"
+  ]
+ },
+ "solaris/2gj0wgh1isi": {
+  "mark": 1.0,
+  "seconds": 3.21,
+  "seed": 11,
+  "text": "Nobody has woken up. One of them turned over.",
+  "where": [
+   "nursery_won_1"
+  ]
+ },
+ "patch/0nkw7y0fena": {
+  "mark": 1.0,
+  "seconds": 1.48,
+  "seed": 11,
+  "text": "I tucked it in again.",
+  "where": [
+   "nursery_won_1"
+  ]
+ },
+ "patch/2d8bp6ellpt": {
+  "mark": 1.0,
+  "seconds": 5.38,
+  "seed": 11,
+  "text": "There are drawings on the wall, Solaris. One of them is me. I have a great many teeth.",
+  "where": [
+   "nursery_won_1"
+  ]
+ },
+ "solaris/0krpbmydhri": {
+  "mark": 1.0,
+  "seconds": 5.75,
+  "seed": 11,
+  "text": "All sorts of people tell their children about you, Patch. It seems to depend on who is telling it.",
+  "where": [
+   "nursery_won_1"
+  ]
+ },
+ "patch/1r9d4myveob": {
+  "mark": 1.0,
+  "seconds": 3.04,
+  "seed": 11,
+  "text": "Crumb has stopped humming. He is listening.",
+  "where": [
+   "nursery_won_2"
+  ]
+ },
+ "solaris/0ep10mz72qm": {
+  "mark": 1.0,
+  "seconds": 1.21,
+  "seed": 11,
+  "text": "So is she.",
+  "where": [
+   "nursery_won_2"
+  ]
+ },
+ "patch/0rlqvyihu43": {
+  "mark": 1.0,
+  "seconds": 6.02,
+  "seed": 11,
+  "text": "It has gone quiet. I do not like quiet. Quiet is when the bucket falls over.",
+  "where": [
+   "patch_siege_hush_1"
+  ]
+ },
+ "patch/0n05p76dyqm": {
+  "mark": 1.0,
+  "seconds": 4.0,
+  "seed": 11,
+  "text": "They have stopped. Solaris, why have they stopped?",
+  "where": [
+   "patch_siege_hush_2"
+  ]
+ },
+ "solaris/1wncg285f1l": {
+  "mark": 1.0,
+  "seconds": 1.85,
+  "seed": 11,
+  "text": "They are waiting for the others.",
+  "where": [
+   "patch_siege_hush_2"
+  ]
+ },
+ "patch/2cwdr3h3tms": {
+  "mark": 1.0,
+  "seconds": 4.0,
+  "seed": 11,
+  "text": "I can hear my own feet. I have very loud feet.",
+  "where": [
+   "patch_siege_hush_3"
+  ]
+ },
+ "solaris/0roh30x1r3l": {
+  "mark": 1.0,
+  "seconds": 6.79,
+  "seed": 11,
+  "text": "That was not the wave. This is the wave. We cannot hold the shore, little one. Put me on the wagon.",
+  "where": [
+   "patch_siege_lost_1"
+  ]
+ },
+ "patch/19kyucx99f9": {
+  "mark": 1.0,
+  "seconds": 4.38,
+  "seed": 11,
+  "text": "You are on the wagon. You have been on the wagon since Tuesday.",
+  "where": [
+   "patch_siege_lost_1"
+  ]
+ },
+ "solaris/0v9pxnhd5ib": {
+  "mark": 1.0,
+  "seconds": 5.67,
+  "seed": 11,
+  "text": "The lower town is lost. Bring me up the market steps, and then open the sluices.",
+  "where": [
+   "patch_siege_lost_2"
+  ]
+ },
+ "patch/0iqt39tij25": {
+  "mark": 1.0,
+  "seconds": 3.48,
+  "seed": 11,
+  "text": "All of them? I have only just dried the cellars.",
+  "where": [
+   "patch_siege_lost_2"
+  ]
+ },
+ "solaris/21rycmyo1ia": {
+  "mark": 1.0,
+  "seconds": 5.37,
+  "seed": 11,
+  "text": "They walk over the water, they walk over the roofs. There is only the square left.",
+  "where": [
+   "patch_siege_lost_3"
+  ]
+ },
+ "patch/2el9u3jyvcp": {
+  "mark": 1.0,
+  "seconds": 2.72,
+  "seed": 11,
+  "text": "Then we go home. Mind the step.",
+  "where": [
+   "patch_siege_lost_3"
+  ]
+ },
+ "patch/0s8wr9s6kaq": {
+  "mark": 1.0,
+  "seconds": 4.16,
+  "seed": 11,
+  "text": "Next stop, further up. Please hold on to the handrail.",
+  "where": [
+   "patch_siege_roll"
+  ]
+ },
+ "solaris/1hcs3u022yg": {
+  "mark": 1.0,
+  "seconds": 3.39,
+  "seed": 11,
+  "text": "Patch. That arm is as long as a tram.",
+  "where": [
+   "patch_siege_arm"
+  ]
+ },
+ "patch/20k2bjwzjdr": {
+  "mark": 1.0,
+  "seconds": 5.2,
+  "seed": 11,
+  "text": "It is lying down. When it lies down it is tired. I am the same.",
+  "where": [
+   "patch_siege_arm"
+  ]
+ },
+ "solaris/2d01fsf91ib": {
+  "mark": 1.0,
+  "seconds": 6.23,
+  "seed": 11,
+  "text": "That was the last of the hive. And it is still here. It is putting out the lanterns, one after the other.",
+  "where": [
+   "patch_siege_dusk"
+  ]
+ },
+ "patch/12tjp1eawiq": {
+  "mark": 1.0,
+  "seconds": 7.4,
+  "seed": 11,
+  "text": "It does not like the light. Well. There is a lantern on the west side that nobody has ever dared to switch on.",
+  "where": [
+   "patch_siege_dusk"
+  ]
+ },
+ "mags/1dojmwwol6b": {
+  "mark": 1.0,
+  "seconds": 4.62,
+  "seed": 11,
+  "text": "Quiet. In thirty years on a dock, quiet has never once been good news.",
+  "where": [
+   "mags_siege_hush_1"
+  ]
+ },
+ "mags/0gh3rwepuc9": {
+  "mark": 1.0,
+  "seconds": 2.74,
+  "seed": 11,
+  "text": "They've gone for reinforcements. I would've done.",
+  "where": [
+   "mags_siege_hush_2"
+  ]
+ },
+ "mags/0ara9jgnaus": {
+  "mark": 1.0,
+  "seconds": 3.96,
+  "seed": 11,
+  "text": "Duchess has her ears back. She hasn't got ears. That's how bad it is.",
+  "where": [
+   "mags_siege_hush_3"
+  ]
+ },
+ "mags/2659p9hqquu": {
+  "mark": 1.0,
+  "seconds": 5.94,
+  "seed": 11,
+  "text": "Right, that's more than one forklift can carry. Heart on the wagon, wheels up, everybody walks.",
+  "where": [
+   "mags_siege_lost_1"
+  ]
+ },
+ "patch/12b4ex5tsuo": {
+  "mark": 1.0,
+  "seconds": 3.02,
+  "seed": 11,
+  "text": "She says that to me every spring clean.",
+  "where": [
+   "mags_siege_lost_1"
+  ]
+ },
+ "mags/11z0xlqlyrl": {
+  "mark": 1.0,
+  "seconds": 5.12,
+  "seed": 11,
+  "text": "Give it up. Up the steps with her. I've pushed heavier than that with a hangover.",
+  "where": [
+   "mags_siege_lost_2"
+  ]
+ },
+ "patch/0b8ziib3ldk": {
+  "mark": 1.0,
+  "seconds": 5.2,
+  "seed": 11,
+  "text": "The sluices are at the top, on the left. The big wheel. It sticks.",
+  "where": [
+   "mags_siege_lost_2"
+  ]
+ },
+ "mags/12fuxrxs4yy": {
+  "mark": 1.0,
+  "seconds": 5.88,
+  "seed": 11,
+  "text": "One more hill. There's always one more hill. Come on, girl, last delivery of the day.",
+  "where": [
+   "mags_siege_lost_3"
+  ]
+ },
+ "mags/1n63nmuev1e": {
+  "mark": 1.0,
+  "seconds": 3.1,
+  "seed": 11,
+  "text": "Mind your backs! Heart of the ship coming through!",
+  "where": [
+   "mags_siege_roll"
+  ]
+ },
+ "mags/1vsp1kbbbh2": {
+  "mark": 0.98,
+  "seconds": 1.7,
+  "seed": 11,
+  "text": "What in the seven docks is that?",
+  "where": [
+   "mags_siege_arm"
+  ]
+ },
+ "patch/0vts62tl2v6": {
+  "mark": 1.0,
+  "seconds": 0.94,
+  "seed": 11,
+  "text": "The heron.",
+  "where": [
+   "mags_siege_arm"
+  ]
+ },
+ "mags/1my8g27lh0m": {
+  "mark": 1.0,
+  "seconds": 4.56,
+  "seed": 11,
+  "text": "Patch, love. Hit it while it's lying there, and we'll have a talk about birds.",
+  "where": [
+   "mags_siege_arm"
+  ]
+ },
+ "mags/18x3zb23ry4": {
+  "mark": 1.0,
+  "seconds": 6.0,
+  "seed": 11,
+  "text": "Bugs are done. Big lad isn't. Look at that, it's snuffing them out like birthday candles.",
+  "where": [
+   "mags_siege_dusk"
+  ]
+ },
+ "patch/09r47e8hx0x": {
+  "mark": 1.0,
+  "seconds": 7.24,
+  "seed": 11,
+  "text": "There is a very large lantern on the roof, on the west side. It has a switch. I was never allowed.",
+  "where": [
+   "mags_siege_dusk"
+  ]
+ },
+ "mags/0i1txr6hx2p": {
+  "mark": 1.0,
+  "seconds": 1.42,
+  "seed": 11,
+  "text": "You are allowed.",
+  "where": [
+   "mags_siege_dusk"
+  ]
+ },
+ "oona/0ytpqotj4ls": {
+  "mark": 1.0,
+  "seconds": 3.78,
+  "seed": 11,
+  "text": "Nothing on the hull for eleven seconds. They usually manage four.",
+  "where": [
+   "oona_siege_hush_1"
+  ]
+ },
+ "oona/01rgmutwlwf": {
+  "mark": 1.0,
+  "seconds": 3.58,
+  "seed": 11,
+  "text": "I count no footsteps. I do not trust a number that round.",
+  "where": [
+   "oona_siege_hush_2"
+  ]
+ },
+ "oona/19xbyl1qdul": {
+  "mark": 1.0,
+  "seconds": 3.76,
+  "seed": 11,
+  "text": "Quiet. The heart has gone up by two beats. She has noticed as well.",
+  "where": [
+   "oona_siege_hush_3"
+  ]
+ },
+ "oona/1ogmr5c00ju": {
+  "mark": 1.0,
+  "seconds": 4.74,
+  "seed": 11,
+  "text": "I make that three hundred of them and one of me. The wagon has steam in nine seconds.",
+  "where": [
+   "oona_siege_lost_1"
+  ]
+ },
+ "solaris/27bprys4fxn": {
+  "heard": "Go with me, Una. I do not steer very well.",
+  "mark": 0.951,
+  "seconds": 3.65,
+  "seed": 11,
+  "text": "Go with me, Oona. I do not steer very well.",
+  "where": [
+   "oona_siege_lost_1"
+  ]
+ },
+ "oona/15q44it7rby": {
+  "mark": 1.0,
+  "seconds": 5.86,
+  "seed": 11,
+  "text": "There are forty thousand tonnes of lake behind those sluices. Get her up the steps and I will introduce them.",
+  "where": [
+   "oona_siege_lost_2"
+  ]
+ },
+ "patch/27b83w1sqgt": {
+  "mark": 1.0,
+  "seconds": 3.42,
+  "seed": 11,
+  "text": "It is thirty-one degrees. I have kept it nice.",
+  "where": [
+   "oona_siege_lost_2"
+  ]
+ },
+ "oona/16nbyhw605r": {
+  "mark": 1.0,
+  "seconds": 4.48,
+  "seed": 11,
+  "text": "They are using my aqueduct. It is rated for water and for one inspector. Up to the square.",
+  "where": [
+   "oona_siege_lost_3"
+  ]
+ },
+ "oona/0uyquueye04": {
+  "mark": 1.0,
+  "seconds": 4.72,
+  "seed": 11,
+  "text": "Two and a half metres a second. That is what she does. Do not ask for three.",
+  "where": [
+   "oona_siege_roll"
+  ]
+ },
+ "oona/02qlzs00pqp": {
+  "mark": 1.0,
+  "seconds": 3.9,
+  "seed": 11,
+  "text": "Thirty-four metres, one joint, no bones. Who signed for that?",
+  "where": [
+   "oona_siege_arm"
+  ]
+ },
+ "patch/20d2xis7hsl": {
+  "mark": 1.0,
+  "seconds": 1.2,
+  "seed": 11,
+  "text": "It was in a teacup.",
+  "where": [
+   "oona_siege_arm"
+  ]
+ },
+ "oona/08odzc7uh7q": {
+  "mark": 1.0,
+  "seconds": 3.44,
+  "seed": 11,
+  "text": "It needs three seconds to lift it again. Use them.",
+  "where": [
+   "oona_siege_arm"
+  ]
+ },
+ "oona/0fl3ygiymi6": {
+  "mark": 1.0,
+  "seconds": 6.24,
+  "seed": 11,
+  "text": "The hive is finished. This one is not hive. It is putting my lanterns out, and I wired half of those.",
+  "where": [
+   "oona_siege_dusk"
+  ]
+ },
+ "patch/1nqdels3d1w": {
+  "mark": 0.976,
+  "seconds": 5.26,
+  "seed": 11,
+  "text": "The big one, Oona. On the west side. You said it would blow every fuse on the ship.",
+  "where": [
+   "oona_siege_dusk"
+  ]
+ },
+ "oona/0pueznatmvm": {
+  "mark": 1.0,
+  "seconds": 1.92,
+  "seed": 11,
+  "text": "I said it might. Switch it on.",
+  "where": [
+   "oona_siege_dusk"
+  ]
+ },
+ "hunter/0770jrle11k": {
+  "mark": 1.0,
+  "seconds": 2.22,
+  "seed": 11,
+  "text": "The grass has stopped moving.",
+  "where": [
+   "hunter_siege_hush_1"
+  ]
+ },
+ "solaris/0lpxht267d6": {
+  "mark": 1.0,
+  "seconds": 3.15,
+  "seed": 11,
+  "text": "There is no grass. It is being poetic.",
+  "where": [
+   "hunter_siege_hush_1"
+  ]
+ },
+ "hunter/14gwz2re91f": {
+  "mark": 1.0,
+  "seconds": 3.05,
+  "seed": 11,
+  "text": "They hold their breath. So do I.",
+  "where": [
+   "hunter_siege_hush_2"
+  ]
+ },
+ "hunter/1kef6yb4bt5": {
+  "mark": 1.0,
+  "seconds": 1.07,
+  "seed": 11,
+  "text": "Now.",
+  "where": [
+   "hunter_siege_hush_3"
+  ]
+ },
+ "patch/1k0jarol1yf": {
+  "mark": 1.0,
+  "seconds": 1.12,
+  "seed": 11,
+  "text": "Now what?",
+  "where": [
+   "hunter_siege_hush_3"
+  ]
+ },
+ "hunter/16y1f7ejvkk": {
+  "mark": 1.0,
+  "seconds": 3.67,
+  "seed": 11,
+  "text": "A good hunter knows when to be the deer. Go.",
+  "where": [
+   "hunter_siege_lost_1"
+  ]
+ },
+ "patch/2g3yn28z7or": {
+  "mark": 1.0,
+  "seconds": 1.52,
+  "seed": 11,
+  "text": "It called me a deer.",
+  "where": [
+   "hunter_siege_lost_1"
+  ]
+ },
+ "hunter/1oa3ahke5y7": {
+  "mark": 1.0,
+  "seconds": 1.54,
+  "seed": 11,
+  "text": "Let the river do it.",
+  "where": [
+   "hunter_siege_lost_2"
+  ]
+ },
+ "patch/1351ymux075": {
+  "mark": 1.0,
+  "seconds": 5.16,
+  "seed": 11,
+  "text": "The sluices. At the head of the steps. The wheel sticks, so lean on it.",
+  "where": [
+   "hunter_siege_lost_2"
+  ]
+ },
+ "hunter/2eh5l2e6wng": {
+  "mark": 1.0,
+  "seconds": 3.17,
+  "seed": 11,
+  "text": "Up. The nest is always up.",
+  "where": [
+   "hunter_siege_lost_3"
+  ]
+ },
+ "solaris/0tyupexsn3i": {
+  "mark": 1.0,
+  "seconds": 5.51,
+  "seed": 11,
+  "text": "It walks beside me. It has put one hand on the wagon. Nobody asked it to.",
+  "where": [
+   "hunter_siege_roll"
+  ]
+ },
+ "hunter/1dqcrznkvwy": {
+  "mark": 1.0,
+  "seconds": 1.33,
+  "seed": 11,
+  "text": "I know this one.",
+  "where": [
+   "hunter_siege_arm"
+  ]
+ },
+ "solaris/0coyq1kflgx": {
+  "mark": 1.0,
+  "seconds": 4.85,
+  "seed": 11,
+  "text": "Or it owes this one money. Wait until the arm lies down.",
+  "where": [
+   "hunter_siege_arm"
+  ]
+ },
+ "hunter/0opza5jkc7o": {
+  "mark": 1.0,
+  "seconds": 5.76,
+  "seed": 11,
+  "text": "This is not prey. This is something that cannot sleep because the light is on.",
+  "where": [
+   "hunter_siege_dusk"
+  ]
+ },
+ "patch/19k1qlvgumu": {
+  "mark": 1.0,
+  "seconds": 5.78,
+  "seed": 11,
+  "text": "Then we need one light that is brighter than it can bear. I know which. It is on the west side.",
+  "where": [
+   "hunter_siege_dusk"
+  ]
+ },
+ "solaris/23exrt5l31g": {
+  "mark": 1.0,
+  "seconds": 4.23,
+  "seed": 11,
+  "text": "Patch? Wake up, little one. Something just came through the hull.",
+  "where": [
+   "film_intro"
+  ]
+ },
+ "patch/1gab4enje4o": {
+  "mark": 1.0,
+  "seconds": 1.5,
+  "seed": 11,
+  "text": "Is it the toilets again?",
+  "where": [
+   "film_intro"
+  ]
+ },
+ "solaris/0ty30h09wyh": {
+  "mark": 1.0,
+  "seconds": 1.61,
+  "seed": 11,
+  "text": "It is not the toilets.",
+  "where": [
+   "film_intro"
+  ]
+ },
+ "solaris/0t46ahc6nyf": {
+  "mark": 1.0,
+  "seconds": 5.71,
+  "seed": 11,
+  "text": "Forty thousand heartbeats. Every single one. You did that with a mop.",
+  "where": [
+   "film_finale"
+  ]
+ },
+ "patch/14l02st130u": {
+  "mark": 1.0,
+  "seconds": 1.8,
+  "seed": 11,
+  "text": "And a lot of machine guns.",
+  "where": [
+   "film_finale"
+  ]
+ },
+ "patch/0v6qon4b0y3": {
+  "mark": 1.0,
+  "seconds": 3.54,
+  "seed": 11,
+  "text": "Solaris. My broom cupboard has just sneezed.",
+  "where": [
+   "film_crumb"
+  ]
+ },
+ "solaris/162pxce1pa2": {
+  "mark": 1.0,
+  "seconds": 2.33,
+  "seed": 11,
+  "text": "Cupboards do not sneeze, Patch.",
+  "where": [
+   "film_crumb"
+  ]
+ },
+ "patch/00rh4prk479": {
+  "mark": 1.0,
+  "seconds": 3.08,
+  "seed": 11,
+  "text": "This one has a cat in it. In my mop bucket.",
+  "where": [
+   "film_crumb"
+  ]
+ },
+ "solaris/1nuh061uwfh": {
+  "mark": 1.0,
+  "seconds": 5.65,
+  "seed": 11,
+  "text": "Patch. That is not a cat. Listen. It is humming my lullaby.",
+  "where": [
+   "film_crumb"
+  ]
+ },
+ "patch/0ei0rduxi35": {
+  "mark": 1.0,
+  "seconds": 3.86,
+  "seed": 11,
+  "text": "He is very small and he is warm. I have called him Crumb.",
+  "where": [
+   "film_crumb"
+  ]
+ },
+ "solaris/1dwq36kg6r3": {
+  "mark": 1.0,
+  "seconds": 5.61,
+  "seed": 11,
+  "text": "So that is what hatched. They did not come for us, little one. They came for him.",
+  "where": [
+   "film_crumb"
+  ]
+ },
+ "patch/0recrf6ibqb": {
+  "mark": 1.0,
+  "seconds": 3.74,
+  "seed": 11,
+  "text": "Then he is not a stowaway. He is lost property.",
+  "where": [
+   "film_crumb"
+  ]
+ },
+ "solaris/147ux27o15c": {
+  "mark": 1.0,
+  "seconds": 3.97,
+  "seed": 11,
+  "text": "And as long as he sings along with me, they will keep coming.",
+  "where": [
+   "film_crumb"
+  ]
+ },
+ "patch/1470kdhc3ci": {
+  "mark": 1.0,
+  "seconds": 5.28,
+  "seed": 11,
+  "text": "Lost property goes back to its owner. That is the rule. I will pack a mop.",
+  "where": [
+   "film_crumb"
+  ]
+ },
+ "solaris/1cipakw5wf5": {
+  "mark": 1.0,
+  "seconds": 5.11,
+  "seed": 11,
+  "text": "Something is still holding on, under my keel. I think it knows the way.",
+  "where": [
+   "film_crumb"
+  ]
+ },
+ "patch/0j8ya0839tx": {
+  "mark": 1.0,
+  "seconds": 2.56,
+  "seed": 11,
+  "text": "Good. I will ask it nicely.",
+  "where": [
+   "film_crumb"
+  ]
+ },
+ "solaris/103v6o4lhqs": {
+  "mark": 1.0,
+  "seconds": 6.63,
+  "seed": 11,
+  "text": "There. One, and two, and a rest. Listen to that. It had forgotten how it goes.",
+  "where": [
+   "film_guest"
+  ]
+ },
+ "solaris/2erop6bkhu3": {
+  "mark": 1.0,
+  "seconds": 6.05,
+  "seed": 11,
+  "text": "It has let go of me. Very carefully, one arm at a time. It says it is sorry about the hull.",
+  "where": [
+   "film_guest"
+  ]
+ },
+ "patch/0rha7jkqzba": {
+  "mark": 1.0,
+  "seconds": 6.64,
+  "seed": 11,
+  "text": "It is asking where we would like to go. Tell it wherever Crumb is from. And tell it that it is called Biscuit.",
+  "where": [
+   "film_guest"
+  ]
+ },
+ "solaris/1mxfkbmyz5s": {
+  "mark": 1.0,
+  "seconds": 3.79,
+  "seed": 11,
+  "text": "It likes the name. It would also like to know what a biscuit is.",
+  "where": [
+   "film_guest"
+  ]
+ },
+ "solaris/1chxfyvq8gq": {
+  "mark": 1.0,
+  "seconds": 4.17,
+  "seed": 11,
+  "text": "So that is how it goes. I have only ever had the words.",
+  "where": [
+   "film_shore"
+  ]
+ },
+ "hunter/140oeujp07j": {
+  "mark": 1.0,
+  "seconds": 5.83,
+  "seed": 11,
+  "text": "It has called. A queen will come, and there is nobody left to hold the spears. Good.",
+  "where": [
+   "film_shore"
+  ]
+ },
+ "solaris/1mr65a6nl7f": {
+  "mark": 1.0,
+  "seconds": 7.01,
+  "seed": 11,
+  "text": "Something is singing back, from under the cliff. Very quietly. Patch, I think that is somebody's mother.",
+  "where": [
+   "film_shore"
+  ]
+ },
+ "solaris/0gj6kxi55ny": {
+  "mark": 1.0,
+  "seconds": 4.93,
+  "seed": 11,
+  "text": "Hush now. Nobody is taking anybody. Somebody has brought him home.",
+  "where": [
+   "film_nursery"
+  ]
+ },
+ "patch/0u8dn3iqsrd": {
+  "mark": 1.0,
+  "seconds": 5.0,
+  "seed": 11,
+  "text": "This is your stop, Crumb. I have packed you a sponge. It is the good one.",
+  "where": [
+   "film_nursery"
+  ]
+ },
+ "hunter/12fwdwp4uli": {
+  "mark": 1.0,
+  "seconds": 6.07,
+  "seed": 11,
+  "text": "Nine hundred years. I came to do something else. Tell nobody.",
+  "where": [
+   "film_nursery"
+  ]
+ },
+ "solaris/1xmpf9hgl73": {
+  "mark": 1.0,
+  "seconds": 6.37,
+  "seed": 11,
+  "text": "It is quiet out here. Nothing knocks. Biscuit says it would like to walk us the rest of the way.",
+  "where": [
+   "film_nursery"
+  ]
+ },
+ "patch/06ico865ril": {
+  "mark": 1.0,
+  "seconds": 4.68,
+  "seed": 11,
+  "text": "I have put the bucket back in the cupboard. I may leave the door open. In case.",
+  "where": [
+   "film_nursery"
+  ]
+ },
+ "solaris/0x0skjctuoh": {
+  "mark": 1.0,
+  "seconds": 7.79,
+  "seed": 11,
+  "text": "They are coming in by the freight doors, straight for the core. You have sentries, spikes and a very good mop.",
+  "where": [
+   "sector_airlock_intro"
+  ]
+ },
+ "patch/1enb5yu025k": {
+  "mark": 0.977,
+  "seconds": 5.52,
+  "seed": 11,
+  "text": "Sentries first. Then spikes where they have to walk. Then, if anyone is left, the mop.",
+  "where": [
+   "sector_airlock_intro"
+  ]
+ },
+ "solaris/0jt2khif2ck": {
+  "mark": 0.978,
+  "seconds": 6.65,
+  "seed": 11,
+  "text": "Odd. They walked straight past the food stores, the reactor and two unlocked escape pods.",
+  "where": [
+   "sector_airlock_w3"
+  ]
+ },
+ "patch/0tc5go6ge42": {
+  "mark": 1.0,
+  "seconds": 3.06,
+  "seed": 11,
+  "text": "Maybe they are lost. Should I put up a sign?",
+  "where": [
+   "sector_airlock_w3"
+  ]
+ },
+ "solaris/2g4shrqon93": {
+  "mark": 1.0,
+  "seconds": 5.85,
+  "seed": 11,
+  "text": "That is the last of them on this deck, all at once. Hold the core and the bay is yours.",
+  "where": [
+   "sector_airlock_w5"
+  ]
+ },
+ "solaris/2445b70uex9": {
+  "mark": 1.0,
+  "seconds": 7.73,
+  "seed": 11,
+  "text": "The med-bay. Forty thousand people are asleep behind that glass. There is a shotgun in the crash locker.",
+  "where": [
+   "sector_cryo_intro"
+  ]
+ },
+ "patch/1xvikz7gbnj": {
+  "mark": 1.0,
+  "seconds": 1.56,
+  "seed": 11,
+  "text": "I will use it quietly.",
+  "where": [
+   "sector_cryo_intro"
+  ]
+ },
+ "solaris/0dlnqu5bnw5": {
+  "mark": 1.0,
+  "seconds": 6.21,
+  "seed": 11,
+  "text": "Slow them down and everything gets more shots at them. Frost first, sentries behind it.",
+  "where": [
+   "sector_cryo_w2"
+  ]
+ },
+ "patch/1xtck8qx4kw": {
+  "mark": 1.0,
+  "seconds": 4.72,
+  "seed": 11,
+  "text": "They are not touching the pods. They stop, they listen, they move on.",
+  "where": [
+   "sector_cryo_w3"
+  ]
+ },
+ "solaris/234hadgxuix": {
+  "mark": 1.0,
+  "seconds": 5.51,
+  "seed": 11,
+  "text": "Listen to what, Patch? The only thing playing in there is the lullaby I sing to the sleepers.",
+  "where": [
+   "sector_cryo_w3"
+  ]
+ },
+ "solaris/1a8ry8ixnyz": {
+  "mark": 1.0,
+  "seconds": 4.49,
+  "seed": 11,
+  "text": "Biggest push yet. If you have been saving scrap, stop saving it.",
+  "where": [
+   "sector_cryo_w5"
+  ]
+ },
+ "solaris/28k843de9y2": {
+  "mark": 1.0,
+  "seconds": 6.41,
+  "seed": 11,
+  "text": "The smelter. Something down here spits acid over your barricades, so shoot the ones that stand still.",
+  "where": [
+   "sector_smelter_intro"
+  ]
+ },
+ "patch/1mg7k1279g2": {
+  "mark": 1.0,
+  "seconds": 5.82,
+  "seed": 11,
+  "text": "Lava on the left, acid on the right, and a wet floor sign in the middle. We are compliant.",
+  "where": [
+   "sector_smelter_intro"
+  ]
+ },
+ "solaris/0vew5bad7yq": {
+  "mark": 1.0,
+  "seconds": 5.25,
+  "seed": 11,
+  "text": "A launch plate next to the slag does most of your work for you. I am only saying.",
+  "where": [
+   "sector_smelter_w2"
+  ]
+ },
+ "solaris/1lq02pi7gif": {
+  "mark": 1.0,
+  "seconds": 5.03,
+  "seed": 11,
+  "text": "I turned the lullaby down for one minute. Every alien on the ship stopped walking.",
+  "where": [
+   "sector_smelter_w3"
+  ]
+ },
+ "patch/0d1r64gt4x5": {
+  "mark": 1.0,
+  "seconds": 3.92,
+  "seed": 11,
+  "text": "So they like the song. I like the song. This is awkward.",
+  "where": [
+   "sector_smelter_w3"
+  ]
+ },
+ "patch/1faxm00j4wz": {
+  "mark": 1.0,
+  "seconds": 3.28,
+  "seed": 11,
+  "text": "It is so loud in here that I cannot hear myself mop.",
+  "where": [
+   "sector_smelter_w5"
+  ]
+ },
+ "solaris/0wbn3p08vm5": {
+  "mark": 1.0,
+  "seconds": 6.89,
+  "seed": 11,
+  "text": "Hydroponics. The Mind-Squids float, so floor traps will not touch them. Use the ceiling.",
+  "where": [
+   "sector_hydroponics_intro"
+  ]
+ },
+ "patch/1yoywaoyvst": {
+  "mark": 1.0,
+  "seconds": 4.5,
+  "seed": 11,
+  "text": "I watered those palms this morning. Nobody bleeds on the palms.",
+  "where": [
+   "sector_hydroponics_intro"
+  ]
+ },
+ "solaris/2c5k7r3v3oj": {
+  "mark": 1.0,
+  "seconds": 7.43,
+  "seed": 11,
+  "text": "Found it. The lullaby matches a signal from under our own keel. From a deck that is not on my plans.",
+  "where": [
+   "sector_hydroponics_w3"
+  ]
+ },
+ "patch/0ko7w7bpzom": {
+  "mark": 1.0,
+  "seconds": 2.88,
+  "seed": 11,
+  "text": "You are the ship. How do you lose a deck?",
+  "where": [
+   "sector_hydroponics_w3"
+  ]
+ },
+ "solaris/0wextrdb2vq": {
+  "mark": 1.0,
+  "seconds": 1.85,
+  "seed": 11,
+  "text": "Somebody made me forget it.",
+  "where": [
+   "sector_hydroponics_w3"
+  ]
+ },
+ "solaris/0xmqy8776m0": {
+  "mark": 1.0,
+  "seconds": 4.17,
+  "seed": 11,
+  "text": "They are nesting in the canopy now. Look up more than you want to.",
+  "where": [
+   "sector_hydroponics_w5"
+  ]
+ },
+ "solaris/1d8pdr9tzqb": {
+  "mark": 1.0,
+  "seconds": 7.21,
+  "seed": 11,
+  "text": "Crew commons. Juggernauts this time. Small arms only annoy them. Aim for the vents on their backs.",
+  "where": [
+   "sector_commons_intro"
+  ]
+ },
+ "patch/20xhh0ydckf": {
+  "mark": 1.0,
+  "seconds": 4.08,
+  "seed": 11,
+  "text": "The tram sign still says on time. I intend to keep it honest.",
+  "where": [
+   "sector_commons_intro"
+  ]
+ },
+ "patch/0uved8hjvng": {
+  "mark": 1.0,
+  "seconds": 2.9,
+  "seed": 11,
+  "text": "Solaris, when does the crew wake up?",
+  "where": [
+   "sector_commons_w3"
+  ]
+ },
+ "solaris/027mb1dbnn7": {
+  "mark": 1.0,
+  "seconds": 6.21,
+  "seed": 11,
+  "text": "When we arrive. Earth has not answered in eleven years, Patch. We may be all that is left.",
+  "where": [
+   "sector_commons_w3"
+  ]
+ },
+ "patch/1z0lw1pozzb": {
+  "mark": 1.0,
+  "seconds": 3.22,
+  "seed": 11,
+  "text": "If they scratch the jukebox I am going to be unprofessional.",
+  "where": [
+   "sector_commons_w5"
+  ]
+ },
+ "solaris/2c6a0r24j57": {
+  "mark": 1.0,
+  "seconds": 8.75,
+  "seed": 11,
+  "text": "The bridge. Long lines of sight, thin glass, nowhere to hide. Rail obelisks were made for this room.",
+  "where": [
+   "sector_bridge_intro"
+  ]
+ },
+ "patch/1if08w0zyyz": {
+  "mark": 1.0,
+  "seconds": 5.46,
+  "seed": 11,
+  "text": "There is a squid stuck to the captain's window. It is waving. I am not waving back.",
+  "where": [
+   "sector_bridge_intro"
+  ]
+ },
+ "solaris/0j2u7uhy40z": {
+  "mark": 1.0,
+  "seconds": 6.95,
+  "seed": 11,
+  "text": "I have the captain's log. The company loaded an egg under the keel before launch. Project Xenocrypt.",
+  "where": [
+   "sector_bridge_w3"
+  ]
+ },
+ "patch/1vcfr09q5ic": {
+  "mark": 1.0,
+  "seconds": 2.9,
+  "seed": 11,
+  "text": "They packed an egg. On a ship full of people.",
+  "where": [
+   "sector_bridge_w3"
+  ]
+ },
+ "solaris/06k5v4j3yqc": {
+  "mark": 1.0,
+  "seconds": 3.13,
+  "seed": 11,
+  "text": "And I have been singing to it for two hundred years.",
+  "where": [
+   "sector_bridge_w3"
+  ]
+ },
+ "solaris/0ipgpngw2ii": {
+  "mark": 1.0,
+  "seconds": 6.01,
+  "seed": 11,
+  "text": "All of them, both flanks. If the glass goes, hold on to something heavy.",
+  "where": [
+   "sector_bridge_w5"
+  ]
+ },
+ "solaris/1titewnh660": {
+  "mark": 1.0,
+  "seconds": 5.43,
+  "seed": 11,
+  "text": "So this is the deck I forgot. The egg is behind that door, and its mother wants it back.",
+  "where": [
+   "sector_xenocrypt_intro"
+  ]
+ },
+ "patch/1nqqxj5mmkh": {
+  "mark": 1.0,
+  "seconds": 1.82,
+  "seed": 11,
+  "text": "Can we not just give it to her?",
+  "where": [
+   "sector_xenocrypt_intro"
+  ]
+ },
+ "solaris/14oery0py6e": {
+  "mark": 0.967,
+  "seconds": 3.45,
+  "seed": 11,
+  "text": "It hatched, Patch. Take the launcher.",
+  "where": [
+   "sector_xenocrypt_intro"
+  ]
+ },
+ "patch/0pe5qhdv09d": {
+  "mark": 1.0,
+  "seconds": 5.24,
+  "seed": 11,
+  "text": "I mopped above this room for two hundred years. I thought the humming was the fridge.",
+  "where": [
+   "sector_xenocrypt_w3"
+  ]
+ },
+ "solaris/0jf76ubpwya": {
+  "mark": 1.0,
+  "seconds": 5.55,
+  "seed": 11,
+  "text": "She is calling the whole hive up through the core. After this, there is only the atrium.",
+  "where": [
+   "sector_xenocrypt_w5"
+  ]
+ },
+ "solaris/2cbkbd3xask": {
+  "mark": 1.0,
+  "seconds": 7.13,
+  "seed": 11,
+  "text": "The atrium. Everything they have is coming, from four sides. Everything we have is behind you.",
+  "where": [
+   "sector_atrium_intro"
+  ]
+ },
+ "patch/0dzmqi6g6b0": {
+  "mark": 1.0,
+  "seconds": 4.78,
+  "seed": 11,
+  "text": "Forty thousand neighbours, seven waves, one mop. Good odds.",
+  "where": [
+   "sector_atrium_intro"
+  ]
+ },
+ "solaris/0re0c8et6ti": {
+  "mark": 1.0,
+  "seconds": 7.03,
+  "seed": 11,
+  "text": "I could stop the song. They would leave. But the sleepers need it to dream, so I will keep singing.",
+  "where": [
+   "sector_atrium_w3"
+  ]
+ },
+ "patch/2aelm0cko6l": {
+  "mark": 1.0,
+  "seconds": 3.66,
+  "seed": 11,
+  "text": "Sing louder, Solaris. I will handle the audience.",
+  "where": [
+   "sector_atrium_w5"
+  ]
+ },
+ "solaris/250t8lx93lk": {
+  "mark": 1.0,
+  "seconds": 6.31,
+  "seed": 11,
+  "text": "I could stop the song, little one, and they would leave. But the sleepers need it to dream, so I will keep singing.",
+  "where": [
+   "sector_atrium_song"
+  ]
+ },
+ "patch/0sspwkgipns": {
+  "mark": 1.0,
+  "seconds": 4.22,
+  "seed": 11,
+  "text": "Then sing louder, Solaris. I will handle the audience.",
+  "where": [
+   "sector_atrium_song"
+  ]
+ },
+ "solaris/26ahcjx33yg": {
+  "mark": 1.0,
+  "seconds": 4.89,
+  "seed": 11,
+  "text": "The med-bay doors are opening. Expect company from that side too.",
+  "where": [
+   "cryo_unlock"
+  ]
+ },
+ "solaris/260wsoq9qoi": {
+  "mark": 1.0,
+  "seconds": 5.45,
+  "seed": 11,
+  "text": "That burst line had enough coolant left to charge a frost cannon. It is yours.",
+  "where": [
+   "unlock_cryo_cannon"
+  ]
+ },
+ "patch/2fm31qnk1ib": {
+  "mark": 1.0,
+  "seconds": 2.4,
+  "seed": 11,
+  "text": "Freeze first, sweep later.",
+  "where": [
+   "unlock_cryo_cannon"
+  ]
+ },
+ "solaris/1s8mkxqb5y9": {
+  "mark": 1.0,
+  "seconds": 4.69,
+  "seed": 11,
+  "text": "A Brood Matriarch. Break the glass on the launcher and aim for whatever glows.",
+  "where": [
+   "boss_spawn"
+  ]
+ },
+ "patch/15abrooezq9": {
+  "mark": 1.0,
+  "seconds": 2.26,
+  "seed": 11,
+  "text": "That is not a regulation stowaway.",
+  "where": [
+   "boss_spawn"
+  ]
+ },
+ "patch/04wzsfth6b8": {
+  "mark": 1.0,
+  "seconds": 3.88,
+  "seed": 11,
+  "text": "Opening a window. Everyone near the hole, thank you for visiting.",
+  "where": [
+   "prop_airlock_vent"
+  ]
+ },
+ "solaris/1t3nqon5o2h": {
+  "mark": 1.0,
+  "seconds": 3.05,
+  "seed": 11,
+  "text": "Freight released. I will log it as delivered.",
+  "where": [
+   "prop_cargo_drop"
+  ]
+ },
+ "patch/0pvfb6asgcf": {
+  "mark": 0.989,
+  "seconds": 4.18,
+  "seed": 11,
+  "text": "Coolant line open. Anyone without a jumper is in trouble.",
+  "where": [
+   "prop_cryo_valve"
+  ]
+ },
+ "solaris/25x4zkkvo92": {
+  "mark": 1.0,
+  "seconds": 4.05,
+  "seed": 11,
+  "text": "I am broadcasting free coffee. It works on everybody.",
+  "where": [
+   "prop_holo_decoy"
+  ]
+ },
+ "patch/04gymski2d8": {
+  "mark": 0.973,
+  "seconds": 4.08,
+  "seed": 11,
+  "text": "Gate shut. This way please, past the sawblades.",
+  "where": [
+   "prop_blast_shutter"
+  ]
+ },
+ "patch/0wiqddjhk5x": {
+  "mark": 1.0,
+  "seconds": 3.44,
+  "seed": 11,
+  "text": "Fresh parts for me, fresh power for the guns.",
+  "where": [
+   "prop_repair_terminal"
+  ]
+ },
+ "solaris/0z9jt43cngg": {
+  "mark": 1.0,
+  "seconds": 6.91,
+  "seed": 11,
+  "text": "A sentry ran dry. It reloads itself in a few seconds, or you can walk over and slap a magazine in.",
+  "where": [
+   "sentry_dry"
+  ]
+ },
+ "solaris/0upfvm040e0": {
+  "mark": 1.0,
+  "seconds": 5.17,
+  "seed": 11,
+  "text": "Patch? Patch! Hold on, I am printing you a new chassis at the core.",
+  "where": [
+   "patch_down"
+  ]
+ },
+ "patch/1257myutokq": {
+  "mark": 1.0,
+  "seconds": 3.04,
+  "seed": 11,
+  "text": "I am back. That was my favourite arm.",
+  "where": [
+   "patch_down"
+  ]
+ },
+ "solaris/00deulsb30x": {
+  "mark": 1.0,
+  "seconds": 4.77,
+  "seed": 11,
+  "text": "Every breach is sealed and every sleeper is still dreaming. Thank you, little one.",
+  "where": [
+   "victory"
+  ]
+ },
+ "patch/0jxsignfunt": {
+  "mark": 1.0,
+  "seconds": 3.24,
+  "seed": 11,
+  "text": "I would like one sticker, please. And a new mop.",
+  "where": [
+   "victory"
+  ]
+ },
+ "solaris/19ennd3s2yk": {
+  "mark": 1.0,
+  "seconds": 4.55,
+  "seed": 11,
+  "text": "Backup power is holding. We can still take this deck back.",
+  "where": [
+   "defeat"
+  ]
+ },
+ "patch/1zm9vds5po7": {
+  "mark": 1.0,
+  "seconds": 3.2,
+  "seed": 11,
+  "text": "My lens is cracked. The mop is fine. Again.",
+  "where": [
+   "defeat"
+  ]
+ },
+ "patch/15l2l1n0345": {
+  "mark": 1.0,
+  "seconds": 6.0,
+  "seed": 11,
+  "text": "It has let go. It asked where we would like to go. I have given it a name and a sticker.",
+  "where": [
+   "debrief_guest"
+  ]
+ },
+ "solaris/1j5kgr9g33y": {
+  "mark": 1.0,
+  "seconds": 4.85,
+  "seed": 11,
+  "text": "I heard my own song today, Patch. Sung by somebody who knew it first.",
+  "where": [
+   "debrief_shore"
+  ]
+ },
+ "patch/0isxfo17ul8": {
+  "mark": 1.0,
+  "seconds": 5.24,
+  "seed": 11,
+  "text": "The bucket is very light. I have put it back in the cupboard. I may leave the door open.",
+  "where": [
+   "debrief_nursery"
+  ]
+ },
+ "patch/0hcwuvi7zna": {
+  "mark": 1.0,
+  "seconds": 5.12,
+  "seed": 11,
+  "text": "Bay is clean. Three acid puddles and one very upset forklift.",
+  "where": [
+   "debrief_airlock"
+  ]
+ },
+ "solaris/1dy3c949i9v": {
+  "mark": 1.0,
+  "seconds": 3.13,
+  "seed": 11,
+  "text": "Nobody woke up. One of them smiled.",
+  "where": [
+   "debrief_cryo"
+  ]
+ },
+ "patch/1osz6dq2c5k": {
+  "mark": 1.0,
+  "seconds": 2.92,
+  "seed": 11,
+  "text": "I have been told I am not allowed to keep the lava.",
+  "where": [
+   "debrief_smelter"
+  ]
+ },
+ "solaris/1cwwfagf6tu": {
+  "mark": 1.0,
+  "seconds": 3.63,
+  "seed": 11,
+  "text": "The palms are fine, Patch. I counted them for you.",
+  "where": [
+   "debrief_hydroponics"
+  ]
+ },
+ "patch/294qtafmtkx": {
+  "mark": 1.0,
+  "seconds": 4.32,
+  "seed": 11,
+  "text": "The jukebox works. The tram is on time. I am very proud.",
+  "where": [
+   "debrief_commons"
+  ]
+ },
+ "solaris/1jxr0vwjnsi": {
+  "mark": 1.0,
+  "seconds": 2.83,
+  "seed": 11,
+  "text": "The glass held. So did you.",
+  "where": [
+   "debrief_bridge"
+  ]
+ },
+ "patch/0putkqwa1g8": {
+  "mark": 1.0,
+  "seconds": 1.5,
+  "seed": 11,
+  "text": "It was not the fridge.",
+  "where": [
+   "debrief_xenocrypt"
+  ]
+ },
+ "solaris/0znx7u77ph2": {
+  "mark": 1.0,
+  "seconds": 4.51,
+  "seed": 11,
+  "text": "Nothing is knocking any more. I checked twice, and then I checked again.",
+  "where": [
+   "debrief_atrium"
+  ]
+ },
+ "patch/0vvuqbwjqq2": {
+  "mark": 1.0,
+  "seconds": 3.52,
+  "seed": 11,
+  "text": "The gravity is back in. There was some left over.",
+  "where": [
+   "order_plates_done"
+  ]
+ },
+ "patch/1264qdxn3xp": {
+  "mark": 1.0,
+  "seconds": 1.68,
+  "seed": 11,
+  "text": "I have hung them up to dry.",
+  "where": [
+   "order_wash_done"
+  ]
+ },
+ "solaris/09f4rysivm7": {
+  "mark": 1.0,
+  "seconds": 2.91,
+  "seed": 11,
+  "text": "Nobody has asked for the small print.",
+  "where": [
+   "order_print_done"
+  ]
+ },
+ "solaris/2augxr9zama": {
+  "mark": 1.0,
+  "seconds": 3.13,
+  "seed": 11,
+  "text": "The drill is over. Attendance was excellent.",
+  "where": [
+   "order_drill_done"
+  ]
+ },
+ "solaris/0927xm0jdyb": {
+  "mark": 1.0,
+  "seconds": 4.69,
+  "seed": 11,
+  "text": "We have saved enough electricity to boil an egg. Not that egg.",
+  "where": [
+   "order_power_done"
+  ]
+ },
+ "patch/1j8pq9eqm4x": {
+  "mark": 1.0,
+  "seconds": 2.98,
+  "seed": 11,
+  "text": "I have sat down now. It is very nice.",
+  "where": [
+   "order_breaks_done"
+  ]
+ },
+ "solaris/1diwi7dq0ss": {
+  "mark": 1.0,
+  "seconds": 4.47,
+  "seed": 11,
+  "text": "Everybody has received everything. There were no questions.",
+  "where": [
+   "order_reply_done"
+  ]
+ },
+ "patch/29d5lmtt95p": {
+  "mark": 1.0,
+  "seconds": 3.28,
+  "seed": 11,
+  "text": "Nineteen skid marks. I will start again from the left.",
+  "where": [
+   "order_wax_done"
+  ]
+ },
+ "solaris/14lyttupk67": {
+  "mark": 1.0,
+  "seconds": 3.89,
+  "seed": 11,
+  "text": "There were no complaints. There was nobody left to complain.",
+  "where": [
+   "order_quiet_done"
+  ]
+ },
+ "patch/1abv9vm8rf7": {
+  "mark": 1.0,
+  "seconds": 3.12,
+  "seed": 11,
+  "text": "Left a bit. Left. The other left.",
+  "where": [
+   "film_mending_dock"
+  ]
+ },
+ "solaris/1yzlfbxdm0n": {
+  "mark": 1.0,
+  "seconds": 4.49,
+  "seed": 11,
+  "text": "Down, and nothing broken. The lamps are still on in there.",
+  "where": [
+   "film_mending_dock"
+  ]
+ },
+ "mags/1k0zhf9gwfm": {
+  "mark": 1.0,
+  "seconds": 4.8,
+  "seed": 11,
+  "text": "That's my sofa. That's my actual sofa. Nobody look at me for a minute.",
+  "where": [
+   "film_mending_dock"
+  ]
+ },
+ "patch/0t84lui1phu": {
+  "mark": 1.0,
+  "seconds": 3.46,
+  "seed": 11,
+  "text": "I have put the kettle on. It is what one does.",
+  "where": [
+   "film_mending_dock"
+  ]
+ },
+ "patch/1tjz8qgxkmf": {
+  "mark": 1.0,
+  "seconds": 4.62,
+  "seed": 11,
+  "text": "Three hundred and ninety-eight. Oh. That one was already on.",
+  "where": [
+   "film_mending_nautilus"
+  ]
+ },
+ "solaris/0nkt63rn478": {
+  "mark": 1.0,
+  "seconds": 3.47,
+  "seed": 11,
+  "text": "Oh. They look so young with the lights on.",
+  "where": [
+   "film_mending_nautilus"
+  ]
+ },
+ "patch/09g4kgdi9ft": {
+  "mark": 0.984,
+  "seconds": 5.64,
+  "seed": 11,
+  "text": "Pim has number one. It is not brighter than the others. It is a little brighter.",
+  "where": [
+   "film_mending_nautilus"
+  ]
+ },
+ "patch/1he3vc2bwos": {
+  "mark": 1.0,
+  "seconds": 5.62,
+  "seed": 11,
+  "text": "Stand back, please. It is going to do what it has wanted to do for two hundred years.",
+  "where": [
+   "film_mending_switchback"
+  ]
+ },
+ "solaris/11oj9yh41e1": {
+  "mark": 1.0,
+  "seconds": 3.29,
+  "seed": 11,
+  "text": "The whole ship hummed. I felt it in my keel.",
+  "where": [
+   "film_mending_switchback"
+  ]
+ },
+ "oona/1hytqin6uqn": {
+  "mark": 1.0,
+  "seconds": 4.84,
+  "seed": 11,
+  "text": "It is for the day we get there. That is what it says on the inside. Do not ring it yet.",
+  "where": [
+   "film_mending_switchback"
+  ]
+ },
+ "patch/26i86g4pfdm": {
+  "mark": 1.0,
+  "seconds": 2.84,
+  "seed": 11,
+  "text": "I have only polished it. It went by itself.",
+  "where": [
+   "film_mending_switchback"
+  ]
+ },
+ "patch/1d1l85fuwcj": {
+  "mark": 1.0,
+  "seconds": 4.0,
+  "seed": 11,
+  "text": "It should start about now. Or now. Now?",
+  "where": [
+   "film_mending_clover"
+  ]
+ },
+ "solaris/0rmyeaj5fww": {
+  "mark": 1.0,
+  "seconds": 3.11,
+  "seed": 11,
+  "text": "Everything that was waiting has come out at once.",
+  "where": [
+   "film_mending_clover"
+  ]
+ },
+ "patch/1upp00bc315": {
+  "mark": 1.0,
+  "seconds": 3.68,
+  "seed": 11,
+  "text": "The plastic ones too. I am almost certain.",
+  "where": [
+   "film_mending_clover"
+  ]
+ },
+ "patch/1zrdppap79i": {
+  "mark": 1.0,
+  "seconds": 2.06,
+  "seed": 11,
+  "text": "Hush. It has started.",
+  "where": [
+   "film_mending_corner"
+  ]
+ },
+ "solaris/027unqyentx": {
+  "mark": 1.0,
+  "seconds": 2.31,
+  "seed": 11,
+  "text": "Well? Does it get home?",
+  "where": [
+   "film_mending_corner"
+  ]
+ },
+ "patch/2dgdy7dfy1w": {
+  "mark": 1.0,
+  "seconds": 3.4,
+  "seed": 11,
+  "text": "I would rather not say. Somebody may still want to see it.",
+  "where": [
+   "film_mending_corner"
+  ]
+ },
+ "patch/18l4hps6o0i": {
+  "mark": 1.0,
+  "seconds": 0.66,
+  "seed": 11,
+  "text": "Tick.",
+  "where": [
+   "film_mending_hourglass"
+  ]
+ },
+ "solaris/1xwhzejfr0u": {
+  "mark": 1.0,
+  "seconds": 2.31,
+  "seed": 11,
+  "text": "It is eleven minutes slow, Patch.",
+  "where": [
+   "film_mending_hourglass"
+  ]
+ },
+ "patch/13s4yzdhybr": {
+  "mark": 1.0,
+  "seconds": 3.68,
+  "seed": 11,
+  "text": "It is two hundred years slow. I am very proud of it.",
+  "where": [
+   "film_mending_hourglass"
+  ]
+ },
+ "patch/1fqc0ic0hku": {
+  "mark": 1.0,
+  "seconds": 4.06,
+  "seed": 11,
+  "text": "Sixty-two. Sixty-three. Mind your sleeve.",
+  "where": [
+   "film_mending_quarters"
+  ]
+ },
+ "solaris/1n4nztow6of": {
+  "mark": 1.0,
+  "seconds": 3.57,
+  "seed": 11,
+  "text": "Sixty-four candles. Keep me a place anyway.",
+  "where": [
+   "film_mending_quarters"
+  ]
+ },
+ "patch/08ei7u40juf": {
+  "mark": 1.0,
+  "seconds": 5.28,
+  "seed": 11,
+  "text": "You have the one at the end. It has always been yours. It has a cushion.",
+  "where": [
+   "film_mending_quarters"
+  ]
+ },
+ "patch/253pawco2cz": {
+  "mark": 1.0,
+  "seconds": 2.08,
+  "seed": 11,
+  "text": "Nobody breathe on anything.",
+  "where": [
+   "film_mending_horseshoe"
+  ]
+ },
+ "solaris/12b1hd2i132": {
+  "mark": 1.0,
+  "seconds": 5.27,
+  "seed": 11,
+  "text": "I look at stars all day, little one. Nobody has ever hung any up for me.",
+  "where": [
+   "film_mending_horseshoe"
+  ]
+ },
+ "patch/0c8lwh2qhjg": {
+  "mark": 1.0,
+  "seconds": 3.68,
+  "seed": 11,
+  "text": "There were eleven when I started. I had some time.",
+  "where": [
+   "film_mending_horseshoe"
+  ]
+ },
+ "patch/0tlnjmijcz1": {
+  "mark": 1.0,
+  "seconds": 2.9,
+  "seed": 11,
+  "text": "Try it now. From the beginning, please.",
+  "where": [
+   "film_mending_nest"
+  ]
+ },
+ "solaris/0zkc341b7o3": {
+  "mark": 1.0,
+  "seconds": 4.79,
+  "seed": 11,
+  "text": "All of it? To the end? I had forgotten that it has an end.",
+  "where": [
+   "film_mending_nest"
+  ]
+ },
+ "hunter/117hsmehbse": {
+  "mark": 1.0,
+  "seconds": 4.09,
+  "seed": 11,
+  "text": "It is about a door that is left open. We have the same one.",
+  "where": [
+   "film_mending_nest"
+  ]
+ },
+ "patch/1m5prcbms7h": {
+  "mark": 1.0,
+  "seconds": 4.08,
+  "seed": 11,
+  "text": "They have stopped to listen. I have tucked in the ones that were small.",
+  "where": [
+   "film_mending_nest"
+  ]
+ },
+ "patch/2675abuxa81": {
+  "mark": 1.0,
+  "seconds": 5.12,
+  "seed": 11,
+  "text": "Seven is green. Seven is green. Seven is also on my foot.",
+  "where": [
+   "film_mending_islands"
+  ]
+ },
+ "solaris/17yprlrbmfc": {
+  "mark": 1.0,
+  "seconds": 1.95,
+  "seed": 11,
+  "text": "Is it really going to look like that?",
+  "where": [
+   "film_mending_islands"
+  ]
+ },
+ "patch/27y2zjd59aa": {
+  "mark": 1.0,
+  "seconds": 2.54,
+  "seed": 11,
+  "text": "No. But now it is finished.",
+  "where": [
+   "film_mending_islands"
+  ]
+ },
+ "patch/0wl7624wzem": {
+  "mark": 1.0,
+  "seconds": 4.14,
+  "seed": 11,
+  "text": "No, no. Over there. A bit higher. There.",
+  "where": [
+   "film_mending_hill"
+  ]
+ },
+ "solaris/1itg9r7y1vo": {
+  "mark": 1.0,
+  "seconds": 7.23,
+  "seed": 11,
+  "text": "I put it in the song. Forty thousand people are dreaming of a party, Patch, and they all want to know who hung up the lanterns.",
+  "where": [
+   "film_mending_hill"
+  ]
+ },
+ "patch/259ygyqquht": {
+  "mark": 1.0,
+  "seconds": 3.06,
+  "seed": 11,
+  "text": "Tell them there is cake. Tell them that it keeps.",
+  "where": [
+   "film_mending_hill"
+  ]
+ },
+ "patch/1oqs5f1ysx8": {
+  "mark": 1.0,
+  "seconds": 1.46,
+  "seed": 11,
+  "text": "That is not a heron.",
+  "where": [
+   "film_hill_bridge_patch"
+  ]
+ },
+ "patch/2ddq70uix5l": {
+  "mark": 1.0,
+  "seconds": 3.12,
+  "seed": 11,
+  "text": "I have kept that water warm for two hundred years.",
+  "where": [
+   "film_hill_flood_patch",
+   "film_hill_flood_mags",
+   "film_hill_flood_oona",
+   "film_hill_flood_hunter"
+  ]
+ },
+ "patch/1rl15b4dxqb": {
+  "mark": 1.0,
+  "seconds": 1.12,
+  "seed": 11,
+  "text": "Bath time.",
+  "where": [
+   "film_hill_flood_patch"
+  ]
+ },
+ "patch/1tzgb5wco82": {
+  "mark": 1.0,
+  "seconds": 1.4,
+  "seed": 11,
+  "text": "Good evening, everybody.",
+  "where": [
+   "film_hill_square_patch"
+  ]
+ },
+ "patch/0of0i3sc77o": {
+  "mark": 1.0,
+  "seconds": 1.86,
+  "seed": 11,
+  "text": "You used to fit in a teacup.",
+  "where": [
+   "film_hill_head_patch"
+  ]
+ },
+ "patch/1i8ztj4hfcy": {
+  "mark": 1.0,
+  "seconds": 2.74,
+  "seed": 11,
+  "text": "Yes. It is past your bedtime as well.",
+  "where": [
+   "film_hill_bedtime_patch"
+  ]
+ },
+ "patch/2a6z0w20eci": {
+  "mark": 1.0,
+  "seconds": 5.9,
+  "seed": 11,
+  "text": "One for everybody who walked up here. I have read out every name. Most of them twice.",
+  "where": [
+   "film_hill_names_patch"
+  ]
+ },
+ "patch/04gile96tq6": {
+  "mark": 1.0,
+  "seconds": 1.28,
+  "seed": 11,
+  "text": "Good night, everybody.",
+  "where": [
+   "film_hill_night_patch"
+  ]
+ },
+ "mags/14qot5f3rs0": {
+  "mark": 1.0,
+  "seconds": 1.9,
+  "seed": 11,
+  "text": "Patch. About your heron.",
+  "where": [
+   "film_hill_bridge_mags"
+  ]
+ },
+ "mags/10yzkdyy1zq": {
+  "mark": 1.0,
+  "seconds": 1.98,
+  "seed": 11,
+  "text": "Then they can have a bath on me.",
+  "where": [
+   "film_hill_flood_mags"
+  ]
+ },
+ "mags/27cgz2g4jj4": {
+  "mark": 1.0,
+  "seconds": 2.56,
+  "seed": 11,
+  "text": "Would you look at that. He's kept every single one.",
+  "where": [
+   "film_hill_square_mags"
+  ]
+ },
+ "mags/0vjei62oed7": {
+  "mark": 1.0,
+  "seconds": 1.7,
+  "seed": 11,
+  "text": "I've seen smaller shuttles.",
+  "where": [
+   "film_hill_head_mags"
+  ]
+ },
+ "mags/0atakk5dpnf": {
+  "mark": 1.0,
+  "seconds": 2.6,
+  "seed": 11,
+  "text": "Closing time, darling. Drink up.",
+  "where": [
+   "film_hill_bedtime_mags"
+  ]
+ },
+ "patch/0m34pgw8thm": {
+  "mark": 1.0,
+  "seconds": 5.86,
+  "seed": 11,
+  "text": "Yours is the red one, by the steps. It hangs a little crooked. You hung it crooked.",
+  "where": [
+   "film_hill_names_mags"
+  ]
+ },
+ "mags/0e5b1v3go97": {
+  "mark": 1.0,
+  "seconds": 2.86,
+  "seed": 11,
+  "text": "Good night, you lovely lot. See you at breakfast.",
+  "where": [
+   "film_hill_night_mags"
+  ]
+ },
+ "oona/0zjfgpy8380": {
+  "mark": 1.0,
+  "seconds": 2.26,
+  "seed": 11,
+  "text": "Not a heron. I would like that in the log.",
+  "where": [
+   "film_hill_bridge_oona"
+  ]
+ },
+ "oona/1lo9ia622pd": {
+  "mark": 1.0,
+  "seconds": 2.34,
+  "seed": 11,
+  "text": "Forty thousand tonnes. Mind your feet.",
+  "where": [
+   "film_hill_flood_oona"
+  ]
+ },
+ "oona/0ks436xao95": {
+  "mark": 1.0,
+  "seconds": 5.02,
+  "seed": 11,
+  "text": "Every lamp. He has changed every wick. Two hundred years, and not one is missing.",
+  "where": [
+   "film_hill_square_oona"
+  ]
+ },
+ "oona/1rqxl6j06j8": {
+  "mark": 1.0,
+  "seconds": 1.9,
+  "seed": 11,
+  "text": "I designed that lake for ducks.",
+  "where": [
+   "film_hill_head_oona"
+  ]
+ },
+ "oona/28a2e9oqz45": {
+  "mark": 1.0,
+  "seconds": 3.3,
+  "seed": 11,
+  "text": "Two hundred thousand candela. Shut your eyes.",
+  "where": [
+   "film_hill_bedtime_oona"
+  ]
+ },
+ "patch/1xda2w18ncj": {
+  "mark": 1.0,
+  "seconds": 5.3,
+  "seed": 11,
+  "text": "Yours has a gear on it. I read it out on a Tuesday. It was a good Tuesday.",
+  "where": [
+   "film_hill_names_oona"
+  ]
+ },
+ "oona/0wh7xvs9vkl": {
+  "mark": 1.0,
+  "seconds": 2.24,
+  "seed": 11,
+  "text": "All circuits closed. Good night.",
+  "where": [
+   "film_hill_night_oona"
+  ]
+ },
+ "hunter/1kgvjlbdfpt": {
+  "mark": 1.0,
+  "seconds": 1.44,
+  "seed": 11,
+  "text": "What is a heron?",
+  "where": [
+   "film_hill_bridge_hunter"
+  ]
+ },
+ "hunter/0mlssdc0dhq": {
+  "mark": 1.0,
+  "seconds": 2.81,
+  "seed": 11,
+  "text": "Good. They like cold.",
+  "where": [
+   "film_hill_flood_hunter"
+  ]
+ },
+ "hunter/23xlzi4y7ea": {
+  "mark": 1.0,
+  "seconds": 1.49,
+  "seed": 11,
+  "text": "So many young.",
+  "where": [
+   "film_hill_square_hunter"
+  ]
+ },
+ "hunter/2e6v1nwyxsi": {
+  "mark": 1.0,
+  "seconds": 2.58,
+  "seed": 11,
+  "text": "Old one. You have grown.",
+  "where": [
+   "film_hill_head_hunter"
+  ]
+ },
+ "hunter/1qd1dr7a57o": {
+  "mark": 1.0,
+  "seconds": 3.35,
+  "seed": 11,
+  "text": "Sleep, old one. Nobody hunts tonight.",
+  "where": [
+   "film_hill_bedtime_hunter"
+  ]
+ },
+ "patch/0c25hinp5gq": {
+  "mark": 1.0,
+  "seconds": 5.08,
+  "seed": 11,
+  "text": "One of them has no name on it. I put it up last week. It is for our visitor.",
+  "where": [
+   "film_hill_names_hunter"
+  ]
+ },
+ "hunter/06obcj7vj9d": {
+  "mark": 0.963,
+  "seconds": 2.79,
+  "seed": 11,
+  "text": "Good night. I have practised that.",
+  "where": [
+   "film_hill_night_hunter"
+  ]
+ },
+ "solaris/14qd30h6rlf": {
+  "mark": 1.0,
+  "seconds": 4.05,
+  "seed": 11,
+  "text": "They have him. They are being very careful with him, which makes it worse.",
+  "where": [
+   "film_defeatScene"
+  ]
+ },
+ "solaris/14zcv89iytj": {
+  "mark": 1.0,
+  "seconds": 4.37,
+  "seed": 11,
+  "text": "Core containment is gone. Patch, get to a pod.",
+  "where": [
+   "film_defeatScene"
+  ]
+ },
+ "solaris/1qq3u9dpjkv": {
+  "mark": 1.0,
+  "seconds": 1.67,
+  "seed": 11,
+  "text": "The causeway is gone.",
+  "where": [
+   "film_bridgeFilm"
+  ]
+ },
+ "solaris/0kpjgu4ht9k": {
+  "mark": 1.0,
+  "seconds": 2.93,
+  "seed": 11,
+  "text": "You have given it the whole lower town, Patch.",
+  "where": [
+   "film_floodFilm"
+  ]
+ },
+ "solaris/0kwvc3kqk4r": {
+  "mark": 1.0,
+  "seconds": 2.67,
+  "seed": 11,
+  "text": "Patch. What have you been feeding it?",
+  "where": [
+   "film_headFilm"
+  ]
+ },
+ "solaris/19xlfzkaz4t": {
+  "mark": 1.0,
+  "seconds": 4.03,
+  "seed": 11,
+  "text": "Forty thousand lights, Patch. There is not one missing.",
+  "where": [
+   "film_dawnFilm"
+  ]
+ }
+}

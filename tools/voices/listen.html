@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<title>Voices of the watch</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.4 system-ui, sans-serif; background: #14181a; color: #e8e6df; }
+  body { max-width: 1100px; margin: 0 auto; padding: 24px 24px 160px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  p { margin: 0 0 16px; color: #a9afa9; }
+  form { position: sticky; top: 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 0; background: #14181a; }
+  input[type='search'], select, textarea, button { font: inherit; color: inherit; background: #23292c; border: 1px solid #3c4549; border-radius: 6px; padding: 7px 11px; }
+  input[type='search'] { flex: 1; min-width: 200px; }
+  button { cursor: pointer; }
+  button:hover { background: #2f383c; }
+  li { display: grid; grid-template-columns: 44px 84px 1fr 190px; gap: 12px; align-items: start; padding: 9px 6px; border-top: 1px solid #262d30; }
+  li.on { background: #22312a; }
+  li.bad { background: #3a2a1a; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  small { display: block; color: #8d948f; font-size: 13px; }
+  .patch b { color: #72f6ff; } .solaris b { color: #ffb45a; } .mags b { color: #ff9a6b; } .oona b { color: #9ff0c0; } .hunter b { color: #d9a7ff; }
+  li input { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; color: inherit; background: #1b2022; border: 1px solid #343c40; border-radius: 5px; padding: 5px 8px; }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 12px; padding: 12px 24px; background: #1b2124; border-top: 1px solid #3c4549; }
+  textarea { flex: 1; height: 74px; font-size: 13px; }
+</style>
+<h1>Voices of the watch</h1>
+<p>Write what is wrong next to a line. Everything you wrote is gathered at the bottom: copy it and give it to whoever records (planning/voices.md).</p>
+<form onsubmit="return false">
+  <input type="search" id="q" placeholder="Words, a beat or a key" />
+  <select id="who"><option value="">Everybody</option><option>patch</option><option>solaris</option><option>mags</option><option>oona</option><option>hunter</option></select>
+  <select id="what"><option value="">All lines</option><option value="film">Films only</option><option value="unsure">The check was not sure</option><option value="noted">With a remark</option></select>
+  <button type="button" id="all">Play all of these</button>
+  <span id="count"></span>
+</form>
+<ul id="list"></ul>
+<footer><textarea id="out" readonly placeholder="Your remarks"></textarea><button type="button" id="copy">Copy</button></footer>
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const script = await (await fetch('./script.json')).json();
+  const notes = JSON.parse(localStorage.getItem('voice-notes') ?? '{}');
+  const player = new Audio();
+  let row = null;
+  let chain = false;
+  const name = { patch: 'Patch', solaris: 'Solaris', mags: 'Mags', oona: 'Oona', hunter: 'Walks-After' };
+  // The file has them in the order they are said
+  const lines = Object.entries(script).map(([key, e]) => ({ key, who: key.split('/')[0], ...e }));
+
+  const play = (li) => {
+    row?.classList.remove('on');
+    row = li;
+    if (!li) return player.pause();
+    li.classList.add('on');
+    if (chain) li.scrollIntoView({ block: 'center' });
+    player.src = `/voices/${li.dataset.key}.mp3?${script[li.dataset.key].seed}`;
+    player.play();
+  };
+  player.onended = () => play(chain ? row?.nextElementSibling : null);
+
+  const gather = () => {
+    $('out').value = Object.entries(notes).filter(([k, v]) => v && script[k]).map(([k, v]) => `${k}  "${script[k].text}"\n   ${v}`).join('\n');
+    localStorage.setItem('voice-notes', JSON.stringify(notes));
+  };
+  const show = () => {
+    const q = $('q').value.toLowerCase();
+    const some = lines.filter((l) => (!$('who').value || l.who === $('who').value) && (!q || l.text.toLowerCase().includes(q) || l.key === q || l.where.some((w) => w.includes(q))) && ({ film: l.where.some((w) => w.startsWith('film_')), unsure: Boolean(l.heard), noted: Boolean(notes[l.key]) }[$('what').value] ?? true));
+    $('count').textContent = `${some.length} lines, ${(some.reduce((n, l) => n + l.seconds, 0) / 60).toFixed(1)} min`;
+    $('list').replaceChildren(...some.map((l) => {
+      const li = document.createElement('li');
+      li.dataset.key = l.key;
+      li.className = l.who + (l.heard ? ' bad' : '');
+      li.innerHTML = '<button type="button">▶</button><b></b><span></span><input placeholder="What is wrong?" />';
+      li.children[1].textContent = name[l.who];
+      li.children[2].textContent = l.text;
+      const small = document.createElement('small');
+      small.textContent = `${l.where.join(', ')} · ${l.seconds} s · ${l.key}${l.heard ? ` · heard as: ${l.heard}` : ''}`;
+      li.children[2].append(small);
+      li.children[0].onclick = () => ((chain = false), play(li === row && !player.paused ? null : li));
+      li.children[3].value = notes[l.key] ?? '';
+      li.children[3].oninput = (e) => ((notes[l.key] = e.target.value), gather());
+      return li;
+    }));
+  };
+  for (const id of ['q', 'who', 'what']) $(id).oninput = show;
+  $('all').onclick = () => ((chain = true), play($('list').firstElementChild));
+  $('copy').onclick = () => navigator.clipboard.writeText($('out').value);
+  show();
+  gather();
+</script>
+</html>

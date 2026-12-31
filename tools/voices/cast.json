@@ -1,0 +1,32 @@
+{
+  "patch": {
+    "voice": "A small, polite service robot with an ageless, boyish light tenor voice. Neutral British accent. Slightly high pitch, clear and careful diction, measured pace. Completely sincere and earnest, deadpan, never sarcastic.",
+    "says": "I have mopped this deck every morning for two hundred years. Nobody has complained. I take that as a good sign.",
+    "seed": 1,
+    "fx": "highpass=f=320,lowpass=f=5200,aecho=0.9:0.5:9|17:0.28|0.16"
+  },
+  "solaris": {
+    "voice": "A warm woman in her late forties with a calm, low alto voice. Soft British accent. Unhurried, motherly and gently amused, with dry humour. Close and intimate, as if speaking to one person at night.",
+    "says": "Good evening, little one. The lights are low, the sleepers are dreaming, and there is something on deck four that should not be there.",
+    "seed": 1,
+    "fx": "highpass=f=140,aecho=0.92:0.35:45|83|131:0.12|0.08|0.05"
+  },
+  "mags": {
+    "voice": "A woman in her mid fifties, a dock foreman with a loud, chesty, husky voice. Northern English working-class accent. Brisk, impatient and full of affection, with a laugh just under the surface.",
+    "says": "Right, who parked that there? Shift it, love, or I will shift it for you, and I am not known for being gentle.",
+    "seed": 1,
+    "fx": "highpass=f=300,lowpass=f=3600,volume=5dB,asoftclip=type=tanh:threshold=0.8"
+  },
+  "oona": {
+    "voice": "A woman around sixty, an engineer, with a dry, crisp, slightly low voice and a light Italian accent. Precise and economical, clipped consonants, even rhythm, no wasted words, faintly amused.",
+    "says": "Four screws. I asked for five. We will find the fifth one, and then we will find out who was holding it.",
+    "seed": 1,
+    "fx": "highpass=f=280,lowpass=f=4200"
+  },
+  "hunter": {
+    "voice": "An ancient, androgynous, very deep and breathy voice. Speaks slowly and quietly with long pauses, flat and literal, giving every word the same weight. Calm, not threatening. An unplaceable accent.",
+    "says": "I have walked behind her for a long time. She does not turn around. I do not stop.",
+    "seed": 1,
+    "fx": "asetrate=24000*0.93,aresample=24000,atempo=1.03,aecho=0.9:0.4:23|37:0.18|0.1"
+  }
+}
