@@ -54,7 +54,7 @@ It is written in TypeScript with [Three.js](https://threejs.org/) and Vite. Mode
 Ideas and bug reports are welcome as [issues](https://github.com/WernerScholtz/TheOddWatch/issues). To change something:
 
 1. Fork the repository and make a branch from `develop`.
-2. Read [AGENTS.md](AGENTS.md): it holds the conventions, for people as much as for coding agents. "Done means" says when a change is finished.
+2. Read [AGENTS.md](AGENTS.md) and the `AGENTS.md` of each folder you change: they hold the conventions, for people as much as for coding agents. "Done means" says when a change is finished.
 3. Open a pull request into `develop`. `main` is what is online.
 
 By opening a pull request you agree that your contribution is licensed under the license below, and that Werner Scholtz may also license it to others on other terms, including commercial ones.
