@@ -4,7 +4,7 @@ import { NO_DRAW } from './alienDraw';
 import type { AlienVisualRig, LimbRig } from './aliens';
 
 /**
- * Stiltmoth — AA-grade A+B hybrid replacement for the `stalker` species.
+ * Stiltmoth: AA-grade A+B hybrid replacement for the `stalker` species.
  *
  * One nocturnal predator, two iconic silhouettes driven on the GPU by 3-target
  * spherical shoulder-hinge morph targets (zero mid-swing crease or tabletop fold):
@@ -974,7 +974,7 @@ function slerpDir(a: THREE.Vector3, b: THREE.Vector3, t: number, side: number): 
  *   target 2 = full flared hawk-moth threat display (f = 1.0)
  *
  * Unfurls the cloak's vertical shoulder drape into a taut sweeping costal spar as the wing
- * rotates spherically around the anatomical shoulder hinge — ZERO tabletop kink at f = 0.25/0.50/0.75!
+ * rotates spherically around the anatomical shoulder hinge: ZERO tabletop kink at f = 0.25/0.50/0.75!
  */
 function buildPairMorphWingGeo(
   closedForSide: (s: number) => (u: number, v: number) => THREE.Vector3,
@@ -1106,7 +1106,7 @@ function buildAntennaVane(curve: THREE.CatmullRomCurve3, side: number, width: nu
 
 /**
  * Generates a single merged vertex-colored fur-blade BufferGeometry scattered over
- * a surface mesh — lush organic shaggy moth mane in ONE draw call!
+ * a surface mesh: lush organic shaggy moth mane in ONE draw call!
  */
 function buildMergedFurMesh(
   sourceGeo: THREE.BufferGeometry,

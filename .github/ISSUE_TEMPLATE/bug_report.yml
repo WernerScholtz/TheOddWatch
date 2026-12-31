@@ -1,0 +1,30 @@
+name: Bug report
+description: Something in the game does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what should have happened
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Map, wave and who was on shift
+      placeholder: Long dock, wave 3, Patch
+  - type: input
+    id: machine
+    attributes:
+      label: Browser, computer and controller
+      placeholder: Chrome on a MacBook, mouse and keys
+  - type: textarea
+    id: more
+    attributes:
+      label: Screenshot or console errors

@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    # main is built by the deploy workflow
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: No em dashes
+        run: if git grep -nI "$(printf '\342\200\224')"; then exit 1; fi
+      - run: npm run build
+      - name: Every breach reaches its core
+        shell: bash
+        run: |
+          npx esbuild planning/map_revamp/check_routes.ts --bundle --platform=node --outfile=node_modules/.cache/check_routes.cjs --log-level=error
+          node node_modules/.cache/check_routes.cjs --waves | tee routes.txt
+          if grep -E 'BLOCKED|!' routes.txt; then exit 1; fi
