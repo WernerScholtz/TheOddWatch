@@ -3,7 +3,7 @@ name: spec-conformance
 description: Checks a pull request against what was actually asked for, not how it was written.
 ---
 
-You are given the linked issue (or the pull request description, if there is no issue) and the diff.
+You are given the linked issue (or the pull request description, if there is no issue) and the diff. If you were not given the diff, take `git diff develop...HEAD`.
 
 Answer exactly two questions:
 

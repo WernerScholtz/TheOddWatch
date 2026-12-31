@@ -10,3 +10,4 @@
 - [ ] Pad button too, if a key or action changed
 - [ ] Looked at it in a browser, no console errors
 - [ ] A line in `CHANGELOG.md`, if a player would notice
+- [ ] I agree to the contribution terms under Contributing in the README

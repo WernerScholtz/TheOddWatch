@@ -2,7 +2,7 @@
 
 ## Vision & Requirements
 - **Name**: **The Odd Watch**, first chapter **Clear the Decks**. "Xenocrypt" now names only the vault sector and the in-story company project; `XenocryptEngine` and `__XENOCRYPT` keep their old code names.
-- **Long-term direction**: free hobby project, no commercial release planned. Four playable characters, each with their own abilities, upgrades and story, and off-ship missions where the player attacks. A watch is a crew's shift on duty, and this crew is not the one on the roster.
+- **Long-term direction**: free hobby project, no commercial release planned. Licensed for noncommercial use only (`LICENSE.md`): anything added from elsewhere must allow that and commercial licensing by the owner. Four playable characters, each with their own abilities, upgrades and story, and off-ship missions where the player attacks. A watch is a crew's shift on duty, and this crew is not the one on the roster.
 - **Genre**: 3D 3rd-person dungeon tower defense game (inspired by *Orcs Must Die* meets *Alien* / cosmic bio-horror).
 - **Where it stands**: the first "showcase" level has grown into the game: eight sectors, chapter two ashore, a siege as the finale, four characters and recorded voices. `main` is online on GitHub Pages.
 - **Player & Weapons**: 3rd-person with over-the-shoulder aiming, movement, jump and dash; the M-08 maintenance robot "PATCH" is the first on shift. Two guns go into a map: the personal one of whoever is on shift (Patch: Pulse Pistol) and one ship weapon chosen beforehand (Breach Shotgun, Plasma Rifle, Tri-Beam Laser, Cryo Frost Cannon, Singularity Nova Launcher), as far as they have been found.
@@ -190,3 +190,4 @@ A person has to have **read this diff** before it lands. Telling an agent "merge
 - A change to `SAVE_VERSION` in `src/game/save.ts`: it throws away every player's saved run
 - Renaming or removing something a player's browser remembers: an `oddwatch.` or `odd-watch-` storage key, the `id` of a note or patch, `REEL_NOTE`
 - `tools/voices/cast.json`: who sounds like what, and only a person can hear it
+- `LICENSE.md`, and the license and contribution terms in `README.md`

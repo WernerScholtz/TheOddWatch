@@ -3,7 +3,7 @@ name: blast-radius
 description: Flags changes that are hard or impossible to undo after they ship.
 ---
 
-You are given the diff and the repository's `AGENTS.md`.
+You are given the diff and the repository's `AGENTS.md`. If you were not given the diff, take `git diff develop...HEAD`.
 
 Answer one question: **if this turns out to be wrong after it ships, how hard is it to take back?**
 

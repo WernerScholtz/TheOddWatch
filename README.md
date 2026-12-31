@@ -6,7 +6,7 @@ A 3D third-person tower defense game that runs in the browser. First chapter: **
 
 You are PATCH, a maintenance robot that has looked after a sleeping ship on its own for two hundred years. Then something starts coming through the hull. Build defenses, pick up a gun, and keep them away from the core.
 
-It is a free hobby project, inspired by *Orcs Must Die* and *Alien*.
+It is a free hobby project, inspired by *Orcs Must Die* and *Alien*. The source is public, and free for noncommercial use (see [License](#license)).
 
 ## What is in it
 
@@ -57,4 +57,18 @@ Ideas and bug reports are welcome as [issues](https://github.com/WernerScholtz/T
 2. Read [AGENTS.md](AGENTS.md): it holds the conventions, for people as much as for coding agents. "Done means" says when a change is finished.
 3. Open a pull request into `develop`. `main` is what is online.
 
+By opening a pull request you agree that your contribution is licensed under the license below, and that Werner Scholtz may also license it to others on other terms, including commercial ones.
+
 The design notes are in [planning/](planning/), and they give away the story. What changed is in the [changelog](CHANGELOG.md).
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md), for everything in this repository: code, story, text and voices. Third-party packages keep their own licenses.
+
+In short, and the license itself is what counts:
+
+- **You may** play it, learn from it, change it and share it for noncommercial purposes: your own enjoyment, study, hobby projects, schools and charities.
+- **If you share it,** pass on the license and the `Required Notice:` line at the top of it.
+- **To make money from it,** ask first: [open an issue](https://github.com/WernerScholtz/TheOddWatch/issues). That includes selling it or putting it on a site that earns from it.
+
+Because commercial use is limited, this is "source-available" and not "open source" in the strict sense.

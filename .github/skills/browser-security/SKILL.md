@@ -1,9 +1,9 @@
 ---
-name: security-review
+name: browser-security
 description: The security rules of this static, public browser game. Use when touching browser storage, save loading, innerHTML, network requests, URL parameters or the deploy workflow.
 ---
 
-# Security review
+# Browser security
 
 ## Trust boundaries in this repo
 There is no server and there are no secrets. What comes from outside the code:
