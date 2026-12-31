@@ -258,7 +258,7 @@ const FIRST_MAPS: Record<ShipSectorId, [string, string]> = {
 export function finalizeSector(
   base: SectorBase,
   plan: SectorPlan = SECTOR_PLANS[base.id as ShipSectorId],
-  map: { id: MapId; name: string; blurb: string; retired?: boolean } = { id: base.id as ShipSectorId, name: FIRST_MAPS[base.id as ShipSectorId][0], blurb: FIRST_MAPS[base.id as ShipSectorId][1] }
+  map: { id: MapId; name: string; blurb: string; retired?: boolean } = { id: base.id as ShipSectorId, name: FIRST_MAPS[base.id as ShipSectorId][0], blurb: FIRST_MAPS[base.id as ShipSectorId][1], retired: true }
 ): SectorDef {
   const grid = rasterizeLayout(plan.layout, base.cols, base.rows);
   const walkableTiles = countWalkableTiles(grid);
@@ -301,7 +301,10 @@ export function finalizeSector(
   };
 }
 
-/** The sectors in campaign order, each with its original map. All maps, and which one is played first: `maps/index.ts`. */
+/**
+ * The sectors in campaign order, each with its original map. The originals are retired: the deck plan does not
+ * offer them, only the old decks behind the title do. All maps, and which one is played first: `maps/index.ts`.
+ */
 export const SECTORS: SectorDef[] = [
   // ================= SECTOR 1: CARGO AIRLOCK & DOCKING BAY (5 waves) =================
   finalizeSector(

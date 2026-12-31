@@ -21,23 +21,27 @@
 
   (async () => {
     X.setShowcaseUnlockAllSectors(true);
-    const maps = X.listMaps().map((s) => /^(\S+) \((\S+)\): ([^,]+)/.exec(s).slice(1, 4)).filter(([id]) => !only || only.includes(id));
-    for (const [id, sector, name] of maps) {
+    const maps = X.listMaps().map((s) => [.../^(\S+) \((\S+)\): ([^,]+)/.exec(s).slice(1, 4), s.endsWith(', retired')]).filter(([id]) => id !== 'bench' && (!only || only.includes(id)));
+    for (const [id, sector, name, retired] of maps) {
       out.now = id;
       const wrong = [];
       const errors = out.errors.length;
       const res = (out.maps[id] = { wrong });
-      X.setMode('staging');
-      await wait(500);
-      // The landings are on a page of their own
-      if (!document.querySelector(`main [data-select-sector="${sector}"]`)) { document.querySelector('.dp-pages [data-select-sector]:not(.on)')?.click(); await wait(300); }
-      document.querySelector(`main [data-select-sector="${sector}"]`)?.click();
-      await wait(300);
-      document.querySelector(`[data-map="${id}"]`)?.click();
-      await wait(400);
-      const deploy = [...document.querySelectorAll('main button')].find((b) => /^(Deploy|Resume|Continue|Back|Return)/.test(b.textContent.trim()));
-      if (!deploy) { wrong.push('no Deploy button'); continue; }
-      deploy.click();
+      // A retired map is not on the deck plan
+      if (retired) X.deployToMap(id);
+      else {
+        X.setMode('staging');
+        await wait(500);
+        // The landings are on a page of their own
+        if (!document.querySelector(`main [data-select-sector="${sector}"]`)) { document.querySelector('.dp-pages [data-select-sector]:not(.on)')?.click(); await wait(300); }
+        document.querySelector(`main [data-select-sector="${sector}"]`)?.click();
+        await wait(300);
+        document.querySelector(`[data-map="${id}"]`)?.click();
+        await wait(400);
+        const deploy = [...document.querySelectorAll('main button')].find((b) => /^(Deploy|Resume|Continue|Back|Return)/.test(b.textContent.trim()));
+        if (!deploy) { wrong.push('no Deploy button'); continue; }
+        deploy.click();
+      }
       const t0 = performance.now();
       while (E.mode !== 'play' && performance.now() - t0 < 15000) await wait(100);
       for (let i = 0; i < 40 && E.director.active; i++) { await key('Space', ' '); await wait(120); }

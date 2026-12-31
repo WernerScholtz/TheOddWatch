@@ -6,7 +6,7 @@ import { isMission } from '../game/missions';
 import { ALL_UPGRADES } from '../game/upgrades';
 import { ICONS, onIconsReady } from '../graphics/iconStudio';
 import { crewMarkup } from './crewView';
-import { deckPlanMarkup, difficultyName, titleMarkup } from './deckPlan';
+import { deckPlanMarkup, difficultyName, titleMarkup, type TitlePage } from './deckPlan';
 import { fitNote } from './noteSheet';
 import { noteByKey, notesSignature, notesTabLabel, notesTabMarkup } from './notesTab';
 import { type Known, mountPatches, patchCard, quiltMarkup, quiltSignature, quiltTabLabel } from './quiltPage';
@@ -56,6 +56,9 @@ type StagingTab = 'briefing' | 'crew' | 'upgrades' | 'notes' | 'quilt' | 'settin
 
 const FPS_STORAGE_KEY = 'oddwatch.showFps';
 
+/** The O, the D and the other D of "Odd", counted through the letters of the whole name */
+const KNOCK = [3, 4, 5];
+
 export class HudRenderer {
   private readonly sectorPlans = new SectorPlans();
   private root: HTMLElement;
@@ -73,7 +76,9 @@ export class HudRenderer {
   private activeView: 'none' | 'title' | 'play' | 'staging' | 'lab' | 'paused' = 'none';
   private play: PlayHud | null = null;
   private readonly minimap = new Minimap();
-  private titlePicking = false;
+  private titlePage: TitlePage = 'main';
+  /** How much of the knock on the name has been heard */
+  private knocked = 0;
   private pauseTab: 'root' | 'settings' = 'root';
   private settingsTab: SettingsTab = 'sound';
   private treeNode = 'ars_base';
@@ -172,6 +177,12 @@ export class HudRenderer {
       this.engine.setKeyCaptureActive(false);
       this.engine.setKeyBinding(action, e.code);
       this.engine.playUiClick();
+      this.forceRerender();
+      return;
+    }
+    if (e.code === 'Escape' && !e.repeat && this.currentSnap?.mode === 'title' && this.titlePage !== 'main') {
+      this.engine.playUiClick();
+      this.titlePage = 'main';
       this.forceRerender();
       return;
     }
@@ -304,9 +315,14 @@ export class HudRenderer {
 
     // Keep title screen DOM stable during the background demo skirmish so buttons never swap mid-click
     if (snap.mode === 'title') {
+      // Coming back to the title, it is shut again
+      if (this.activeView !== 'title') {
+        this.titlePage = 'main';
+        this.knocked = 0;
+      }
       const titleKey = JSON.stringify([
         'title',
-        this.titlePicking,
+        this.titlePage,
         snap.totalUpgradeRanks,
         snap.maxUpgradeRanks,
         snap.savedGame?.mapId ?? null,
@@ -454,18 +470,30 @@ export class HudRenderer {
   }
 
   private renderTitle(snap: HudSnapshot): void {
-    this.contentEl.innerHTML = titleMarkup(snap, this.titlePicking, (performance.now() - this.titleLit) / 1000);
+    this.contentEl.innerHTML = titleMarkup(snap, this.titlePage, (performance.now() - this.titleLit) / 1000);
+    this.sectorPlans.mount(this.contentEl);
+    this.contentEl.querySelectorAll<HTMLElement>('.tt-word span').forEach((el, i) => {
+      el.onclick = () => this.knock(i);
+    });
+    this.contentEl.querySelectorAll<HTMLElement>('[data-old-deck]').forEach((el) => {
+      el.onclick = () => {
+        this.engine.playUiClick();
+        // The run that is saved goes down there, not what goes on behind the title
+        this.loadSavedRun();
+        this.engine.deployToMap(el.dataset.oldDeck as MapId);
+      };
+    });
     this.contentEl.querySelectorAll<HTMLElement>('[data-title-view]').forEach((el) => {
       el.onclick = () => {
         this.engine.playUiClick();
-        this.titlePicking = el.dataset.titleView === 'new';
+        this.titlePage = el.dataset.titleView as TitlePage;
         this.forceRerender();
       };
     });
     this.contentEl.querySelectorAll<HTMLElement>('[data-new-game]').forEach((el) => {
       el.onclick = () => {
         this.engine.playUiClick();
-        this.titlePicking = false;
+        this.titlePage = 'main';
         this.engine.startFreshGame(el.dataset.newGame as DifficultyId);
       };
     });
@@ -477,6 +505,21 @@ export class HudRenderer {
         this.engine.openStagingMenu();
       };
     this.bindActions();
+  }
+
+  /** A letter of the name was pressed. The right three in a row open the old decks */
+  private knock(letter: number): void {
+    const next = letter === KNOCK[this.knocked] ? this.knocked + 1 : letter === KNOCK[0] ? 1 : 0;
+    this.knocked = next % KNOCK.length;
+    if (next === 0) return;
+    if (next === KNOCK.length) {
+      this.titlePage = 'old';
+      this.forceRerender();
+    }
+    // The same stutter as the tube that never settles, on the page as it is now
+    this.contentEl
+      .querySelectorAll<HTMLElement>('.tt-word span')
+      [letter]?.animate([{ opacity: 1 }, { opacity: 0.25, offset: 0.25 }, { opacity: 0.25, offset: 0.75 }, { opacity: 1 }], 170);
   }
 
   private renderStagingMenu(

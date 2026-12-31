@@ -21,10 +21,10 @@ import { switchback } from './switchback';
  * and lives in `sectors.ts` and `sectorPlans.ts`; the newer ones have a file each in this folder.
  *
  * The first one listed here for a sector is its main map (`mainMap`): the one a sector opens on, and what a new
- * game is played on. The original comes last, as an extra.
+ * game is played on.
  *
  * To retire a map, set `retired: true` in its file: it disappears from the deck plan, but `deployToMap` and
- * old saves still find it.
+ * saves still find it. The originals are all retired, and are played from the old decks behind the title.
  */
 const SPECS: MapSpec[] = [dock, nautilus, switchback, clover, corner, hourglass, quarters, horseshoe, nest, islands, hill, ...(BENCH ? [bench] : [])];
 

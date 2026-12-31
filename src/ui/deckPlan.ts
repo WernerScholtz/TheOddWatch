@@ -6,6 +6,7 @@ import { MEND_MAP, isMended, mendsLeft } from '../game/mending';
 import { ORDERS, ORDER_MAP, stampsOn } from '../game/orders';
 import { PATCH_MAP } from '../game/patchwork';
 import { CHARACTERS } from '../game/characters/roster';
+import { SECTORS } from '../game/sectors';
 import { shiftRow } from './crewView';
 import { loadoutMarkup } from './loadoutPicker';
 import { renderPatchPortrait, renderSolarisPortrait } from './portraits';
@@ -219,8 +220,24 @@ export function deckPlanMarkup(
     </div>`;
 }
 
+/** What stands under the name: the menu, the choice of difficulty, or the decks that nothing lists */
+export type TitlePage = 'main' | 'new' | 'old';
+
+/** The original maps. Nothing says how to get here: it takes a knock on the name */
+function oldDecks(): string {
+  const decks = SECTORS.map(
+    (m) => `<li><button data-old-deck="${m.mapId}"><span class="dp-art" data-plan="${m.mapId}"></span><span><b>${esc(m.mapName)}</b><small>${esc(m.shortName)}, ${m.waves.length} waves</small></span></button></li>`
+  ).join('');
+  return `<div class="tt-old">
+      <h2>Old decks</h2>
+      <p>The ark as it was first drawn. Nobody has swept down here since.</p>
+      <ul>${decks}</ul>
+      <button class="tt-back" data-title-view="main">Back</button>
+    </div>`;
+}
+
 /** `lit`: seconds since the lamps of the title were switched on. The page is written anew, they do not start over */
-export function titleMarkup(snap: HudSnapshot, picking: boolean, lit: number): string {
+export function titleMarkup(snap: HudSnapshot, page: TitlePage, lit: number): string {
   const save = snap.savedGame;
   // Each tube strikes at its own moment; the A never quite settles
   const strike = [0.15, 0.95, 0.55, 1.25, 0.15, 1.6, 0.95, 0.55, 1.25, 0.15, 1.6];
@@ -231,7 +248,9 @@ export function titleMarkup(snap: HudSnapshot, picking: boolean, lit: number): s
       return `<span class="tt-word" aria-hidden="true">${letters.join('')}</span>`;
     })
     .join('');
-  const body = picking
+  const body = page === 'old'
+    ? oldDecks()
+    : page === 'new'
     ? `<div class="tt-pick">
         <h2>How bad is it out there?</h2>
         ${DIFFICULTIES.map((d) => `<button data-new-game="${d.id}" style="--c:${d.color}"><b>${d.name}</b><span>${d.blurb}</span></button>`).join('')}

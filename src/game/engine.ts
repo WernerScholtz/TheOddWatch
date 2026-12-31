@@ -2441,6 +2441,8 @@ export class XenocryptEngine {
     const def = MAP_MAP[mapId];
     if (!def) return;
     const sectorId = def.id;
+    // The old decks are a back door: going in through it opens the sector
+    if (def.retired) this.unlockedSectors.add(sectorId);
     if (!this.isSectorUnlocked(sectorId)) {
       this.showBanner(`Hold ${def.requiresSectors.map((r) => SECTOR_MAP[r].shortName).join(' and ')} first`, '#ff5c72');
       this.emitHud();

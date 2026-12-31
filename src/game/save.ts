@@ -20,10 +20,9 @@ import { SECTORS, SECTOR_MAP } from './sectors';
 
 /**
  * Bump SAVE_VERSION whenever a major update changes the game's state shape.
- * Old/incompatible saves are simply discarded. The one exception: version 3 kept one map per sector under the
- * sector's id, which is still the id of its first map, so those saves are read as they are.
+ * Old/incompatible saves are simply discarded.
  */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 const SAVE_STORAGE_KEY = 'oddwatch.save.v1';
 
 export interface SavedTower {
@@ -153,23 +152,8 @@ function repairRoutes(data: SaveGameData): void {
   for (const al of data.aliens) if (!lanes.some((l) => l.name === al.routePref)) al.routePref = SHORTEST;
 }
 
-/** Gives a version 3 save the names of today */
-function upgradeV3(raw: Record<string, unknown>): void {
-  if (raw.version !== 3) return;
-  raw.version = SAVE_VERSION;
-  raw.activeMapId = raw.activeSectorId;
-  raw.chosenMaps = {};
-  raw.bestGrade = raw.sectorBestGrade;
-  raw.bestWaves = raw.sectorBestWaves;
-  raw.savedTowers = raw.savedSectorTowers;
-  delete raw.sectorBestGrade;
-  delete raw.sectorBestWaves;
-  delete raw.savedSectorTowers;
-}
-
 function isValidSaveData(raw: unknown): raw is SaveGameData {
   if (!isPlainObject(raw)) return false;
-  upgradeV3(raw);
   if (raw.version !== SAVE_VERSION) return false;
   if (raw.mode !== 'play' && raw.mode !== 'staging' && raw.mode !== 'upgrades') return false;
   if (typeof raw.activeSectorId !== 'string' || !(raw.activeSectorId in SECTOR_MAP)) return false;

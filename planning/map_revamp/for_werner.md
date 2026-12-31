@@ -3,7 +3,7 @@
 **The new maps are the game now.** A new game starts on the Long dock, and every sector opens on its new map: The coil,
 Casting line, Three domes, Corner of Main, Window well, The burrows. Hourglass and Crew quarters (commons) and Broken deck
 (xenocrypt) are there to choose on the deck plan. The atrium has a new map as well now, Lantern hill, the finale on the ship.
-The original maps come last in each list, as extras. Which map leads is the order of `SPECS` in `src/game/maps/index.ts`.
+The original maps are off the deck plan now: on the title, press the O, then the D, then the other D of "Odd". Which map leads is the order of `SPECS` in `src/game/maps/index.ts`.
 
 Every sector you hold (or all of them, with the showcase switch) shows its maps on the deck plan. Straight to one map,
 from the console: `__XENOCRYPT.deployToMap('dock')`.
