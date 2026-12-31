@@ -3,7 +3,8 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SoundEngine } from '../audio/sound';
 import type { AlienEntity } from '../game/combatTypes';
 import { ALIEN_SPECIES } from '../game/data';
-import { injectSectorLight } from '../graphics/sectorLight';
+import { injectSectorLight, LANTERNS, sectorLight } from '../graphics/sectorLight';
+import type { Lake } from '../world/lake';
 import type { SectorTerrain } from '../world/terrain';
 import { PIT_LOOK, type PitFill } from '../world/terrainShapes';
 import type { AlienSpeciesId } from '../types';
@@ -19,12 +20,17 @@ import { updateAlienRigAnimation } from './aliens';
  * Everything lives in a few instanced pools that are filled once per splash; the shaders move it from
  * there, so a splash costs one small upload and no work per frame. An instance may be given a birth in
  * the future: that is how a drop makes its own ripple where and when it lands.
+ *
+ * On a lake the waves are real ones (`Lake.stir`), and nothing glows: there the lamps light what flies about.
+ * Everywhere else the pools shine by themselves, and the waves are drawn on them.
  */
 
 export type LiquidFill = Exclude<PitFill, 'abyss'>;
 
 export interface LiquidSplashHost {
   terrain(): SectorTerrain;
+  /** The lake of this map, if it has one */
+  lake(): Lake | null;
   sound: SoundEngine;
 }
 
@@ -76,6 +82,9 @@ const LOOK: Record<LiquidFill, LiquidLook> = {
   water: clearLook('water', 0),
   goo: clearLook('goo', 0.55),
 };
+/** Water that has no light of its own */
+const LAKE_LOOK: LiquidLook = { heat: 0, thick: 0, tint: new THREE.Color(0.66, 0.78, 0.84), foam: new THREE.Color(0.86, 0.92, 0.95) };
+const LAKE_DEEP = new THREE.Color(0x04121c);
 
 const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 
@@ -89,6 +98,25 @@ const NOISE = /* glsl */ `
   }
   float lqFbm(vec2 p) { return lqNoise(p) * 0.55 + lqNoise(p * 2.1 + 7.3) * 0.3 + lqNoise(p * 4.3 + 1.7) * 0.15; }
 `;
+
+/** What the lamps make of a thing at `p`. A pool that shines by itself lights whatever comes out of it. */
+const LAMPLIGHT = /* glsl */ `
+  uniform highp sampler3D uSlMap;
+  uniform vec2 uSlSize, uSlRange;
+  uniform float uSlPower, uLit;
+  uniform vec3 uSlAlarm;
+  ${LANTERNS}
+  vec3 lqLamps(vec3 p) {
+    if (uLit < 0.5) return vec3(1.0);
+    vec4 s = textureLod(uSlMap, vec3(p.x / uSlSize.x + 0.5, p.z / uSlSize.y + 0.5, (p.y - uSlRange.x) * uSlRange.y), 0.0);
+    vec3 c = s.rgb * uSlPower + s.a * uSlAlarm * slLit(p);
+    // White water takes little of the colour of a lamp
+    c = mix(vec3(dot(c, vec3(0.333))), c, 0.5);
+    // However close the lamp: never as bright as the lamp
+    return c * 0.62 / (1.0 + dot(c, vec3(0.333)) * 0.55) + vec3(0.045, 0.055, 0.075);
+  }
+`;
+const LAMPS = { uSlMap: sectorLight.uSlMap, uSlSize: sectorLight.uSlSize, uSlRange: sectorLight.uSlRange, uSlPower: sectorLight.uSlPower, uSlAlarm: sectorLight.uSlAlarm, uSlFront: sectorLight.uSlFront, uSlKept: sectorLight.uSlKept };
 
 /** Glow of molten rock by temperature: 1 fresh from the pool, 0 black crust */
 const MOLTEN = /* glsl */ `
@@ -150,28 +178,44 @@ const DROP_NORMAL = /* glsl */ `
  * Crowns and jets. Each point of the sheet is a bit of liquid that left the surface at its own moment
  * and has been flying since, so the crown rises, leans out, tears and falls back by itself.
  * iA centre and birth, iB first radius, outward speed, upward speed, seconds of pouring,
- * iC seed, lobes, thickness, heat, iD tint and life, iE lean x and z, kind (1 = jet), thickness of the liquid
+ * iC seed, lobes, thickness, heat, iD tint and life, iE lean x and z, kind (1 = jet), thickness of the liquid.
+ * A jet has other uses for three of them: iB.y how fast it whips about, iC.y knots along it, iC.z how ragged it is.
  */
 const SHEET_PARS = /* glsl */ `
   float lqLobe(float a) {
     float big = 0.62 + 0.38 * sin(a * 2.0 + iC.x * 17.0) * sin(a * 3.0 - iC.x * 29.0);
     return pow(0.5 + 0.5 * cos(a * iC.y + iC.x * ${TAU.toFixed(5)}), mix(1.25, 0.8, iE.w)) * big;
   }
+  // Where a jet bunches up and where it thins: it goes with the liquid, so knots rise and drift apart
+  float lqKnots(float k) {
+    float p = iC.x * 57.0;
+    return sin(k * iC.y * ${TAU.toFixed(5)} + p) * 0.6 + sin(k * iC.y * 17.0 + p * 2.3) * 0.4;
+  }
   vec3 lqSheet(float a, float s, float t) {
     vec2 out2 = vec2(cos(a), sin(a));
     if (iE.z > 0.5) {
-      float te = min(t, iB.w);
-      float left = (1.0 - s) * te;
+      // Taper, tip, foot and twist of this one
+      vec3 luck = fract(iC.x * vec3(7.31, 31.7, 113.9));
+      float p = iC.x * 57.0;
+      float left = (1.0 - s) * min(t, iB.w);
+      float k = left / iB.w;
       float age = t - left;
-      float up = iB.z * (1.0 - 0.8 * left / iB.w);
+      float up = iB.z * (1.0 - 0.8 * pow(k, mix(0.75, 1.6, luck.x)));
       float y = up * age - ${(G / 2).toFixed(1)} * age * age;
-      float neck = mix(1.0, mix(0.42, 0.6, iE.w), smoothstep(0.0, 0.75, s)) * (1.0 + (0.16 - 0.1 * iE.w) * sin(s * 15.0 - t * 11.0 + iC.x * 9.0) * smoothstep(0.1, 0.5, s));
-      float bulb = mix(0.55, 0.4, iE.w) * exp(-pow((s - 0.9) / 0.085, 2.0));
-      float close = sqrt(clamp((1.0 - s) / 0.09, 0.0, 1.0));
+      float neck = mix(1.0, mix(mix(0.2, 0.66, luck.y), 0.6, iE.w), smoothstep(0.0, 0.4 + 0.55 * luck.z, s));
+      float bulb = mix(0.75 * luck.z * luck.z, 0.4, iE.w) * exp(-pow((s - 0.9) / 0.085, 2.0));
+      float close = sqrt(clamp((1.0 - s) / mix(0.07, 0.3, luck.x), 0.0, 1.0));
       float r = iB.x * (neck + bulb) * close * mix(1.0, 0.72, smoothstep(0.0, iD.w, t));
-      r += iB.x * mix(1.9, 0.9, iE.w) * exp(-max(y, 0.0) / (iB.x * 1.1)) * (1.0 - s);
-      r *= 1.0 + 0.06 * sin(a * 2.0 + s * 5.0 + iC.x * 20.0) + 0.04 * sin(a * 3.0 - s * 9.0);
-      return vec3(out2.x * r + iE.x * age * 0.5 + sin(s * 4.0 + iC.x * 30.0) * 0.12 * iB.x, y, out2.y * r + iE.y * age * 0.5);
+      // The knots draw the liquid to themselves until nothing is left between them: a string of lumps and drops
+      r *= mix(1.0, 1.25 * sqrt(max(0.5 + lqKnots(k), 0.0)), iC.z * smoothstep(0.02, 0.24, age));
+      r += iB.x * mix(0.6 + 1.8 * luck.y, 0.9, iE.w) * exp(-max(y, 0.0) / (iB.x * 1.1)) * (1.0 - s);
+      // Seldom round: more of a ribbon that turns on its way up
+      r *= 1.0 + 0.5 * iC.z * cos(a * 2.0 + s * (luck.x - 0.5) * 9.0 + p) + 0.05 * sin(a * 3.0 - s * 9.0);
+      // Every bit of it left in a slightly different direction, which bends it more the longer it flies
+      vec2 whip = vec2(sin(k * (1.5 + 3.5 * luck.y) + p), cos(k * (1.5 + 3.5 * luck.z) + p * 1.7)) * iB.y;
+      whip += vec2(sin(k * 13.0 + p * 3.0), sin(k * 11.0 - p * 2.0)) * iB.y * 0.4 * k;
+      vec2 aside = (iE.xy * 0.5 + whip) * age;
+      return vec3(out2.x * r + aside.x, y, out2.y * r + aside.y);
     }
     // Up the outside, over the rim and down the inside
     float v = 1.0 - (2.0 * s - 1.0) * (2.0 * s - 1.0);
@@ -215,17 +259,21 @@ const SHEET_NORMAL = /* glsl */ `
   vLqTint = iD.rgb;
   float lqWarm = iC.w * (1.0 - 0.34 * smoothstep(0.1, 1.0, lqDone)) * (1.0 - 0.24 * lqV01 * smoothstep(0.0, 0.4, lqDone));
   // The rim is a rope of clear liquid, the wall under it is thin and full of air
-  float lqAir = iE.z > 0.5 ? 0.5 : mix(0.78, 0.46, smoothstep(0.7, 1.0, lqV01));
+  float lqAir = iE.z > 0.5 ? 0.2 + 0.4 * fract(iC.x * 19.3) : mix(0.78, 0.46, smoothstep(0.7, 1.0, lqV01));
   vLqA = vec4(iC.w > 0.5 ? lqWarm : lqAir, iC.x * 60.0, 0.0, lqP0.y);
   if (iE.z < 0.5) vLqA.z = smoothstep(0.08 + 0.06 * iE.w, 0.8, lqDone) * (1.0 + 0.12 * smoothstep(0.75, 1.0, lqV01)) + 0.001;
-  else vLqA.z = smoothstep(0.72, 1.0, lqDone);
+  else {
+    // It comes apart where it is thinnest, and what is left falls as separate lumps
+    float lqThin = -lqKnots((1.0 - lqS0) * min(lqT, iB.w) / iB.w);
+    vLqA.z = max(smoothstep(0.72, 1.0, lqDone), (0.35 + 0.65 * smoothstep(-0.2, 0.5, lqThin)) * smoothstep(0.1, 0.5, lqDone) * iC.z);
+  }
   float lqReach = iB.x + iB.y * 0.6;
   vLqP = vec3(cos(lqAng) * (1.0 + lqReach * 1.7), lqV01 * iB.z * 0.42, sin(lqAng) * (1.0 + lqReach * 1.7));
-  if (iE.z > 0.5) vLqP = lqP0 * min(0.42 / iB.x, 6.0);
+  if (iE.z > 0.5) vLqP = vec3(cos(lqAng) * 0.7, (1.0 - lqS0) * min(lqT, iB.w) / iB.w * (2.0 + iB.z * 0.8), sin(lqAng) * 0.7);
 `;
 
 /** One PBR material body for clear and molten liquid */
-function liquidMaterial(uTime: { value: number }, kind: 'drop' | 'sheet'): THREE.MeshStandardMaterial {
+function liquidMaterial(uTime: { value: number }, uLit: { value: number }, kind: 'drop' | 'sheet'): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.07,
@@ -240,6 +288,7 @@ function liquidMaterial(uTime: { value: number }, kind: 'drop' | 'sheet'): THREE
   m.onBeforeCompile = (shader) => {
     injectSectorLight(shader);
     shader.uniforms.uTime = uTime;
+    shader.uniforms.uLit = uLit;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${LIQUID_VERTEX_PARS}\n${kind === 'sheet' ? SHEET_PARS : ''}`)
       .replace('#include <beginnormal_vertex>', kind === 'sheet' ? SHEET_NORMAL : DROP_NORMAL)
@@ -248,6 +297,7 @@ function liquidMaterial(uTime: { value: number }, kind: 'drop' | 'sheet'): THREE
       .replace(
         '#include <common>',
         `#include <common>
+        uniform float uLit;
         varying vec3 vLqTint;
         varying vec4 vLqA;
         varying vec3 vLqP;
@@ -264,7 +314,7 @@ function liquidMaterial(uTime: { value: number }, kind: 'drop' | 'sheet'): THREE
         float lqTear = vLqA.z > 0.0 ? smoothstep(vLqA.z * 0.98 - 0.13, vLqA.z * 0.98 + 0.03, lqN + 0.12) : 1.0;
         if (lqTear < 0.02) discard;
         float lqAir = vLqA.x * (0.55 + 0.9 * lqN);
-        diffuseColor.rgb = lqHot ? vec3(0.035, 0.026, 0.024) : mix(vLqTint * 0.3, mix(vLqTint, vec3(1.0), 0.42), lqAir);`
+        diffuseColor.rgb = lqHot ? vec3(0.035, 0.026, 0.024) : mix(vLqTint * 0.3, mix(vLqTint, vec3(1.0), 0.42), lqAir) * mix(1.0, 0.42, uLit);`
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -301,11 +351,15 @@ function liquidMaterial(uTime: { value: number }, kind: 'drop' | 'sheet'): THREE
           float lqRim = pow(1.0 - lqFace, 2.4);
           vec3 lqShine = totalSpecular;
           float lqLum = dot(lqShine, vec3(0.3, 0.6, 0.1));
-          diffuseColor.a = clamp(0.18 + lqRim * 0.5 + lqAir * 0.7 + lqLum * 1.2, 0.0, 0.97) * lqTear;
+          diffuseColor.a = clamp(0.18 + lqRim * 0.5 + lqAir * mix(0.7, 0.5, uLit) + lqLum * 1.2, 0.0, 0.97) * lqTear;
           // Light caught inside: brightest where the liquid is seen edge on
-          outgoingLight += mix(vLqTint, vec3(1.0), 0.22) * (0.08 + 0.18 * lqRim + 0.4 * lqAir * lqAir);
+          outgoingLight += mix(vLqTint, vec3(1.0), 0.22) * (0.08 + 0.18 * lqRim + 0.4 * lqAir * lqAir) * mix(vec3(1.0), slAmbient * 0.8 + 0.05, uLit);
           diffuseColor.a *= smoothstep(-0.02, 0.16, vLqA.w);
         }
+        // Nobody wants a drop as large as a football on the lens
+        float lqNear = smoothstep(0.9, 3.4, length(vViewPosition));
+        if (lqNear < 0.02) discard;
+        diffuseColor.a *= lqNear;
         #include <opaque_fragment>`
       );
   };
@@ -320,7 +374,7 @@ const premultipliedFog = (): string => THREE.ShaderChunk.fog_fragment.replace('f
  * iA centre and birth, iB half size, wave speed, life, kind (0 clear, 1 molten, 2 splat on the deck),
  * iC seed, strength, wave length, heat, iD foam or tint, iE deep colour and crown radius
  */
-function surfaceMaterial(uTime: { value: number }): THREE.ShaderMaterial {
+function surfaceMaterial(uTime: { value: number }, uLit: { value: number }): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     premultipliedAlpha: true,
@@ -329,7 +383,7 @@ function surfaceMaterial(uTime: { value: number }): THREE.ShaderMaterial {
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime },
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...LAMPS, uTime, uLit },
     vertexShader: /* glsl */ `
       uniform float uTime;
       attribute vec4 iA, iB, iC, iD, iE;
@@ -337,6 +391,8 @@ function surfaceMaterial(uTime: { value: number }): THREE.ShaderMaterial {
       varying vec3 vW;
       flat varying vec4 vB, vC, vD, vE;
       varying float vT;
+      varying vec3 vLamp;
+      ${LAMPLIGHT}
       #include <fog_pars_vertex>
       void main() {
         float t = uTime - iA.w;
@@ -346,6 +402,7 @@ function surfaceMaterial(uTime: { value: number }): THREE.ShaderMaterial {
         vQ = vec2(position.x, -position.y) * 2.0 * iB.x;
         if (t < 0.0 || t > iB.z) p = vec3(0.0, -900.0, 0.0);
         vW = p;
+        vLamp = lqLamps(p + vec3(0.0, 0.6, 0.0));
         vec4 mvPosition = viewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -356,6 +413,7 @@ function surfaceMaterial(uTime: { value: number }): THREE.ShaderMaterial {
       varying vec3 vW;
       flat varying vec4 vB, vC, vD, vE;
       varying float vT;
+      varying vec3 vLamp;
       ${NOISE}
       ${MOLTEN}
       #include <fog_pars_fragment>
@@ -459,6 +517,7 @@ function surfaceMaterial(uTime: { value: number }): THREE.ShaderMaterial {
             col += vec3(1.0, 0.24, 0.03) * exp(-r * r / (crown * crown * 1.8)) * heat * 0.3 * inside;
           }
         }
+        if (vC.w < 0.5) col *= vLamp;
         if (a < 0.003 && dot(col, vec3(1.0)) < 0.003) discard;
         gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
         #include <tonemapping_fragment>
@@ -474,14 +533,14 @@ function surfaceMaterial(uTime: { value: number }): THREE.ShaderMaterial {
  * kind (0 mist or smoke, 1 fine spray or spark, 2 tongue of flame),
  * iD colour and opacity, iE surface height, drag, fall (negative rises), heat
  */
-function airMaterial(uTime: { value: number }): THREE.ShaderMaterial {
+function airMaterial(uTime: { value: number }, uLit: { value: number }): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     premultipliedAlpha: true,
     depthWrite: false,
     fog: true,
     side: THREE.DoubleSide,
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime },
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...LAMPS, uTime, uLit },
     vertexShader: /* glsl */ `
       uniform float uTime;
       attribute vec4 iA, iB, iC, iD, iE;
@@ -489,6 +548,8 @@ function airMaterial(uTime: { value: number }): THREE.ShaderMaterial {
       flat varying vec4 vC, vD;
       varying vec4 vS; // progress, height over the surface, age, heat
       varying float vNear;
+      varying vec3 vLamp;
+      ${LAMPLIGHT}
       #include <fog_pars_vertex>
       void main() {
         float t = uTime - iA.w;
@@ -527,6 +588,7 @@ function airMaterial(uTime: { value: number }): THREE.ShaderMaterial {
         vec3 p = c + right * vQ.x + up * vQ.y;
         vS = vec4(k, p.y - iE.x, t, iE.w);
         if (t < 0.0 || t > iB.w) p = vec3(0.0, -900.0, 0.0);
+        vLamp = iE.w > 0.0 ? vec3(1.0) : lqLamps(c);
         vNear = smoothstep(0.5, 2.2, distance(cameraPosition, c) - size * 0.4);
         vec4 mvPosition = viewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mvPosition;
@@ -538,6 +600,7 @@ function airMaterial(uTime: { value: number }): THREE.ShaderMaterial {
       flat varying vec4 vC, vD;
       varying vec4 vS;
       varying float vNear;
+      varying vec3 vLamp;
       ${NOISE}
       ${MOLTEN}
       #include <fog_pars_fragment>
@@ -586,7 +649,7 @@ function airMaterial(uTime: { value: number }): THREE.ShaderMaterial {
           col *= body * o;
         }
         a *= vNear;
-        col *= vNear;
+        col *= vNear * vLamp;
         if (a < 0.003 && dot(col, vec3(1.0)) < 0.004) discard;
         gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
         #include <tonemapping_fragment>
@@ -680,8 +743,14 @@ interface Landing {
 export class LiquidSplash {
   public readonly group = new THREE.Group();
   private readonly uTime = { value: 0 };
+  /** 1 on a lake, which the lamps have to light */
+  private readonly uLit = { value: 0 };
   private readonly drops: SplashPool;
   private readonly sheets: SplashPool;
+  /** The same for small ones, with far fewer corners */
+  private readonly spouts: SplashPool;
+  /** Thin jets: few corners round, many along */
+  private readonly strands: SplashPool;
   private readonly surface: SplashPool;
   private readonly haze: SplashPool;
   private readonly fire: SplashPool;
@@ -699,13 +768,16 @@ export class LiquidSplash {
     const ball = mergeVertices(new THREE.IcosahedronGeometry(1, 3).deleteAttribute('uv').deleteAttribute('normal'));
     // Angle runs along x, up the sheet along y
     const sheet = new THREE.PlaneGeometry(1, 1, 112, 26).translate(0.5, 0.5, 0);
-    const air = airMaterial(this.uTime);
-    this.surface = new SplashPool(quad, surfaceMaterial(this.uTime), 192, 11);
-    this.sheets = new SplashPool(sheet, liquidMaterial(this.uTime, 'sheet'), 48, 12);
-    this.drops = new SplashPool(ball, liquidMaterial(this.uTime, 'drop'), 640, 13);
+    const air = airMaterial(this.uTime, this.uLit);
+    this.surface = new SplashPool(quad, surfaceMaterial(this.uTime, this.uLit), 192, 11);
+    const body = liquidMaterial(this.uTime, this.uLit, 'sheet');
+    this.sheets = new SplashPool(sheet, body, 48, 12);
+    this.spouts = new SplashPool(new THREE.PlaneGeometry(1, 1, 30, 12).translate(0.5, 0.5, 0), body, 96, 12);
+    this.strands = new SplashPool(new THREE.PlaneGeometry(1, 1, 10, 48).translate(0.5, 0.5, 0), body, 160, 12);
+    this.drops = new SplashPool(ball, liquidMaterial(this.uTime, this.uLit, 'drop'), 640, 13);
     this.haze = new SplashPool(quad, air, 224, 14);
     this.fire = new SplashPool(quad, air, 1100, 15);
-    for (const p of [this.surface, this.sheets, this.drops, this.haze, this.fire]) this.group.add(p.mesh);
+    for (const p of this.pools) this.group.add(p.mesh);
     for (let i = 0; i < 3; i++) {
       const light = new THREE.PointLight(0xff6a1c, 0, 15, 1.5);
       light.position.set(0, -100, 0);
@@ -716,11 +788,24 @@ export class LiquidSplash {
     this.primePipelines();
   }
 
+  private get pools(): SplashPool[] {
+    return [this.surface, this.sheets, this.spouts, this.strands, this.drops, this.haze, this.fire];
+  }
+
+  /** The lake, if that is what `fill` is here */
+  private lakeOf(fill: LiquidFill): Lake | null {
+    return fill === 'water' ? this.host.lake() : null;
+  }
+
+  private lookOf(fill: LiquidFill): LiquidLook {
+    return this.lakeOf(fill) ? LAKE_LOOK : LOOK[fill];
+  }
+
   /** One instance that is never on screen, in every pool */
   private primePipelines(): void {
     const off: V4 = [0, -900, 0, -9];
     const none: V4 = [0.1, 0.1, 0.1, 0.1];
-    for (const p of [this.surface, this.sheets, this.drops, this.haze, this.fire]) p.put(1e6, off, none, none, none, none);
+    for (const p of this.pools) p.put(1e6, off, none, none, none, none);
   }
 
   // ------------------------------------------------------------------ bodies
@@ -848,7 +933,8 @@ export class LiquidSplash {
 
   /** The whole event for something of `size` (1 is a stalker) that went in at x, z drifting by vx, vz */
   public splash(fill: LiquidFill, x: number, y: number, z: number, size: number, vx = 0, vz = 0): void {
-    const look = LOOK[fill];
+    const look = this.lookOf(fill);
+    const lake = this.lakeOf(fill);
     const now = this.uTime.value;
     const hot = look.heat > 0.5;
     const th = look.thick;
@@ -856,17 +942,18 @@ export class LiquidSplash {
     const root = Math.sqrt(S);
     const seed = Math.random();
     const drift = Math.min(1, 3 / Math.max(3, Math.hypot(vx, vz)));
-    const lx = vx * drift * 0.5;
-    const lz = vz * drift * 0.5;
+    // Nothing goes in perfectly level: every crown stands higher on one side
+    const lx = vx * drift * 0.5 + rand(-0.8, 0.8) * root;
+    const lz = vz * drift * 0.5 + rand(-0.8, 0.8) * root;
 
     // --- crown
     const r0 = 0.42 * S + 0.12;
     // A bank close by leaves the crown no room to lean out
     const room = THREE.MathUtils.clamp((0.5 - this.host.terrain().edgeDistance(x, z)) / (r0 + 0.9 * root), 0.35, 1);
     const vr = (2.0 - 0.75 * th) * root * room;
-    const vy = Math.sqrt(2 * G * (1.75 - 0.5 * th) * S);
+    const vy = Math.sqrt(2 * G * (1.75 - 0.5 * th) * S * rand(0.8, 1.2));
     const pour = (0.2 + 0.07 * th) * root;
-    const lobes = Math.round((15 - 5 * th) * (0.85 + 0.2 * S));
+    const lobes = Math.round((15 - 5 * th) * (0.85 + 0.2 * S) * rand(0.75, 1.2));
     const life = (2.05 * vy) / G + pour * 0.5;
     const sheet = (0.055 + 0.085 * th) * root;
     this.sheets.put(now + life, [x, y, z, now], [r0, vr, vy, pour], [seed, lobes, sheet, look.heat], [look.tint.r, look.tint.g, look.tint.b, life], [lx, lz, 0, th]);
@@ -927,32 +1014,41 @@ export class LiquidSplash {
     }
 
     // --- the jet, once the hole has closed
-    const wait = (0.36 + 0.1 * th) * root;
-    const jetUp = Math.sqrt(2 * G * (2.15 - 1.0 * th) * S);
-    const jetPour = 0.3 * root;
-    const jetLife = (1.85 * jetUp) / G + 0.12;
-    const jetR = (0.125 + 0.1 * th) * S + 0.02;
-    this.sheets.put(
-      now + wait + jetLife,
-      [x + lx * 0.12, y, z + lz * 0.12, now + wait],
-      [jetR, 0, jetUp, jetPour],
-      [Math.random(), 0, 0, look.heat],
-      [look.tint.r, look.tint.g, look.tint.b, jetLife],
-      [lx * 0.3, lz * 0.3, 1, th]
-    );
-    const pinched = hot ? 3 : 5;
-    for (let i = 0; i < pinched; i++) {
-      const off = wait + rand(0.1, 0.3) * root;
-      const t = off - wait;
-      const up = jetUp * rand(1.0, 1.13);
-      this.drop(off, x + lx * 0.12, y + up * t - (G / 2) * t * t, z + lz * 0.12, rand(-0.5, 0.5) + lx * 0.2, up - G * t, rand(-0.5, 0.5) + lz * 0.2, jetR * rand(0.3, 0.72), look, y, landings);
+    const wait = (0.36 + 0.1 * th) * root * rand(0.85, 1.25);
+    const jetUp = Math.sqrt(2 * G * (2.15 - 1.0 * th) * S * rand(0.6, 1.25));
+    const jetR = ((0.125 + 0.1 * th) * S + 0.02) * rand(0.85, 1.2);
+    const jx = x + lx * 0.12;
+    const jz = z + lz * 0.12;
+    const tilt = rand(0, 0.13) * jetUp;
+    const way = rand(0, TAU);
+    this.jet(this.sheets, wait, jx, y, jz, jetR, jetUp, 0.3 * root, lx * 0.15 + Math.cos(way) * tilt, lz * 0.15 + Math.sin(way) * tilt, hot ? 0.3 : rand(0.3, 0.75), hot ? 3 : 5, look, y, landings);
+    // Thinner ones beside it, some before it and some after
+    const aside = hot ? 1 : Math.floor(rand(0, 4));
+    for (let i = 0; i < aside; i++) {
+      const a = way + Math.PI + rand(-1.9, 1.9);
+      const up = jetUp * rand(0.4, 0.85);
+      const out = up * rand(0.12, 0.45);
+      const off = jetR * rand(0.8, 2.2);
+      this.jet(this.strands, Math.max(0, wait + rand(-0.14, 0.16) * root), jx + Math.cos(a) * off, y, jz + Math.sin(a) * off, jetR * rand(0.3, 0.62), up, 0.2 * root, Math.cos(a) * out, Math.sin(a) * out, hot ? 0.3 : rand(0.45, 1), hot ? 1 : 2, look, y, landings);
     }
 
     // --- the surface
     const crownR = r0 + vr * 0.42;
     const reach = crownR * (hot ? 2.7 : 3.9);
     const lasts = hot ? 5.2 : 4.4;
-    this.put(this.surface, lasts, [x, y + 0.035, z, now], [reach, hot ? 0.95 : 2.15, lasts, hot ? 1 : 0], [seed, hot ? 1.15 : 1.25, (hot ? 1.9 : 0.85) * root, look.heat], fill, crownR);
+    if (lake?.stir(x, z, r0 * 1.3, 0.36 * root, 0.9)) {
+      // The hole closes, runs together in the middle and stands up, and at last the jet comes down on it
+      lake.stir(x, z, r0 * 0.9, -0.34 * root, 0.4, wait * 0.8);
+      lake.stir(x, z, r0 * 0.9, 0.2 * root, 0.4, wait + (jetUp * 1.8) / G);
+      const lumps = Math.round(9 + 4 * S);
+      for (let i = 0; i < lumps; i++) {
+        const a = rand(0, TAU);
+        const r = crownR * rand(0.35, 1.3);
+        lake.stir(x + Math.cos(a) * r + lx * 0.2, z + Math.sin(a) * r + lz * 0.2, rand(0.22, 0.5) * root, 0.03, rand(0.3, 0.7), rand(0.05, 0.6));
+      }
+    } else {
+      this.put(this.surface, lasts, [x, y + 0.035, z, now], [reach, hot ? 0.95 : 2.15, lasts, hot ? 1 : 0], [seed, hot ? 1.15 : 1.25, (hot ? 1.9 : 0.85) * root, look.heat], fill, crownR);
+    }
 
     // --- where the drops come down
     landings.sort((p, q) => q.radius - p.radius);
@@ -965,12 +1061,12 @@ export class LiquidSplash {
         if (minis-- > 0 && big > 0.035) {
           const up = Math.sqrt(2 * G * (hot ? 0.06 + big * 1.5 : 0.12 + big * 2.6));
           const lf = (1.95 * up) / G + 0.05;
-          this.sheets.put(
+          this.spouts.put(
             now + l.t + lf,
             [l.x, y, l.z, now + l.t],
             // Treacle answers with a round blob, water with a little crown
-            [big * (hot ? 0.95 : 1.1), 0.75, up, hot ? 0.16 : 0.06],
-            [Math.random(), 7, 0.018 + 0.025 * th, look.heat],
+            [big * (hot ? 0.95 : 1.1), hot ? 0 : 0.75, up, hot ? 0.16 : 0.06],
+            [Math.random(), hot ? 1 : 4 + Math.floor(rand(0, 5)), hot ? 0.15 : 0.018 + 0.025 * th, look.heat],
             [look.tint.r, look.tint.g, look.tint.b, lf],
             [0, 0, hot ? 1 : 0, th]
           );
@@ -983,6 +1079,134 @@ export class LiquidSplash {
     else this.spray(x, y, z, S, root, r0, look, lx, lz);
     if (hot) this.host.sound.playLavaPlunge({ x, z }, S);
     else this.host.sound.playWaterSplash({ x, z }, S);
+  }
+
+  /**
+   * A shot goes in. `force` 1 is a pistol bullet, `dir` is the way it flew: a flat one throws the water ahead of it.
+   * `hot` boils what it touches. `detail` 0 to 1 leaves out what nobody can see from far away.
+   *
+   * No two may look alike: one tall strand or a ragged fan of thin ones, at once or a moment later when the hole
+   * closes, each with a lean, a bend and knots of its own, over a crown that is flat, high or all on one side.
+   */
+  public shot(fill: LiquidFill, x: number, y: number, z: number, force: number, dir: THREE.Vector3 | null, hot = false, detail = 1): void {
+    const look = this.lookOf(fill);
+    const lava = look.heat > 0.5;
+    const th = look.thick;
+    const now = this.uTime.value;
+    const s = Math.sqrt(force);
+    const flat = dir ? 1.7 * (1 - Math.abs(dir.y) * 0.7) : 0;
+    const lx = (dir?.x ?? 0) * flat;
+    const lz = (dir?.z ?? 0) * flat;
+    const up = Math.sqrt(2 * G * (0.4 + 0.95 * force) * (1 - 0.6 * th));
+    const { r, g, b } = look.tint;
+    const landings: Landing[] = [];
+
+    // --- the strands
+    const wide = (0.022 + 0.026 * s) * (1 + th);
+    const pour = 0.07 + 0.03 * s;
+    const wild = lava ? 0.3 : 1;
+    // A beam that keeps going in makes a new one all the time, so each has to be simple
+    const most = lava || force < 0.5 ? 2 : 1 + 4.4 * detail;
+    const strands = Math.max(1, Math.min(5, Math.ceil(Math.pow(Math.random(), 1.4) * most)));
+    const fan = strands > 2 && Math.random() < 0.3;
+    const late = !fan && Math.random() < 0.4 ? rand(0.06, 0.17) * s : 0;
+    const tall = rand(0.62, 1.25);
+    const way = rand(0, TAU);
+    let highest = 0;
+    for (let i = 0; i < strands; i++) {
+      const main = i === 0 && !fan;
+      const a = way + (i / strands) * TAU + (main ? 0 : rand(-0.8, 0.8));
+      const v = up * tall * (main ? 1 : rand(0.35, fan ? 1 : 0.85));
+      const out = v * (main ? rand(0.02, 0.28) : rand(0.15, 0.7));
+      const off = main ? 0 : rand(0.02, 0.09) * s;
+      // The same water makes a tall thin one or a short thick one
+      const thick = wide * (main ? rand(0.8, 1.35) / tall : rand(0.4, 0.95));
+      const drift = rand(0.25, 0.75);
+      this.jet(this.strands, main ? late : rand(0, 0.07), x + Math.cos(a) * off, y, z + Math.sin(a) * off, thick, v, pour * rand(0.7, 1.5), Math.cos(a) * out + lx * drift, Math.sin(a) * out + lz * drift, wild * rand(0.5, 1), Math.round(rand(0, main ? 3.4 : 1.8) * detail), look, y, landings);
+      highest = Math.max(highest, v);
+    }
+    const life = late + (1.85 * highest) / G + 0.05;
+
+    // --- a small crown round their foot
+    const crown = Math.sqrt(2 * G * (0.08 + 0.2 * force) * rand(0.3, 1.7));
+    const stands = (2.05 * crown) / G + 0.03;
+    const slant = rand(0, 2.6);
+    this.spouts.put(
+      now + stands,
+      [x, y, z, now],
+      [(0.06 + 0.07 * s) * rand(0.75, 1.3), (0.75 + 0.5 * s) * rand(0.6, 1.4), crown, rand(0.04, 0.085)],
+      [Math.random(), Math.floor(rand(4, 10)), (0.016 + 0.014 * s + 0.02 * th) * rand(0.75, 1.3), look.heat],
+      [r, g, b, stands],
+      [lx - Math.cos(way) * slant, lz - Math.sin(way) * slant, 0, th]
+    );
+
+    // --- loose drops, most of them to one side
+    const beads = Math.round((lava ? 5 : 6 + 5 * force) * (0.35 + 0.65 * detail) * rand(0.5, 1.5));
+    const lop = rand(0, 1.1) * s;
+    const bx = Math.cos(way + 2.4) * lop + lx * 0.8;
+    const bz = Math.sin(way + 2.4) * lop + lz * 0.8;
+    for (let i = 0; i < beads; i++) {
+      const a = rand(0, TAU);
+      const out = rand(0.2, 1.7) * s;
+      this.drop(rand(0, 0.07) + (Math.random() < 0.4 ? late : 0), x, y + 0.04, z, Math.cos(a) * out + bx, up * rand(0.4, 1.12), Math.sin(a) * out + bz, rand(0.009, 0.03) * s * (lava ? 1.8 : 1), look, y, landings);
+    }
+    if (lava) {
+      for (let i = 0; i < 5; i++) this.ember(0, x, y + 0.05, z, y, rand(1.5, 4.5) * s, 0.2);
+      this.flame(0, x, y - 0.05, z, y, 0.5 + 0.35 * s, rand(0.35, 0.6), 0.85);
+    } else {
+      const f = look.foam;
+      const n = Math.round((8 + 12 * force) * (0.3 + 0.7 * detail) * rand(0.5, 1.5));
+      for (let i = 0; i < n; i++) {
+        const a = rand(0, TAU);
+        const out = rand(0.3, 2.3) * s;
+        const v = up * rand(0.35, 1.15);
+        const lf = Math.min(1, (v / G) * rand(1.4, 2));
+        this.fire.put(now + lf, [x, y + 0.05, z, now], [Math.cos(a) * out + bx, v, Math.sin(a) * out + bz, lf], [rand(0.012, 0.026) * (0.6 + 0.4 * s), 0.012, Math.random(), 1], [f.r * 0.9, f.g * 0.9, f.b * 0.9, rand(0.4, 0.8)], [y, 0.8, G * 0.86, 0]);
+      }
+      const puffs = hot ? 3 : 1;
+      for (let i = 0; i < puffs; i++) {
+        const lf = hot ? rand(0.8, 1.5) : rand(0.4, 0.7);
+        const late = i * 0.07;
+        this.haze.put(
+          now + late + lf,
+          [x + rand(-0.08, 0.08), y + 0.18, z + rand(-0.08, 0.08), now + late],
+          [lx * 0.4 + rand(-0.2, 0.2), hot ? rand(0.7, 1.4) : up * 0.3, lz * 0.4 + rand(-0.2, 0.2), lf],
+          [0.14 * s, (hot ? rand(0.7, 1.15) : rand(0.45, 0.65)) * s, Math.random(), 0],
+          [f.r * 0.85, f.g * 0.85, f.b * 0.85, hot ? 0.34 : 0.22],
+          [y, 1.6, hot ? -0.5 : 1.5, 0]
+        );
+      }
+    }
+
+    const lake = this.lakeOf(fill);
+    if (lake?.stir(x, z, (0.24 + 0.12 * s) * rand(0.85, 1.2), (0.17 + 0.11 * s) * rand(0.75, 1.2), 0.24 + 0.24 * s)) {
+      lake.stir(x + lx * 0.05, z + lz * 0.05, 0.2 + 0.08 * s, -0.15 * s, 0.1, 0.12);
+      lake.stir(x + lx * 0.2, z + lz * 0.2, 0.18 + 0.07 * s, 0.11 * s, 0.25, life * 0.9);
+    } else this.ripple(0, x, y, z, fill, 0.5 + 0.35 * s, 0.9);
+    landings.sort((p, q) => q.radius - p.radius);
+    for (const l of landings.slice(0, 4)) if (l.on === 'liquid') this.ripple(l.t, l.x, y, l.z, fill, 0.22 + l.radius * 4, 0.55);
+
+    this.host.sound.playLiquidHit(lava ? 'lava' : hot ? 'steam' : 'water', { x, y, z }, force);
+  }
+
+  /** Air that comes up from somebody who went under */
+  public bubble(fill: LiquidFill, x: number, y: number, z: number, size: number): void {
+    this.ripple(0, x, y, z, fill, size, 0.5);
+  }
+
+  /** Something goes off in or over it, `above` metres up: `radius` is how far it reaches */
+  public blast(fill: LiquidFill, x: number, y: number, z: number, radius: number, above: number): void {
+    const near = 1 - above / (radius * 0.7);
+    if (near <= 0) return;
+    this.splash(fill, x, y, z, radius * 0.4 * (0.35 + 0.65 * near));
+    const lake = this.lakeOf(fill);
+    lake?.stir(x, z, radius * 0.55, 0.45 * near, 0.5);
+    // The pressure alone whips it up far around
+    for (let i = 0; i < 16; i++) {
+      const a = rand(0, TAU);
+      const r = radius * Math.sqrt(rand(0.1, 0.8));
+      this.ripple(r * 0.05, x + Math.cos(a) * r, y, z + Math.sin(a) * r, fill, rand(0.3, 0.8), 0.7);
+    }
   }
 
   /** Fine spray and hanging mist */
@@ -1060,9 +1284,42 @@ export class LiquidSplash {
   // -------------------------------------------------------------- ingredients
 
   private put(pool: SplashPool, life: number, a: V4, b: V4, c: V4, fill: LiquidFill, crown: number): void {
-    const f = LOOK[fill].foam;
-    const deep = DEEP[fill];
+    const f = this.lookOf(fill).foam;
+    const deep = this.lakeOf(fill) ? LAKE_DEEP : DEEP[fill];
     pool.put(a[3] + life, a, b, c, [f.r, f.g, f.b, 1], [deep.r, deep.g, deep.b, crown]);
+  }
+
+  /**
+   * One strand of liquid that shoots up at `up` and drifts by vx, vz, and `tips` drops that tear off its end.
+   * `wild` 0 is a smooth round jet, 1 one that whips about, bunches up and comes apart.
+   */
+  private jet(pool: SplashPool, delay: number, x: number, y: number, z: number, radius: number, up: number, pour: number, vx: number, vz: number, wild: number, tips: number, look: LiquidLook, surfaceY: number, landings: Landing[]): void {
+    const seed = Math.random();
+    const whip = rand(0.04, 0.2) * wild * up;
+    const life = (1.85 * up) / G + 0.45 * pour + 0.015;
+    const birth = this.uTime.value + delay;
+    const { r, g, b } = look.tint;
+    pool.put(birth + life, [x, y, z, birth], [radius, whip, up, pour], [seed, pool === this.strands ? rand(1.2, 3.6) : rand(0.6, 1.5), 0.12 + 0.83 * wild, look.heat], [r, g, b, life], [vx * 2, vz * 2, 1, look.thick]);
+    // The way its tip goes, as in the shader
+    const tx = vx + Math.sin(seed * 57) * whip;
+    const tz = vz + Math.cos(seed * 57 * 1.7) * whip;
+    const stray = 0.07 * up;
+    for (let i = 0; i < tips; i++) {
+      const t = (rand(0.15, 0.6) * up) / G;
+      const v = up * rand(0.98, 1.13);
+      this.drop(delay + t, x + tx * t, y + v * t - (G / 2) * t * t, z + tz * t, tx + rand(-stray, stray), v - G * t, tz + rand(-stray, stray), radius * rand(0.28, 0.72), look, surfaceY, landings);
+    }
+    if (look.heat > 0.5) return;
+    // Fine spray all along it
+    const f = look.foam;
+    const fine = Math.round(tips * 5 + 2);
+    for (let i = 0; i < fine; i++) {
+      const v = up * rand(0.3, 1.1);
+      const late = delay + rand(0, 0.8) * pour;
+      const lf = Math.min(1.1, (v / G) * rand(1.4, 1.95));
+      const k = v / up;
+      this.fire.put(this.uTime.value + late + lf, [x, y + 0.04, z, this.uTime.value + late], [tx * k + rand(-stray, stray) * 1.6, v, tz * k + rand(-stray, stray) * 1.6, lf], [rand(0.008, 0.024), 0.008, Math.random(), 1], [f.r * 0.9, f.g * 0.9, f.b * 0.9, rand(0.35, 0.8)], [surfaceY, 0.5, G * 0.92, 0]);
+    }
   }
 
   /** A drop that knows where it will come down. `landings` collects the touchdowns. */
@@ -1112,6 +1369,7 @@ export class LiquidSplash {
   }
 
   private ripple(delay: number, x: number, y: number, z: number, fill: LiquidFill, size: number, strength: number): void {
+    if (this.lakeOf(fill)?.stir(x, z, size * 0.34, 0.012 + size * 0.075 * strength, size * 0.22, delay)) return;
     const hot = fill === 'lava';
     const lasts = hot ? 0.9 + size * 0.5 : 0.8 + size * 0.7;
     this.put(this.surface, lasts, [x, y + 0.045, z, this.uTime.value + delay], [size * 1.5, hot ? 0.6 : 0.95, lasts, hot ? 1 : 0], [Math.random(), strength, hot ? size * 1.1 : 0.2 + size * 0.24, hot ? 1 : 0], fill, hot ? size * 0.32 : 0.1);
@@ -1165,13 +1423,14 @@ export class LiquidSplash {
 
   public update(dt: number): void {
     this.uTime.value += dt;
+    this.uLit.value = this.host.lake() ? 1 : 0;
     const now = this.uTime.value;
     if (this.warm > 0) {
       if (--this.warm === 0) this.clear();
       return;
     }
     let busy = false;
-    for (const p of [this.surface, this.sheets, this.drops, this.haze, this.fire]) if (p.trim(now)) busy = true;
+    for (const p of this.pools) if (p.trim(now)) busy = true;
     for (const l of this.lights) {
       if (l.age >= l.life) {
         l.light.visible = false;
@@ -1189,7 +1448,7 @@ export class LiquidSplash {
   }
 
   public clear(): void {
-    for (const p of [this.surface, this.sheets, this.drops, this.haze, this.fire]) p.clear();
+    for (const p of this.pools) p.clear();
     for (const l of this.lights) {
       l.age = l.life;
       l.light.visible = false;

@@ -57,9 +57,13 @@ less than 40, if the title was open for eight or nine seconds (after two seconds
 
 - **`src/graphics/outOfSight.ts`** leaves out what stands behind walls. The depth of every picture is shrunk to 160 x 96
   tiles and read back a picture or two later. Anything that casts no shadow and is drawn with depth is looked at by
-  itself. A see-through sheet that writes depth has to say so (`material.userData.clearSheet`, like the lake), or what
+  itself. A see-through sheet that writes depth has to say so (`material.userData.clearSheet`, like the lake: how many metres its waves go up and down), or what
   lies behind it disappears. Run `hidden_check.js` after changing it, after adding water or glass that writes depth, or
   after shaders that move the corners of things far out of their boxes.
+- **The lake** (`src/world/lake.ts`) costs what the setting Water says. At 2560 x 1440, waiting for the card, against the
+  same picture without a lake (31 December 2026): High 1.7 to 2.4 ms, Standard 0.8 to 1.3, Simple 0.6 to 1.2, and up to
+  0.4 more while ripples run. The flat sheet it had before cost 1.4 to 2.5. Its mirror looks through a small copy of the
+  last depth, never the full one, and the panorama is taken one picture a frame.
 - **`src/graphics/framePace.ts`** keeps the game from running ahead of the card. Browsers let nine pictures pile up and
   then stand still for a tenth of a second.
 - **`src/graphics/relief.ts`** draws the hall at 87, 76 or 67 % when the card cannot do 60 a second, and goes back up by

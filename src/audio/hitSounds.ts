@@ -98,6 +98,36 @@ export const HIT_RECIPES = {
       rain(t, 0.012, 9, (at, level) => burst(t, { at, attack: 0.003, lo: between(rng, 500, 900), hi: between(rng, 1700, 2900), decay: 0.006, level: level * 0.55 }));
     }),
 
+  /** Water: a flat slap, the hole that gulps shut, and what flew up coming down again */
+  hit_water: (sr: number, rng: Rng): Take =>
+    hit(sr, rng, 0.75, 0.25, (t) => {
+      burst(t, { at: 0, attack: 0.0008, lo: 700, hi: 5200, decay: 0.009, level: 0.9 });
+      burst(t, { at: 0.002, attack: 0.003, lo: 170, hi: 900, decay: 0.026, level: 1 });
+      const f = between(rng, 420, 620);
+      for (let i = 0; i < 4; i++) burst(t, { at: 0.045 + i * 0.011, attack: 0.004, lo: f * (1 + i * 0.22), hi: f * (1.3 + i * 0.26), decay: 0.01, level: 0.5 * (1 - i * 0.18) });
+      burst(t, { at: 0.03, attack: 0.05, lo: 2200, hi: 8200, decay: 0.09, level: 0.13 });
+      rain(t, 0.16, 13, (at, level) => {
+        const d = between(rng, 1300, 3600);
+        burst(t, { at, attack: 0.0015, lo: d, hi: d * 1.35, decay: between(rng, 0.003, 0.008), level: level * 0.24 });
+      });
+    }),
+
+  /** Something hot in water: it boils where it touches */
+  hit_steam: (sr: number, rng: Rng): Take =>
+    hit(sr, rng, 0.6, 0.1, (t) => {
+      burst(t, { at: 0, attack: 0.004, lo: 2600, hi: 9800, decay: 0.12, level: 1 });
+      burst(t, { at: 0, attack: 0.002, lo: 260, hi: 1300, decay: 0.03, level: 0.6 });
+      rain(t, 0.02, 16, (at, level) => burst(t, { at, attack: 0.001, lo: between(rng, 500, 1100), hi: between(rng, 1700, 3000), decay: 0.006, level: level * 0.45 }));
+    }),
+
+  /** Molten rock: a thick plop, and it spits */
+  hit_lava: (sr: number, rng: Rng): Take =>
+    hit(sr, rng, 0.8, 0.1, (t) => {
+      burst(t, { at: 0, attack: 0.004, lo: 90, hi: 520, decay: 0.05, level: 1 });
+      burst(t, { at: 0.02, attack: 0.03, lo: 3000, hi: 9000, decay: 0.16, level: 0.22 });
+      rain(t, 0.05, 11, (at, level) => burst(t, { at, attack: 0.0006, lo: between(rng, 900, 2000), hi: between(rng, 3600, 6800), decay: 0.003, level: level * 0.5 }));
+    }),
+
   hit_glass: (sr: number, rng: Rng): Take =>
     hit(sr, rng, 0.9, 1, (t) => {
       struck(t, { at: 0, lo: 2300, hi: 11500, modes: 12, decay: 0.03, level: 0.8 });

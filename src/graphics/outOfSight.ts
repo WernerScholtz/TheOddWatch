@@ -30,6 +30,8 @@ interface Look {
   movers: number[];
   /** Height of the water one can look through, if there is any */
   water: number;
+  /** How far its waves go up and down */
+  waves: number;
   /** How much higher a line of sight ends for every metre: in the middle of the picture, and more for each tile above it */
   rise: number;
   tilt: number;
@@ -128,7 +130,7 @@ export class OutOfSight {
       `,
     });
     this.quad = new FullScreenQuad(this.shrink);
-    for (let i = 0; i < UNDERWAY; i++) this.looks.push({ sync: null, buffer: null, view: new THREE.Matrix4(), eye: new THREE.Vector3(), near: 0.25, far: 1600, lens: 1, tall: 1, movers: [], water: NaN, rise: 0, tilt: 0 });
+    for (let i = 0; i < UNDERWAY; i++) this.looks.push({ sync: null, buffer: null, view: new THREE.Matrix4(), eye: new THREE.Vector3(), near: 0.25, far: 1600, lens: 1, tall: 1, movers: [], water: NaN, waves: 0, rise: 0, tilt: 0 });
   }
 
   /**
@@ -191,6 +193,7 @@ export class OutOfSight {
     free.lens = (camera.projectionMatrix.elements[0] * W) / 2;
     free.tall = (camera.projectionMatrix.elements[5] * H) / 2;
     free.water = this.water?.visible ? this.water.matrixWorld.elements[13] : NaN;
+    free.waves = this.water ? Number((this.water.material as THREE.Material).userData.clearSheet) : 0;
     free.rise = -camera.matrixWorld.elements[9];
     free.tilt = camera.matrixWorld.elements[5] / free.tall;
     free.movers.length = 0;
@@ -306,7 +309,7 @@ export class OutOfSight {
       const slope = look.rise + (y + 0.5 - H / 2) * look.tilt;
       for (let x = 0; x < W; x++, i++) {
         const d = dist[i];
-        if (Math.abs(d * slope - deep) < 0.1 + d * look.tilt * 0.6) dist[i] = Infinity;
+        if (Math.abs(d * slope - deep) < 0.1 + look.waves + d * look.tilt * 0.6) dist[i] = Infinity;
       }
     }
   }

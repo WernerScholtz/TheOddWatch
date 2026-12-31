@@ -39,6 +39,7 @@ import {
   type GraphicsPreset,
   type KeyBindAction,
   type ShadowQuality,
+  type WaterQuality,
   type RenderResolution,
 } from '../game/settings';
 import type { XenocryptEngine } from '../game/engine';
@@ -273,6 +274,7 @@ export class HudRenderer {
         snap.settings.graphics.preset,
         snap.settings.graphics.resolution,
         snap.settings.graphics.shadows,
+        snap.settings.graphics.water,
         snap.settings.graphics.bloom,
         snap.settings.graphics.fog,
         snap.settings.graphics.cornerShade,
@@ -390,6 +392,7 @@ export class HudRenderer {
         snap.settings.graphics.preset,
         snap.settings.graphics.resolution,
         snap.settings.graphics.shadows,
+        snap.settings.graphics.water,
         snap.settings.graphics.bloom,
         snap.settings.graphics.fog,
         snap.settings.graphics.cornerShade,
@@ -898,6 +901,14 @@ export class HudRenderer {
         e.stopPropagation();
         this.engine.playUiClick();
         this.engine.updateSettings({ graphics: { shadows: el.dataset.shadow as ShadowQuality } });
+      };
+    });
+
+    this.contentEl.querySelectorAll<HTMLElement>('[data-water]').forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        this.engine.playUiClick();
+        this.engine.updateSettings({ graphics: { water: el.dataset.water as WaterQuality } });
       };
     });
 

@@ -365,7 +365,9 @@ export function* raiseSectorDungeon(tex: TextureLibrary, sector: SectorDef): Ste
   applyWallWear(ribMat, tex.noise, 0.8);
 
   // Keel plate under the whole sector, seen from outside through the windows
-  const keel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ARENA_W, 0.9, ARENA_D)), darkIronMat);
+  // (under a lake it is the bottom, and polished iron would shine through the water)
+  const mud = own?.pits?.lake ? trackMat(new THREE.MeshBasicMaterial({ color: new THREE.Color(own.pits.lake.deep).multiplyScalar(0.6) })) : null;
+  const keel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ARENA_W, 0.9, ARENA_D)), mud ?? darkIronMat);
   keel.position.y = terrain.minY - 1.6;
   if (!without.has('keel')) group.add(keel);
 
@@ -760,7 +762,7 @@ export function* raiseSectorDungeon(tex: TextureLibrary, sector: SectorDef): Ste
   setDeckShade(Object.values(zoneMats), props?.deckShade ?? null);
 
   const lakeAt = terrain.layers.find((l) => l.fill === 'water')?.y0 ?? 0;
-  const lake = own?.pits?.lake ? createLake(terrain.halfW, terrain.halfD, lakeAt, own.pits.lake, track) : null;
+  const lake = own?.pits?.lake ? createLake(terrain.halfW, terrain.halfD, lakeAt, own.pits.lake, (p) => sectorGridToWorld(sector, ...p), track) : null;
   if (lake) group.add(lake.mesh);
 
   yield;
@@ -913,6 +915,7 @@ export function* raiseSectorDungeon(tex: TextureLibrary, sector: SectorDef): Ste
 
   function dispose(): void {
     spaceExterior.dispose();
+    lake?.dispose();
     for (const g of disposablesGeo) g.dispose();
     for (const m of disposablesMat) m.dispose();
     for (const t of disposablesTex) t.dispose();

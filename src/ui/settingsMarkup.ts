@@ -126,6 +126,7 @@ function graphics(snap: HudSnapshot, view: SettingsView): string {
     row('Quality', 'Start here if the game runs slowly.', pick('preset', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], g.preset), false, 'Higher is slower') +
     resolution(g.resolution) +
     row('Shadows', 'Cast by you, the aliens and your traps.', pick('shadow', [['off', 'Off'], ['standard', 'Standard'], ['high', 'High']], g.shadows), false, 'Higher is slower') +
+    row('Water', 'High mirrors everything in view. Simple has no ripples and mirrors only the shore.', pick('water', [['simple', 'Simple'], ['standard', 'Standard'], ['high', 'High']], g.water), false, 'Higher is slower') +
     row('Brightness', 'Raise it if the corridors are too dark to read.', slider('exposure', 80, 170, 2, g.exposure * 100, g.exposure.toFixed(2)), false, 'No effect on speed') +
     row('Field of view', 'Wider shows more of the room.', slider('fov', 50, 85, 1, g.fov, `${Math.round(g.fov)}°`), false, 'Wider is slightly slower') +
     row('Glow and film look', 'Light bloom, grain and colour grading.', toggle('data-toggle="bloom"', g.bloom, 'Glow and film look'), false, 'On is slower') +

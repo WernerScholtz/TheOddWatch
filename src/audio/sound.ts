@@ -1117,6 +1117,13 @@ export class SoundEngine {
     this.playTake(name, sp, level, { rate: 0.92 + Math.random() * 0.16 });
   }
 
+  /** A shot into something one can drown in */
+  public playLiquidHit(what: 'water' | 'steam' | 'lava', pos: AudioPos, force: number): void {
+    const sp = this.getSpatial(pos, 0.22, 13, 58);
+    if (sp.skip || !this.canPlay(`hit_${what}`, what === 'steam' ? 110 : 45)) return;
+    this.playTake(`hit_${what}`, sp, (what === 'steam' ? 0.2 : 0.46) * Math.min(1.3, 0.5 + force * 0.5), { rate: (1.14 - Math.min(0.3, force * 0.14)) * (0.92 + Math.random() * 0.16) });
+  }
+
   /** A shot into something full of air */
   public playBalloon(pos: AudioPos): void {
     const sp = this.getSpatial(pos, 0.18, 14, 70);

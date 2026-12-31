@@ -210,7 +210,7 @@ import {
 } from '../entities/aliens';
 import { trapHitsBay } from '../world/droneBays';
 import { FlightSpace } from '../world/flightSpace';
-import { LiquidSplash } from '../entities/liquidSplash';
+import { type LiquidFill, LiquidSplash } from '../entities/liquidSplash';
 import { CleanupDroneSwarm, type CorpseTarget, type FlightMover } from '../entities/cleanupDrones';
 import { createTowerRig, disposeTowerRig } from '../entities/towers';
 import { isLaunchTrap } from '../entities/trapRigs';
@@ -887,7 +887,7 @@ export class XenocryptEngine {
     this.gameplayGroup.add(this.hits.group);
 
     // Its fire lights have to be in the scene before the pool captures them
-    this.liquidSplash = new LiquidSplash({ terrain: () => this.terrain, sound: this.sound });
+    this.liquidSplash = new LiquidSplash({ terrain: () => this.terrain, lake: () => this.sectorDungeon?.lake ?? null, sound: this.sound });
     this.gameplayGroup.add(this.liquidSplash.group);
 
     // Replace ~40 static/prop/muzzle/drone-beam PointLights with 8 pooled environment lights + 1 dedicated muzzle light
@@ -1860,6 +1860,7 @@ export class XenocryptEngine {
   /** Whoever lay broken on the deck is on their feet again */
   private standUp(): void {
     this.playerDownTimer = 0;
+    this.playerUnder = null;
     this.playerRig.root.rotation.x = 0;
   }
 
@@ -2067,6 +2068,8 @@ export class XenocryptEngine {
     this.terrain = getSectorTerrain(map);
     this.terrain.setObstacles(furniture);
     this.dungeon = this.sectorDungeon;
+    this.sectorDungeon.lake?.setQuality(this.settings.graphics.water);
+    this.sectorDungeon.lake?.survey(this.terrain);
     this.sound.setHums(this.sectorDungeon.hums);
     this.applySectorMood();
     this.scene.add(this.dungeon.group);
@@ -2132,6 +2135,7 @@ export class XenocryptEngine {
     const { sector } = siege.acts[act];
     this.activeSector = sector;
     layGround(groundsOf(siege), sector);
+    this.sectorDungeon?.lake?.survey(this.terrain);
     this.furnish(this.terrain, siege, sector, shut);
     const rails = this.hillRailings
       ? act === 0
@@ -3884,6 +3888,7 @@ export class XenocryptEngine {
         patch.graphics.preset === undefined &&
         (patch.graphics.resolution !== undefined ||
           patch.graphics.shadows !== undefined ||
+          patch.graphics.water !== undefined ||
           patch.graphics.bloom !== undefined ||
           patch.graphics.fog !== undefined ||
           patch.graphics.cornerShade !== undefined)
@@ -3971,6 +3976,7 @@ export class XenocryptEngine {
       if (resizeIfNeeded) this.handleResize();
     }
 
+    if (!prev || prev.graphics.water !== s.graphics.water) this.sectorDungeon?.lake?.setQuality(s.graphics.water);
     const shadowsChanged = !prev || prev.graphics.shadows !== s.graphics.shadows;
     if (shadowsChanged && this.keyDirLight) {
       const enabled = s.graphics.shadows !== 'off';
@@ -7293,13 +7299,29 @@ export class XenocryptEngine {
     const { outOfSight, keyDirLight: sun } = this;
     this.camera.updateMatrixWorld();
     this.lightPool.feed(this.camera);
+    const lake = this.sectorDungeon?.lake;
+    lake?.prepare(this.renderer, this.camera);
     outOfSight.hide(this.camera, this.dungeon.group, this.bodiesInView(), this.tmpV1.subVectors(sun.position, sun.target.position));
     composer.render();
     // They hang in this hall and nowhere else
     sectorLight.uSlLamps.value = 0;
     outOfSight.show();
     outOfSight.look(this.camera, composer.readBuffer.depthTexture, this.walkers());
+    lake?.remember(this.renderer, this.camera, composer.readBuffer);
+    lake?.photograph(this.renderer, this.scene, this.onlyThePlace);
   }
+
+  /** Hides everybody and everything that is not part of the map */
+  private readonly onlyThePlace = (): (() => void) => {
+    const others = this.scene.children.filter((o) => o.visible && o !== this.dungeon.group && !(o as THREE.Light).isLight);
+    const density = this.dungeonFog.density;
+    this.dungeonFog.density = density * 0.4;
+    for (const o of others) o.visible = false;
+    return () => {
+      for (const o of others) o.visible = true;
+      this.dungeonFog.density = density;
+    };
+  };
 
   /** Whoever can be left out of the picture whole */
   private *bodiesInView(): Generator<{ root: THREE.Object3D }> {
@@ -7988,6 +8010,12 @@ export class XenocryptEngine {
 
   /** Follows stairs, falls off ledges, lands on whatever deck or crate is below */
   private settlePlayerHeight(dt: number): void {
+    this.settleOnGround(Math.max(dt, 1e-3));
+    this.settledAt.copy(this.playerPos);
+  }
+  private readonly settledAt = new THREE.Vector3();
+
+  private settleOnGround(dt: number): void {
     const pos = this.playerPos;
     const overPit = this.terrain.kindAt(pos.x, pos.z) === 'pit';
     if (overPit && this.mode !== 'play') {
@@ -8029,7 +8057,9 @@ export class XenocryptEngine {
       const deathY = fill ? pitY : Math.max(pitY, -6);
       if (supportY <= pitY + 0.05 && pos.y <= deathY) {
         pos.y = deathY;
-        if (fill) this.liquidSplash.splash(fill, pos.x, pitY, pos.z, 1.35);
+        // The heavier, the more of it: Duchess empties half the basin
+        if (fill) this.liquidSplash.splash(fill, pos.x, pitY, pos.z, 0.75 + this.shift.def.radius * 1.7, (pos.x - this.settledAt.x) / dt, (pos.z - this.settledAt.z) / dt);
+        this.playerUnder = fill;
         this.playerVelY = 0;
         this.playerKnock.set(0, 0, 0);
         this.dashTimer = 0;
@@ -8128,13 +8158,36 @@ export class XenocryptEngine {
     return best;
   }
 
+  /** The liquid whose surface `p` lies on, if there is one */
+  private liquidAt(p: THREE.Vector3): LiquidFill | null {
+    const fill = this.liquidSplash.fillAt(p.x, p.z);
+    return fill && Math.abs(p.y - this.terrain.heightAt(p.x, p.z)) < 0.3 ? fill : null;
+  }
+
+  /** A shot into water, lava or goo: nothing there throws sparks or keeps a mark */
+  private shootLiquid(fill: LiquidFill, kind: ImpactKind, point: THREE.Vector3, dir: THREE.Vector3 | null, force: number, scale: number): void {
+    const { x, y, z } = point;
+    const blast = kind === 'singularity' ? 1.6 * scale : kind === 'cryo' && scale > 2 ? 3.4 : 0;
+    if (blast > 0) {
+      this.liquidSplash.blast(fill, x, y, z, blast, 0);
+      return;
+    }
+    // A flame thrower throws so many that one in four is enough
+    if (kind === 'flame' && Math.random() > 0.25) return;
+    const hot = kind === 'laser' || kind === 'plasma' || kind === 'flame' || kind === 'rail';
+    const size = kind === 'rail' ? 2.4 : kind === 'plasma' ? 1.5 : kind === 'laser' ? 0.35 : kind === 'flame' ? 0.3 : kind === 'shotgun' ? 0.75 : kind === 'crush' ? 3 : force;
+    this.liquidSplash.shot(fill, x, y, z, size, dir, hot, THREE.MathUtils.clamp(1.4 - this.camera.position.distanceTo(point) / 60, 0, 1));
+  }
+
   /** Where a shot is seen to land: on the panelling, the pane or the wall behind the shop window, not on the plane that stopped it */
   private seen(hit: SurfaceHit, dir: THREE.Vector3): SurfaceTouch {
     if (hit.touch) return hit.touch;
     const steep = Math.max(0.2, Math.abs(dir.dot(hit.normal)));
     const back = Math.min(2.5, (hit.kind === 'floor' ? 0.12 : 0.75) / steep);
     const from = this.tmpRay.copy(hit.point).addScaledVector(dir, -back);
-    const touch = this.sectorDungeon?.surfaces?.touch(from, dir, back + (hit.kind === 'wall' ? 6 : 0.4));
+    // What lies under water is not what stopped it
+    const beyond = hit.kind === 'wall' ? 6 : hit.kind === 'floor' && this.liquidAt(hit.point) ? 0 : 0.4;
+    const touch = this.sectorDungeon?.surfaces?.touch(from, dir, back + beyond);
     if (touch) return touch;
     const deck = hit.kind === 'floor' ? this.sectorDungeon?.surfaces?.deck(this.terrain.zoneAt(hit.point.x, hit.point.z)) : null;
     return { point: hit.point, normal: hit.normal, distance: hit.distance, stuff: deck?.stuff ?? 'metal', color: deck?.color ?? new THREE.Color(0x7d858a) };
@@ -8236,7 +8289,7 @@ export class XenocryptEngine {
         });
         this.lastLaserMarkPos.copy(touch.point);
         this.lastLaserMarkTime = this.elapsed;
-      } else if (this.elapsed - this.lastLaserFlareTime >= 0.045) {
+      } else if (this.elapsed - this.lastLaserFlareTime >= 0.045 && !this.liquidAt(touch.point)) {
         this.spawnDirectionalBurst(touch.point, touch.normal, 2, '#ff8f3a', 6.5, 0.9, 12, 0.2);
         this.spawnDirectionalBurst(touch.point, touch.normal, 1, '#fff0c2', 5.0, 0.5, 8, 0.14);
         this.lastLaserFlareTime = this.elapsed;
@@ -11613,6 +11666,9 @@ export class XenocryptEngine {
       exposed: (a) => this.exposed(a),
       scatter: (x, y, z, radius, push, byPlayer) => {
         this.loose?.blast(x, y, z, radius, push * 0.8, byPlayer ? 'player' : 'other');
+        const wet = this.liquidSplash.fillAt(x, z);
+        const level = wet ? this.terrain.heightAt(x, z) : 0;
+        if (wet) this.liquidSplash.blast(wet, x, level, z, radius, Math.max(0, y - level));
         const at = new THREE.Vector3(x, y, z);
         for (const b of (this.dungeon as SectorDungeonVisuals).balloons ?? []) if (b.blast(at, radius * 2.5, 6) > 1) this.sound.playBalloon(at);
         this.blastAcidPods(x, y, z, radius * 1.35);
@@ -11965,10 +12021,19 @@ export class XenocryptEngine {
     this.shift.interrupt();
     this.selectBuild(null);
     this.sound.playPlayerDown();
-    this.spawnBurst(this.playerPos.x, this.playerPos.y + 1, this.playerPos.z, 26, '#9fe8ff', 9);
-    this.spawnPuff(this.playerPos.clone().setY(this.playerPos.y + 1), this.yAxis, 5, '#2a2f33', 0.6, 2, 1.6, 1.4, 0.6, 1.6);
+    if (!this.playerUnder) this.spawnBurst(this.playerPos.x, this.playerPos.y + 1, this.playerPos.z, 26, '#9fe8ff', 9);
+    if (!this.playerUnder) this.spawnPuff(this.playerPos.clone().setY(this.playerPos.y + 1), this.yAxis, 5, '#2a2f33', 0.6, 2, 1.6, 1.4, 0.6, 1.6);
     this.radio.enqueue(`${this.shift.who}_down${this.mission ? '_away' : ''}`);
     this.emitHud();
+  }
+
+  /** The liquid whoever is on shift went under in */
+  private playerUnder: LiquidFill | null = null;
+
+  /** How deep somebody floats who fell in `t` seconds ago: down, up once more, and then to the bottom */
+  private static sunk(t: number): number {
+    const { smoothstep } = THREE.MathUtils;
+    return -1.15 * smoothstep(t, 0, 0.35) + 0.85 * smoothstep(t, 0.35, 1.1) + 0.08 * Math.sin(t * 5) * smoothstep(t, 0.9, 1.2) - 2.6 * smoothstep(t, 1.3, 3.6);
   }
 
   /** Runs while PATCH lies broken on the deck; true until he is back on his feet */
@@ -11980,7 +12045,12 @@ export class XenocryptEngine {
     root.rotation.x = -1.35 * fallen * fallen;
     root.position.set(this.playerPos.x, this.playerPos.y + 0.25 * fallen, this.playerPos.z);
     this.playerRig.updateDown();
-    if (Math.random() < dt * 7) this.spawnBurst(this.playerPos.x, this.playerPos.y + 0.6, this.playerPos.z, 3, '#8fe6ff', 4);
+    if (this.playerUnder) {
+      const t = XenocryptEngine.REBOOT_SECONDS * this.gains.down - this.playerDownTimer;
+      root.position.y += XenocryptEngine.sunk(t);
+      const { x, y, z } = this.playerPos;
+      if (t > 0.6 && t < 4 && Math.random() < dt * 7) this.liquidSplash.bubble(this.playerUnder, x + Math.random() - 0.5, y, z + Math.random() - 0.5, 0.35 + Math.random() * 0.3);
+    } else if (Math.random() < dt * 7) this.spawnBurst(this.playerPos.x, this.playerPos.y + 0.6, this.playerPos.z, 3, '#8fe6ff', 4);
     this.laserBeamMesh.visible = false;
     this.laserBeamCore.visible = false;
     this.sound.updatePlayerLaser(false, false, 1);
@@ -11997,6 +12067,7 @@ export class XenocryptEngine {
     this.playerSlowAmount = 0;
     this.playerCorrodeTimer = 0;
     root.rotation.x = 0;
+    this.playerUnder = null;
     this.sound.playPlayerReboot();
     this.spawnShockwave(px, this.playerPos.y + 0.2, pz, 5, '#56f2ff', 0.6);
     this.spawnBurst(px, this.playerPos.y + 1, pz, 22, '#9ff4ff', 8);
@@ -12984,6 +13055,8 @@ export class XenocryptEngine {
     colorHex: string,
     opts?: { scale?: number; tangentDir?: THREE.Vector3; skipRing?: boolean; lightSparks?: boolean; touch?: SurfaceTouch; /** 1 = a pistol bullet */ force?: number }
   ): void {
+    const wet = normal.y > 0.9 ? this.liquidAt(point) : null;
+    if (wet) return this.shootLiquid(wet, kind, point, opts?.tangentDir ?? null, opts?.force ?? 1, opts?.scale ?? 1);
     const s = opts?.scale ?? 1.0;
     const sparkMult = opts?.lightSparks ? 0.55 : 1.0;
     const bullet = kind === 'bullet' || kind === 'shotgun';

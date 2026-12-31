@@ -286,15 +286,22 @@ export class Siege {
     return this.phase === 'done' ? 'won' : 'busy';
   }
 
-  /** The boats: a slow bob, more of it when the lake is restless */
+  private readonly lean = new THREE.Vector2();
+
+  /** The boats: they lie on the waves, and drift about more when the lake is restless */
   private float(): void {
     const { lake } = this.host.dungeon;
     if (!lake) return;
     const k = 1 + lake.unrest * 3;
     for (const b of this.fleet) {
       const t = this.clock * (0.7 + 0.5 * lake.unrest) + b.phase;
-      b.o.position.set(b.x + Math.sin(t * 0.31) * 0.5 * k, lake.level + Math.sin(t) * 0.05 * k, b.z + Math.cos(t * 0.27) * 0.5 * k);
-      b.o.rotation.set(Math.sin(t * 0.9) * 0.02 * k, b.yaw + Math.sin(t * 0.19) * 0.14, Math.cos(t * 0.7) * 0.025 * k);
+      const x = b.x + Math.sin(t * 0.31) * 0.5 * k;
+      const z = b.z + Math.cos(t * 0.27) * 0.5 * k;
+      const yaw = b.yaw + Math.sin(t * 0.19) * 0.14;
+      b.o.position.set(x, lake.heightAt(x, z, this.lean) + Math.sin(t) * 0.02 * k, z);
+      // They are longer than the short waves, and do not follow every one of them
+      const { x: east, y: south } = this.lean.clampLength(0, 0.3);
+      b.o.rotation.set(Math.sin(t * 0.9) * 0.012 * k - south * 0.6, yaw, Math.cos(t * 0.7) * 0.015 * k + (east * Math.cos(yaw) - south * Math.sin(yaw)) * 0.6);
     }
   }
 

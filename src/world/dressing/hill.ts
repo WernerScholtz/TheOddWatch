@@ -271,7 +271,7 @@ export const hill: Dressing = {
   },
   edges: { face: { name: 'firebrick', colors: [0x6e6656, 0x565044, 0x2e2b25], scale: 2.6 }, cap: 0x8a8068, nosing: 0x7a6a4a, glow: 0.05 },
   wall: { name: 'plaster', colors: [0x3a3c40, 0x2c2e32] },
-  pits: { rails: false, water: { deep: 0x04121c, bright: 0x1c4a58, glow: 0x0a1a22, flow: 0.1 }, lake: { deep: 0x04121c, shallow: 0x1c4a58, dusk: 0x4a6a8a, night: 0x0a1220, windows: { from: 8, to: 42, far: [170, 130] } } },
+  pits: { rails: false, water: { deep: 0x04121c, bright: 0x1c4a58, glow: 0x0a1a22, flow: 0.1 }, lake: { deep: 0x04121c, shallow: 0x1c4a58, walls: [170, 130], island: { x: 33, z: -13, r: 70, high: 58 }, arches: { from: BREAK[0], to: BREAK[1], width: CAUSEWAY_SPAN_WIDTH } } },
   dust: 0.3,
   mood: {
     hemiSky: 0x5a74a8, hemiGround: 0x1a1e2c, hemi: 0.4,

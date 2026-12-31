@@ -1,6 +1,8 @@
 export type GraphicsPreset = 'low' | 'medium' | 'high' | 'ultra' | 'custom';
 export type RenderResolution = 'performance' | 'balanced' | 'quality' | 'native' | 'supersampled';
 export type ShadowQuality = 'off' | 'standard' | 'high';
+/** simple: moves and mirrors the shore. standard: ripples run over it as well. high: mirrors whatever is in the picture */
+export type WaterQuality = 'simple' | 'standard' | 'high';
 export type AimConvergenceMode = 'dynamic' | 'world' | 'clamped';
 
 export type KeyBindAction =
@@ -49,6 +51,7 @@ export interface GraphicsSettings {
   preset: GraphicsPreset;
   resolution: RenderResolution;
   shadows: ShadowQuality;
+  water: WaterQuality;
   bloom: boolean;
   bloomStrength: number; // 0..0.8
   exposure: number; // 0.8..1.7
@@ -160,6 +163,7 @@ export const GRAPHICS_PRESETS: Record<
   low: {
     resolution: DENSE_DISPLAY ? 'performance' : 'balanced',
     shadows: 'off',
+    water: 'simple',
     bloom: false,
     bloomStrength: 0,
     fog: false,
@@ -168,6 +172,7 @@ export const GRAPHICS_PRESETS: Record<
   medium: {
     resolution: EVERYDAY_RESOLUTION,
     shadows: 'standard',
+    water: 'standard',
     bloom: true,
     bloomStrength: 0.16,
     fog: true,
@@ -176,6 +181,7 @@ export const GRAPHICS_PRESETS: Record<
   high: {
     resolution: HIGH_RESOLUTION,
     shadows: 'high',
+    water: 'high',
     bloom: true,
     bloomStrength: 0.22,
     fog: true,
@@ -184,6 +190,7 @@ export const GRAPHICS_PRESETS: Record<
   ultra: {
     resolution: 'native',
     shadows: 'high',
+    water: 'high',
     bloom: true,
     bloomStrength: 0.3,
     fog: true,
@@ -209,6 +216,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     preset: 'high',
     resolution: HIGH_RESOLUTION,
     shadows: 'high',
+    water: 'high',
     bloom: true,
     bloomStrength: 0.22,
     exposure: 1.24,
@@ -315,6 +323,9 @@ export function loadSettings(): GameSettings {
       if (g.shadows === 'off' || g.shadows === 'standard' || g.shadows === 'high') {
         base.graphics.shadows = g.shadows;
       }
+      if (g.water === 'simple' || g.water === 'standard' || g.water === 'high') base.graphics.water = g.water;
+      // Saved before there was a choice: as the chosen quality has it
+      else if (base.graphics.preset !== 'custom') base.graphics.water = GRAPHICS_PRESETS[base.graphics.preset].water;
       if (typeof g.bloom === 'boolean') base.graphics.bloom = g.bloom;
       if (typeof g.bloomStrength === 'number') {
         base.graphics.bloomStrength = clamp(g.bloomStrength, 0, 0.8);
