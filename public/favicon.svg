@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="patchShell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffe27a"/>
+      <stop offset="58%" stop-color="#f2b22c"/>
+      <stop offset="100%" stop-color="#b5710c"/>
+    </linearGradient>
+    <linearGradient id="patchVisor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0d1b28"/>
+      <stop offset="100%" stop-color="#050a11"/>
+    </linearGradient>
+  </defs>
+  <line x1="45" y1="16" x2="51" y2="6" stroke="#8ea0b2" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="51.5" cy="5.5" r="4" fill="#5ef0ff" stroke="#0b1620" stroke-width="1.4"/>
+  <rect x="2.5" y="28" width="7" height="15" rx="3" fill="#7d8f9e" stroke="#181c20" stroke-width="2"/>
+  <rect x="54.5" y="28" width="7" height="15" rx="3" fill="#7d8f9e" stroke="#181c20" stroke-width="2"/>
+  <rect x="7" y="13" width="50" height="44" rx="15" fill="url(#patchShell)" stroke="#1b1408" stroke-width="2.4"/>
+  <path d="M19 16.5 Q32 13.5 45 16.5" fill="none" stroke="#fff4cc" stroke-width="2.4" stroke-linecap="round" opacity="0.75"/>
+  <rect x="12" y="21" width="40" height="27" rx="9" fill="url(#patchVisor)" stroke="#48d9ec" stroke-opacity="0.55" stroke-width="1.6"/>
+  <rect x="17.5" y="27.5" width="11" height="13.5" rx="5" fill="#5ef0ff"/>
+  <rect x="35.5" y="27.5" width="11" height="13.5" rx="5" fill="#5ef0ff"/>
+  <circle cx="21" cy="31" r="2" fill="#ecffff"/>
+  <circle cx="39" cy="31" r="2" fill="#ecffff"/>
+  <rect x="24" y="51" width="16" height="3" rx="1.5" fill="#2c1d07" opacity="0.75"/>
+</svg>
