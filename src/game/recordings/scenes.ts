@@ -64,7 +64,7 @@ export const SCENES: Recording[] = [
     lines: [
       [1.6, 'lou', 'Last frame. Mags needs all ten.'],
       [4.6, 'eddo', 'She always needs all ten.'],
-      [7.4, 'mags', 'She is right here, and she is concentrating.'],
+      [7.4, 'mags', 'She\'s right here, and she\'s concentrating.'],
       [21.6, 'tomas', 'Ten.'],
       [23.4, 'lou', 'There are always ten, Tomas.'],
       [26.2, 'tomas', 'Somebody has to check.'],
@@ -472,7 +472,7 @@ export const SCENES: Recording[] = [
     ],
     after: [
       ['patch', 'Fold, fold, tuck, pinch.', 'happy'],
-      ['solaris', 'I look at them more than at the other ones. Do not tell the other ones.'],
+      ['solaris', 'I look at them more than the other ones. Do not tell the other ones.'],
     ],
   },
   {

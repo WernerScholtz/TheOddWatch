@@ -48,9 +48,9 @@ const TALK: Record<MissionId, Talk> = {
         ],
       ],
       mags: [
-        [['mags', 'Thirty years I have wondered what is on the other side of my dock doors. It is a throat.']],
+        [['mags', 'Thirty years I\'ve wondered what\'s on the other side of my dock doors. It\'s a throat.']],
         [
-          ['mags', 'So that is where the little beggars get delivered. Right. Dock is closed.'],
+          ['mags', 'So that\'s where the little beggars get delivered. Right. Dock\'s closed.'],
           ['solaris', 'Wait until a nest opens, Mags. Closed, it hardly notices you.'],
           ['mags', 'Everybody notices me.'],
         ],
@@ -62,10 +62,10 @@ const TALK: Record<MissionId, Talk> = {
         [
           ['mags', 'A lake of acid, two bridges, and not one railing. I want the name of whoever signed this off.'],
           ['solaris', 'I believe it grew, Mags.'],
-          ['mags', 'That is what they all say.'],
+          ['mags', 'That\'s what they all say.'],
         ],
         [
-          ['mags', 'I have had engines like that. Nobody looks after them, and then everybody is surprised.'],
+          ['mags', 'I\'ve had engines like that. Nobody looks after them, and then everybody\'s surprised.'],
           ['mags', 'Four of those things sitting on it. Get off her!'],
         ],
       ],
@@ -148,7 +148,7 @@ const TALK: Record<MissionId, Talk> = {
           ['solaris', 'There are two nests between the rock pools. The sea goes round them. It has more sense than we do.'],
         ],
         [
-          ['patch', 'That is a harp? I have dusted a harp once. I did not need a crane for it.', 'hit'],
+          ['patch', 'That is a harp? I dusted a harp once. I did not need a crane for it.', 'hit'],
           ['solaris', 'Stand in its ring until it is in tune. It slips back when nobody is there.'],
           ['patch', 'I know somebody like that.', 'idle'],
         ],
@@ -163,26 +163,26 @@ const TALK: Record<MissionId, Talk> = {
       ],
       mags: [
         [
-          ['mags', 'Thirty years I have been packing crates for a planet. Nobody said they come this big.'],
+          ['mags', 'Thirty years I\'ve been packing crates for a planet. Nobody said they come this big.'],
           ['patch', 'Do you like it?', 'happy'],
           ['mags', 'It wants sweeping.'],
         ],
         [
-          ['mags', 'Black beach, red sun, no bar. This is the worst holiday I have ever had.'],
+          ['mags', 'Black beach, red sun, no bar. This is the worst holiday I\'ve ever had.'],
           ['patch', 'It is the only one you have ever had, Mags.', 'idle'],
-          ['mags', 'Then it is also the best.'],
+          ['mags', 'Then it\'s also the best.'],
         ],
         [
-          ['mags', 'That is not a harp, that is a crane with strings on. I can work a crane.'],
+          ['mags', 'That\'s not a harp, that\'s a crane with strings on. I can work a crane.'],
           ['solaris', 'You only have to stand in the ring, Mags. It wants to know that somebody is there.'],
           ['mags', 'So did my first husband.'],
         ],
         [
-          ['mags', 'Narrow road, low tide, one small passenger. That is a Tuesday. Stay by the bucket, and nobody looks at the water.'],
+          ['mags', 'Narrow road, low tide, one small passenger. That\'s a Tuesday. Stay by the bucket, and nobody looks at the water.'],
           ['patch', 'I looked at the water.', 'hit'],
         ],
         [
-          ['mags', 'When that thing starts playing, every set of claws on this beach comes to complain about the noise. I have lived over a bar. Forks up.'],
+          ['mags', 'When that thing starts playing, every set of claws on this beach comes to complain about the noise. I\'ve lived over a bar. Forks up.'],
         ],
       ],
       oona: [
@@ -212,7 +212,7 @@ const TALK: Record<MissionId, Talk> = {
           ['hunter', 'No. That is because of what I did next.'],
         ],
         [
-          ['hunter', 'The great bones are queens. That one, that one, and the two over there: my mother\'s mother.'],
+          ['hunter', 'The great bones are queens. That one, that one, and the two over there. My mother\'s mother.'],
           ['solaris', 'All of them?'],
           ['hunter', 'Afterwards she was tired.'],
         ],
@@ -243,7 +243,7 @@ const TALK: Record<MissionId, Talk> = {
       ],
       [
         ['solaris', 'That is my song. But it stops in the middle.'],
-        ['hunter', 'It stops where it stops. The rest is not ours. Somebody has put that on, to make it kind.'],
+        ['hunter', 'It stops where it stops. The rest is not ours. Somebody added that, to make it kind.'],
         ['solaris', 'Oh. I think I know her handwriting.'],
       ],
       [
@@ -261,7 +261,7 @@ const TALK: Record<MissionId, Talk> = {
       patch: [
         [
           ['patch', 'It is all made of soft things. That is a curtain. That is a mitten. That is one of Mags\'s socks.', 'hit'],
-          ['mags', 'So that is where they go.'],
+          ['mags', 'So that\'s where they go.'],
         ],
         [
           ['patch', 'Sorry. Excuse me. So sorry. One moment. Sorry.', 'idle'],
@@ -277,20 +277,20 @@ const TALK: Record<MissionId, Talk> = {
         ],
       ],
       mags: [
-        [['mags', 'That is my scarf. That is my other scarf. I have been blaming the laundry for that since year 6.']],
+        [['mags', 'That\'s my scarf. That\'s my other scarf. I\'ve been blaming the laundry for that since year 6.']],
         [
           ['mags', 'Right. We do this quietly.'],
           ['solaris', 'Duchess beeps when she goes backwards, Mags.'],
-          ['mags', 'Then she will not be going backwards.'],
+          ['mags', 'Then she won\'t be going backwards.'],
         ],
         [
-          ['mags', 'So we are plugging in a stereo, in the one place in the world where everybody is asleep. Whose idea was that?'],
+          ['mags', 'So we\'re plugging in a stereo, in the one place in the world where everybody\'s asleep. Whose idea was that?'],
           ['patch', 'Mine!', 'happy'],
           ['mags', 'Of course it was.'],
         ],
         [
-          ['mags', 'One mother, one of hers missing, and strangers in the hall. I would be swinging as well.'],
-          ['mags', 'We hold her still. We do not hurt her more than that. Duchess, you heard me.'],
+          ['mags', 'One mother, one of hers missing, and strangers in the hall. I\'d be swinging as well.'],
+          ['mags', 'We hold her still. We don\'t hurt her more than that. Duchess, you heard me.'],
         ],
       ],
       oona: [
@@ -352,7 +352,7 @@ const DOWN_AWAY: Record<string, RadioLine[]> = {
   ],
   mags_down_away: [
     ['solaris', 'Duchess has stalled. It is a long way to tow her, Mags.'],
-    ['mags', 'Nobody is towing anybody. She was admiring the view.'],
+    ['mags', 'Nobody\'s towing anybody. She was admiring the view.'],
   ],
   oona_down_away: [
     ['patch', 'I have you, Oona. The bucket says you can lean on it.', 'hit'],
@@ -384,7 +384,7 @@ const AUNTIE: Record<string, RadioLine[]> = {
     ['solaris', 'He is on his way back, and he has had a fright. He cannot take that twice, little one.'],
   ],
   mags_auntie_comes: [
-    ['mags', 'Who is this, then? Apron, lamp, face like a wet Monday. I know the sort. The sort ran my school.'],
+    ['mags', 'Who\'s this, then? Apron, lamp, face like a wet Monday. I know the sort. Her sort ran my school.'],
     ['solaris', 'I think she wants the bucket, Mags.'],
     ['mags', 'Auntie can want.'],
   ],
@@ -392,11 +392,11 @@ const AUNTIE: Record<string, RadioLine[]> = {
     ['mags', 'Oi! Auntie! Put the lad down!'],
     ['solaris', 'Shoot her, or shut the nest she is walking to. Then she has nowhere to put him.'],
   ],
-  mags_auntie_back: [['mags', 'Set him down like an egg, she did. I have had dockers with twenty years in who could not do that.']],
+  mags_auntie_back: [['mags', 'Set him down like an egg, she did. I\'ve had dockers with twenty years in who couldn\'t do that.']],
   mags_auntie_home: [
-    ['mags', 'She got him home. Right. That one is on me.'],
+    ['mags', 'She got him home. Right. That one\'s on me.'],
     ['solaris', 'He is walking back. Be nice to him.'],
-    ['mags', 'I am always nice.'],
+    ['mags', 'I\'m always nice.'],
   ],
   oona_auntie_comes: [
     ['oona', 'No teeth, no claws, no interest in us at all. Keep an eye on her. That is the only one here with a plan.'],
@@ -436,9 +436,9 @@ const CALL: Record<string, RadioLine[]> = {
     ['patch', 'Their doors are open, though. That is bad manners. I shall go in.', 'happy'],
   ],
   mags_call: [
-    ['mags', 'That will be the shift whistle.'],
+    ['mags', 'That\'ll be the shift whistle.'],
     ['solaris', 'They are all coming for the bucket at once, Mags. They will not stop to fight you.'],
-    ['mags', 'Then nobody is minding the shop, are they?'],
+    ['mags', 'Then nobody\'s minding the shop, are they?'],
   ],
   oona_call: [
     ['oona', 'Listen to that. Six voices and not one in tune.'],
@@ -446,7 +446,7 @@ const CALL: Record<string, RadioLine[]> = {
     ['oona', 'And every nest open as wide as it goes. Now, that is what I call an inspection hatch.'],
   ],
   hunter_call: [
-    ['hunter', 'I know this song. It means: he is there, run.'],
+    ['hunter', 'I know this song. It means he is there, run.'],
     ['solaris', 'And what does one do about it?'],
     ['hunter', 'One goes where they have come from. While they sing, they do not close.'],
   ],

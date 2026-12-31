@@ -53,10 +53,10 @@ export const MENDS: MendDef[] = [
     shot: { from: [56, 21.4, 3], to: [58.2, 20.6, 5.2], look: [60.4, 15.6, 5.6] },
     later: 'Nine hours later',
     dark: 'Left a bit. Left. The other left.',
-    nudge: [['patch', 'I have counted. There is enough in the box for the crane. The order stands right next to it.', 'happy'], ['solaris', 'Then put her sofa down, little one.']],
+    nudge: [['patch', 'I have counted. There is enough in the box for the crane. The order is right next to it.', 'happy'], ['solaris', 'Then put her sofa down, little one.']],
     said: [
       { line: ['solaris', 'Down, and nothing broken. The lamps are still on in there.'] },
-      { line: ['mags', 'That is my sofa. That is my actual sofa. Nobody look at me for a minute.'], if: 'mags' },
+      { line: ['mags', 'That\'s my sofa. That\'s my actual sofa. Nobody look at me for a minute.'], if: 'mags' },
       { line: ['patch', 'I have put the kettle on. It is what one does.', 'happy'] },
     ],
   },
@@ -89,7 +89,7 @@ export const MENDS: MendDef[] = [
     at: [47.8, 53.8, 167],
     shot: { from: [49.6, 51, 2.8], to: [50.8, 50.2, 4.6], look: [52.6, 43, 8.2] },
     later: 'One pour later',
-    dark: 'Stand back, please. It is going to do what it wanted to do for two hundred years.',
+    dark: 'Stand back, please. It is going to do what it has wanted to do for two hundred years.',
     nudge: [['patch', 'We have enough to finish the pour. The order is down by the casting beds.', 'happy'], ['solaris', 'I have put something in my ears. In so far as I have any.']],
     said: [
       { line: ['solaris', 'The whole ship hummed. I felt it in my keel.'] },

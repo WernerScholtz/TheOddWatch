@@ -28,7 +28,7 @@ export const REEL_LINES: Record<string, RadioLine[]> = {
     ['solaris', 'Yes. That is how I know.'],
   ],
   reel_marks: [
-    ['solaris', 'Now that I know what to look for, I can see the other ones. Ten more. None of them is on any list.'],
+    ['solaris', 'Now that I know what to look for, I can see the other ones. Ten more. None of them are on any list.'],
     ['patch', 'Can you put them on my map?', 'idle'],
     ['solaris', 'I have. In grey. It seemed right.'],
   ],

@@ -519,7 +519,7 @@ export function guestEnding(host: CineHost, sector: SectorDef, out: GuestView, o
           const f = out.face();
           return { pos: f.clone().add(mix(V(9, 3.5, 19), V(38, 9, 48), ease(k))), look: f.clone().add(mix(V(0, 0, 0), V(-6, 0, 0), ease(k))), fov: 40 };
         },
-        caption: line('patch', 'It is asking where we would like to go. Tell it: wherever Crumb is from. And tell it that it is called Biscuit.'),
+        caption: line('patch', 'It is asking where we would like to go. Tell it wherever Crumb is from. And tell it that it is called Biscuit.'),
       },
       {
         dur: 7.5,
@@ -745,7 +745,7 @@ export function defeatScene(host: CineHost, core: THREE.Vector3, blast: () => vo
           const a = 0.6 + k * 0.7;
           return { pos: clearSpot(host.terrain(), mid, mid.clone().add(V(Math.cos(a) * 15, 3.5 + k * 2, Math.sin(a) * 15))), look: mid, fov: 50 };
         },
-        caption: line('solaris', mission ? 'They have him. They are being very careful with him, which makes it worse.' : 'Core containment is gone. Patch... get to a pod.'),
+        caption: line('solaris', mission ? 'They have him. They are being very careful with him, which makes it worse.' : 'Core containment is gone. Patch, get to a pod.'),
       },
     ],
     onEnd,

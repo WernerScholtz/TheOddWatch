@@ -79,7 +79,7 @@ const LINES: Record<string, RadioLine[]> = {
     ['patch', 'Sentries first. Then spikes where they have to walk. Then, if anyone is left, the mop.', 'build'],
   ],
   sector_airlock_w3: [
-    ['solaris', 'Odd. They walked past the food stores, the reactor and two unlocked escape pods.'],
+    ['solaris', 'Odd. They walked straight past the food stores, the reactor and two unlocked escape pods.'],
     ['patch', 'Maybe they are lost. Should I put up a sign?', 'idle'],
   ],
   sector_airlock_w5: [['solaris', 'That is the last of them on this deck, all at once. Hold the core and the bay is yours.']],
@@ -89,10 +89,10 @@ const LINES: Record<string, RadioLine[]> = {
     ['solaris', 'The med-bay. Forty thousand people are asleep behind that glass. There is a shotgun in the crash locker.'],
     ['patch', 'I will use it quietly.', 'build'],
   ],
-  sector_cryo_w2: [['solaris', 'Slowed aliens take more hits from everything. Frost first, sentries behind it.']],
+  sector_cryo_w2: [['solaris', 'Slow them down and everything gets more shots at them. Frost first, sentries behind it.']],
   sector_cryo_w3: [
     ['patch', 'They are not touching the pods. They stop, they listen, they move on.', 'hit'],
-    ['solaris', 'Listen to what, Patch? The only thing playing in there is the lullaby I send the sleepers.'],
+    ['solaris', 'Listen to what, Patch? The only thing playing in there is the lullaby I sing to the sleepers.'],
   ],
   sector_cryo_w5: [['solaris', 'Biggest push yet. If you have been saving scrap, stop saving it.']],
 
@@ -110,7 +110,7 @@ const LINES: Record<string, RadioLine[]> = {
 
   // ----- Hydroponics -----
   sector_hydroponics_intro: [
-    ['solaris', 'Hydroponics. The Mind-Squids float, so nothing on the floor will touch them. Use the ceiling.'],
+    ['solaris', 'Hydroponics. The Mind-Squids float, so floor traps will not touch them. Use the ceiling.'],
     ['patch', 'I watered those palms this morning. Nobody bleeds on the palms.', 'combat'],
   ],
   sector_hydroponics_w3: [
@@ -122,12 +122,12 @@ const LINES: Record<string, RadioLine[]> = {
 
   // ----- Crew Commons -----
   sector_commons_intro: [
-    ['solaris', 'Crew commons. Juggernauts are coming up the promenade. Small arms will only annoy them, so aim for the vents on their backs.'],
+    ['solaris', 'Crew commons. Juggernauts on the promenade. Small arms only annoy them. Aim for the vents on their backs.'],
     ['patch', 'The tram sign still says on time. I intend to keep it honest.', 'combat'],
   ],
   sector_commons_w3: [
     ['patch', 'Solaris, when does the crew wake up?', 'idle'],
-    ['solaris', 'When we arrive. Earth has not answered in eleven years, Patch. We may be all there is to arrive.'],
+    ['solaris', 'When we arrive. Earth has not answered in eleven years, Patch. We may be all that is left.'],
   ],
   sector_commons_w5: [['patch', 'If they scratch the jukebox I am going to be unprofessional.', 'combat']],
 

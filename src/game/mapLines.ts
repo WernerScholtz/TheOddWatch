@@ -30,7 +30,7 @@ export const MAP_LINES: Record<string, RadioLine[]> = {
   map_quarters_w5: [['solaris', 'That is every door in the corridor. Four ways in, and the table in the middle is still laid.']],
   // Window well
   map_horseshoe_w2: [['solaris', 'They can see the core from the first step, and they still have to walk all the way round. You could try the broken catwalk. They will not.']],
-  map_horseshoe_w3: [['solaris', 'A second breach, at the bottom of the bend. Theirs is a much shorter walk, so do not build everything on the far side.']],
+  map_horseshoe_w3: [['solaris', 'A second breach, at the bottom of the bend. That is a much shorter walk, so do not build everything on the far side.']],
   // The burrows
   map_nest_w2: [['solaris', 'A different hole this time. There are five of them, and no front line. Stay near the core and let them come to you.']],
   map_nest_w4: [['patch', 'That is hole number four. I would like to speak to whoever built this floor.', 'combat']],
@@ -43,17 +43,17 @@ export const MAP_LINES: Record<string, RadioLine[]> = {
     ['solaris', 'My heart belongs on the square at the top. It is not at the top, Patch. It is in the tram station.'],
     ['patch', 'I only took it down to mop under it.', 'hit'],
   ],
-  map_hill_w1: [['solaris', 'They are in the north tunnel. Last stop, everybody change. We hold this shore for as long as we can, and I do not think that will be long.']],
+  map_hill_w1: [['solaris', 'They are in the north tunnel. Last stop, everybody change. Hold this shore as long as we can. It will not be long.']],
   map_hill_w2: [
     ['solaris', 'Both tunnels now. If we have to go, the wagon goes over the causeway, and you go with it. What you have built here is paid back.'],
     ['patch', 'Carp missing again. Two since Monday. Suspect heron.', 'idle'],
     ['solaris', 'There are no herons aboard, Patch.'],
   ],
-  map_hill_w3: [['solaris', 'The gate is shut and the causeway is gone, so they come round by the gardens and by the goods yard. The lanterns down here are lit. I had forgotten how many there are.']],
-  map_hill_w4: [['solaris', 'And now over the quay as well. That is three ways into the lower town. If it falls, there is a wheel at the head of the market steps. It opens the sluices.']],
-  map_hill_w5: [['solaris', 'They are walking on the aqueducts. And watch the water, little one. It has come up with the lake, and it does not care whom it hits.']],
+  map_hill_w3: [['solaris', 'The gate is shut and the causeway is gone, so they come by the gardens and the goods yard. The lanterns are lit down here. I had forgotten how many.']],
+  map_hill_w4: [['solaris', 'Now over the quay as well. Three ways into the lower town. If it falls, turn the wheel at the head of the market steps to open the sluices.']],
+  map_hill_w5: [['solaris', 'They are walking on the aqueducts. And watch the water, little one. Something came up with the lake, and it does not care who it hits.']],
   map_hill_w6: [['patch', 'I have a lantern for every evening. The first time round took a hundred and nine years. I am at number thirty-three thousand and twelve.', 'idle'], ['solaris', 'Then you will not mind if we do the rest tonight.']],
-  map_hill_w7: [['solaris', 'I am home. Everything they still have is on its way up, by the grand stair and by the back stair. There is nowhere further up, Patch. This is the top.']],
+  map_hill_w7: [['solaris', 'I am home. Everything they have left is coming up, by the grand stair and the back stair. There is nowhere further up, Patch. This is the top.']],
   map_hill_w8: [['solaris', 'Three matriarchs. This is the last of them, I promise. Use everything.'], ['patch', 'For the sleepers. And for the floors.', 'combat']],
   // The original freight yard
   map_airlock_w2: [['solaris', 'They are cutting through the other dock now, the south one. Sentries run dry quickly, so stay close enough to feed them.']],

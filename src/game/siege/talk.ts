@@ -47,28 +47,28 @@ const SAID: Record<CharacterId, Beats> = {
   mags: {
     hush: [
       [['mags', 'Quiet. In thirty years on a dock, quiet has never once been good news.']],
-      [['mags', 'They have gone for reinforcements. I would have done.']],
-      [['mags', 'Duchess has her ears back. She has not got ears. That is how bad it is.']],
+      [['mags', 'They\'ve gone for reinforcements. I would\'ve done.']],
+      [['mags', 'Duchess has her ears back. She hasn\'t got ears. That\'s how bad it is.']],
     ],
     lost: [
       [
-        ['mags', 'Right, that is more than one forklift can carry. Heart on the wagon, wheels up, everybody walks.'],
+        ['mags', 'Right, that\'s more than one forklift can carry. Heart on the wagon, wheels up, everybody walks.'],
         ['patch', 'She says that to me every spring clean.', 'idle'],
       ],
       [
-        ['mags', 'Give it up. Up the steps with her. I have pushed heavier than that with a hangover.'],
+        ['mags', 'Give it up. Up the steps with her. I\'ve pushed heavier than that with a hangover.'],
         ['patch', 'The sluices are at the top, on the left. The big wheel. It sticks.', 'idle'],
       ],
-      [['mags', 'One more hill. There is always one more hill. Come on, girl, last delivery of the day.']],
+      [['mags', 'One more hill. There\'s always one more hill. Come on, girl, last delivery of the day.']],
     ],
     roll: [['mags', 'Mind your backs! Heart of the ship coming through!']],
     arm: [
       ['mags', 'What in the seven docks is that?'],
       ['patch', 'The heron.', 'idle'],
-      ['mags', 'Patch, love. Hit it while it lies there, and we will have a talk about birds.'],
+      ['mags', 'Patch, love. Hit it while it\'s lying there, and we\'ll have a talk about birds.'],
     ],
     dusk: [
-      ['mags', 'Bugs are done. Big lad is not. Look at that, it is snuffing them out like birthday candles.'],
+      ['mags', 'Bugs are done. Big lad isn\'t. Look at that, it\'s snuffing them out like birthday candles.'],
       ['patch', 'There is a very large lantern on the roof, on the west side. It has a switch. I was never allowed.', 'hit'],
       ['mags', 'You are allowed.'],
     ],
@@ -93,7 +93,7 @@ const SAID: Record<CharacterId, Beats> = {
     roll: [['oona', 'Two and a half metres a second. That is what she does. Do not ask for three.']],
     arm: [
       ['oona', 'Thirty-four metres, one joint, no bones. Who signed for that?'],
-      ['patch', 'It was in a tea cup.', 'hit'],
+      ['patch', 'It was in a teacup.', 'hit'],
       ['oona', 'It needs three seconds to lift it again. Use them.'],
     ],
     dusk: [
@@ -119,10 +119,10 @@ const SAID: Record<CharacterId, Beats> = {
       ],
       [['hunter', 'Up. The nest is always up.']],
     ],
-    roll: [['solaris', 'It walks beside me. It has put one hand on the wagon. Nobody has asked it to.']],
+    roll: [['solaris', 'It walks beside me. It has put one hand on the wagon. Nobody asked it to.']],
     arm: [
       ['hunter', 'I know this one.'],
-      ['solaris', 'Or: it owes this one money. Wait until the arm lies down.'],
+      ['solaris', 'Or it owes this one money. Wait until the arm lies down.'],
     ],
     dusk: [
       ['hunter', 'This is not prey. This is something that cannot sleep because the light is on.'],
@@ -155,7 +155,7 @@ export const FILM_LINES: Record<CharacterId, FilmLines> = {
     bridge: ['patch', 'That is not a heron.', 'hit'],
     flood: [['patch', 'I have kept that water warm for two hundred years.', 'idle'], ['patch', 'Bath time.', 'happy']],
     square: ['patch', 'Good evening, everybody.', 'happy'],
-    head: ['patch', 'You used to fit in a tea cup.', 'hit'],
+    head: ['patch', 'You used to fit in a teacup.', 'hit'],
     bedtime: ['patch', 'Yes. It is past your bedtime as well.', 'idle'],
     names: ['patch', 'One for everybody who walked up here. I have read out every name. Most of them twice.', 'happy'],
     night: ['patch', 'Good night, everybody.', 'happy'],
@@ -163,8 +163,8 @@ export const FILM_LINES: Record<CharacterId, FilmLines> = {
   mags: {
     bridge: ['mags', 'Patch. About your heron.'],
     flood: [['patch', 'I have kept that water warm for two hundred years.', 'idle'], ['mags', 'Then they can have a bath on me.']],
-    square: ['mags', 'Would you look at that. He has kept every single one.'],
-    head: ['mags', 'I have seen smaller shuttles.'],
+    square: ['mags', 'Would you look at that. He\'s kept every single one.'],
+    head: ['mags', 'I\'ve seen smaller shuttles.'],
     bedtime: ['mags', 'Closing time, darling. Drink up.'],
     names: ['patch', 'Yours is the red one, by the steps. It hangs a little crooked. You hung it crooked.', 'happy'],
     night: ['mags', 'Good night, you lovely lot. See you at breakfast.'],
