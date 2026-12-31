@@ -144,4 +144,4 @@
 - Use clean, readable TypeScript with strict typing (`npx tsc --noEmit` should pass).
 - Verify builds with `npm run build`.
 - Test thoroughly in the T3 Code in-app browser (checking console errors, visuals of the dungeon, close-ups of aliens, combat shooting, tower placement/upgrades, and the full upgrade tree).
-- Make sensible, descriptive git commits as each milestone is completed.
+- Commit completed work with sensible, descriptive git commits unless the user specifically says not to commit it.
