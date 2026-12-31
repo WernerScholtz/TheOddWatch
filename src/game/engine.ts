@@ -19,6 +19,7 @@ import type {
   DefenseMark,
   MountKind,
   PatchMood,
+  RadioMessage,
   SectorClearReport,
   MapId,
   SectorId,
@@ -69,6 +70,7 @@ import { SurfaceHits } from '../entities/surfaceHits';
 import type { SurfaceTouch } from '../world/drawnSurfaces';
 import { type CrewNote, type NoteKind, findNote, isFound, markFound, readAboard } from './notes';
 import { CrewNotes } from '../entities/crewNotes';
+import { Radio } from './radio';
 import { type Recording, RECORDINGS, REEL_NOTE } from './recordings';
 import { Reel } from './recordings/reel';
 import { FILMS } from '../graphics/films';
@@ -77,7 +79,7 @@ import { type MendDef, MENDS, MEND_MAP, applyMends, isMended, markMended, mendGa
 import type { NoteSpot } from '../world/noteSpots';
 import { ALL_UPGRADES, UpgradeState } from './upgrades';
 import {
-  RadioQueueController,
+  STORY_BEATS,
   SECTOR_DEBRIEF,
   STARTING_TOWERS,
   getStoryActForWave,
@@ -166,7 +168,8 @@ import { PATCHES, type PatchDef, type PatchId, Sewing, sewnCount } from './patch
 import { Rehearsal, type Act, type Mood } from '../graphics/rehearsal';
 import { Relief } from '../graphics/relief';
 import { ShaderKeep } from '../graphics/shaderKeep';
-import { Director, mendedScene, recordingScene, mendingNight, guestEnding, nurseryEnding, shoreEnding, tourArrival, arrivalScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
+import { Director, mendedScene, recordingScene, mendingNight, guestEnding, nurseryEnding, shoreEnding, tourArrival, arrivalScene, crumbScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
+import { CupboardSet } from '../world/cupboardSet';
 import { ExteriorSet } from '../world/exteriorSet';
 import { bakeNightSky } from '../world/nightSky';
 import { DIFFICULTY_MAP } from './difficulty';
@@ -268,6 +271,9 @@ const MAX_WALL_RELIEF = 1.05;
 const groundsOf = (s: SiegeDef): SectorDef[] => [s.built, ...s.acts.map((a) => a.sector)];
 
 /** Maps with a film that looks at the ship from outside */
+/** Saves remember that it was shown */
+const CRUMB_FILM = 'film:crumb';
+
 const seenFromOutside = (map: SectorDef): boolean => Boolean(map.isFinale || (map.mission && map.id !== 'shore'));
 
 /** The ground a map is built on */
@@ -318,7 +324,11 @@ export class XenocryptEngine {
   private hillRailings: RailSegment[] | null = null;
   private lightPool: DynamicPointLightPool;
   private liquidSplash!: LiquidSplash;
-  private radio = new RadioQueueController();
+  private radio = new Radio({
+    seconds: (line) => (this.sound.voiceSeconds(line) > 0 ? this.sound.voiceSeconds(line) + 0.4 : line.duration),
+    prepare: (lines) => this.sound.prepareVoices(lines),
+    ready: (line) => this.sound.voiceReady(line),
+  });
   public upgrades = new UpgradeState();
   public mods!: ComputedModifiers;
 
@@ -400,7 +410,6 @@ export class XenocryptEngine {
   private turretOverchargeRadius = 22.0;
   private patchMood: PatchMood = 'idle';
   private patchHappyTimer = 0;
-  private lastRadioId: string | null = null;
 
   private mode: GameMode = 'title';
   private soundscapeTimer = 0;
@@ -596,6 +605,8 @@ export class XenocryptEngine {
   private director!: Director;
   private cineHost!: CineHost;
   private exterior: ExteriorSet | null = null;
+  /** Only there while the film in it is still to come */
+  private cupboard: CupboardSet | null = null;
   private renderPass: RenderPass | null = null;
   private cinePower = 1;
   private cineAlarm = false;
@@ -1189,8 +1200,13 @@ export class XenocryptEngine {
         this.patchHappyTimer = m === 'happy' ? 3.5 : 0;
         this.playerRig.setMood?.(m);
       },
-      enqueueRadio: (beatId: string) => this.radio.enqueue(beatId, { replace: true }),
+      enqueueRadio: (beatId: string) => this.radio.force(beatId),
       dismissRadio: () => this.dismissRadio(),
+      /** The film in the broom cupboard, whether it has been seen or not */
+      playCrumbFilm: () => {
+        this.seenIntros.delete(CRUMB_FILM);
+        this.playCrumbFilm(() => this.endCinematic());
+      },
       setCameraDebug: (cx: number, cy: number, cz: number, lx: number, ly: number, lz: number) => {
         this.debugCam = { pos: new THREE.Vector3(cx, cy, cz), look: new THREE.Vector3(lx, ly, lz) };
       },
@@ -1570,6 +1586,7 @@ export class XenocryptEngine {
       endless: this.endless,
       order: this.order ? { id: this.order, towers: this.orderTowers } : undefined,
       seen: Array.from(this.seenIntros),
+      heard: [...this.radio.log],
       endlessBest: Object.fromEntries(this.endlessBest),
       scrap: this.scrap,
       kills: this.kills,
@@ -1771,13 +1788,14 @@ export class XenocryptEngine {
       });
     }
 
-    this.radio.reset();
-    this.lastRadioId = null;
+    this.radio.restore(data.heard ?? []);
     this.savedGameSummary = buildSaveSummary(data);
     this.autoSaveTimer = 0;
 
     this.setMode(data.mode);
     this.hasActiveRun = true;
+    this.fetchTalk();
+    this.quietTalk();
     this.refreshGates();
     // Saves from before breaches were solid may have left Patch inside one
     this.movePlayerOnTerrain(this.playerPos.x, this.playerPos.z);
@@ -2086,13 +2104,56 @@ export class XenocryptEngine {
     if (seenFromOutside(map)) {
       // The end is seen from outside. Built now, while everybody is waiting anyway
       this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
-      if (map.mission) {
+      if (map.mission || this.crumbToCome) {
         this.exterior.guest();
         this.exterior.hideGuest();
       }
       void this.renderer.compileAsync(this.exterior.scene, this.camera);
+      if (this.crumbToCome && (map.isFinale || map.id === 'guest')) void this.renderer.compileAsync(this.openCupboard().scene, this.camera);
     }
     this.builtAs = this.buildKey(map);
+  }
+
+  /** Whether the film in which Patch finds somebody in his mop bucket is still to be shown */
+  private get crumbToCome(): boolean {
+    return !this.seenIntros.has(CRUMB_FILM) && !this.clearedSectors.has('guest');
+  }
+
+  private openCupboard(): CupboardSet {
+    this.cupboard ??= new CupboardSet(this.tex, this.studioEnv?.texture ?? null, {
+      sneeze: () => this.sound.playCrumbSneeze(this.cupboard!.heard),
+      hum: () => this.sound.playCrumbHum(this.cupboard!.heard),
+    });
+    return this.cupboard;
+  }
+
+  /** Who lives in the broom cupboard: after the finale, or before the first landing */
+  private playCrumbFilm(onEnd: () => void): void {
+    if (!this.crumbToCome) return onEnd();
+    this.seenIntros.add(CRUMB_FILM);
+    this.radio.clear();
+    this.director.play(
+      crumbScene(this.cineHost, this.openCupboard().view, this.guestView(), () => {
+        this.exterior?.hideGuest();
+        this.cupboard?.dispose();
+        this.cupboard = null;
+        onEnd();
+      })
+    );
+  }
+
+  /** The living ship under the keel, for whoever makes a film of it */
+  private guestView(): GuestView {
+    this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
+    const set = this.exterior;
+    const biscuit = set.guest();
+    return {
+      hold: (k) => void (biscuit.hold = k),
+      named: (yes) => biscuit.named(yes),
+      drift: (x, y, z) => void biscuit.group.position.copy(set.berth).add(new THREE.Vector3(x, y, z)),
+      berth: set.berth,
+      face: () => biscuit.face(new THREE.Vector3()),
+    };
   }
 
   /** Hands back everything the map held on the graphics card */
@@ -2489,12 +2550,17 @@ export class XenocryptEngine {
     const seenKey = `sector:${mapId}`;
     const firstVisit = switchingSector && !this.seenIntros.has(seenKey);
     this.seenIntros.add(seenKey);
+    if (switchingSector) {
+      this.radio.clear();
+      this.radio.visit();
+    }
     if (!firstVisit) this.briefOnRadio();
     this.showBanner(
       order ? ORDER_MAP[order].title : def.name,
       def.accentColor
     );
-    if (order) this.radio.enqueueOnce(`order_${order}`, { replace: true });
+    this.fetchTalk();
+    if (order) this.radio.say(`order_${order}`, 'story');
     if (firstVisit) this.playArrival();
     this.saveGame();
     this.emitHud();
@@ -3192,7 +3258,7 @@ export class XenocryptEngine {
         this.sound.playPatchChirp('happy');
         if (look.voice === 'click') return;
         this.sewing.reach('company', 1);
-        this.radio.enqueueOnce(`${this.shift.who}_visit`);
+        this.radio.say(`${this.shift.who}_visit`, 'aside');
         const once = `visited:${this.activeSector.mapId}`;
         if (this.seenIntros.has(once)) return;
         this.seenIntros.add(once);
@@ -3200,7 +3266,7 @@ export class XenocryptEngine {
         this.grantAward({ title: 'Good company', detail: 'It could have sat anywhere', color: '#ffd98a', scrap: 30 });
       },
       returned: (look) => {
-        if (this.mode === 'play' && look.voice === 'pigeon') this.radio.enqueueOnce('birds_back');
+        if (this.mode === 'play' && look.voice === 'pigeon') this.radio.say('birds_back', 'aside');
       },
     });
   }
@@ -3241,7 +3307,7 @@ export class XenocryptEngine {
         rig.triggerHappyBounce?.();
       }
       rig.updateAnim(this.elapsed + g.home, dt, 0, false, 0, true, 0);
-      if (near < 4 && this.mode === 'play' && !this.director.active) this.radio.enqueueOnce(`${g.who}_party`);
+      if (near < 4 && this.mode === 'play' && !this.director.active) this.radio.say(`${g.who}_party`);
     }
   }
 
@@ -3284,14 +3350,14 @@ export class XenocryptEngine {
     const text = game === 'goal' ? (own ? 'Own goal' : 'Goal!') : game === 'skittles' ? 'All ten!' : 'All six!';
     this.floatingTexts.push({ worldPos: new THREE.Vector3(at.x, at.y + 1.3, at.z), text, color: own ? '#ff9a7a' : '#ffd98a', life: 0, maxLife: 1.6, crit: true });
     if (own) {
-      this.radio.enqueueOnce('play_own');
+      this.radio.say('play_own', 'aside');
       return;
     }
     this.sewing.reach(game === 'goal' ? 'goal' : game === 'skittles' ? 'strike' : 'shelf', 1);
     this.spawnBurst(at.x, at.y + 0.8, at.z, 26, '#ffe0a0', 7);
     this.sound.playPatchChirp('happy');
     this.playerRig.triggerHappyBounce?.();
-    if (!this.waveActive) this.radio.enqueueOnce(`${this.shift.who}_play_${game}`);
+    if (!this.waveActive) this.radio.say(`${this.shift.who}_play_${game}`, 'aside');
     const once = `played:${this.activeSector.mapId}`;
     if (this.seenIntros.has(once)) return;
     this.seenIntros.add(once);
@@ -3308,7 +3374,7 @@ export class XenocryptEngine {
       const at = from.clone().addScaledVector(dir, t);
       this.sound.playBalloon(at);
       if (power > 0.5 || Math.random() < 0.15) this.spawnDirectionalBurst(at, dir.clone().negate(), 3, '#e8dcc0', 3.2, 0.8, 5, 0.3);
-      if (++this.balloonHits === 3 && !this.waveActive) this.radio.enqueueOnce(`${this.shift.who}_play_balloon`);
+      if (++this.balloonHits === 3 && !this.waveActive) this.radio.say(`${this.shift.who}_play_balloon`, 'aside');
     }
   }
 
@@ -3830,8 +3896,7 @@ export class XenocryptEngine {
     this.lastPrepBeepSec = 0;
     this.spawnQueue = [];
     this.waveClock = 0;
-    this.radio.reset();
-    this.lastRadioId = null;
+    this.radio.restore([]);
     this.resetWeaponUnlocks();
     this.resetTowerUnlocks();
     this.doubleJumpUnlocked = false;
@@ -4294,8 +4359,7 @@ export class XenocryptEngine {
     this.bannerTimer = 0;
     this.gameOver = false;
     this.victory = false;
-    this.radio.reset();
-    this.lastRadioId = null;
+    this.radio.restore([]);
     this.loadSectorWorld(mainMap('airlock').mapId, { savePrevious: false, restoreTowers: false, unlockGear: true });
     this.lockLoadoutForMap();
     this.wave = 1;
@@ -4313,6 +4377,7 @@ export class XenocryptEngine {
     this.seenIntros.clear();
     this.seenIntros.add('sector:airlock');
     this.setMode('play');
+    this.fetchTalk();
     this.playIntro();
     this.saveGame();
     this.emitHud();
@@ -4324,7 +4389,8 @@ export class XenocryptEngine {
     if (!c) return;
     this.sound.unlock();
     this.director.abort();
-    this.restoreFromSave({ ...c, mode: 'play', waveActive: false, aliens: [], spawnQueue: [], wavePrepRemaining: 30, wavePrepDuration: 30, coreHp: Math.max(c.coreHp, this.coreMaxHp * (this.mission ? 1 : 0.6)) });
+    // What was said is said: only the fight begins again
+    this.restoreFromSave({ ...c, heard: [...this.radio.log], mode: 'play', waveActive: false, aliens: [], spawnQueue: [], wavePrepRemaining: 30, wavePrepDuration: 30, coreHp: Math.max(c.coreHp, this.coreMaxHp * (this.mission ? 1 : 0.6)) });
     this.waveCheckpoint = c;
     this.emitHud();
   }
@@ -4385,20 +4451,18 @@ export class XenocryptEngine {
     );
     if (this.siege) {
       if (def.entries.some((e) => e.species === 'matriarch')) this.unlockWeapon('singularity', { silent: true });
-      this.radio.enqueueOnce(`map_${this.activeSector.mapId}_w${this.activeSectorWave}`, { replace: true });
-      if (this.activeSectorWave === 3) this.radio.enqueueOnce(`${this.shift.who}_talk_${this.activeSector.id}`);
+      this.radio.say(`map_${this.activeSector.mapId}_w${this.activeSectorWave}`);
     } else if (this.activeSector.id === 'atrium' && def.number === sectorWaves.length) {
-      this.radio.enqueueOnce('sector_atrium_finale_wave7', { replace: true });
+      this.radio.say('sector_atrium_finale_wave7', 'story');
     } else if (this.mission) {
-      this.radio.enqueueOnce(`${this.shift.who}_${this.activeSector.id}_s${this.activeSectorWave}`, { replace: true });
+      this.radio.say(`${this.shift.who}_${this.activeSector.id}_s${this.activeSectorWave}`, 'story');
     } else {
       if (def.entries.some((e) => e.species === 'matriarch')) {
         this.unlockWeapon('singularity', { silent: true });
-        this.radio.enqueueOnce('boss_spawn', { replace: true });
+        this.radio.say('boss_spawn', 'urgent');
       }
-      this.radio.enqueueOnce(`map_${this.activeSector.mapId}_w${this.activeSectorWave}`);
-      this.radio.enqueueOnce(`sector_${this.activeSector.id}_w${this.activeSectorWave}`);
-      if (this.activeSectorWave === 4) this.radio.enqueueOnce(`${this.shift.who}_talk_${this.activeSector.id}`);
+      this.radio.say(`map_${this.activeSector.mapId}_w${this.activeSectorWave}`);
+      this.radio.say(`sector_${this.activeSector.id}_w${this.activeSectorWave}`, this.activeSectorWave === 3 ? 'story' : 'talk');
     }
     this.saveGame();
     this.emitHud();
@@ -4496,7 +4560,7 @@ export class XenocryptEngine {
         : 'Brood Matriarch',
       '#d65aff'
     );
-    this.radio.enqueueOnce('boss_spawn', { replace: true });
+    this.radio.say('boss_spawn', 'urgent');
     this.sound.playPatchChirp('alert');
     this.emitHud();
   }
@@ -4583,7 +4647,7 @@ export class XenocryptEngine {
             : 'Med-bay open',
           '#66f0ff'
         );
-        this.radio.enqueueOnce('cryo_unlock', { replace: true });
+        this.radio.say('cryo_unlock');
         this.recoilShake = Math.max(this.recoilShake, 0.35);
       } else {
         this.sound.playShutterSlam();
@@ -4608,7 +4672,7 @@ export class XenocryptEngine {
       this.sound.playPatchChirp('curious');
       this.spawnShockwave(tx, ty + 0.35, tz, 8.5, '#ff6b4a', 0.55);
       this.showBanner('Airlock open', '#ff6b4a');
-      this.radio.enqueue('prop_airlock_vent', { replace: true });
+      this.radio.say('prop_airlock_vent', 'aside');
     } else if (prop.kind === 'cargo_drop') {
       const cargo = this.shipProps.getCargoDropState();
       this.cargoDropActive = true;
@@ -4618,7 +4682,7 @@ export class XenocryptEngine {
       this.sound.playCargoSnap();
       this.sound.playPatchChirp('happy');
       this.showBanner('Freight released', '#ffaa3b');
-      this.radio.enqueue('prop_cargo_drop', { replace: true });
+      this.radio.say('prop_cargo_drop', 'aside');
     } else if (prop.kind === 'cryo_valve') {
       this.cryoValveTimer = prop.activeDuration;
       this.cryoValveCenter.set(tx, ty, tz);
@@ -4631,10 +4695,10 @@ export class XenocryptEngine {
         this.playerRig.triggerHappyBounce?.();
         this.patchHappyTimer = 1.6;
         this.showBanner('Coolant burst. Frost cannon unlocked', '#66f0ff');
-        this.radio.enqueueOnce('unlock_cryo_cannon', { replace: true });
+        this.radio.say('unlock_cryo_cannon');
       } else {
         this.showBanner('Coolant burst', '#66f0ff');
-        this.radio.enqueue('prop_cryo_valve', { replace: true });
+        this.radio.say('prop_cryo_valve', 'aside');
       }
     } else if (prop.kind === 'holo_decoy') {
       this.holoDecoyTimer = prop.activeDuration;
@@ -4644,7 +4708,7 @@ export class XenocryptEngine {
       this.sound.playPatchChirp('happy');
       this.spawnShockwave(tx, ty + 0.35, tz, 6.2, '#56e8ff', 0.5);
       this.showBanner('Free coffee', '#56e8ff');
-      this.radio.enqueue('prop_holo_decoy', { replace: true });
+      this.radio.say('prop_holo_decoy', 'aside');
     } else if (prop.kind === 'blast_shutter') {
       this.shutterActiveTimer = prop.activeDuration;
       this.dungeon.setShutterClosed(true);
@@ -4653,7 +4717,7 @@ export class XenocryptEngine {
       this.sound.playPatchChirp('alert');
       this.recoilShake = Math.max(this.recoilShake, 0.4);
       this.showBanner('Gate shut for 14 seconds', '#ff4f5e');
-      this.radio.enqueue('prop_blast_shutter', { replace: true });
+      this.radio.say('prop_blast_shutter', 'aside');
     } else if (prop.kind === 'repair_terminal') {
       this.turretOverchargeTimer = prop.activeDuration;
       this.turretOverchargeCenter.set(tx, ty, tz);
@@ -4671,7 +4735,7 @@ export class XenocryptEngine {
       this.spawnShockwave(tx, ty + 0.35, tz, 11.5, '#ffd166', 0.65);
       this.spawnBurst(tx, ty + 1.3, tz, 18, '#ffd166', 8);
       this.showBanner('Overcharge: repaired, guns 35% faster', '#ffd166');
-      this.radio.enqueue('prop_repair_terminal', { replace: true });
+      this.radio.say('prop_repair_terminal', 'aside');
     }
 
     this.emitHud();
@@ -4964,7 +5028,7 @@ export class XenocryptEngine {
     const place = this.sectorDungeon?.reel;
     if (this.reel || !place) return;
     const reel = (this.reel = new Reel(rec, place, this.scene));
-    this.radio.clear();
+    this.radio.hush();
     this.leftMouseDown = false;
     if (rec.tune) {
       this.reelTune = { kind: rec.tune, x: place.middle.x, y: place.middle.y, z: place.middle.z, level: 0 };
@@ -4992,8 +5056,8 @@ export class XenocryptEngine {
           this.countReading();
           this.dropReel();
           this.endCinematic();
-          this.radio.enqueueOnce(`reel_${rec.map}`);
-          if (first) this.radio.enqueueOnce('reel_marks');
+          this.radio.say(`reel_${rec.map}`, 'urgent');
+          if (first) this.radio.say('reel_marks', 'urgent');
         }
       )
     );
@@ -5013,7 +5077,7 @@ export class XenocryptEngine {
     const { reel } = this;
     // Nobody has seen one yet: somebody has to say that there is such a thing
     if (!reel) {
-      if (this.mode === 'play' && !this.waveActive && !this.director.active && place.camera.distanceToSquared(this.playerPos) < 11 * 11 && RECORDED.every((id) => !isFound(id, REEL_NOTE))) this.radio.enqueueOnce('reel_first');
+      if (this.mode === 'play' && !this.waveActive && !this.director.active && place.camera.distanceToSquared(this.playerPos) < 11 * 11 && RECORDED.every((id) => !isFound(id, REEL_NOTE))) this.radio.say('reel_first');
       return;
     }
     // Nobody comes through the wall while the film runs
@@ -5067,7 +5131,7 @@ export class XenocryptEngine {
   private updateOpenJob(): void {
     const job = this.jobHere();
     // Patch mentions it once per map, when there is money and nobody is coming
-    if (job && !this.waveActive && this.mode === 'play' && !this.director.active && this.jobWaits(job.def) === null) this.radio.enqueueOnce(`mend_${job.def.map}`);
+    if (job && !this.waveActive && this.mode === 'play' && !this.director.active && this.jobWaits(job.def) === null) this.radio.say(`mend_${job.def.map}`);
     if (!this.openJob) return;
     const away = !job || Math.hypot(job.at.x - this.playerPos.x, job.at.z - this.playerPos.z) > NOTE_REACH + 1.8;
     if (away || this.mode !== 'play' || this.tacticalCam || this.playerDownTimer > 0 || this.gameOver || this.victory || this.director.active) this.closeJob();
@@ -5101,7 +5165,7 @@ export class XenocryptEngine {
     this.openJob = false;
     this.scrap -= def.cost;
     this.sound.playBuild();
-    this.radio.clear();
+    this.radio.hush();
     this.leftMouseDown = false;
     const eye = { pos: this.camera.position.clone(), look: this.camera.position.clone().addScaledVector(this.camera.getWorldDirection(new THREE.Vector3()), 12), fov: this.camera.fov };
     const spot = new THREE.Vector3(at.x, at.y + 0.6, at.z);
@@ -5263,7 +5327,7 @@ export class XenocryptEngine {
     }
     this.putOnShift(id);
     this.sound.playUpgrade();
-    this.radio.enqueue(`shift_${id}_${Math.floor(Math.random() * SHIFT_LINES)}`, { replace: true });
+    this.sayAloud(`shift_${id}_${Math.floor(Math.random() * SHIFT_LINES)}`);
     this.saveGame();
     this.emitHud();
   }
@@ -5445,7 +5509,7 @@ export class XenocryptEngine {
       },
       banner: (text, hex) => this.showBanner(text, hex),
       say: (beat) => {
-        this.radio.enqueueOnce(`${this.shift.who}_${beat}`);
+        this.radio.say(`${this.shift.who}_${beat}`, 'urgent');
       },
     };
   }
@@ -7042,7 +7106,11 @@ export class XenocryptEngine {
     this.slowMo = Math.max(0, this.slowMo - dt);
     if (this.sectorHeldTimer > 0 && this.mode === 'play') {
       this.sectorHeldTimer -= dt;
-      if (this.sectorHeldTimer <= 0) this.openStagingMenu();
+      if (this.sectorHeldTimer <= 0) {
+        this.openStagingMenu();
+        const r = this.lastClearReport;
+        if (r) this.sound.say({ speaker: r.debriefSpeaker, text: r.debriefText }, 0.7);
+      }
     }
     this.introCooldown = Math.max(0, this.introCooldown - dt);
     const simScale = this.mode === 'upgrades' ? 0.08 : this.director.active ? this.director.simScale : this.slowMo > 0 ? 0.24 : 1.0;
@@ -7053,13 +7121,7 @@ export class XenocryptEngine {
     if (this.cargoDropActive) {
       this.updateCargoDropImpact();
     }
-    const activeRadio = this.radio.update(dt);
-    if (activeRadio && activeRadio.id !== this.lastRadioId) {
-      this.lastRadioId = activeRadio.id;
-      this.sound.playRadioPing(activeRadio.speaker);
-    } else if (!activeRadio) {
-      this.lastRadioId = null;
-    }
+    this.updateRadio(dt);
     if (this.airlockVentTimer > 0) this.airlockVentTimer = Math.max(0, this.airlockVentTimer - sdt);
     if (this.cryoValveTimer > 0) this.cryoValveTimer = Math.max(0, this.cryoValveTimer - sdt);
     if (this.holoDecoyTimer > 0) this.holoDecoyTimer = Math.max(0, this.holoDecoyTimer - sdt);
@@ -7273,14 +7335,21 @@ export class XenocryptEngine {
     if (this.bloomPass) this.bloomPass.enabled = this.settings.graphics.bloom;
     this.cinePass?.update(this.elapsed, 1 / 60);
     if (this.renderPass) {
-      const outside = (this.director.exterior || this.companyOutside) && this.exterior !== null;
-      if (outside) this.exterior!.update(this.elapsed);
-      this.renderPass.scene = outside ? this.exterior!.scene : this.scene;
-      sectorLight.uSlShadow.value = (outside ? this.exterior!.sun : this.keyDirLight).shadow.map?.depthTexture ?? null;
+      const cupboard = this.director.set === 'cupboard' ? this.cupboard : null;
+      const outside = !cupboard && (this.director.exterior || this.companyOutside) && this.exterior !== null;
+      const set = cupboard ?? (outside ? this.exterior : null);
+      set?.update(this.elapsed);
+      if (cupboard) {
+        // No lamp of the map shines in there
+        sectorLight.uSlPower.value = 0;
+        sectorLight.uSlAlarm.value.setRGB(0, 0, 0);
+      }
+      this.renderPass.scene = set?.scene ?? this.scene;
+      sectorLight.uSlShadow.value = (set?.sun ?? this.keyDirLight).shadow.map?.depthTexture ?? null;
       if (this.airPass) {
         const g = this.settings.graphics;
         // The light grid belongs to the dungeon, and from overhead haze only hides it
-        const inside = !outside && this.mode !== 'lab' && !overhead;
+        const inside = !set && this.mode !== 'lab' && !overhead;
         this.airPass.haze = inside && g.fog ? (moodOf(this.activeSector).haze ?? 0.008) : 0;
         this.airPass.shade = !outside && g.cornerShade ? 1 : 0;
         this.airPass.update(this.elapsed);
@@ -7345,7 +7414,7 @@ export class XenocryptEngine {
       this.soundscapeTimer = 0.25;
       const d = this.director;
       const fighting = this.waveActive && (this.mode === 'play' || this.mode === 'upgrades');
-      if (this.gameOver || d.id === 'defeat') this.sound.setMusic('off');
+      if (this.gameOver || d.id === 'defeat' || d.set === 'cupboard') this.sound.setMusic('off');
       else if (d.exterior || d.id === 'intro' || d.id === 'arrival') this.sound.setMusic('exterior');
       else if (this.mode === 'title') this.sound.setMusic('title');
       else if (fighting) {
@@ -8638,8 +8707,9 @@ export class XenocryptEngine {
           this.mission.prepare(this.activeSectorWave, false);
           this.syncPathfinder();
           this.packCamp();
-          this.radio.enqueueOnce(`${sector.id}_won_${this.activeSectorWave - 1}`, { replace: true });
+          this.radio.say(`${sector.id}_won_${this.activeSectorWave - 1}`, 'story');
         }
+        this.quietTalk();
         if (this.siege) {
           const { acts } = this.activeSector.siege!;
           this.siege.prepare(this.activeSectorWave, false);
@@ -8725,11 +8795,15 @@ export class XenocryptEngine {
           this.victory = true;
           this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
           this.director.play(
-            finaleScene(this.cineHost, () => {
-              this.releaseInputForEndScreen();
-              this.radio.enqueueOnce('victory', { replace: true });
-              this.emitHud();
-            })
+            finaleScene(this.cineHost, () =>
+              this.playCrumbFilm(() => {
+                this.releaseInputForEndScreen();
+                this.radio.clear();
+                this.radio.say('victory', 'story');
+                this.saveGame();
+                this.emitHud();
+              })
+            )
           );
         } else {
           // A breath with the smoke still hanging before the report comes up
@@ -9563,7 +9637,7 @@ export class XenocryptEngine {
     } else if (tw.ammo <= 0) {
       tw.reloadTimer = XenocryptEngine.SENTRY_RELOAD_SECONDS;
       this.sound.playSentryDry(tw.pos);
-      if (this.mode === 'play') this.radio.enqueueOnce('sentry_dry');
+      if (this.mode === 'play') this.radio.say('sentry_dry', 'aside');
     } else if (!target && !this.waveActive && tw.ammo < tw.ammoMax) {
       // Between waves the ship's feed tops every gun up
       tw.ammo = Math.min(tw.ammoMax, tw.ammo + tw.ammoMax * dt * 0.2);
@@ -10987,7 +11061,8 @@ export class XenocryptEngine {
         this.savedGameSummary = null;
         clearSaveGame();
       }
-      this.radio.enqueueOnce('defeat', { replace: true });
+      this.radio.clear();
+      this.radio.say('defeat', 'story');
       this.playDefeat();
       this.sound.musicStinger('defeat');
       this.sound.playPatchChirp('hurt');
@@ -11629,7 +11704,7 @@ export class XenocryptEngine {
     this.comboFeed.push({ id: ++this.comboFeedId, award: { title: p.name, detail: '', color: '#ffd98a', scrap: 0 }, until: this.elapsed + 6.5, patch: p.id });
     if (this.comboFeed.length > 4) this.comboFeed.shift();
     this.sound.playSewing();
-    this.radio.enqueueOnce(sewnCount() === PATCHES.length ? 'last_patch' : 'first_patch');
+    this.radio.say(sewnCount() === PATCHES.length ? 'last_patch' : 'first_patch');
   }
 
   /** Combo and streak bonuses for one kill */
@@ -11788,6 +11863,11 @@ export class XenocryptEngine {
       setPower: (v) => {
         this.cinePower = v;
       },
+      say: (line) => void this.sound.say(line, 0.25),
+      seconds: (line) => this.sound.voiceSeconds(line),
+      prepare: (lines) => this.sound.prepareVoices(lines),
+      remember: (beat) => this.radio.remember(beat),
+      silence: () => this.sound.stopVoice(),
       sting: (name, heavy) => this.sound.playCineSting(name, heavy),
     };
   }
@@ -11887,7 +11967,7 @@ export class XenocryptEngine {
         done: () => {
           this.cineSealed = false;
           this.endCinematic();
-          this.radio.enqueue('sector_airlock_intro', { replace: true });
+          this.radio.say('sector_airlock_intro', 'story');
           this.sound.playPatchChirp('curious');
         },
       })
@@ -11898,8 +11978,93 @@ export class XenocryptEngine {
   /** Solaris explains the room, and whoever is on shift has an opinion */
   private briefOnRadio(): void {
     const { id } = this.activeSector;
-    this.radio.enqueueOnce(this.activeSector.siege ? `map_${this.activeSector.mapId}_intro` : `sector_${id}_intro`, { replace: true });
-    this.radio.enqueueOnce(`${this.shift.who}_in_${id}`);
+    this.radio.say(this.activeSector.siege ? `map_${this.activeSector.mapId}_intro` : `sector_${id}_intro`, 'story');
+    this.radio.say(`${this.shift.who}_in_${id}`);
+  }
+
+  /**
+   * What must not be missed is said between two waves, while nobody is shooting: the story of the sector before its
+   * third wave, a word from whoever is on shift before the fourth. Asking twice does no harm.
+   */
+  private quietTalk(): void {
+    if (this.mission || this.order || this.waveActive || this.mapCompleted) return;
+    const { id, siege, waves } = this.activeSector;
+    const wave = this.activeSectorWave;
+    if (!siege && wave >= 3) this.radio.say(`sector_${id}_w3`, 'story');
+    if (wave >= 4) this.radio.say(`${this.shift.who}_talk_${id}`);
+    if (siege && wave >= waves.length) this.radio.say('sector_atrium_song', 'story');
+  }
+
+  /** Has the voices of this place fetched while nobody needs them yet */
+  private fetchTalk(): void {
+    const { id, mapId } = this.activeSector;
+    const { who } = this.shift;
+    const near = (beat: string): boolean => beat.startsWith(`sector_${id}_`) || beat.startsWith(`map_${mapId}_`) || beat.startsWith(`${id}_won`) || beat.startsWith(`${who}_${id}_`) || beat === `${who}_in_${id}` || beat === `${who}_talk_${id}` || beat === `reel_${mapId}` || (this.activeSector.siege !== undefined && beat.startsWith(`${who}_siege_`));
+    this.sound.prepareVoices(Object.entries(STORY_BEATS).flatMap(([beat, lines]) => (near(beat) ? lines : [])), false);
+  }
+
+  /** Said where there is no radio: on the pages of the deck plan, where it can be read as well */
+  private sayAloud(beat: string): void {
+    const line = STORY_BEATS[beat]?.[0];
+    if (!line) return;
+    this.sound.playRadioPing(line.speaker);
+    this.sound.say(line, 0.22);
+  }
+
+  /** An exchange that is played again on the notes page */
+  private again: { beat: string; lines: RadioMessage[]; next: number; left: number } | null = null;
+
+  /** Plays an exchange once more; null: stops it */
+  public replay(beat: string | null): void {
+    if (this.again) this.sound.stopVoice();
+    const lines = beat ? STORY_BEATS[beat] : undefined;
+    this.again = beat && lines ? { beat, lines, next: 0, left: 0 } : null;
+    if (lines) this.sound.prepareVoices(lines);
+    this.emitHud();
+  }
+
+  private updateReplay(dt: number): void {
+    const { again } = this;
+    if (!again) return;
+    if (this.mode !== 'staging') return this.replay(null);
+    again.left -= dt;
+    if (again.left > 0) return;
+    const line = again.lines[again.next++];
+    if (!line) return this.replay(null);
+    if (again.next === 1) this.sound.playRadioPing(line.speaker);
+    again.left = this.sound.voiceSeconds(line) + 0.3;
+    this.sound.say(line, again.next === 1 ? 0.2 : 0);
+  }
+
+  private readonly onAir = { line: null as RadioMessage | null, held: false };
+
+  /** One voice at a time: the film if there is one, the radio if there is not, and nobody in the menus */
+  private updateRadio(dt: number): void {
+    this.updateReplay(dt);
+    const { onAir, radio, sound } = this;
+    const film = this.director.active && !this.director.overRadio;
+    const held = film || (this.mode !== 'play' && this.mode !== 'upgrades');
+    if (held) {
+      if (!onAir.held && onAir.line) {
+        // A film has something to say itself by now
+        if (!film) sound.stopVoice();
+        radio.rewind();
+      }
+      onAir.held = true;
+      onAir.line = null;
+      return;
+    }
+    onAir.held = false;
+    const line = radio.update(dt);
+    if (line === onAir.line) return;
+    onAir.line = line;
+    if (!line) {
+      sound.stopVoice();
+      return;
+    }
+    const heard = sound.voiceSeconds(line) > 0;
+    if (radio.opening || !heard) sound.playRadioPing(line.speaker);
+    if (heard) sound.say(line, radio.opening ? 0.2 : 0);
   }
 
   /** How a landing ends. The report comes up when it is over */
@@ -11917,18 +12082,9 @@ export class XenocryptEngine {
       this.director.play(shoreEnding(this.cineHost, sector, over));
       return;
     }
-    this.exterior ??= new ExteriorSet(this.studioEnv?.texture ?? null);
-    const set = this.exterior;
-    const biscuit = set.guest();
-    const view: GuestView = {
-      hold: (k) => void (biscuit.hold = k),
-      named: (yes) => biscuit.named(yes),
-      drift: (x, y, z) => void biscuit.group.position.copy(set.berth).add(new THREE.Vector3(x, y, z)),
-      berth: set.berth,
-      face: () => biscuit.face(new THREE.Vector3()),
-    };
+    const view = this.guestView();
     const done = (): void => {
-      set.hideGuest();
+      this.exterior?.hideGuest();
       over();
     };
     if (sector.id === 'guest') this.director.play(guestEnding(this.cineHost, sector, view, done));
@@ -11948,7 +12104,9 @@ export class XenocryptEngine {
       this.briefOnRadio();
     };
     const tour = sector.mission?.arrival ?? sector.siege?.arrival;
-    if (tour) this.director.play(tourArrival(this.cineHost, sector, tour, MISSIONS.length, home, settle));
+    const land = (): void => this.director.play(tourArrival(this.cineHost, sector, tour!, MISSIONS.length, home, settle));
+    if (tour && sector.id === 'guest') this.playCrumbFilm(land);
+    else if (tour) land();
     else {
       const { route, breach, into } = this.traceSwarmRoute();
       this.director.play(arrivalScene(this.cineHost, sector, route, breach, into, home, settle));
@@ -12034,7 +12192,7 @@ export class XenocryptEngine {
     this.sound.playPlayerDown();
     if (!this.playerUnder) this.spawnBurst(this.playerPos.x, this.playerPos.y + 1, this.playerPos.z, 26, '#9fe8ff', 9);
     if (!this.playerUnder) this.spawnPuff(this.playerPos.clone().setY(this.playerPos.y + 1), this.yAxis, 5, '#2a2f33', 0.6, 2, 1.6, 1.4, 0.6, 1.6);
-    this.radio.enqueue(`${this.shift.who}_down${this.mission ? '_away' : ''}`);
+    this.radio.say(`${this.shift.who}_down${this.mission ? '_away' : ''}`, 'urgent');
     this.emitHud();
   }
 
@@ -13898,6 +14056,8 @@ export class XenocryptEngine {
       playerZone: this.getCurrentPlayerZone(),
       character: this.shift.who,
       joined: CHARACTERS.filter((c) => this.hasJoined(c.id)).map((c) => c.id),
+      heard: this.radio.log,
+      replaying: this.again?.beat ?? null,
       ability: this.shift.abilityState,
       dash: this.shift.dashState,
       drawn: this.shift.draw,
@@ -13974,7 +14134,7 @@ export class XenocryptEngine {
       storyTitle: storyActInfo.title,
       unlockedWings: Array.from(this.unlockedWings),
       cryoWingUnlocked: this.cryoWingUnlocked,
-      activeRadio: this.radio.getCurrent(),
+      activeRadio: this.radio.current,
       guide: this.mode === 'play' && !this.mission ? this.guide.view(this.settings.keyboard, this.shift.def.ability.name, this.activeSectorWave) : null,
       guideOn: this.guide.on,
       patchMood: this.patchMood,

@@ -8,7 +8,7 @@ import { ICONS, onIconsReady } from '../graphics/iconStudio';
 import { crewMarkup } from './crewView';
 import { deckPlanMarkup, difficultyName, titleMarkup, type TitlePage } from './deckPlan';
 import { fitNote } from './noteSheet';
-import { noteByKey, notesSignature, notesTabLabel, notesTabMarkup } from './notesTab';
+import { isRadioKey, noteByKey, notesSignature, notesTabLabel, notesTabMarkup } from './notesTab';
 import { type Known, mountPatches, patchCard, quiltMarkup, quiltSignature, quiltTabLabel } from './quiltPage';
 import type { PatchId } from '../game/patchwork';
 import { type OrderId, isOrder } from '../game/orders';
@@ -140,7 +140,7 @@ export class HudRenderer {
 
     this.root.appendChild(this.contentEl);
     this.cinema = new CinemaHud(() => this.engine.skipCinematic());
-    this.root.appendChild(this.cinema.el);
+    this.root.append(this.cinema.el, this.cinema.radioEl);
     this.root.appendChild(this.fpsWrap);
 
     window.addEventListener('keydown', this.handleGlobalKeyDown, true);
@@ -244,7 +244,7 @@ export class HudRenderer {
   public render(snap: HudSnapshot): void {
     this.currentSnap = snap;
     this.updateFpsDisplay(snap.fps);
-    this.cinema.update(snap.cinematic);
+    this.cinema.update(snap.cinematic, !snap.paused && (snap.cinematic || snap.mode === 'upgrades' || snap.victory || snap.gameOver) ? (snap.activeRadio ?? null) : null, snap.mode === 'upgrades');
     this.contentEl.classList.toggle('cinematic', snap.cinematic !== null);
 
     // Keep FPS toggle in sync with settings
@@ -382,6 +382,8 @@ export class HudRenderer {
         snap.preferredLoadout.join(','),
         snap.lockedLoadout.join(','),
         notesSignature(),
+        snap.heard.length,
+        snap.replaying,
         quiltSignature(),
         selectedId,
         this.settingsTab,
@@ -555,7 +557,7 @@ export class HudRenderer {
     } else if (tabId === 'crew') {
       tabContentHtml = crewMarkup(snap, this.crewPick ?? snap.character, this.engine.upgrades);
     } else if (tabId === 'notes') {
-      tabContentHtml = notesTabMarkup(this.noteOpen);
+      tabContentHtml = notesTabMarkup(this.noteOpen, snap.heard, snap.replaying);
     } else if (tabId === 'quilt') {
       tabContentHtml = quiltMarkup(this.patchPick, this.known(snap));
     } else {
@@ -592,6 +594,7 @@ export class HudRenderer {
           '.dp-brief',
           '.cw-card',
           '.ns-list',
+          '.hr-list',
           '.st-body',
         ];
         const savedScroll = scrollSelectors.map((sel) => mainEl.querySelector<HTMLElement>(sel)?.scrollTop ?? 0);
@@ -668,12 +671,20 @@ export class HudRenderer {
 
     this.contentEl.querySelectorAll<HTMLElement>('[data-note]').forEach((el) => {
       el.onclick = () => {
+        const radio = isRadioKey(el.dataset.note);
         const note = noteByKey(el.dataset.note ?? null);
-        if (!note) return;
-        this.engine.playNoteSound(note.kind);
+        if (!note && !radio) return;
+        this.engine.replay(null);
+        this.engine.playNoteSound(note?.kind ?? 'datapad');
         this.noteOpen = el.dataset.note ?? null;
         this.forceRerender();
         this.contentEl.querySelector<HTMLElement>(`[data-note="${this.noteOpen}"]`)?.focus({ preventScroll: true });
+      };
+    });
+    this.contentEl.querySelectorAll<HTMLElement>('[data-say]').forEach((el) => {
+      el.onclick = () => {
+        const beat = el.dataset.say!;
+        this.engine.replay(this.currentSnap?.replaying === beat ? null : beat);
       };
     });
     this.contentEl.querySelectorAll<HTMLElement>('[data-orders], [data-order]').forEach((el) => {
@@ -850,6 +861,9 @@ export class HudRenderer {
         } else if (key === 'gameplayVolume') {
           if (readout) readout.textContent = `${Math.round(raw)}%`;
           this.engine.updateSettings({ sound: { gameplayVolume: raw / 100 } });
+        } else if (key === 'voiceVolume') {
+          if (readout) readout.textContent = `${Math.round(raw)}%`;
+          this.engine.updateSettings({ sound: { voiceVolume: raw / 100 } });
         } else if (key === 'mouseSensitivity') {
           const val = raw / 100;
           if (readout) readout.textContent = `${val.toFixed(2)}×`;

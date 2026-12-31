@@ -18,7 +18,7 @@ const TALKS: Record<Newcomer, Record<ShipSectorId, [arrival: RadioLine[], talk: 
     airlock: [
       [['mags', 'That\'s my dock. Whoever left those doors open is going to sweep it, and then get swept.']],
       [
-        ['mags', 'Patch. There\'s a table laid down here. Cups, plates, the lot. It\'s clean.'],
+        ['mags', 'Patch. There\'s a table laid in crew quarters. Cups, plates, the lot. It\'s clean.'],
         ['patch', 'I lay it every spring. In case you came back early.', 'happy'],
         ['mags', 'Two hundred springs. Duchess, did you know about this? She knew about this.'],
       ],

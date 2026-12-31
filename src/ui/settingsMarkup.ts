@@ -42,6 +42,7 @@ function sound(snap: HudSnapshot): string {
   const s = snap.settings.sound;
   return (
     row('Overall volume', 'Everything at once.', slider('masterVolume', 0, 100, 1, s.masterVolume * 100, pct(s.masterVolume))) +
+    row('Voices', 'What is said on the radio and in the films. It is always written on the screen as well.', slider('voiceVolume', 0, 100, 1, s.voiceVolume * 100, pct(s.voiceVolume))) +
     row('Music', 'The score follows the fight, so it is quiet between waves.', slider('musicVolume', 0, 100, 1, s.musicVolume * 100, pct(s.musicVolume))) +
     row('Guns, aliens and ship', 'Combat, traps, footsteps and the hull creaking.', slider('gameplayVolume', 0, 100, 1, s.gameplayVolume * 100, pct(s.gameplayVolume))) +
     row('Mute', 'Your levels are kept.', `<button type="button" class="mbtn" data-act="sound-test">Play a test sound</button>${toggle('data-act="toggle-mute"', Boolean(snap.muted), 'Mute')}`)

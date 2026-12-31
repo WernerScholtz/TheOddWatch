@@ -29,6 +29,7 @@ export interface SoundSettings {
   masterVolume: number; // 0..1
   musicVolume: number; // 0..1
   gameplayVolume: number; // 0..1 (environment & gameplay SFX)
+  voiceVolume: number; // 0..1
 }
 
 export interface MouseSettings {
@@ -203,6 +204,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     masterVolume: 0.75,
     musicVolume: 0.6,
     gameplayVolume: 0.85,
+    voiceVolume: 0.9,
   },
   mouse: {
     sensitivity: 1.0,
@@ -276,6 +278,9 @@ export function loadSettings(): GameSettings {
       }
       if (typeof parsed.sound.gameplayVolume === 'number') {
         base.sound.gameplayVolume = clamp(parsed.sound.gameplayVolume, 0, 1);
+      }
+      if (typeof parsed.sound.voiceVolume === 'number') {
+        base.sound.voiceVolume = clamp(parsed.sound.voiceVolume, 0, 1);
       }
     }
 

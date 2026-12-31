@@ -496,6 +496,10 @@ export interface HudSnapshot {
   /** Who is on shift, and who could be */
   character: CharacterId;
   joined: CharacterId[];
+  /** Beats of the radio and the films, in the order in which they were first heard */
+  heard: readonly string[];
+  /** The one that is played again on the notes page */
+  replaying: string | null;
   /** Uses left, how many fit, how far the next one is (0 to 1), and how many of them are running about */
   ability: { charges: number; max: number; progress: number; running: number };
   dash: { charges: number; max: number; progress: number };

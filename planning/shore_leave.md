@@ -6,7 +6,7 @@ Status and what is left to do are at the bottom.
 
 ## The story
 
-After the atrium the ark is quiet. Then Patch's broom cupboard sneezes.
+After the atrium the ark is quiet. Then Patch's broom cupboard sneezes. (The player sees this: `crumbScene`, right after the finale.)
 
 The egg in the vault hatched before anybody got there. What came out walked upstairs, found the warmest thing on the ship and has been living in his mop bucket since. Patch told Solaris it was a cat. He calls it **Crumb**. Crumb hums along when Solaris sings, and every queen within a light year can hear it. As long as it is on board they will keep coming, and it is not a stowaway anyway. It is a child somebody stole.
 

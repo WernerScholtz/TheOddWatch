@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { AlienSpeciesId, AlienStrain, CineCaption, CineState, RadioSpeaker } from '../types';
 import type { SectorTerrain } from '../world/terrain';
 import { ALIEN_SPECIES } from './data';
+import { FILM_TALK } from './filmTalk';
 import { placeName } from './maps';
 import type { MendDef } from './mending';
 import { nameOf } from './recordings';
@@ -10,11 +11,12 @@ import { SECTORS, sectorGridToWorld, type SectorDef } from './sectors';
 import type { RadioLine } from './characters/lines';
 import { STRAINS } from './strains';
 import type { ArrivalShot } from './missions/types';
+import type { Spoken } from '../audio/voice';
 
 export interface Shot {
   dur: number;
   /** Which world the camera is in */
-  set?: 'sector' | 'exterior';
+  set?: 'sector' | 'exterior' | 'cupboard';
   /** Places the camera; `k` runs 0..1 over the shot, `t` is seconds */
   cam: (k: number, t: number) => { pos: THREE.Vector3; look: THREE.Vector3; fov?: number };
   caption?: Omit<CineCaption, 'id'>;
@@ -32,6 +34,10 @@ export interface Cutscene {
   /** Speed of the world while it plays */
   simScale: number;
   skippable: boolean;
+  /** The beat with everything that is said in it, for reading again */
+  talk?: string;
+  /** Nobody talks in it, so whoever is on the radio goes on talking */
+  overRadio?: boolean;
   onEnd?: () => void;
 }
 
@@ -46,6 +52,16 @@ export interface CineHost {
   setGlitch(v: number): void;
   /** Work light multiplier: 0 = blackout */
   setPower(v: number): void;
+  /** Somebody in the film says this, now */
+  say(line: Spoken): void;
+  /** How long that takes; 0 if it is only written */
+  seconds(line: Spoken): number;
+  /** What will be said in the film that begins */
+  prepare(lines: Spoken[]): void;
+  /** Can be read again from now on */
+  remember(beat: string): void;
+  /** Nobody talks any more: a film begins, or was left before it was over */
+  silence(): void;
   sting(name: 'boom' | 'riser' | 'ping' | 'power' | 'roar' | 'title' | 'glitch' | 'rumble', heavy?: boolean): void;
 }
 
@@ -53,12 +69,19 @@ const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(
 const ease = (k: number): number => k * k * (3 - 2 * k);
 const mix = (a: THREE.Vector3, b: THREE.Vector3, k: number): THREE.Vector3 => a.clone().lerp(b, k);
 
+/** After the last word, before the picture changes */
+const SAID = 0.75;
+
+const spokenIn = ({ caption }: Shot): Spoken | null => (caption?.kind === 'line' && caption.speaker && caption.lines?.[0] ? { speaker: caption.speaker, text: caption.lines[0] } : null);
+
 /** Plays one cutscene at a time: camera, fades and captions */
 export class Director {
   private scene: Cutscene | null = null;
   private index = 0;
   private time = 0;
   private serial = 0;
+  /** Seconds of the shot that runs: nobody is cut off in the middle of a sentence */
+  private dur = 0;
 
   constructor(private readonly host: CineHost) {}
 
@@ -74,8 +97,17 @@ export class Director {
     return this.scene?.shots[this.index]?.sim ?? this.scene?.simScale ?? 1;
   }
 
+  /** Which world the camera is in */
+  public get set(): NonNullable<Shot['set']> {
+    return this.scene?.shots[this.index]?.set ?? 'sector';
+  }
+
   public get exterior(): boolean {
-    return this.scene?.shots[this.index]?.set === 'exterior';
+    return this.set === 'exterior';
+  }
+
+  public get overRadio(): boolean {
+    return this.scene?.overRadio ?? false;
   }
 
   public play(scene: Cutscene): void {
@@ -84,7 +116,12 @@ export class Director {
     this.index = 0;
     this.time = 0;
     this.serial++;
-    scene.shots[0].enter?.();
+    if (scene.talk) this.host.remember(scene.talk);
+    if (!scene.overRadio) {
+      this.host.silence();
+      this.host.prepare(scene.shots.flatMap((s) => spokenIn(s) ?? []));
+    }
+    this.begin();
   }
 
   public skip(): boolean {
@@ -95,8 +132,20 @@ export class Director {
 
   /** Drops the scene without running its ending, for leaving to the menu */
   public abort(): void {
+    if (this.scene && !this.scene.overRadio) this.host.silence();
     this.scene = null;
     this.reset();
+  }
+
+  private begin(): void {
+    const shots = this.scene!.shots;
+    const shot = shots[this.index];
+    const line = spokenIn(shot);
+    // The same words under the next shot are the same sentence
+    const again = line !== null && this.index > 0 && spokenIn(shots[this.index - 1])?.text === line.text;
+    this.dur = line && !again ? Math.max(shot.dur, this.host.seconds(line) + SAID) : shot.dur;
+    shot.enter?.();
+    if (line && !again) this.host.say(line);
   }
 
   private reset(): void {
@@ -107,6 +156,7 @@ export class Director {
 
   private finish(): void {
     const s = this.scene;
+    if (s && !s.overRadio) this.host.silence();
     this.scene = null;
     this.reset();
     s?.onEnd?.();
@@ -116,8 +166,8 @@ export class Director {
     if (!this.scene) return;
     this.time += dt;
     let shot = this.scene.shots[this.index];
-    while (this.time >= shot.dur) {
-      this.time -= shot.dur;
+    while (this.time >= this.dur) {
+      this.time -= this.dur;
       this.index++;
       if (this.index >= this.scene.shots.length) {
         this.finish();
@@ -125,10 +175,10 @@ export class Director {
       }
       shot = this.scene.shots[this.index];
       this.host.setGlitch(0);
-      shot.enter?.();
+      this.begin();
     }
     const t = this.time;
-    const k = t / shot.dur;
+    const k = t / this.dur;
     shot.tick?.(k, t, dt);
     if (!this.scene) return;
     const c = shot.cam(k, t);
@@ -142,7 +192,7 @@ export class Director {
       camera.updateProjectionMatrix();
     }
     const fi = shot.fadeIn ? 1 - Math.min(1, t / shot.fadeIn) : 0;
-    const fo = shot.fadeOut ? Math.max(0, 1 - (shot.dur - t) / shot.fadeOut) : 0;
+    const fo = shot.fadeOut ? Math.max(0, 1 - (this.dur - t) / shot.fadeOut) : 0;
     this.host.setFade(Math.max(fi, fo));
   }
 
@@ -164,6 +214,8 @@ export class Director {
 function line(speaker: RadioSpeaker, text: string): Omit<CineCaption, 'id'> {
   return { kind: 'line', speaker, lines: [text] };
 }
+
+const says = ([speaker, text]: RadioLine): Omit<CineCaption, 'id'> => line(speaker, text);
 
 /** Pulls a camera spot back toward its subject until nothing blocks the view */
 function clearSpot(terrain: SectorTerrain, subject: THREE.Vector3, want: THREE.Vector3): THREE.Vector3 {
@@ -204,6 +256,7 @@ export function introScene(host: CineHost, s: IntroStage): Cutscene {
   let more = 0;
   return {
     id: 'intro',
+    talk: 'film_intro',
     simScale: 1,
     skippable: true,
     shots: [
@@ -240,7 +293,7 @@ export function introScene(host: CineHost, s: IntroStage): Cutscene {
           const to = clearSpot(host.terrain(), breachEye, breachEye.clone().addScaledVector(s.into, 8.5));
           return { pos: mix(from, to, ease(k)), look: breachEye, fov: 44 };
         },
-        caption: line('solaris', 'Patch? Wake up, little one. Something just came through the hull.'),
+        caption: says(FILM_TALK.intro[0]),
       },
       {
         dur: 4.6,
@@ -252,7 +305,7 @@ export function introScene(host: CineHost, s: IntroStage): Cutscene {
           const pos = clearSpot(host.terrain(), head, head.clone().addScaledVector(f, 2.5 - k * 0.5).addScaledVector(r, 1.0 - k * 1.5).add(V(0, -0.25 + k * 0.15, 0)));
           return { pos, look: head.clone().add(V(0, -0.12, 0)), fov: 40 };
         },
-        caption: line('patch', 'Is it the toilets again?'),
+        caption: says(FILM_TALK.intro[1]),
       },
       {
         dur: 3.9,
@@ -277,7 +330,7 @@ export function introScene(host: CineHost, s: IntroStage): Cutscene {
           const want = s.breach.clone().addScaledVector(s.into, 13.5 - k * 1.2).add(V(0, 0.75, 0));
           return { pos: clearSpot(host.terrain(), breachEye, want), look: breachEye.clone().add(V(0, -1.1 + k * 0.3, 0)), fov: 52 };
         },
-        caption: line('solaris', 'It is not the toilets.'),
+        caption: says(FILM_TALK.intro[2]),
       },
     ],
     onEnd: () => {
@@ -477,6 +530,7 @@ export function guestEnding(host: CineHost, sector: SectorDef, out: GuestView, o
   const heart = at(15.6, 43, 9.4);
   return {
     id: 'mission_end',
+    talk: 'film_guest',
     simScale: 0.6,
     skippable: true,
     shots: [
@@ -486,7 +540,7 @@ export function guestEnding(host: CineHost, sector: SectorDef, out: GuestView, o
         fadeOut: 0.8,
         enter: () => host.sting('rumble'),
         cam: (k) => ({ pos: mix(at(23.4, 47.4, 3.2), at(21.2, 46, 6), ease(k)), look: heart, fov: 46 }),
-        caption: line('solaris', 'There. One, and two, and a rest. Listen to that. It had forgotten how it goes.'),
+        caption: says(FILM_TALK.guest[0]),
       },
       {
         dur: 9,
@@ -504,7 +558,7 @@ export function guestEnding(host: CineHost, sector: SectorDef, out: GuestView, o
           out.drift(10 * go * go, -16 * go * go, 34 * go * go);
         },
         cam: (k) => ({ pos: mix(V(b.x + 150, b.y - 26, 176), V(b.x + 176, b.y + 6, 150), ease(k)), look: V(b.x + 6, b.y + 26, 0), fov: 44 }),
-        caption: line('solaris', 'It has let go of me. Very carefully, one arm at a time. It says it is sorry about the hull.'),
+        caption: says(FILM_TALK.guest[1]),
       },
       {
         dur: 8,
@@ -519,7 +573,7 @@ export function guestEnding(host: CineHost, sector: SectorDef, out: GuestView, o
           const f = out.face();
           return { pos: f.clone().add(mix(V(9, 3.5, 19), V(38, 9, 48), ease(k))), look: f.clone().add(mix(V(0, 0, 0), V(-6, 0, 0), ease(k))), fov: 40 };
         },
-        caption: line('patch', 'It is asking where we would like to go. Tell it wherever Crumb is from. And tell it that it is called Biscuit.'),
+        caption: says(FILM_TALK.guest[2]),
       },
       {
         dur: 7.5,
@@ -527,7 +581,7 @@ export function guestEnding(host: CineHost, sector: SectorDef, out: GuestView, o
         fadeOut: 1.4,
         tick: (k) => out.drift(40 + 90 * ease(k), -24 - 6 * k, 58 + 26 * k),
         cam: (k) => ({ pos: mix(V(b.x + 300, b.y + 10, 210), V(b.x + 330, b.y + 26, 236), k), look: V(b.x + 40, b.y + 24, 30), fov: 42 }),
-        caption: line('solaris', 'It likes the name. It would also like to know what a biscuit is.'),
+        caption: says(FILM_TALK.guest[3]),
       },
     ],
     onEnd,
@@ -543,6 +597,7 @@ export function shoreEnding(host: CineHost, sector: SectorDef, onEnd: () => void
   };
   return {
     id: 'mission_end',
+    talk: 'film_shore',
     simScale: 0.6,
     skippable: true,
     shots: [
@@ -551,19 +606,19 @@ export function shoreEnding(host: CineHost, sector: SectorDef, onEnd: () => void
         fadeIn: 0.8,
         enter: () => host.sting('title'),
         cam: (k) => ({ pos: mix(at(75.4, 19.6, 1.4), at(77, 18.8, 5), ease(k)), look: at(78, 10.4, 12), fov: 52 }),
-        caption: line('solaris', 'So that is how it goes. I have only ever had the words.'),
+        caption: says(FILM_TALK.shore[0]),
       },
       {
         dur: 7.5,
         cam: (k) => ({ pos: mix(at(66, 31, 13), at(62, 34, 17), ease(k)), look: at(78, 14, 8), fov: 48 }),
-        caption: line('hunter', 'It has called. A queen will come, and there is nobody left to hold the spears. Good.'),
+        caption: says(FILM_TALK.shore[1]),
       },
       {
         dur: 8,
         fadeOut: 1.2,
         enter: () => host.sting('rumble'),
         cam: (k) => ({ pos: mix(at(80.4, 15.4, 1.2), at(79.4, 13.6, 2), k), look: at(77.4, 8.4, 5), fov: 44 }),
-        caption: line('solaris', 'Something is singing back, from under the cliff. Very quietly. Patch, I think that is somebody\'s mother.'),
+        caption: says(FILM_TALK.shore[2]),
       },
     ],
     onEnd,
@@ -580,6 +635,7 @@ export function nurseryEnding(host: CineHost, sector: SectorDef, crumb: () => TH
   const [mc, mr] = sector.mission!.stages[2].marks![0].at;
   return {
     id: 'mission_end',
+    talk: 'film_nursery',
     simScale: 0.7,
     skippable: true,
     shots: [
@@ -587,7 +643,7 @@ export function nurseryEnding(host: CineHost, sector: SectorDef, crumb: () => TH
         dur: 7.5,
         fadeIn: 0.9,
         cam: (k) => ({ pos: mix(at(mc - 6.6, mr + 2.4, 2), at(mc - 5.4, mr + 1.8, 3), ease(k)), look: at(mc, mr, 7.2), fov: 48 }),
-        caption: line('solaris', 'Hush now. Nobody is taking anybody. Somebody has brought him home.'),
+        caption: says(FILM_TALK.nursery[0]),
       },
       {
         dur: 7,
@@ -596,13 +652,13 @@ export function nurseryEnding(host: CineHost, sector: SectorDef, crumb: () => TH
           const away = at(mc, mr, 0).sub(c).setY(0).normalize();
           return { pos: c.clone().addScaledVector(away, mix(V(5, 0, 0), V(3.4, 0, 0), ease(k)).x).add(V(0.9, 2, 0.9)), look: c.clone().add(V(0, 1.3, 0)), fov: 42 };
         },
-        caption: line('patch', 'This is your stop, Crumb. I have packed you a sponge. You may keep the bucket until Tuesday.'),
+        caption: says(FILM_TALK.nursery[1]),
       },
       {
         dur: 7.5,
         fadeOut: 1,
         cam: (k) => ({ pos: mix(at(mc - 4.5, mr + 1.75, 3.3), at(mc - 3.85, mr + 1.3, 2.5), ease(k)), look: at(mc - 2.45, mr + 0.3, 1.55), fov: 42 }),
-        caption: line('hunter', 'Nine hundred years. I came to do something else. Tell nobody.'),
+        caption: says(FILM_TALK.nursery[2]),
       },
       {
         dur: 8.5,
@@ -615,7 +671,7 @@ export function nurseryEnding(host: CineHost, sector: SectorDef, crumb: () => TH
         },
         tick: (k) => out.drift(30 + 26 * k, -20, 52),
         cam: (k) => ({ pos: mix(V(b.x + 270, b.y + 40, 230), V(b.x + 316, b.y + 60, 190), ease(k)), look: V(b.x + 30, b.y + 22, 14), fov: 44 }),
-        caption: line('solaris', 'It is quiet out here. Nothing knocks. Biscuit says it would like to walk us the rest of the way.'),
+        caption: says(FILM_TALK.nursery[3]),
       },
       {
         dur: 8,
@@ -623,7 +679,7 @@ export function nurseryEnding(host: CineHost, sector: SectorDef, crumb: () => TH
         fadeOut: 1.8,
         tick: (k) => out.drift(56 + 30 * k, -20 + 4 * k, 52),
         cam: (k) => ({ pos: mix(V(b.x - 330, b.y + 90, 260), V(b.x - 400, b.y + 110, 300), k), look: V(b.x + 60, b.y + 40, 0), fov: 40 }),
-        caption: line('patch', 'I have put the bucket back in the cupboard. I may leave the door open. In case.'),
+        caption: says(FILM_TALK.nursery[4]),
       },
     ],
     onEnd,
@@ -717,7 +773,7 @@ export function specimenScene(host: CineHost, species: AlienSpeciesId, strain: A
           caption,
         },
       ];
-  return { id: `meet:${strain ?? species}`, simScale: boss ? 0.32 : 0.14, skippable: true, shots, onEnd };
+  return { id: `meet:${strain ?? species}`, simScale: boss ? 0.32 : 0.14, skippable: true, overRadio: true, shots, onEnd };
 }
 
 /** The core goes: orbit it while the feed falls apart */
@@ -756,6 +812,7 @@ export function defeatScene(host: CineHost, core: THREE.Vector3, blast: () => vo
 export function finaleScene(host: CineHost, onEnd: () => void): Cutscene {
   return {
     id: 'finale',
+    talk: 'film_finale',
     simScale: 0.2,
     skippable: true,
     shots: [
@@ -765,14 +822,149 @@ export function finaleScene(host: CineHost, onEnd: () => void): Cutscene {
         fadeIn: 1.4,
         enter: () => host.sting('title'),
         cam: (k) => ({ pos: mix(V(-40, 40, 130), V(90, 56, 168), ease(k)), look: V(10, 0, 0), fov: 44 }),
-        caption: line('solaris', 'Forty thousand heartbeats. Every single one. You did that with a mop.'),
+        caption: says(FILM_TALK.finale[0]),
       },
       {
         dur: 6.5,
         set: 'exterior',
         fadeOut: 1.4,
         cam: (k) => ({ pos: mix(V(-420, 60, 190), V(-520, 90, 250), k), look: V(60, 0, -40), fov: 40 }),
-        caption: line('patch', 'And a lot of machine guns.'),
+        caption: says(FILM_TALK.finale[1]),
+      },
+    ],
+    onEnd,
+  };
+}
+
+/** What the film in the broom cupboard needs of the place (`CupboardSet`), in metres of the cupboard: the door is at z = 0, the corridor in front of it */
+export interface CupboardView {
+  /** 0 shut, 1 wide open */
+  door(k: number): void;
+  /** Something in there sneezes, and the door jumps */
+  sneeze(): void;
+  /** 1: he sits all the way down in the bucket, 0: he looks over the rim */
+  shy(k: number): void;
+  /** 0 to 1: he hums along */
+  sing(k: number): void;
+  patch(x: number, z: number, yaw: number, mood: 'idle' | 'happy' | 'hit'): void;
+  /** One line of the lullaby, in a very small voice */
+  hum(): void;
+  at(x: number, y: number, z: number): THREE.Vector3;
+}
+
+/** After the finale, or before the first landing for whoever has not seen it: who has been living in the mop bucket, and why they came */
+export function crumbScene(host: CineHost, room: CupboardView, out: GuestView, onEnd: () => void): Cutscene {
+  const at = room.at;
+  const b = out.berth;
+  const sneezes = (...when: number[]): Shot['tick'] => (_k, t, dt) => {
+    for (const w of when) if (t >= w && t - dt < w) room.sneeze();
+  };
+  /** From one place to another, and what it looks at */
+  const move = (from: THREE.Vector3, to: THREE.Vector3, look: THREE.Vector3, fov: number): Shot['cam'] => (k) => ({ pos: mix(from, to, ease(k)), look, fov });
+  return {
+    id: 'crumb',
+    talk: 'film_crumb',
+    simScale: 0.2,
+    skippable: true,
+    shots: [
+      {
+        dur: 5,
+        set: 'cupboard',
+        fadeIn: 1.2,
+        enter: () => {
+          room.door(0);
+          room.shy(1);
+          room.sing(0);
+          room.patch(0.5, 1.75, Math.PI + 0.25, 'idle');
+        },
+        tick: sneezes(1.1),
+        cam: move(at(-1.7, 1.5, 3.5), at(-1.45, 1.4, 3.1), at(0.1, 1.05, 0.4), 44),
+        caption: says(FILM_TALK.crumb[0]),
+      },
+      {
+        dur: 3.6,
+        set: 'cupboard',
+        tick: sneezes(2.3),
+        cam: move(at(-0.75, 1.25, 0.42), at(-0.6, 1.25, 0.46), at(0.42, 1.2, 1.7), 38),
+        caption: says(FILM_TALK.crumb[1]),
+      },
+      {
+        dur: 5.2,
+        set: 'cupboard',
+        enter: () => room.patch(0.32, 0.95, Math.PI + 0.1, 'idle'),
+        tick: (k) => room.door(ease(THREE.MathUtils.clamp((k - 0.12) / 0.4, 0, 1))),
+        cam: move(at(-0.6, 0.66, -1.72), at(-0.54, 0.76, -1.64), at(0.16, 0.86, 0.4), 60),
+        caption: says(FILM_TALK.crumb[2]),
+      },
+      {
+        dur: 6,
+        set: 'cupboard',
+        enter: () => {
+          room.door(1);
+          room.shy(0);
+          room.hum();
+        },
+        tick: (k) => room.sing(ease(THREE.MathUtils.clamp((k - 0.35) / 0.2, 0, 1))),
+        cam: move(at(0.34, 0.86, 0.3), at(0.22, 0.78, 0.02), at(-0.14, 0.55, -0.98), 34),
+        caption: says(FILM_TALK.crumb[3]),
+      },
+      {
+        dur: 5,
+        set: 'cupboard',
+        enter: () => {
+          room.patch(0.3, 0.42, Math.PI + 0.35, 'happy');
+          room.sing(0);
+        },
+        cam: move(at(0.86, 0.98, -1.72), at(0.8, 0.92, -1.64), at(-0.04, 0.82, -0.3), 54),
+        caption: says(FILM_TALK.crumb[4]),
+      },
+      {
+        dur: 6,
+        set: 'cupboard',
+        cam: move(at(0.06, 0.8, 0.02), at(0.0, 0.72, -0.2), at(-0.17, 0.61, -0.98), 29),
+        caption: says(FILM_TALK.crumb[5]),
+      },
+      {
+        dur: 4.8,
+        set: 'cupboard',
+        cam: move(at(-0.3, 0.72, -0.72), at(-0.25, 0.78, -0.66), at(0.26, 1.2, 0.36), 50),
+        caption: says(FILM_TALK.crumb[6]),
+      },
+      {
+        dur: 5.6,
+        set: 'cupboard',
+        enter: () => room.hum(),
+        tick: (k) => room.sing(ease(THREE.MathUtils.clamp(k / 0.2, 0, 1))),
+        cam: move(at(-0.55, 1.35, 2.3), at(-0.68, 1.4, 2.75), at(0.02, 0.78, -0.5), 38),
+        caption: says(FILM_TALK.crumb[7]),
+      },
+      {
+        dur: 6,
+        set: 'cupboard',
+        fadeOut: 0.9,
+        enter: () => room.sing(0),
+        cam: move(at(-0.68, 1.4, 2.75), at(-0.95, 1.5, 3.4), at(0.02, 0.85, -0.4), 42),
+        caption: says(FILM_TALK.crumb[8]),
+      },
+      {
+        dur: 7,
+        set: 'exterior',
+        fadeIn: 0.9,
+        enter: () => {
+          out.named(false);
+          out.hold(1);
+          out.drift(0, 0, 0);
+          host.sting('rumble');
+        },
+        cam: (k) => ({ pos: mix(V(b.x + 196, b.y + 92, 196), V(b.x + 168, b.y - 14, 172), ease(k)), look: V(b.x + 6, b.y + 34 - 8 * ease(k), 0), fov: 44 }),
+        caption: says(FILM_TALK.crumb[9]),
+      },
+      {
+        dur: 5,
+        set: 'exterior',
+        fadeOut: 1.4,
+        cam: (k) => ({ pos: mix(V(b.x + 168, b.y - 14, 172), V(b.x + 214, b.y - 8, 226), ease(k)), look: V(b.x + 6, b.y + 26, 0), fov: 44 }),
+        caption: says(FILM_TALK.crumb[10]),
       },
     ],
     onEnd,

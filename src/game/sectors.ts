@@ -1192,7 +1192,8 @@ export const SECTORS: SectorDef[] = [
       hasSpaceWindows: true,
       hasHullAliens: true,
       defaultUnlocked: false,
-      requiresSectors: ['commons'],
+      // The bridge as well: whoever stands before the egg has to know that there is one
+      requiresSectors: ['commons', 'bridge'],
       deckX: 62,
       deckY: 62,
       deckW: 16,

@@ -41,7 +41,7 @@ const SAID: Record<CharacterId, Beats> = {
     ],
     dusk: [
       ['solaris', 'That was the last of the hive. And it is still here. It is putting out the lanterns, one after the other.'],
-      ['patch', 'It does not like the light. Well. I have one that nobody has ever dared to switch on.', 'combat'],
+      ['patch', 'It does not like the light. Well. There is a lantern on the west side that nobody has ever dared to switch on.', 'combat'],
     ],
   },
   mags: {

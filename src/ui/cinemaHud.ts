@@ -1,6 +1,6 @@
 import { padCap, padInHand } from '../game/pad/caps';
-import type { CineCaption, CineState } from '../types';
-import { speakerName } from './portraits';
+import type { CineCaption, CineState, RadioMessage } from '../types';
+import { renderSpeaker, speakerName } from './portraits';
 
 function esc(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -11,6 +11,9 @@ export class CinemaHud {
   public readonly el: HTMLDivElement;
   private readonly stage: HTMLDivElement;
   private readonly skip: HTMLButtonElement;
+  /** Whoever is on the radio, where the play HUD is not there to show it */
+  private readonly radio: HTMLDivElement;
+  private radioId = '';
   private captionId = '';
   private shown = false;
   private typing = 0;
@@ -23,6 +26,9 @@ export class CinemaHud {
       <div class="cinema-bar bottom"></div>
       <div class="cinema-stage" aria-live="polite"></div>
       <button type="button" class="cinema-skip interactive"><kbd>Space</kbd> Skip</button>`;
+    this.radio = document.createElement('div');
+    this.radio.className = 'over-radio';
+    this.radio.setAttribute('aria-live', 'polite');
     this.stage = this.el.querySelector('.cinema-stage') as HTMLDivElement;
     this.skip = this.el.querySelector('.cinema-skip') as HTMLButtonElement;
     this.skip.onclick = (e) => {
@@ -31,7 +37,18 @@ export class CinemaHud {
     };
   }
 
-  public update(state: CineState | null): void {
+  /** Goes next to `el`, over whatever page is open */
+  public get radioEl(): HTMLElement {
+    return this.radio;
+  }
+
+  /** `radio`: somebody is talking over this film or page, and it has to be readable there. `tree`: the page with the upgrades */
+  public update(state: CineState | null, radio: RadioMessage | null, tree: boolean): void {
+    if ((radio?.id ?? '') !== this.radioId) {
+      this.radioId = radio?.id ?? '';
+      this.radio.innerHTML = radio ? `<div class="ph-call ${radio.speaker}">${renderSpeaker(radio.speaker, radio.mood ?? 'idle')}<span><strong>${speakerName(radio.speaker)}</strong>${esc(radio.text)}</span></div>` : '';
+    }
+    this.radio.classList.toggle('on-page', tree && !state);
     const on = state !== null;
     if (on !== this.shown) {
       this.shown = on;

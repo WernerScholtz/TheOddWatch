@@ -42,6 +42,8 @@ const TAKES: Partial<Record<SoundName, number>> = {
   lash_slam: 3,
   harp: 2,
   crumb_cry: 4,
+  crumb_sneeze: 2,
+  crumb_hum: 2,
   auntie_hum: 4,
   life_wings: 4,
   life_coo: 4,

@@ -227,3 +227,37 @@
     transition: none !important;
   }
 }
+
+/* Somebody on the radio while a creature is being introduced or the upgrades are open: the card of the play HUD, in the middle */
+.over-radio {
+  position: fixed;
+  left: 50%;
+  bottom: 122px;
+  z-index: 41;
+  transform: translateX(-50%);
+  pointer-events: none;
+  zoom: var(--ui-zoom, 1);
+}
+/* On the upgrades page: beside the tabs, where there is nothing to be covered */
+.over-radio.on-page {
+  top: 78px;
+  right: 44px;
+  bottom: auto;
+  left: auto;
+  transform: none;
+}
+.over-radio.on-page .ph-call {
+  width: 810px;
+  padding: 3px 14px 3px 3px;
+  font-size: 17px;
+  line-height: 1.25;
+}
+.over-radio.on-page .portrait-wrap {
+  flex-basis: 48px;
+  width: 48px;
+  height: 48px;
+}
+.over-radio.on-page strong {
+  display: inline;
+  margin-right: 8px;
+}

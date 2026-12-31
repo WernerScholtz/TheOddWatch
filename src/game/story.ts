@@ -1,6 +1,7 @@
-import type { AlienSpeciesId, PatchMood, RadioMessage, SectorId, TowerType, WeaponId, WingId } from '../types';
+import type { AlienSpeciesId, RadioMessage, SectorId, TowerType, WeaponId, WingId } from '../types';
 
 import { CREW_LINES, type RadioLine } from './characters/lines';
+import { FILM_TALK } from './filmTalk';
 import { MAP_LINES } from './mapLines';
 import { MISSION_LINES } from './missions/talk';
 import { SIEGE_LINES } from './siege/talk';
@@ -73,6 +74,7 @@ const LINES: Record<string, RadioLine[]> = {
   ...MAP_LINES,
   ...MISSION_LINES,
   ...SIEGE_LINES,
+  ...Object.fromEntries(Object.entries(FILM_TALK).map(([film, talk]) => [`film_${film}`, talk])),
   // ----- Cargo Airlock -----
   sector_airlock_intro: [
     ['solaris', 'They are coming in by the freight doors, straight for the core. You have sentries, spikes and a very good mop.'],
@@ -122,7 +124,7 @@ const LINES: Record<string, RadioLine[]> = {
 
   // ----- Crew Commons -----
   sector_commons_intro: [
-    ['solaris', 'Crew commons. Juggernauts on the promenade. Small arms only annoy them. Aim for the vents on their backs.'],
+    ['solaris', 'Crew commons. Juggernauts this time. Small arms only annoy them. Aim for the vents on their backs.'],
     ['patch', 'The tram sign still says on time. I intend to keep it honest.', 'combat'],
   ],
   sector_commons_w3: [
@@ -159,6 +161,11 @@ const LINES: Record<string, RadioLine[]> = {
   ],
   sector_atrium_w3: [['solaris', 'I could stop the song. They would leave. But the sleepers need it to dream, so I will keep singing.']],
   sector_atrium_w5: [['patch', 'Sing louder, Solaris. I will handle the audience.', 'combat']],
+  // Before the last wave of Lantern hill, with the heart already on the square
+  sector_atrium_song: [
+    ['solaris', 'I could stop the song, little one, and they would leave. But the sleepers need it to dream, so I will keep singing.'],
+    ['patch', 'Then sing louder, Solaris. I will handle the audience.', 'combat'],
+  ],
   sector_atrium_finale_wave7: [
     ['solaris', 'Three matriarchs. This is the last of them, I promise. Use everything.'],
     ['patch', 'For the sleepers. And for the floors.', 'combat'],
@@ -231,85 +238,3 @@ export const PATCH_FIELD_NOTES: Record<AlienSpeciesId, string> = {
   mother: 'She is very large and very sad. I have been one of those for two hundred years. We might get on.',
   heron: 'For two hundred years I have written "carp missing again, suspect heron". I would like to apologise to herons.',
 };
-
-export class RadioQueueController {
-  private current: RadioMessage | null = null;
-  private remaining = 0;
-  private queue: RadioMessage[] = [];
-  private playedBeats = new Set<string>();
-
-  public enqueue(beatOrMessages: string | RadioMessage[], options?: { replace?: boolean }): boolean {
-    const messages = typeof beatOrMessages === 'string' ? STORY_BEATS[beatOrMessages] : beatOrMessages;
-    if (!messages || messages.length === 0) return false;
-
-    if (typeof beatOrMessages === 'string') {
-      this.playedBeats.add(beatOrMessages);
-    }
-
-    const cloned = messages.map((m) => ({ ...m }));
-
-    if (options?.replace) {
-      this.queue = cloned.slice(1);
-      this.current = cloned[0];
-      this.remaining = Math.max(1.2, cloned[0].duration);
-      return true;
-    }
-
-    if (!this.current) {
-      this.current = cloned[0];
-      this.remaining = Math.max(1.2, cloned[0].duration);
-      this.queue.push(...cloned.slice(1));
-    } else {
-      this.queue.push(...cloned);
-    }
-    return true;
-  }
-
-  public enqueueOnce(beatId: string, options?: { replace?: boolean }): boolean {
-    if (this.playedBeats.has(beatId)) return false;
-    return this.enqueue(beatId, options);
-  }
-
-  public update(dt: number): RadioMessage | null {
-    if (!this.current) return null;
-    this.remaining -= Math.max(0, dt);
-    if (this.remaining <= 0) {
-      this.advance();
-    }
-    return this.current;
-  }
-
-  public getCurrent(): RadioMessage | null {
-    return this.current;
-  }
-
-  public getCurrentMood(): PatchMood | undefined {
-    return this.current?.speaker === 'patch' ? this.current.mood : undefined;
-  }
-
-  public getPendingCount(): number {
-    return this.queue.length;
-  }
-
-  public skip(): RadioMessage | null {
-    this.advance();
-    return this.current;
-  }
-
-  public clear(): void {
-    this.current = null;
-    this.remaining = 0;
-    this.queue = [];
-  }
-
-  public reset(): void {
-    this.clear();
-    this.playedBeats.clear();
-  }
-
-  private advance(): void {
-    const next = this.queue.shift() ?? null;
-    this.current = next;
-    this.remaining = next ? Math.max(1.2, next.duration) : 0;
-  }
-}

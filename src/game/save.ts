@@ -85,6 +85,8 @@ export interface SaveGameData {
   order?: { id: OrderId; towers: SavedTower[] };
   /** Creatures and sectors whose introduction has played */
   seen?: string[];
+  /** Beats of the radio that were heard, in their order (`src/game/radio.ts`) */
+  heard?: string[];
   endlessBest?: Partial<Record<MapId, number>>;
   scrap: number;
   kills: number;

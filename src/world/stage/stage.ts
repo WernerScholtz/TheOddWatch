@@ -943,6 +943,43 @@ export class Stage {
   }
 }
 
+/**
+ * Props for the set of a film, away from any map: every list comes back as one group, merged by material. They share one
+ * atlas of prints. Nothing is solid and no light is baked.
+ */
+export function* raiseProps(lists: Array<Array<[Model, THREE.Matrix4]>>, noise: THREE.Texture, dust: number, track: { geo: (g: THREE.BufferGeometry) => void; mat: (m: THREE.Material) => void; tex: (t: THREE.Texture) => void }): Steps<THREE.Group[]> {
+  const prints = [...new Set(lists.flatMap((l) => l.flatMap(([m]) => m.prints)))];
+  const atlas = yield* buildAtlas(prints);
+  track.tex(atlas.texture);
+  const mats = createStageMaterials(noise, atlas.texture, dust);
+  for (const b of BATCHES) track.mat(mats[b]);
+  const rects = prints.map((p) => atlas.rect(p));
+  return lists.map((list) => {
+    const group = new THREE.Group();
+    for (const b of BATCHES) {
+      const d = new MeshData();
+      for (const [model, m] of list) if (model.parts[b].verts > 0) d.append(model.parts[b], m, { remap: (i) => prints.indexOf(model.prints[i]) });
+      if (d.verts === 0) continue;
+      for (let i = 0; i < d.verts; i++) {
+        d.fx[i * 4 + 3] = 255;
+        if (d.print[i] < 0) continue;
+        const r = rects[d.print[i]];
+        d.uv[i * 2] = r[0] + (r[2] - r[0]) * d.uv[i * 2];
+        d.uv[i * 2 + 1] = r[1] + (r[3] - r[1]) * d.uv[i * 2 + 1];
+      }
+      const geo = toGeometry(d);
+      track.geo(geo);
+      const o = new THREE.Mesh(geo, mats[b]);
+      o.castShadow = b === 'solid' || b === 'leaf';
+      o.receiveShadow = true;
+      if (b === 'decal') o.renderOrder = 1;
+      if (b === 'glass') o.renderOrder = 2;
+      group.add(o);
+    }
+    return group;
+  });
+}
+
 export interface FinishedStage {
   /** Everything that never moves, for `DrawnSurfaces` */
   still: Array<{ mesh: THREE.Mesh; glass: boolean }>;

@@ -1,3 +1,4 @@
+import { type Spoken, Voice, voiceSeconds } from './voice';
 import type { Stuff } from '../world/drawnSurfaces';
 import type { SmallSound } from '../world/smallLife';
 import type { Knock } from '../world/props/looseKinds';
@@ -98,6 +99,9 @@ function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
+/** Against guns and claws, when the slider is all the way up */
+const VOICE_LEVEL = 1.5;
+
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private mixBus: GainNode | null = null;
@@ -113,7 +117,13 @@ export class SoundEngine {
   private masterGain: GainNode | null = null;
   private sceneGain: GainNode | null = null;
 
+  /** Whoever is talking has a way of their own to the loudspeaker, and the rest makes room */
+  private voiceGain: GainNode | null = null;
+  private musicRoom: GainNode | null = null;
+  private readonly speech = new Voice((on) => this.makeRoom(on));
+
   private masterVolume = 0.75;
+  private voiceVolume = 0.9;
   private musicVolume = 0.6;
   private gameplayVolume = 0.85;
   private paused = false;
@@ -204,7 +214,14 @@ export class SoundEngine {
     // Dedicated music bus (ready for soundtrack sources; respects Main Volume, Mute, and pause ducking)
     const musicGain = ctx.createGain();
     musicGain.gain.value = this.musicVolume * (this.paused ? 0.35 : 1.0);
-    musicGain.connect(subGuard);
+    const musicRoom = ctx.createGain();
+    musicGain.connect(musicRoom);
+    musicRoom.connect(subGuard);
+
+    // Voices go past the scene and its echo: they are on the radio, not in the room
+    const voiceGain = ctx.createGain();
+    voiceGain.gain.value = VOICE_LEVEL * this.voiceVolume;
+    voiceGain.connect(subGuard);
 
     mixBus.connect(sceneGain);
     sceneGain.connect(subGuard);
@@ -254,11 +271,14 @@ export class SoundEngine {
     this.mixBus = mixBus;
     this.gameplayGain = gameplayGain;
     this.musicGain = musicGain;
+    this.musicRoom = musicRoom;
+    this.voiceGain = voiceGain;
     this.sfxDryBus = sfxDryBus;
     this.reverbSend = reverbSend;
     this.uiBus = uiBus;
     this.sceneGain = sceneGain;
     this.masterGain = masterGain;
+    this.speech.attach(ctx, voiceGain);
 
     this.sentryBus = ctx.createGain();
     this.sentryBus.connect(sfxDryBus);
@@ -279,6 +299,7 @@ export class SoundEngine {
     this.bank?.dispose();
     this.bank = null;
     this.sentryBus = null;
+    this.speech.detach();
     this.ambience?.dispose();
     this.ambience = null;
     this.music?.stop();
@@ -298,6 +319,8 @@ export class SoundEngine {
     this.mixBus = null;
     this.gameplayGain = null;
     this.musicGain = null;
+    this.musicRoom = null;
+    this.voiceGain = null;
     this.sfxDryBus = null;
     this.reverbSend = null;
     this.uiBus = null;
@@ -330,10 +353,11 @@ export class SoundEngine {
     }
   }
 
-  public setVolumes(volumes: { masterVolume: number; musicVolume: number; gameplayVolume: number }): void {
+  public setVolumes(volumes: { masterVolume: number; musicVolume: number; gameplayVolume: number; voiceVolume: number }): void {
     this.masterVolume = clamp(volumes.masterVolume, 0, 1);
     this.musicVolume = clamp(volumes.musicVolume, 0, 1);
     this.gameplayVolume = clamp(volumes.gameplayVolume, 0, 1);
+    this.voiceVolume = clamp(volumes.voiceVolume, 0, 1);
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     if (this.masterGain) {
@@ -345,11 +369,56 @@ export class SoundEngine {
     if (this.gameplayGain) {
       this.gameplayGain.gain.setTargetAtTime(this.gameplayVolume, now, 0.03);
     }
+    this.voiceGain?.gain.setTargetAtTime(VOICE_LEVEL * this.voiceVolume, now, 0.03);
+  }
+
+  // ===================== VOICES =====================
+
+  /** Voices can be heard now. If not, everything they say is only read */
+  public get voicesOn(): boolean {
+    return this.running && !this.muted && this.voiceVolume > 0.01;
+  }
+
+  /** Seconds the recording of a line lasts; 0 if it can only be read */
+  public voiceSeconds(line: Spoken): number {
+    return this.voicesOn ? voiceSeconds(line) : 0;
+  }
+
+  /** `soon`: they are next, otherwise they are only fetched */
+  public prepareVoices(lines: Spoken[], soon = true): void {
+    if (this.voiceVolume <= 0.01) return;
+    if (soon) this.speech.prepare(lines);
+    else this.speech.fetch(lines);
+  }
+
+  public voiceReady(line: Spoken): boolean {
+    return !this.voicesOn || this.speech.ready(line);
+  }
+
+  public say(line: Spoken, delay = 0): boolean {
+    return this.voicesOn && this.speech.say(line, delay);
+  }
+
+  public stopVoice(): void {
+    this.speech.stop();
+  }
+
+  public get voiceTalking(): boolean {
+    return this.speech.talking;
+  }
+
+  /** The fight goes on, but one can follow what is said over it */
+  private makeRoom(on: boolean): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.mixBus?.gain.setTargetAtTime(on ? 0.5 : 1, now, on ? 0.07 : 0.35);
+    this.musicRoom?.gain.setTargetAtTime(on ? 0.55 : 1, now, on ? 0.12 : 0.6);
   }
 
   public setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
+    this.speech.hold(paused);
     if (paused) {
       this.updatePlayerLaser(false, false, 1);
       this.stopSentries();
@@ -1571,6 +1640,15 @@ export class SoundEngine {
 
   public playCrumbCry(pos: AudioPos): void {
     this.playHive('crumb_cry', pos, 0.55, 700, { near: 26, far: 120 });
+  }
+
+  public playCrumbSneeze(pos: AudioPos): void {
+    this.playHive('crumb_sneeze', pos, 0.7, 300, { near: 26, far: 120 });
+  }
+
+  /** One line of the lullaby */
+  public playCrumbHum(pos: AudioPos): void {
+    this.playHive('crumb_hum', pos, 0.34, 1500, { near: 26, far: 120, exact: true });
   }
 
   /** Heard long before she is seen */

@@ -36,7 +36,15 @@ const HANDLE = 1.62;
 /** From the hand down to the ends of the strings, before the hand slides along the handle */
 const REACH = 1.34;
 
-function mop(): THREE.Group {
+/** The hand slides along the handle, so that the strings lie on a floor at height `floor` */
+export function setMopDown(tool: THREE.Group, floor: number): void {
+  tool.updateWorldMatrix(true, false);
+  const m = tool.matrixWorld.elements;
+  const high = m[13] - floor;
+  tool.children[0].position.y = REACH - high / Math.max(0.5, m[5]);
+}
+
+export function mop(): THREE.Group {
   const hold = new THREE.Group();
   const g = new THREE.Group();
   hold.add(g);
@@ -207,11 +215,7 @@ export class Caretaker {
     rig.setMood?.(fight ? 'hit' : look ? 'happy' : 'idle');
     rig.updateAnim(this.t, dt, moving, false, 0.08 * this.busy, true, 0);
     if (lead) return;
-    // The hand slides along the handle, so the strings stay on the deck
-    tool.updateWorldMatrix(true, false);
-    const m = tool.matrixWorld.elements;
-    const high = m[13] - pos.y;
-    tool.children[0].position.y = REACH - high / Math.max(0.5, m[5]);
+    setMopDown(tool, pos.y);
   }
 
   /** Steps where it has stepped, so he never walks into anything it has walked round */

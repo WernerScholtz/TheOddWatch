@@ -202,6 +202,57 @@ export const HIVE_RECIPES = {
       biquad(t.d, sr, 'lp', 5200);
     }, 1.1),
 
+  // Two short breaths in, and out goes everything. Something tin rattles after it
+  crumb_sneeze: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 0.95, (t) => {
+      for (const [at, f] of [[0, 860], [0.17, 1040]]) {
+        let phase = 0;
+        const n = Math.floor(0.1 * sr);
+        const i0 = Math.floor(at * sr);
+        for (let i = 0; i < n; i++) {
+          const s = i / n;
+          phase += (f * (1 + 0.25 * s)) / sr;
+          t.d[i0 + i] += Math.sin(phase * Math.PI * 2) * Math.sin(Math.PI * s) * 0.22;
+        }
+        burst(t, { at, lo: 1800, hi: 6000, decay: 0.05, attack: 0.04, level: 0.3 });
+      }
+      burst(t, { at: 0.36, lo: 1500, hi: 7600, decay: 0.07, attack: 0.004, level: 2.1 });
+      burst(t, { at: 0.36, lo: 500, hi: 1700, decay: 0.05, level: 1 });
+      let phase = 0;
+      const i0 = Math.floor(0.37 * sr);
+      const n = Math.floor(0.13 * sr);
+      for (let i = 0; i < n; i++) {
+        const s = i / n;
+        phase += (1250 - 560 * s) / sr;
+        const x = phase % 1;
+        t.d[i0 + i] += (x < 0.32 ? Math.sin((x / 0.32) * Math.PI) : -0.18) * (1 - s) * 0.5;
+      }
+      struck(t, { at: 0.42, lo: 700, hi: 3200, modes: 7, decay: 0.09, level: 0.6 });
+      struck(t, { at: 0.5, lo: 900, hi: 3600, modes: 5, decay: 0.06, level: 0.3 });
+    }, 1.05),
+
+  // The same line that the speakers play for the sleepers, from somebody with a very small nose
+  crumb_hum: (sr: number, rng: Rng): Take =>
+    wet(sr, rng, 5, (t) => {
+      const beat = 0.56;
+      const breath = noiseBand(t.d.length, sr, rng, 900, 4200);
+      for (const [b, m, long] of [[0, 62, 3], [3, 65, 1], [4, 64, 3.6]]) {
+        const f0 = 440 * Math.pow(2, (m + 12 - 69) / 12);
+        const n = Math.floor(long * beat * 0.96 * sr);
+        const i0 = Math.floor((0.12 + b * beat) * sr);
+        let phase = rng();
+        for (let i = 0; i < n && i0 + i < t.d.length; i++) {
+          const s = i / sr;
+          const env = Math.min(1, s / 0.07) * Math.min(1, (n - i) / (0.14 * sr));
+          // Slides up to the note, and is not quite sure of it
+          phase += (f0 * (1 - 0.05 * Math.exp(-s * 16) + 0.007 * Math.sin(s * 33) * Math.min(1, s * 2))) / sr;
+          const x = phase * Math.PI * 2;
+          t.d[i0 + i] += (Math.sin(x) + 0.34 * Math.sin(2 * x + 0.4) + 0.12 * Math.sin(3 * x) + breath[i0 + i] * 0.05) * env * 0.4;
+        }
+      }
+      biquad(t.d, sr, 'lp', 3600);
+    }, 1.1),
+
   // Auntie hums with her mouth shut, in two throats, and it is the song from the speaker on the bucket. One line of it
   auntie_hum: (sr: number, rng: Rng): Take =>
     wet(sr, rng, 5.4, (t) => {
