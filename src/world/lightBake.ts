@@ -58,6 +58,8 @@ export function* bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fi
   const roof = new Float32Array(fw * fh).fill(Infinity);
   const roofTop = new Float32Array(fw * fh).fill(Infinity);
   const solid = new Uint8Array(fw * fh);
+  /** Where a bridge is that people walk on: there is air above it as well */
+  const bridged = new Uint8Array(fw * fh);
   let lowest = Infinity;
   let highest = -Infinity;
   for (let r = 0; r < fh; r++) {
@@ -79,10 +81,11 @@ export function* bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fi
         const top = terrain.coverTop(x, z);
         if (top > y) ground[i] = top;
       }
-      const c0 = terrain.ceilingAt(x, z);
-      if (c0 < terrain.ceilingY) {
-        roof[i] = c0;
-        roofTop[i] = c0 + 0.6;
+      const c0 = terrain.roofAt(x, z);
+      if (c0) {
+        roof[i] = c0.y;
+        roofTop[i] = c0.zone ? c0.top : c0.y + 0.6;
+        if (c0.zone) bridged[i] = 1;
       }
     }
   }
@@ -118,22 +121,26 @@ export function* bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fi
   const open = new Uint8Array(w * h);
   const floor = new Float32Array(w * h);
   const lid = new Float32Array(w * h).fill(Infinity);
+  const upper = new Float32Array(w * h).fill(Infinity);
   for (let r = 0; r < h; r++) {
     for (let c = 0; c < w; c++) {
       let free = 0;
       let low = Infinity;
       let up = Infinity;
+      let top = Infinity;
       for (let q = 0; q < FINE * FINE; q++) {
         const i = (r * FINE + Math.floor(q / FINE)) * fw + c * FINE + (q % FINE);
         if (solid[i]) continue;
         free++;
         low = Math.min(low, ground[i]);
         up = Math.min(up, roof[i]);
+        if (bridged[i]) top = Math.min(top, roofTop[i]);
       }
       if (free < 2) continue;
       open[r * w + c] = 1;
       floor[r * w + c] = low;
       lid[r * w + c] = up;
+      upper[r * w + c] = top;
     }
   }
 
@@ -185,7 +192,8 @@ export function* bakeLights(sector: SectorDef, terrain: SectorTerrain, rooms: Fi
           if (yMin > yMax) continue;
         }
         for (let k = 0; k < n; k++) {
-          const y = Math.min(Math.max(y0 + k * LAYER, floor[i] + 0.55), Math.max(floor[i] + 0.3, lid[i] - 0.3));
+          const at = y0 + k * LAYER;
+          const y = at > upper[i] ? Math.max(at, upper[i] + 0.55) : Math.min(Math.max(at, floor[i] + 0.55), Math.max(floor[i] + 0.3, lid[i] - 0.3));
           const dy = y - l.y;
           const q = d2 + dy * dy;
           if (q >= reach2) continue;

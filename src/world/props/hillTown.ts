@@ -1,7 +1,7 @@
 import { type Matter, M } from '../stage/matter';
 import { type Model, type V3, prop } from '../stage/model';
 import { AXIS, boltRing, brass, helix, ring, strut } from './industryKit';
-import { PAPERS, lantern } from './hillWorks';
+import { PAPERS, lantern, parapet, parapetPost } from './hillWorks';
 import { blend, dice, knob, lacquer, pick } from './streetKit';
 import type { Samples } from './library';
 
@@ -217,72 +217,140 @@ export const quayWall = prop((m, w: number, kind: number = 0, seed: number = 0) 
   }
 });
 
+// The aqueducts are walked on at y = 0 and run along Z. Their arches are parts of a circle: `CROWN` is the lowest stone
+// in the middle of one, `SPRING` where it starts from its piers. Whoever walks below never has to duck.
+const DUCT_SLAB = 0.45;
+export const CROWN = -0.9;
+export const SPRING = -2.8;
+/** Half as thick as a pier, along the bridge */
+export const PIER = 0.85;
+const STONE_MID = M.stone(0x706858, { rough: 0.82 });
+
 /**
- * One bay of an aqueduct viaduct, `l` metres along Z and `w` across: a slim stone deck on airy segmental arches,
- * walked on at y = 0, with twin side piers reaching `pierL` and `pierR` metres below the deck at its near end.
+ * One arch of an aqueduct, `l` metres from the middle of one pier to the middle of the next and `w` across. Joints are
+ * hardly ever square, since the bridge bends and its ends meet round walls: `a0` and `a1` say how many metres further
+ * along Z the near and the far one are for every metre to the right. Arches touch without overlapping, or their faces flicker.
  */
-export const aqueductBay = prop((m, l: number, w: number, pierL: number, pierR: number = pierL, seed: number = 1) => {
-  const rnd = dice(seed);
-  const minPier = Math.min(pierL, pierR);
-  // Shallow graceful segmental arch keeping generous headroom underneath (crown 0.55 m below deck, springer 1.65 m below)
-  const deckLow = -0.45;
-  const rise = Math.min(1.15, Math.max(0.75, minPier * 0.22));
-  const springY = deckLow - rise - 0.12;
-  const half = Math.max(1.6, l / 2 - 0.85);
-  const arch: V2[] = [[-l / 2, deckLow], [l / 2, deckLow], [l / 2, springY]];
-  arch.push([half, springY]);
-  for (let i = 0; i <= 12; i++) {
-    const a = (i / 12) * Math.PI;
-    arch.push([Math.cos(a) * half, springY + Math.sin(a) * rise]);
-  }
-  arch.push([-half, springY], [-l / 2, springY]);
+export const aqueductArch = prop((m, l: number, w: number, a0: number = 0, a1: number = 0, seed: number = 1) => {
+  const rnd = dice(seed + 41);
+  const rise = CROWN - SPRING;
+  /** The piece of the arch at `x`: where it starts and ends along Z, and the circle it is cut from */
+  const cut = (x: number): { z0: number; z1: number; c: number; h: number; R: number } => {
+    const [z0, z1] = [-l / 2 + a0 * x, l / 2 + a1 * x];
+    const h = (z1 - z0) / 2 - PIER;
+    return { z0, z1, c: (z0 + z1) / 2, h, R: (h * h + rise * rise) / (2 * rise) };
+  };
+  const under = (x: number, u: number, out = 0): V2 => {
+    const { c, h, R } = cut(x);
+    const a = Math.asin(h / R) * u;
+    return [c + Math.sin(a) * (R + out), CROWN - R + Math.cos(a) * (R + out)];
+  };
+  const RING = 0.42;
+  const tone = (i: number): Matter => (i % 2 ? STONE : STONE_MID);
+  const FACE = 0.5;
+  // The vault: courses of dressed stone, seen from below
+  const { h, R } = cut(0);
+  const round = 2 * R * Math.asin(h / R);
+  m.surface(10, Math.max(16, Math.round(round / 0.5)), (u, v) => {
+    const x = (u - 0.5) * (w - FACE * 1.6);
+    const [z, y] = under(x, v * 2 - 1);
+    return [x, y, z];
+  }, STONE_DARK, { size: [w, round] });
+  const ribs = [-1, 0, 1].map((k) => k * w * 0.23);
+  const stones = Math.round(round / 0.72) | 1;
+  /** One stone of a ring round the vault, from angle to angle, `d` metres deep from `x` on */
+  const wedge = (x: number, d: number, i: number, inner: number, outer: number, mat: Matter): void => {
+    const gap = 0.012 / R;
+    const [u0, u1] = [(i / stones) * 2 - 1 + gap, ((i + 1) / stones) * 2 - 1 - gap];
+    const at = x + d / 2;
+    m.plate([under(at, u0, inner), under(at, u1, inner), under(at, u1, outer), under(at, u0, outer)].map(([z, y]) => [-z, y] as V2), d, mat, { at: [x, 0, 0], rot: [0, 90, 0], bevel: 0.025 });
+  };
+  for (const x of ribs) for (let i = 0; i < stones; i++) wedge(x - 0.3, 0.6, i, -0.09, 0.1, tone(i));
   for (const s of [-1, 1]) {
-    // Spandrel face and side cornice
-    m.plate(arch, 0.55, STONE_PALE, { at: [s * (w / 2 - 0.28) - 0.275, 0, 0], rot: [0, 90, 0], bevel: 0.04 });
-    m.box(0.32, 0.34, l + 0.06, STONE, { at: [s * (w / 2 + 0.04), deckLow - 0.04, 0], bevel: 0.04 });
-    // Low stone bridge parapet along both edges of the deck
-    m.box(0.42, 0.68, l + 0.04, STONE_PALE, { at: [s * (w / 2 - 0.21), 0, 0], bevel: 0.03 });
-    m.box(0.54, 0.14, l + 0.06, STONE, { at: [s * (w / 2 - 0.21), 0.66, 0], bevel: 0.03 });
-    // Voussoirs following the segmental arch
-    for (let i = 0; i < 9; i++) {
-      const a = ((i + 0.5) / 9) * Math.PI;
-      m.box(0.12, 0.56, 0.54, i % 2 ? STONE : STONE_DARK, {
-        at: [s * (w / 2 + 0.04), springY + Math.sin(a) * (rise + 0.2), Math.cos(a) * (half + 0.2)],
-        rot: [90 - a / RAD, 0, 0],
-        mid: true,
-        bevel: 0.03,
-      });
+    const x = s * (w / 2);
+    const { z0, z1, h: hs, c } = cut(x);
+    const face: V2[] = [[z0, -DUCT_SLAB], [z1, -DUCT_SLAB], [z1, SPRING - 0.1], [c + hs, SPRING - 0.1]];
+    for (let i = 0; i <= 20; i++) face.push(under(x, 1 - i / 10, RING * 0.4));
+    face.push([c - hs, SPRING - 0.1], [z0, SPRING - 0.1]);
+    m.plate(face.map(([z, y]) => [-z, y] as V2), FACE, STONE_PALE, { at: [s > 0 ? x - FACE : x, 0, 0], rot: [0, 90, 0], bevel: 0 });
+    m.box(0.32, 0.34, z1 - z0, STONE, { at: [s * (w / 2 + 0.04), -DUCT_SLAB - 0.04, c], bevel: 0.03 });
+    for (let i = 0; i < stones; i++) {
+      const key = i === (stones - 1) / 2;
+      const d = FACE + (key ? 0.17 : 0.08);
+      wedge(s > 0 ? x - FACE : x - d + FACE, d, i, key ? -0.05 : 0, RING, key ? STONE_PALE : tone(i));
     }
+    // An iron ring in the wall now and then, for a boat or a lantern
+    if (rnd() < 0.5) m.lathe([[0.13, -0.02], [0.155, 0], [0.13, 0.02]], IRON, { at: [s * (w / 2 + 0.06), -1.5, z0 + PIER + 0.5], rot: AXIS.x, sides: 14 });
   }
-  // Underside vault soffit
-  m.surface(1, 12, (u, v) => {
-    const a = v * Math.PI;
-    return [(u - 0.5) * (w - 0.5), springY + Math.sin(a) * rise, Math.cos(a) * half];
-  }, STONE_DARK, { leaf: true });
-  // Twin side piers at the near end (-l/2), each reaching solidly into the ground beneath it, with a transverse arch between them
-  const pierX = w / 2 - 1.0;
-  for (const [s, depth] of [[-1, pierL], [1, pierR]] as const) {
-    if (depth <= 0.6) continue;
-    const h = Math.max(0.8, depth + springY);
-    m.box(1.9, h + 0.4, 1.7, STONE_PALE, { at: [s * pierX, -depth, -l / 2], bevel: 0.06 });
-    m.box(2.25, 0.34, 2.05, STONE, { at: [s * pierX, springY - 0.18, -l / 2], bevel: 0.05 });
-    m.box(2.35, Math.min(2.0, h * 0.35 + 0.5), 2.15, STONE_DARK, { at: [s * pierX, -depth, -l / 2], bevel: 0.1 });
-    if (depth > 6) m.box(2.05, Math.min(4.5, h * 0.5), 1.85, M.stone(0x2e342a, { rough: 0.6 }), { at: [s * pierX, -depth, -l / 2], bevel: 0.08 });
+});
+
+/**
+ * What stands at a joint of an aqueduct `w` across: a pier on either side, `left` (towards -X) and `right` metres from the
+ * deck down to the ground, 0 for none, and the stone between them that carries the vaults. `before` and `after` say how
+ * long the arches on both sides are.
+ */
+export const aqueductPiers = prop((m, w: number, left: number, right: number, before: number, after: number) => {
+  const wet = M.stone(0x2e342a, { rough: 0.6 });
+  for (const [s, depth] of [[-1, left], [1, right]] as const) {
+    // The flat strip that hides where two arches meet
+    m.box(0.36, SPRING * -1 - DUCT_SLAB - 0.04, 1.24, STONE_PALE, { at: [s * (w / 2 - 0.06), SPRING, 0], bevel: 0.04 });
+    m.box(0.5, 0.2, 1.44, STONE, { at: [s * (w / 2 - 0.06), -DUCT_SLAB - 0.28, 0], bevel: 0.03 });
+    const x = s * (w / 2 - 1);
+    const h = depth + SPRING;
+    if (h < 0.5) continue;
+    m.box(1.9, h, PIER * 2, STONE_PALE, { at: [x, -depth, 0], bevel: 0.05 });
+    m.box(2.2, 0.3, PIER * 2 + 0.3, STONE, { at: [x, SPRING - 0.32, 0], bevel: 0.05 });
+    m.box(2.04, 0.12, PIER * 2 + 0.14, STONE_DARK, { at: [x, SPRING - 0.44, 0], bevel: 0.03 });
+    const foot = Math.min(1.5, h * 0.22 + 0.2);
+    m.box(2.32, foot, PIER * 2 + 0.42, STONE_DARK, { at: [x, -depth, 0], bevel: 0.08 });
+    m.box(2.14, 0.16, PIER * 2 + 0.24, STONE, { at: [x, -depth + foot, 0], bevel: 0.04 });
+    for (let y = SPRING - 1.6; y > -depth + foot + 0.8; y -= 1.5) m.box(1.94, 0.05, PIER * 2 + 0.04, STONE_DARK, { at: [x, y, 0], bevel: 0 });
+    if (depth > 11) m.box(2.4, depth - 11, PIER * 2 + 0.5, wet, { at: [x, -depth, 0], bevel: 0.08 });
+    m.solid(2.32, h, PIER * 2 + 0.42, [x, -depth, 0]);
   }
-  // Transverse tie beam / arch joining the two side piers high up so the middle stays wide open
-  if (pierL > 0.6 && pierR > 0.6) {
-    m.box(w - 2.2, 0.72, 1.4, STONE, { at: [0, springY - 0.22, -l / 2], bevel: 0.05 });
+  // Carries the vaults from side to side, between the faces of the bridge
+  m.box(w - 0.7, 0.62, PIER * 2 + 0.06, STONE_DARK, { at: [0, SPRING - 0.3, 0], bevel: 0.05 });
+  // Where the vaults come down one bumps into them. Just too low a box to throw the street below it into the dark
+  const low = (l: number): number => {
+    if (l === 0) return 0;
+    const [h, rise] = [l / 2 - PIER, CROWN - SPRING];
+    const R = (h * h + rise * rise) / (2 * rise);
+    return h - Math.sqrt(Math.max(0, R * R - (R - 1) ** 2));
+  };
+  const [a, b] = [low(before), low(after)];
+  m.solid(w - 0.1, 1.45, PIER * 2 + a + b, [0, -DUCT_SLAB - 1.45, (b - a) / 2]);
+});
+
+/**
+ * An iron lamp under an aqueduct: on a bracket at a pier, its back at z = 0, or with `hang` on a rod from the top of an arch.
+ * The town keeps these burning all night, so that nobody sails into a pier; the paper lanterns wait for the feast.
+ */
+export const aqueductLamp = prop((m, hang: boolean = false) => {
+  const at: V3 = hang ? [0, -0.72, 0] : [0, -0.34, 0.62];
+  if (hang) m.tube([[0, 0.1, 0], [0, -0.42, 0]], 0.03, IRON, { sides: 6 }).lathe([[0.16, 0], [0.13, -0.05], [0.04, -0.09]], IRON, { sides: 12 });
+  else {
+    m.box(0.16, 0.7, 0.05, IRON, { at: [0, -0.5, 0.02], bevel: 0.015 });
+    m.tube([[0, 0.1, 0.03], [0, 0.16, 0.36], [0, 0.04, 0.62]], 0.028, IRON, { sides: 6 }).tube([[0, -0.42, 0.03], [0, -0.1, 0.18], [0, 0.12, 0.4]], 0.018, IRON, { sides: 5 });
   }
-  // Hanging ivy wisps along the side cornices
-  for (let i = 0; i < 2; i++) {
-    const s = rnd() < 0.5 ? -1 : 1;
-    const z = (rnd() - 0.5) * l * 0.7;
-    const len = 0.7 + rnd() * 1.1;
-    m.sheet(0.45 + rnd() * 0.5, len, M.leaf(pick([0x2f4a2a, 0x3c5630, 0x284026], rnd())), { at: [s * (w / 2 + 0.18), deckLow - len * 0.5 + 0.15, z], rot: [0, 90, 0] });
+  const [x, y, z] = at;
+  m.lathe([[0.03, 0.36], [0.07, 0.32], [0.05, 0.27], [0.27, 0.16], [0.27, 0.12], [0.2, 0.12]], IRON, { at, sides: 6, crease: 10 });
+  m.lathe([[0.19, 0.12], [0.14, -0.2], [0, -0.2]], M.glow(0xffc27a, 1.1), { at, sides: 6, crease: 10 });
+  m.lathe([[0, -0.3], [0.05, -0.26], [0.17, -0.22], [0.17, -0.18]], IRON, { at, sides: 6, crease: 10 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    m.tube([[x + Math.sin(a) * 0.2, y + 0.13, z + Math.cos(a) * 0.2], [x + Math.sin(a) * 0.15, y - 0.2, z + Math.cos(a) * 0.15]], 0.012, IRON, { sides: 4 });
   }
-  // Solid walkable bridge deck at y = [-0.36, 0] and stone parapets along both edges so players and enemies stay on the deck
-  m.solid(w - 0.4, 0.36, l + 0.12, [0, -0.36, 0]);
-  for (const s of [-1, 1]) m.solid(0.54, 0.85, l + 0.04, [s * (w / 2 - 0.21), 0, 0]);
+  m.light([x, y - 0.1, z + (hang ? 0 : 0.3)], 0xffb468, 3.4, 13);
+});
+
+/** Parapet of an aqueduct, `l` metres along X with the road towards +Z. The box starts a little up, or nothing could fly through below */
+export const aqueductParapet = prop((m, l: number = 3, seed: number = 0) => {
+  m.add(parapet(l, seed));
+  m.solid(l, 0.95, 0.52, [0, 0.25, 0]);
+});
+export const aqueductPost = prop((m, lit: boolean = false, seed: number = 0) => {
+  m.add(parapetPost(lit, seed));
+  m.solid(0.66, 0.95, 0.66, [0, 0.25, 0]);
 });
 
 /**
@@ -338,7 +406,17 @@ export const samples = (): Samples => ({
   'far house': farHouse(5, 2, 2),
   'far house, tall': farHouse(6, 3, 5),
   'tower cap': { width: 13, build: (s) => void s.put(towerCap(4.8), 0, 0, 0, { y: 1.4 }) },
-  aqueduct: { width: 12, build: (s) => void s.put(aqueductBay(8, 5, 9, 9, 1), 0, 0, 60, { y: 9 }).put(aqueductBay(8, 5, 9, 9, 2), 8 * Math.sin(60 * RAD), 8 * Math.cos(60 * RAD), 60, { y: 9 }) },
+  aqueduct: {
+    width: 26,
+    build: (s) => {
+      const y = 10;
+      [-1, 0, 1].forEach((k) => s.put(aqueductArch(10, 8, 0, 0, k + 2), k * 10, 0, 90, { y }));
+      [-1.5, -0.5, 0.5, 1.5].forEach((k) => s.put(aqueductPiers(8, 10, 10, k < -1 ? 0 : 10, k > 1 ? 0 : 10), k * 10, 0, 90, { y }));
+      s.put(aqueductLamp(), 5, 3, 90, { y: y + SPRING - 0.7 }).put(aqueductLamp(true), 0, 0, 0, { y: y + CROWN });
+      for (const [z, yaw] of [[3.7, 180], [-3.7, 0]]) for (let i = 0; i < 10; i++) s.put(aqueductParapet(3, i % 5), (i - 4.5) * 3, z, yaw, { y });
+      s.put(aqueductPost(true), 15, 3.7, 0, { y });
+    },
+  },
   'quay walls': { width: 40, build: (s) => void [0, 1, 2, 3, 4, 5].forEach((k) => s.put(quayWall(6.4, k, 1), (k - 2.5) * 6.4, 0, 0, { y: 3 })) },
   'great lantern': { width: 10, build: (s) => void s.put(greatLantern(false), 0, 0) },
   'great lantern, lit': { width: 10, build: (s) => void s.put(greatLantern(true), 0, 0) },

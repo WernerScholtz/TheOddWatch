@@ -36,6 +36,8 @@ export interface TerrainFace {
   b1: number;
   t0: number;
   t1: number;
+  /** The side of a bridge, not the mouth of a tunnel */
+  bridge?: boolean;
 }
 
 export interface TerrainHit {
@@ -207,6 +209,28 @@ export class SectorTerrain {
   public roofAt(x: number, z: number): TerrainRoof | null {
     const i = this.roofIndexAt(x, z);
     return i < 0 ? null : this.roofs[i];
+  }
+
+  /** A bridge carries whoever is up there and roofs over whoever is not: whether something at height `y` is above it */
+  private onBridge(x: number, z: number, y: number): TerrainRoof | null {
+    const roof = this.roofs.length > 0 ? this.roofAt(x, z) : null;
+    return roof?.zone && y > (roof.y + roof.top) / 2 ? roof : null;
+  }
+
+  /** What hangs over something at height `y`: like `ceilingAt`, but a bridge is no ceiling to those who stand on it */
+  public overheadAt(x: number, z: number, y: number): number {
+    return this.onBridge(x, z, y) ? this.ceilingY : this.ceilingAt(x, z);
+  }
+
+  /** The deck below something at height `y`: like `heightAt`, but on a bridge it is the bridge */
+  public deckBelow(x: number, z: number, y: number): number {
+    return this.onBridge(x, z, y)?.top ?? this.heightAt(x, z);
+  }
+
+  /** Whether the deck at height `y` goes on here as a bridge, so that there is no edge to it */
+  public bridgedAt(x: number, z: number, y: number): boolean {
+    const roof = this.roofs.length > 0 ? this.roofAt(x, z) : null;
+    return Boolean(roof?.zone) && Math.abs(roof!.top - y) < 0.05;
   }
 
   public isWalkable(x: number, z: number): boolean {
@@ -505,13 +529,28 @@ export class SectorTerrain {
     return [x, z];
   }
 
-  /** Top of the highest prop under a foot at `y`, or -Infinity: crates and desks can be stood on */
+  /** Top of the highest prop or bridge under a foot at `y`, or -Infinity: crates and desks can be stood on */
   public propTop(x: number, z: number, footRadius: number, y: number): number {
-    let top = -Infinity;
+    let top = this.bridgeTop(x, z, footRadius, y);
     if (this.obstacles.length === 0) return top;
     this.near(x, z, footRadius, (o) => {
       if (o.y1 <= y && o.y1 > top && this.obstacleSdf(o, x, z) < footRadius) top = o.y1;
     });
+    return top;
+  }
+
+  /** Top of a bridge under a foot at `y`, or -Infinity */
+  public bridgeTop(x: number, z: number, footRadius: number, y: number): number {
+    if (this.roofs.length === 0) return -Infinity;
+    const c = Math.floor((x + this.halfW) / this.cell);
+    const r = Math.floor((z + this.halfD) / this.cell);
+    const list = this.cellRoofs.get(r * this.cc + c);
+    let top = -Infinity;
+    if (!list) return top;
+    for (const i of list) {
+      const roof = this.roofs[i];
+      if (roof.zone && roof.top <= y && roof.top > top && roof.shape.sdf(this.toCol(x), this.toRow(z)) * this.T < footRadius) top = roof.top;
+    }
     return top;
   }
 
@@ -892,12 +931,14 @@ export class SectorTerrain {
         if (other !== p.layer && (x0 === x1 || z0 === z1) && this.layerIndexAt(mx - nx * (eps - 0.004), mz - nz * (eps - 0.004)) === p.layer) continue;
         const otherRoof = this.roofIndexAt(mx, mz);
 
-        // Tunnel mouths: the roof slab shows its edge
-        if (p.roof >= 0 && otherRoof < 0 && this.isOpen(p.layer) && this.isOpen(other)) {
-          const roof = this.roofs[p.roof];
-          this.faces.push({
-            kind: 'lintel', x0, z0, x1, z1, nx, nz, b0: roof.y, b1: roof.y, t0: roof.top, t1: roof.top,
-          });
+        // Tunnel mouths: the roof slab shows its edge. A bridge that arrives at a deck of its own height has none there
+        const roof = p.roof >= 0 ? this.roofs[p.roof] : null;
+        if (roof && otherRoof < 0 && this.isOpen(p.layer, roof) && this.isOpen(other, roof)) {
+          if (!roof.zone || Math.abs(this.layerHeight(other, mx, mz) - roof.top) > eps) {
+            this.faces.push({
+              kind: 'lintel', x0, z0, x1, z1, nx, nz, b0: roof.y, b1: roof.y, t0: roof.top, t1: roof.top, bridge: Boolean(roof.zone),
+            });
+          }
         }
         if (other === p.layer && otherTread === p.tread) continue;
 
@@ -922,8 +963,9 @@ export class SectorTerrain {
     }
   }
 
-  private isOpen(li: number): boolean {
-    return li >= 0 && this.layers[li].kind !== 'solid';
+  /** Whether there is air under a roof; a bridge may also lead over a wall lower than itself */
+  private isOpen(li: number, roof: TerrainRoof): boolean {
+    return li >= 0 && (this.layers[li].kind !== 'solid' || (roof.zone !== undefined && this.layers[li].y0 < roof.top));
   }
 
   private *distanceField(pick: (f: TerrainFace) => boolean, blocked: (k: GroundKind) => boolean): Generator<void, Float32Array> {

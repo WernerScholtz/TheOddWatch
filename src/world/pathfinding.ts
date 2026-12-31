@@ -24,7 +24,7 @@ import {
 } from '../game/shipLayout';
 import { SwarmFlowField, type SwarmFlowProblem } from './swarmFlow';
 import { ledges } from './stage/ledges';
-import { BREAK, CAUSEWAY_SPAN_WIDTH, NORTH_AQUEDUCT, SOUTH_AQUEDUCT } from '../game/maps/hill';
+import { BREAK, CAUSEWAY_SPAN_WIDTH } from '../game/maps/hill';
 import { HORSESHOE_RAIL_PATHS, HORSESHOE_RAIL_STEP } from '../game/maps/horseshoe';
 
 /** `SHORTEST`, or the name of one of the map's lanes (`MapLane` in `sectors.ts`) */
@@ -171,8 +171,6 @@ export function buildHillRailings(terrain: SectorTerrain, sector: Pick<SectorDef
   const open: Array<[[number, number], number]> = [
     [BREAK[0], 3.2],
     [BREAK[1], 3.2],
-    [NORTH_AQUEDUCT[NORTH_AQUEDUCT.length - 1], 2.4],
-    [SOUTH_AQUEDUCT[SOUTH_AQUEDUCT.length - 1], 2.4],
   ];
   const halfC = (sector.cols - 1) * 0.5;
   const halfR = (sector.rows - 1) * 0.5;

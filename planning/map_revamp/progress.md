@@ -323,3 +323,10 @@ map unlocking as it progresses! Perhaps unbeatable first sections where the play
 - To look at one: `--map NAME`, then `X.setMode('title')` and set `E.elapsed` (one drift there and back takes 70 s).
 - The start takes as long as before (8.1 s against 7.8 s on the built game, headless, page load included).
 - "Continue" takes the map over as it stands: 0.2 to 0.4 s to the first frame, against 3.7 s (Long dock), 4.9 s (Corner of Main) and 8.5 s (Lantern hill) when it was built a second time. It no longer opens on the pause menu. A run taken over and one built anew were compared on all maps (pathfinder, obstacles, gates, loose things, lights, puppets): the same.
+
+## Lantern hill, the aqueducts
+
+- Rebuilt after feedback: true arches with a vault that is one surface (nothing lies in the same plane, so nothing flickers), solid piers that stand on the ground or in the lake, parapets that end where the bridge ends, iron lamps below, because the paper lanterns are dark in the first act. Parts are `aqueductArch`, `aqueductPiers`, `aqueductParapet`, `aqueductPost`, `aqueductLamp` in `src/world/props/hillTown.ts` (`--bench hill-town`), placed by `aqueducts` in `src/world/dressing/hill.ts`.
+- Both run on until their last corner is under the paving of the round town. The south one has a landing of its own with the steps to the terrace beside it. Too short a landing closes the way west for a Matriarch: `check_routes.ts hill --waves` shows it as a way of gate 7 that is 50 m longer.
+- **A bridge can be walked on from above** (`bridgeTop`, `overheadAt`, `deckBelow` in `terrain.ts`), also in the acts in which the street below is the terrain. The light bake has air on top of it, railings leave its mouths open by themselves (`besideBridges` in `stage/ledges.ts`), and a ceiling trap below it hangs from the drawn arch.
+- `tools/play/bridge_check.js` walks over both with real keys in every act, there and back, along the middle and the parapets, and tries to get into every pier and to put traps there.

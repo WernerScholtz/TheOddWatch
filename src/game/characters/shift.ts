@@ -494,8 +494,8 @@ export class Shift {
       v3.x = host.pos.x;
       v3.z = host.pos.z;
     }
-    v3.y = Math.min(v3.y, terrain.ceilingAt(v3.x, v3.z) - 2.2);
-    if (terrain.isWalkable(v3.x, v3.z)) v3.y = Math.max(v3.y, terrain.heightAt(v3.x, v3.z));
+    v3.y = Math.min(v3.y, terrain.overheadAt(v3.x, v3.z, v3.y) - 2.2);
+    if (terrain.isWalkable(v3.x, v3.z)) v3.y = Math.max(v3.y, terrain.deckBelow(v3.x, v3.z, v3.y));
     h.still = v3.distanceTo(host.pos) < step * 0.3 ? h.still + dt : 0;
     if (d < 0.45 || h.still > 0.12 || h.t > 2) {
       const over = !terrain.isWalkable(v3.x, v3.z) || v3.y - terrain.heightAt(v3.x, v3.z) > 1.7;

@@ -6780,6 +6780,16 @@ export class XenocryptEngine {
     const roofY = this.terrain.ceilingAt(hitPos.x, hitPos.z);
     const inTunnel = roofY < this.terrain.ceilingY;
     if (inTunnel) hitPos.y = Math.min(hitPos.y, roofY - 0.01);
+    // Below a bridge hangs an arch of stone, which is where the trap goes: at its crown, not on its haunches
+    let steep = false;
+    if (inTunnel && this.terrain.roofAt(hitPos.x, hitPos.z)?.zone) {
+      const from = this.tacticalCam ? new THREE.Vector3(hitPos.x, roofY - 2.6, hitPos.z) : ro;
+      const arch = this.sectorDungeon?.surfaces?.touch(from, this.tacticalCam ? this.yAxis : rd, from.distanceTo(hitPos));
+      if (arch) {
+        hitPos.copy(arch.point).y -= 0.01;
+        steep = arch.normal.y > -0.95;
+      }
+    }
 
     const [col, row] = this.sWorldToGrid(hitPos.x, hitPos.z);
     const spec = TOWER_MAP[type];
@@ -6790,6 +6800,9 @@ export class XenocryptEngine {
     if (!inTunnel && this.dungeon.isInsideSkylight(hitPos.x, hitPos.z, 0.72)) {
       valid = false;
       message = 'That is a skylight';
+    } else if (steep) {
+      valid = false;
+      message = 'Aim at the top of the arch';
     } else if (!this.terrain.isWalkable(hitPos.x, hitPos.z)) {
       valid = false;
       message = 'Nothing to hit below';
@@ -7422,8 +7435,9 @@ export class XenocryptEngine {
   }
 
   private isCameraPointBlocked(x: number, y: number, z: number, pad = 0.45): boolean {
-    if (y > this.terrain.ceilingAt(x, z) - (this.terrain.ceilingAt(x, z) < this.terrain.ceilingY ? 0.35 : 1.6)) return true;
-    if (y < this.terrain.heightAt(x, z) + 0.3) return true;
+    const roof = this.terrain.overheadAt(x, z, y);
+    if (y > roof - (roof < this.terrain.ceilingY ? 0.35 : 1.6)) return true;
+    if (y < this.terrain.deckBelow(x, z, y) + 0.3) return true;
     if (this.sectorDungeon?.breaches.blocksPoint(x, y, z, Math.min(pad, 0.35))) return true;
     const d = this.terrain.wallDistance(x, z);
     if (d >= pad) return false;
@@ -7557,9 +7571,9 @@ export class XenocryptEngine {
     const shoulder = gp.cameraShoulder + Math.sign(gp.cameraShoulder || 1) * seat.side;
     /** Highest & lowest the camera may sit at a spot: under tunnel roofs, above the local deck */
     const clampCamY = (x: number, y: number, z: number): number => {
-      const roof = this.terrain.ceilingAt(x, z);
+      const roof = this.terrain.overheadAt(x, z, y);
       const hi = roof - (roof < this.terrain.ceilingY ? 0.6 : 2.0);
-      const lo = this.groundY(x, z, this.playerPos.y - 4) + 0.85;
+      const lo = Math.max(this.groundY(x, z, this.playerPos.y - 4), this.terrain.bridgeTop(x, z, 0, y)) + 0.85;
       return Math.max(Math.min(lo, hi), Math.min(y, hi));
     };
 
@@ -7996,7 +8010,7 @@ export class XenocryptEngine {
       this.playerVelY -= XenocryptEngine.PLAYER_GRAVITY * this.rules.gravity * dt;
       pos.y += this.playerVelY * dt;
 
-      const headroom = this.terrain.ceilingAt(pos.x, pos.z) - Math.max(XenocryptEngine.PLAYER_HEADROOM, this.shift.def.middle * 2 + 0.2);
+      const headroom = this.terrain.overheadAt(pos.x, pos.z, pos.y) - Math.max(XenocryptEngine.PLAYER_HEADROOM, this.shift.def.middle * 2 + 0.2);
       if (pos.y > headroom && this.playerVelY > 0) {
         pos.y = Math.max(supportY, headroom);
         this.playerVelY = 0;

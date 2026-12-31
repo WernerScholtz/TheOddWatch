@@ -1,4 +1,4 @@
-import { LayoutBuilder, circle, curve, ellipse, path, poly, subtract, union, type Pt, type SectorLayout } from '../../world/terrainShapes';
+import { LayoutBuilder, circle, curve, ellipse, grow, intersect, path, poly, subtract, union, type Pt, type SectorLayout } from '../../world/terrainShapes';
 import type { SiegePlan, TownGate } from '../siege/types';
 import { FACING, group, ownWaves, type MapSpec } from './spec';
 
@@ -38,6 +38,13 @@ const outline = (t: Terrace) => poly(along(t, 0, 0, 355));
 const row = (t: Terrace, off: number, width: number, a0: number, a1: number) => path(along(t, off, a0, a1), width, true);
 const flight = (t: Terrace, deg: number, out: number, into: number): Pt[] => [rim(t, deg, out), rim(t, deg, -into)];
 const mid = ([a, b]: Pt[], k: number): Pt => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+/** A point `by` tiles straight on from the end of a line */
+const beyond = (line: Pt[], by: number): Pt => {
+  const [a, b] = line.slice(-2);
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return [b[0] + ((b[0] - a[0]) / l) * by, b[1] + ((b[1] - a[1]) / l) * by];
+};
+const onward = (line: Pt[], by: number): Pt[] => [...line, beyond(line, by)];
 
 /** Where the heart stands in every act, and the way of its wagon in between */
 export const HEART: Pt[] = [[25.4, 42], rim(V, 150, -4.2), rim(U, 206, -3.1), [T.c, T.r]];
@@ -45,9 +52,23 @@ const CAUSEWAY = curve([[26.4, 42], [31.4, 42.9], [36.8, 42]]);
 const TO_TOWN: Pt[] = [HEART[0], ...CAUSEWAY.slice(3), rim(V, 172, 0.4), rim(V, 171.4, -4.1), rim(V, 163, -5), HEART[1]];
 const TO_TERRACE: Pt[] = [HEART[1], rim(V, 145, -2.3), rim(V, 138, -1.7), rim(V, 131.5, -2.6), rim(U, 131, 1.6), rim(U, 131, -2.2), rim(U, 142, -3.1), ...along(U, -3.1, 152, 200), HEART[2]];
 const TO_SQUARE: Pt[] = [HEART[2], ...along(U, -3.1, 200, 122), rim(U, 110, -2.4), rim(T, 98, 5.6), rim(T, 98, -0.8), HEART[3]];
-/** The old aqueducts, from their towers on the far shore to the upper town */
-export const NORTH_AQUEDUCT = curve([[86.4, 11.2], [82.4, 15.4], [77, 20.4], rim(U, 300, 0.05)]);
-export const SOUTH_AQUEDUCT = curve([[96.6, 65.6], [89, 62.6], [79.4, 57], rim(U, 58, 0.05)]);
+/**
+ * The old aqueducts, from their towers on the far shore to the upper town. The town is round and they come in at an angle,
+ * so both run on until the last corner of them is under the paving: a gap on one side otherwise.
+ */
+export const DUCT_WIDTH = 4;
+export const NORTH_AQUEDUCT = onward(curve([[86.4, 11.2], [82.4, 15.4], [77, 20.4], rim(U, 300)]), 1.3);
+export const SOUTH_AQUEDUCT = onward(curve([[96.6, 65.6], [89, 62.6], [79.4, 57], rim(U, 58)]), 0.8);
+/** The towers they start from */
+export const DUCT_HEADS: Pt[] = [NORTH_AQUEDUCT[0], SOUTH_AQUEDUCT[0]];
+export const DUCT_HEAD_RADIUS = 3.7;
+/**
+ * The terrace is lower where the south one arrives. Its landing runs on to the stairs of the square, so that whoever comes
+ * over the bridge can go on westwards on the level (the only way there is, and a Matriarch needs all of it), and the steps
+ * down to the terrace are as wide as the bridge.
+ */
+const SOUTH_LANDING: Pt[] = [SOUTH_AQUEDUCT[SOUTH_AQUEDUCT.length - 1], beyond(SOUTH_AQUEDUCT, 1.2)];
+const SOUTH_STEPS: Pt[] = [SOUTH_LANDING[1], beyond(SOUTH_AQUEDUCT, 2.6)];
 /** Houses built into the hill, along the edge of a terrace: `off` and `width` in tiles, `over` metres above its street */
 export interface HouseRow {
   t: Terrace;
@@ -153,10 +174,20 @@ function layout(act: 0 | 1 | 2 | 3 | 4): SectorLayout {
   L.ramp('bridge', 0, V.y, [CAUSEWAY[CAUSEWAY.length - 1], rim(V, 172, -0.4)], 5.4);
   if (drowned) L.pit('water', lake, path([CAUSEWAY[CAUSEWAY.length - 1], rim(V, 172, 0.1)], 6));
 
+  // The aqueducts pass over streets and water until there is nothing left below them
+  const heads = DUCT_HEADS.map((p) => circle(...p, DUCT_HEAD_RADIUS));
+  const ducts = [NORTH_AQUEDUCT, SOUTH_AQUEDUCT].map((line) => path(line, DUCT_WIDTH, true));
+  // Where they arrive the hill is a hand's breadth wider, or the lower paving would peep out under the landing
+  const brink = grow(outline(U), 0.03);
+  if (drowned) L.floor('bridge', U.y, ...ducts);
+  else for (const d of ducts) L.roof(subtract(d, union(brink, ...heads)), U.y - 0.45, U.y, 'bridge');
+  L.floor('bridge', U.y, ...heads);
+
   // Upper town; its terrace over the gardens is lower too
   L.floor('sanctum', U.y, outline(U));
   L.floor('plaza', U.y - STEP, row(U, -3, 6.02, 14, 68));
-  L.stairs('sanctum', U.y - STEP, U.y, along(U, -3, 67, 74), 6);
+  L.floor('sanctum', U.y, path(SOUTH_LANDING, DUCT_WIDTH, true));
+  L.stairs('sanctum', U.y, U.y - STEP, SOUTH_STEPS, DUCT_WIDTH);
   L.stairs('sanctum', U.y - STEP, U.y, along(U, -3, 15, 8), 6);
   const market = flight(U, 131, 4.2, 0.8);
   const garden = flight(U, 33, 4.4, 0.9);
@@ -195,15 +226,8 @@ function layout(act: 0 | 1 | 2 | 3 | 4): SectorLayout {
     L.roof(path(curve([[9, 70.6], [6.6, 66], [7, 56], [8.6, 53]]), 5.6), 5.4, 7.9);
   }
 
-  // The aqueducts pass over streets and water until there is nothing left below them
-  const head = [circle(86.4, 11.2, 3.7), circle(96.6, 65.6, 3.7)];
-  const ducts = [path(NORTH_AQUEDUCT, 4, true), path(SOUTH_AQUEDUCT, 4, true)];
-  const ductMask = union(outline(U), ...head);
-  if (drowned) L.floor('bridge', U.y, ...ducts);
-  else for (const d of ducts) L.roof(subtract(d, ductMask), U.y - 0.45, U.y, 'bridge');
-  L.floor('bridge', U.y, ...head);
-  // Lay the connecting south aqueduct stair last so no floor layer paints a step across its mouth
-  L.stairs('sanctum', U.y, U.y - STEP, [rim(U, 58, 0.1), rim(U, 58, -2.2)], 4);
+  // Where the aqueducts arrive. This comes last, so that no floor paints a ledge across them
+  L.floor('bridge', U.y, intersect(ducts[0], subtract(brink, grow(outline(U), -0.4))), intersect(ducts[1], brink));
   return L.build();
 }
 

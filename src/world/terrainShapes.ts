@@ -183,6 +183,19 @@ export function subtract(a: Shape, b: Shape): Shape {
   return { sdf: (c, r) => Math.max(a.sdf(c, r), -b.sdf(c, r)), box: a.box };
 }
 
+/** The same shape `by` tiles larger all round, or smaller */
+export function grow(s: Shape, by: number): Shape {
+  return { sdf: (c, r) => s.sdf(c, r) - by, box: [s.box[0] - by, s.box[1] - by, s.box[2] + by, s.box[3] + by] };
+}
+
+/** Where both of them are */
+export function intersect(a: Shape, b: Shape): Shape {
+  return {
+    sdf: (c, r) => Math.max(a.sdf(c, r), b.sdf(c, r)),
+    box: [Math.max(a.box[0], b.box[0]), Math.max(a.box[1], b.box[1]), Math.min(a.box[2], b.box[2]), Math.min(a.box[3], b.box[3])],
+  };
+}
+
 function boundsOf(points: Pt[], pad: number): [number, number, number, number] {
   const cs = points.map((p) => p[0]);
   const rs = points.map((p) => p[1]);

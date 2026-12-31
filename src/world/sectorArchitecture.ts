@@ -3,7 +3,7 @@ import type { TextureLibrary } from '../graphics/textures';
 import { floorWindowMaterial } from './floorWindow';
 import type { EdgeLook, PitLook } from './dressing/dressing';
 import { applySurface } from '../graphics/surfaces';
-import { applyDeckWear, applyWallWear, setDeckTime } from '../graphics/surfaceWear';
+import { type DeckWear, applyDeckWear, applyWallWear, setDeckTime } from '../graphics/surfaceWear';
 import { type SectorDef, type WindowWallSpan, sectorGridToWorld } from '../game/sectors';
 import type { Steps } from './steps';
 import type { SectorTerrain, TerrainFace, TerrainPoly } from './terrain';
@@ -318,17 +318,20 @@ export function* buildSectorArchitecture(
   yield;
   track.tex(occlusion);
   const deckSize = new THREE.Vector2(terrain.halfW * 2, terrain.halfD * 2);
-  for (const [zone, m] of Object.entries(mats.zones)) {
+  const wear = (zone: string, ao: THREE.Texture): DeckWear => {
     const dry = zone === 'smelter' || sector.id === 'smelter';
-    applyDeckWear(m, {
-      ao: occlusion,
+    return {
+      ao,
       size: deckSize,
       noise: tex.noise,
       wetness: dry ? 0 : zone === 'hive' || zone === 'cryo' ? 0.75 : 0.45,
       grime: sector.isFinale || sector.id === 'bridge' ? 0.55 : 0.95,
       dust: wish.dust,
-    });
-  }
+    };
+  };
+  for (const [zone, m] of Object.entries(mats.zones)) applyDeckWear(m, wear(zone, occlusion));
+  // Shadows are kept by where they fall, seen from above: a bridge would wear those of the street below it
+  const bridges = new Map<string, MeshBuilder>();
   applyWallWear(mats.wall, tex.noise, sector.isFinale ? 0.6 : 1);
 
   const wallMat = mats.wall;
@@ -406,6 +409,12 @@ export function* buildSectorArchitecture(
     const y = (x: number, z: number) => terrain.polyHeight(p, x, z);
     const layer = p.layer >= 0 ? terrain.layers[p.layer] : null;
     if (!layer) return;
+    const bridge = p.roof >= 0 ? terrain.roofs[p.roof] : null;
+    if (bridge?.zone) {
+      const b = bridges.get(bridge.zone) ?? new MeshBuilder();
+      bridges.set(bridge.zone, b);
+      b.deck(p.points, () => bridge.top, true, 1 / T);
+    }
     if (layer.kind === 'solid') {
       if (layer.y0 < CEIL) caps.deck(p.points, y, true, 1 / (T * 1.5));
       return;
@@ -421,8 +430,7 @@ export function* buildSectorArchitecture(
     if (p.roof >= 0) {
       const roof = terrain.roofs[p.roof];
       undersides.deck(p.points, () => roof.y, false, 1 / T);
-      if (roof.zone) deckOf(roof.zone).deck(p.points, () => roof.top, true, 1 / T);
-      else roofTops.deck(p.points, () => roof.top, true, 1 / (T * 1.5));
+      if (!roof.zone) roofTops.deck(p.points, () => roof.top, true, 1 / (T * 1.5));
     }
   };
   for (const [k, list] of byTile) {
@@ -443,6 +451,18 @@ export function* buildSectorArchitecture(
     emit({ ...f, points: [[x0, z0], [x0 + T, z0], [x0 + T, z0 + T], [x0, z0 + T]] });
   }
   for (const [zone, b] of decks) b.build(mats.zones[zone], group);
+  if (bridges.size > 0) {
+    // In the open, no resin, a little trodden, and no wall near it
+    const free = new THREE.DataTexture(new Uint8Array([255, 0, 70, 255]), 1, 1);
+    free.needsUpdate = true;
+    track.tex(free);
+    for (const [zone, b] of bridges) {
+      const m = keep(mats.zones[zone].clone());
+      m.userData = { ...mats.zones[zone].userData };
+      applyDeckWear(m, wear(zone, free));
+      b.build(m, group);
+    }
+  }
   caps.build(capMat, group);
   const overhead = new THREE.Group();
   roofTops.build(capMat, overhead);
@@ -689,6 +709,9 @@ export function* buildSectorArchitecture(
       if (deep && wish.pits?.sea) continue;
       wallQuad(cliffs, seg, mid, top, [deep ? 0.6 : 0.66, 1]);
       wallQuad(cliffs, seg, [base[0] - 0.3, base[1] - 0.3], mid, [deep ? 0.12 : 0.6, 0.6]);
+      // No kerb where a bridge sets off
+      const [mx, mz] = [(seg.a.x + seg.b.x) / 2, (seg.a.z + seg.b.z) / 2];
+      if ([0.1, -0.1].some((d) => terrain.bridgedAt(mx + f.nx * d, mz + f.nz * d, (top[0] + top[1]) / 2))) continue;
       strip(copings, seg, [top[0] - 0.26, top[1] - 0.26], 0.32, 0.12, 0.34);
       if (!edges) strip(deep ? accents : lanes, seg, [top[0] - 0.36, top[1] - 0.36], 0.08, 0.05);
       else strip(noses, seg, [top[0] - 0.02, top[1] - 0.02], 0.028, 0.135, 0.06);
@@ -732,6 +755,11 @@ export function* buildSectorArchitecture(
     };
     if (f.kind === 'lintel') {
       wallQuad(cliffs, seg, [f.b0, f.b1], [f.t0, f.t1], [0.7, 1]);
+      if (f.bridge && edges) {
+        strip(copings, seg, [f.t0 - 0.26, f.t1 - 0.26], 0.32, 0.12, 0.34);
+        strip(noses, seg, [f.t0 - 0.02, f.t1 - 0.02], 0.028, 0.135, 0.06);
+        continue;
+      }
       strip(trims, seg, [f.b0, f.b1], 0.3, 0.1);
       strip(accents, seg, [f.b0 + 0.36, f.b1 + 0.36], 0.1, 0.08);
       continue;

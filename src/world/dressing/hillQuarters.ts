@@ -289,13 +289,13 @@ function gardens(stage: Stage): void {
 // ================================================================== the upper town
 
 function upperTown(stage: Stage): void {
-  for (const a of [152, 168, 184, 200, 218, 234, 262, 280, 316, 332, 348, 8, 24, 44, 62, 108]) {
+  for (const a of [152, 168, 184, 200, 218, 234, 262, 280, 316, 332, 348, 8, 24, 44, 108]) {
     view(stage, U, a, -0.42, (s) => s.put(globeLamp(3.8, 3, 0x24282b), 0, 0).light(0, 3.3, -1.2, 0xffcf90, 3.6, 11));
   }
   // Behind the parapet: big ones turn the corner of the grand stair here
   view(stage, U, 80, 0.5, (s) => s.put(globeLamp(3.8, 3, 0x24282b), 0, 0, 0, { abs: U.y + 1.05, solid: false }));
   view(stage, U, 80, -0.42, (s) => s.light(0, 3.9, -1.2, 0xffcf90, 3.6, 11));
-  for (const a of [158, 176, 226, 270, 324, 340, 16, 52]) view(stage, U, a, -0.48, (s) => s.put(parkBench(1.8, 0x6b4a2c, Math.floor(a) % 4), 0, 0));
+  for (const a of [158, 176, 226, 270, 324, 340, 16]) view(stage, U, a, -0.48, (s) => s.put(parkBench(1.8, 0x6b4a2c, Math.floor(a) % 4), 0, 0));
 
   // Under the square: a cafe, a clockmaker, and the corner of whoever lights the lamps
   view(stage, T, 146, 1.5, (s) => {

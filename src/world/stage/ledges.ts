@@ -1,4 +1,4 @@
-import type { SectorTerrain } from '../terrain';
+import type { SectorTerrain, TerrainFace } from '../terrain';
 import { type ChainSegment, buildChains } from '../wallChains';
 
 /** A stretch of an edge one could fall over, for parapets and railings: metres, `nx`, `nz` points out over the drop */
@@ -21,10 +21,33 @@ export interface Ledge {
   last: boolean;
 }
 
-/** Cuts every edge with more than `min` metres below it into pieces of about `length` metres, corners left whole */
+/** What is left of a face where no bridge sets off from its top, to the centimetre, and none lies so low over it that no parapet fits */
+function besideBridges(terrain: SectorTerrain, f: TerrainFace): TerrainFace[] {
+  const free = (u: number): boolean => {
+    const y = f.t0 + (f.t1 - f.t0) * u;
+    // Faces that only close a crack may point either way
+    return [0.1, -0.1].every((d) => {
+      const roof = terrain.roofAt(f.x0 + (f.x1 - f.x0) * u + f.nx * d, f.z0 + (f.z1 - f.z0) * u + f.nz * d);
+      return !roof?.zone || y > roof.top + 0.05 || y < roof.y - 1.4;
+    });
+  };
+  const [a, b] = [free(0), free(1)];
+  if (a === b) return a ? [f] : [];
+  let [lo, hi] = [0, 1];
+  while (hi - lo > 0.005) {
+    const u = (lo + hi) / 2;
+    if (free(u) === a) lo = u;
+    else hi = u;
+  }
+  const cut = (k: number): Partial<TerrainFace> => ({ [`x${k}`]: f.x0 + (f.x1 - f.x0) * lo, [`z${k}`]: f.z0 + (f.z1 - f.z0) * lo, [`b${k}`]: f.b0 + (f.b1 - f.b0) * lo, [`t${k}`]: f.t0 + (f.t1 - f.t0) * lo });
+  return [{ ...f, ...cut(a ? 1 : 0) }];
+}
+
+/** Cuts every edge with more than `min` metres below it into pieces of about `length` metres, corners left whole. No bridge is shut off. */
 export function ledges(terrain: SectorTerrain, length: number, min = 1.1): Ledge[] {
   const out: Ledge[] = [];
-  const faces = terrain.faces.filter((f) => (f.kind === 'cliff' || f.kind === 'pit') && Math.max(f.t0 - f.b0, f.t1 - f.b1) > min);
+  let faces = terrain.faces.filter((f) => (f.kind === 'cliff' || f.kind === 'pit') && Math.max(f.t0 - f.b0, f.t1 - f.b1) > min);
+  if (terrain.roofs.some((r) => r.zone)) faces = faces.flatMap((f) => besideBridges(terrain, f));
   for (const chain of buildChains(faces, () => null)) {
     let run: ChainSegment[] = [];
     const flush = (): void => {

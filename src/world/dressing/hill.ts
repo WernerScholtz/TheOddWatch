@@ -1,8 +1,9 @@
-import { BLOCKS, BREAK, CAUSEWAY_SPAN_WIDTH, GATES, HOUSES, type HouseRow, LANTERN, LANTERN_FOOT, NORTH_AQUEDUCT, SOUTH_AQUEDUCT, T, TOWERS, U, V, rim } from '../../game/maps/hill';
+import { BLOCKS, BREAK, CAUSEWAY_SPAN_WIDTH, DUCT_HEADS, DUCT_HEAD_RADIUS, DUCT_WIDTH, GATES, HOUSES, type HouseRow, LANTERN, LANTERN_FOOT, NORTH_AQUEDUCT, SOUTH_AQUEDUCT, T, TOWERS, U, V, rim } from '../../game/maps/hill';
 import { gateYaw } from '../../game/siege/ground';
 import type { Pt } from '../terrainShapes';
-import { QUAY_KINDS, aqueductBay, farHouse, greatLantern, houseRoof, quayWall, towerCap } from '../props/hillTown';
+import { CROWN, PIER, QUAY_KINDS, SPRING, aqueductArch, aqueductLamp, aqueductParapet, aqueductPiers, aqueductPost, farHouse, greatLantern, houseRoof, quayWall, towerCap } from '../props/hillTown';
 import { causewaySpan, gateFrame, gateLeaf, heartWagon, lanternLine, parapet, parapetPost, sluiceWheel, wagonWheel } from '../props/hillWorks';
+import { ivy, ivyRail } from '../props/plantWild';
 import { ledges } from '../stage/ledges';
 import type { Stage, WallBay } from '../stage/stage';
 import { cabinWalls } from '../walls/streetCabins';
@@ -72,13 +73,16 @@ function works(stage: Stage): void {
 
 /** Stone and iron along everything one could fall over, open where a bridge starts, now or later */
 function railings(stage: Stage): void {
-  const open: Array<[Pt, number]> = [[BREAK[0], 3.2], [BREAK[1], 3.2], [NORTH_AQUEDUCT[NORTH_AQUEDUCT.length - 1], 2.4], [SOUTH_AQUEDUCT[SOUTH_AQUEDUCT.length - 1], 2.4]];
+  const open: Array<[Pt, number]> = [[BREAK[0], 3.2], [BREAK[1], 3.2]];
   for (const l of ledges(stage.terrain, 3, 1.1)) {
     const at = tile(stage, l.x, l.z);
     if (open.some(([p, r]) => off(p, at) < r && Math.abs(l.rise) < 0.5)) continue;
     const s = stage.spotAt(l.x - l.nx * 0.24, l.z - l.nz * 0.24, Math.atan2(-l.nx, -l.nz) / RAD);
     const roll = Math.atan2(-l.rise, l.w) / RAD;
     s.put(parapet(Math.round((l.w / Math.cos(roll * RAD) + 0.04) * 20) / 20, l.index % 5), 0, 0, 0, { abs: l.y, roll: -roll, solid: false });
+    // The bridges bring their own posts to the corner
+    const p = s.world(l.w / 2, 0, 0);
+    if ([0, 1, 2, 3, 4, 5, 6, 7].some((a) => stage.terrain.bridgedAt(p.x + Math.cos(a * 0.785) * 1.1, p.z + Math.sin(a * 0.785) * 1.1, l.y))) continue;
     if (Math.abs(l.rise) < 0.3 && l.index % 3 === 0) stage.spotAt(l.x - l.nx * 0.24, l.z - l.nz * 0.24, Math.atan2(-l.nx, -l.nz) / RAD).put(parapetPost(l.index % 6 === 0, l.index), l.w / 2, 0, 0, { abs: l.y, solid: false });
   }
 }
@@ -111,47 +115,111 @@ function roofs(stage: Stage): void {
   [0, 1].forEach((lit) => stage.puppet(`lantern_${lit}`, greatLantern(lit === 1), [big.x, LANTERN_FOOT, big.z], (90 - 183) * RAD));
 }
 
-/** The aqueducts, bay by bay */
+/**
+ * Where the piers of the aqueducts stand, in tiles from the middle of their towers: at the edge of the lower town and in
+ * a planter of its gardens, never in the middle of a street, which is why the last arch is so much wider.
+ */
+const DUCT_PIERS: Array<[Pt[], number[]]> = [
+  [NORTH_AQUEDUCT, [6.65, 10.15, 13.65, 17.15]],
+  [SOUTH_AQUEDUCT, [6.6, 10.1, 13.6, 17.15, 20.7, 24.2, 27.75]],
+];
+/** Joints where ivy has found its way over the parapet, and on which side */
+const DUCT_IVY: Array<Array<[number, -1 | 1]>> = [[[2, 1], [4, -1]], [[2, -1], [4, 1], [7, -1]]];
+
+/** The aqueducts: arches from pier to pier under the deck that the map lays there, and a parapet along both sides of it */
 function aqueducts(stage: Stage): void {
-  const W = 12.8;
-  const pierX = W / 2 - 1.0;
-  const sampleDrop = (wx: number, wz: number): number => {
-    let minH = U.y;
-    for (const dx of [-1.1, 0, 1.1]) {
-      for (const dz of [-1.1, 0, 1.1]) {
-        const x = wx + dx;
-        const z = wz + dz;
-        const k = stage.terrain.kindAt(x, z);
-        const h = k === 'pit' ? -6 : stage.terrain.heightAt(x, z);
-        minH = Math.min(minH, h);
-      }
-    }
-    return Math.ceil((Math.max(0, U.y - minH) + 1.4) * 2) / 2;
-  };
-  for (const line of [NORTH_AQUEDUCT, SOUTH_AQUEDUCT]) {
+  const { terrain } = stage;
+  const W = DUCT_WIDTH * TILE;
+  const HALF = W / 2;
+  interface Joint { l: Pt; r: Pt; x: number; z: number }
+  const joint = (l: Pt, r: Pt): Joint => ({ l, r, x: (l[0] + r[0]) / 2, z: (l[1] + r[1]) / 2 });
+  DUCT_PIERS.forEach(([line, piers], k) => {
     const pts = line.map((p) => stage.spot(...p).world(0, 0, 0));
     const run = [0];
     for (let i = 1; i < pts.length; i++) run.push(run[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
-    const total = run[run.length - 1];
-    const at = (s: number): [number, number] => {
+    const mid = (s: number): Pt => {
       let i = 1;
       while (i < pts.length - 1 && run[i] < s) i++;
       const u = (s - run[i - 1]) / (run[i] - run[i - 1]);
       return [pts[i - 1].x + (pts[i].x - pts[i - 1].x) * u, pts[i - 1].z + (pts[i].z - pts[i - 1].z) * u];
     };
-    const n = Math.max(4, Math.round(total / 10.6));
-    for (let i = 0; i < n; i++) {
-      const [a, b] = [at((total * i) / n), at((total * (i + 1)) / n)];
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
-      const rx = Math.cos(yaw);
-      const rz = -Math.sin(yaw);
-      // Skip piers on the tower platform itself (i === 0), otherwise ground each side pier accurately
-      const pierL = i === 0 ? 0 : sampleDrop(a[0] - rx * pierX, a[1] - rz * pierX);
-      const pierR = i === 0 ? 0 : sampleDrop(a[0] + rx * pierX, a[1] + rz * pierX);
-      stage.spotAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, yaw / RAD).put(aqueductBay(l + 0.14, W, pierL, pierR, i), 0, 0, 0, { abs: U.y, solid: true });
+    /** A point `out` metres to the right of the middle, `s` metres along it */
+    const at = (s: number, out: number): Pt => {
+      const [a, b] = [mid(s - 1), mid(s + 1)];
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [x, z] = mid(s);
+      return [x + ((b[1] - a[1]) / d) * out, z - ((b[0] - a[0]) / d) * out];
+    };
+    // The bridge begins at a round tower and ends at a round terrace, so each side of it has its own length
+    const ends = ([-1, 1] as const).map((side) => {
+      const there = (s: number): boolean => terrain.bridgedAt(...at(s, side * (HALF - 0.05)), U.y);
+      let [from, to] = [2.5 * TILE, run[run.length - 1]];
+      while (!there(from)) from += 0.02;
+      while (!there(to)) to -= 0.02;
+      return { side, from, to };
+    });
+    const [left, right] = ends;
+    const joints = [
+      joint(at(left.from - 0.25, -HALF), at(right.from - 0.25, HALF)),
+      ...piers.map((t) => joint(at(t * TILE, -HALF), at(t * TILE, HALF))),
+      joint(at(left.to + 0.25, -HALF), at(right.to + 0.25, HALF)),
+    ];
+    const reach = joints.slice(1).map((b, i) => Math.hypot(b.x - joints[i].x, b.z - joints[i].z));
+    reach.forEach((l, i) => {
+      const [a, b] = [joints[i], joints[i + 1]];
+      const [dx, dz] = [(b.x - a.x) / l, (b.z - a.z) / l];
+      /** How far a joint leans away from square */
+      const lean = ({ l: p, r: q }: Joint): number => {
+        const [x, z] = [q[0] - p[0], q[1] - p[1]];
+        return Math.round(((x * dx + z * dz) / (x * dz - z * dx)) * 1000) / 1000;
+      };
+      stage.spotAt((a.x + b.x) / 2, (a.z + b.z) / 2, Math.atan2(dx, dz) / RAD).put(aqueductArch(l, W, lean(a), lean(b), i), 0, 0, 0, { abs: U.y, solid: false });
+      if (l > 14) stage.spotAt((a.x + b.x) / 2, (a.z + b.z) / 2, 0).put(aqueductLamp(true), 0, 0, 0, { abs: U.y + CROWN, solid: false });
+    });
+    joints.forEach((j, i) => {
+      const yaw = Math.atan2(j.l[1] - j.r[1], j.r[0] - j.l[0]);
+      const s = stage.spotAt(j.x, j.z, yaw / RAD);
+      /** From the deck down to the lowest ground below a pier, or to the bed of the lake */
+      const down = (side: number): number => {
+        let low = U.y;
+        for (const x of [-1.1, 0, 1.1]) for (const z of [-1, 0, 1]) {
+          const p = s.world(side * (HALF - 1) + x, 0, z);
+          low = Math.min(low, terrain.kindAt(p.x, p.z) === 'pit' ? -6 : terrain.heightAt(p.x, p.z));
+        }
+        return Math.round((U.y - low) * 20) / 20;
+      };
+      s.put(aqueductPiers(W, down(-1), down(1), reach[i - 1] ?? 0, reach[i] ?? 0), 0, 0, 0, { abs: U.y, solid: true });
+      // A lamp on each pier, one looking either way, wherever there is room for a head below it
+      if (i === 0 || i === joints.length - 1) return;
+      const high = U.y + SPRING - 0.7;
+      for (const side of [-1, 1]) {
+        const way = [side, -side].find((d) => {
+          const p = s.world(side * (HALF - 1), 0, d * 1.7);
+          return high - terrain.heightAt(p.x, p.z) > 3;
+        });
+        if (way) s.put(aqueductLamp(), side * (HALF - 1), way * PIER, way > 0 ? 0 : 180, { abs: high, solid: false });
+      }
+    });
+    for (const { side, from, to } of ends) {
+      const n = Math.round((to - from) / 3);
+      const line = Array.from({ length: n + 1 }, (_, i) => at(from + ((to - from) * i) / n, side * (HALF - 0.28)));
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [line[i], line[i + 1]];
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const face = Math.atan2(-side * (b[1] - a[1]), side * (b[0] - a[0])) / RAD;
+        stage.spotAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, face).put(aqueductParapet(Math.floor(l * 100) / 100, i % 5), 0, 0, 0, { abs: U.y, solid: true });
+        // Both ends of the bridge are lit, and every sixth joint in between
+        if (i % 3 === 0 && i < n - 1) stage.spotAt(...a, face).put(aqueductPost(i % 6 === 0, i), 0, 0, 0, { abs: U.y, solid: true });
+        if (i === n - 1) stage.spotAt(...b, face).put(aqueductPost(true, i), 0, 0, 0, { abs: U.y, solid: true });
+      }
     }
-  }
+    for (const [i, side] of DUCT_IVY[k]) {
+      const [p, q] = [at(piers[i - 1] * TILE + 1.9, side * (HALF + 0.24)), at(piers[i - 1] * TILE + 1.9, side * (HALF - 0.28))];
+      const out = Math.atan2(p[0] - q[0], p[1] - q[1]) / RAD;
+      stage.spotAt(...p, out).put(ivy(2.8, 2.3, i + k, true), 0, 0, 0, { abs: U.y - 2.35, solid: false });
+      stage.spotAt(...q, out).put(ivyRail(2.6, 0.9, i), 0, 0, 0, { abs: U.y, solid: false });
+    }
+  });
 }
 
 /** Boathouses, landings and windows on the lake side of the far shore. Every fourth has a lamp over it. */
@@ -181,7 +249,10 @@ function farTown(stage: Stage): void {
       if (k === 1 && [0, 1, 2, 3, 4, 5].some((q) => stage.terrain.isWalkable(x + Math.cos(q) * 5, z + Math.sin(q) * 5))) continue;
       const yaw = Math.atan2(U.c - p[0], U.r - p[1]) / RAD;
       const floors = 1 + Math.floor(rnd() * 2.6);
-      stage.spotAt(x, z, yaw + rnd() * 14 - 7).put(farHouse(Math.round(8 + rnd() * 6) / 2, floors, Math.floor(rnd() * 9)), 0, 0, 0, { abs: tiers - 0.4, solid: false });
+      const house = [yaw + rnd() * 14 - 7, Math.round(8 + rnd() * 6) / 2, Math.floor(rnd() * 9)];
+      // Nobody ever built on the bridges, or on the towers they start from
+      if (DUCT_HEADS.some((q) => off(p, q) < DUCT_HEAD_RADIUS + 1.6)) continue;
+      stage.spotAt(x, z, house[0]).put(farHouse(house[1], floors, house[2]), 0, 0, 0, { abs: tiers - 0.4, solid: false });
     }
   }
 }

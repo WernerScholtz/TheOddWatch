@@ -62,12 +62,14 @@ function deckColor(y: number, lo: number, hi: number, roofed: boolean): string {
 
 /**
  * Draws a sector's floor plan as a deck blueprint: terraces shaded by height, banded stairs, darkened
- * tunnels, pits, and bright hull lines. Stops for breath after every few hundred bundles.
+ * tunnels, pits, and bright hull lines. Stops for breath after every few hundred bundles, and for good if a siege
+ * changes the ground meanwhile: whoever asked draws the new one.
  */
 function* drawSectorPlan(ctx: PlanContext, terrain: SectorTerrain, frame: PlanFrame): Generator<void> {
+  const { layers } = terrain;
   let lo = Infinity;
   let hi = -Infinity;
-  for (const l of terrain.layers) {
+  for (const l of layers) {
     if (l.kind !== 'floor') continue;
     lo = Math.min(lo, l.y0);
     hi = Math.max(hi, l.y0);
@@ -96,7 +98,7 @@ function* drawSectorPlan(ctx: PlanContext, terrain: SectorTerrain, frame: PlanFr
   ctx.lineWidth = 0.12;
   for (const p of terrain.polys) {
     if (p.layer < 0) continue;
-    const layer = terrain.layers[p.layer];
+    const layer = layers[p.layer];
     if (layer.kind === 'solid') continue;
     const [first, ...rest] = p.points;
     const own = layer.kind === 'pit' ? PIT_COLORS[layer.fill ?? 'abyss'] : deckColor(terrain.polyHeight(p, first[0], first[1]), lo, hi, p.roof >= 0);
@@ -106,6 +108,7 @@ function* drawSectorPlan(ctx: PlanContext, terrain: SectorTerrain, frame: PlanFr
       if (bundles > 150) {
         bundles = 0;
         yield;
+        if (terrain.layers !== layers) return ctx.restore();
       }
     }
     if (held++ === 0) ctx.beginPath();
