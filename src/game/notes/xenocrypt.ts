@@ -26,7 +26,7 @@ So I have been cutting up tins. There are plenty. A star is easy. A rocket is ha
 Twelve years on this ship and I never made anything. The engineer upstairs makes an animal in an evening.
 
 It turned over tonight and put its side against the shell, on the side where I was sitting.
-I had written "asset" all this time. I have been back through the notebook and changed it to "she".`,
+I had written "asset" all this time. I have been back through the notebook and changed it to "he".`,
   },
   {
     id: 'xenocrypt_bed',
