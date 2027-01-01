@@ -475,9 +475,14 @@ export function makeSkitter(): Kind {
       // The sting comes over a moment after a bite. When it is the blow itself it is on its way before the body is.
       const over = sting ? Math.max(blow, smoothstep(0.3, 0.52, b.charge)) * (b.charge > 0.05 ? 1 : 0) : Math.max(0, b.strikeAgo(0.05));
       const heave = sting * over;
+      // What it has grabbed it drags in under its jaws, and what it has bitten it shakes
+      const drag = grab * clamp01(b.strikeAgo(0.1));
+      const shake = bite * clamp01(b.strikeAgo(0.05)) * blow * Math.sin(b.time * 40);
+      ask.z += 0.16 * drag * blow;
+      ask.ry += 0.07 * shake;
       // The head is there before the body, the sac long after it. The sac is carried clear of the deck, whatever the body does.
-      b.turn(head, b.wander(4, 0.9) * 0.14 - 0.1 * drawn + (0.2 - 0.26 * sting) * blow, b.spin * 0.1 + b.wander(5, 0.7) * 0.3 * (1 - rage * 0.7), b.wander(6, 0.6) * 0.12, 5, 0.6, dt);
-      b.turn(abdomen, 0.1 * run + b.push.z * 0.01 + Math.max(0, -b.rig.body.rotation.x) * 0.72 + 0.05 * blow - 0.12 * sting * drawn * (1 - over) + 0.62 * heave + 0.05 * walk * Math.cos(beat * 2 - 0.9) + b.wander(7, 0.45) * 0.06 + feel.hitPitch * -0.5 + 0.05, -b.spin * 0.1 - b.vel.x * 0.05 - 0.12 * sway - 0.07 * walk * Math.sin(beat - 0.8), b.push.x * -0.012 - feel.hitRoll * 0.5, 2.5 + 6 * heave, 0.42 + 0.3 * heave, dt);
+      b.turn(head, b.wander(4, 0.9) * 0.14 - 0.1 * drawn + (0.2 - 0.26 * sting) * blow, b.spin * 0.1 + b.wander(5, 0.7) * 0.3 * (1 - rage * 0.7) + 0.3 * shake, b.wander(6, 0.6) * 0.12 + 0.12 * shake, 5 + 5 * bite * blow, 0.6, dt);
+      b.turn(abdomen, 0.1 * run + b.push.z * 0.01 + Math.max(0, -b.rig.body.rotation.x) * 0.72 + 0.05 * blow - 0.12 * sting * drawn * (1 - over) + 0.62 * heave + 0.05 * walk * Math.cos(beat * 2 - 0.9) + b.wander(7, 0.45) * 0.06 + feel.hitPitch * -0.5 + 0.05, -b.spin * 0.1 - b.vel.x * 0.05 - 0.12 * sway - 0.07 * walk * Math.sin(beat - 0.8), b.push.x * -0.012 - feel.hitRoll * 0.5, 2.5 + 6 * Math.max(heave, 0.8 * blow), 0.42 + 0.3 * Math.max(heave, blow), dt);
       // Always chewing on something
       const chew = Math.max(0, b.wander(8, 2.6)) * (1 - rage);
       for (let k = 0; k < 2; k++) {
@@ -494,17 +499,19 @@ export function makeSkitter(): Kind {
         const mine = grab ? 1.15 : sting ? 0.1 : s === b.strikeSide ? 0.7 : 0.2;
         const paw = rage * Math.max(0, Math.sin(b.time * 6.1 + k * Math.PI)) * (1 - Math.min(1, drawn + blow));
         const up = Math.max(drawn * mine, 0.5 * paw);
-        if (!b.done && up + blow * mine > 0.15) b.holdOut(k, s * mix(mix(0.5, 0.42 + 0.2 * grab, up), grab ? 0.1 : 0.2, blow), mix(0.12 + 0.95 * up, 0.16, blow), mix(0.86, 1.28, blow), Math.max(up, blow * mine));
+        // Both feet come down wide of whatever it grabs, and close behind it
+        const wide = grab ? mix(0.46, 0.1, drag) : 0.2;
+        if ((!b.done || (grab && blow > 0.45)) && up + blow * mine > 0.15) b.holdOut(k, s * mix(mix(0.5, 0.42 + 0.2 * grab, up), wide, blow), mix(0.12 + 0.95 * up, mix(0.16, 0.05, drag), blow), mix(0.86, mix(1.28, 0.95, drag), blow), Math.max(up, blow * mine));
       }
       const c = b.chain('whip');
-      c.haste = 1 + (5 + 40 * sting) * over;
+      c.haste = 1 + (2.5 + 42.5 * sting) * over;
       // It stretches on its way to whoever stands before the jaws
       c.long = 1 + 0.32 * heave;
       for (let i = 0; i < c.bend.length; i++) {
         const t = i / (c.bend.length - 1);
         const wave = b.time * (4 + 5 * walk) - i * 0.85;
         c.bend[i].set(
-          0.07 * Math.cos(wave * 0.63) * (0.4 + t) - 0.22 * run * (1 - t) + 0.2 * feel.crouch + over * (sting ? STING[i] : 0.2 * (1.1 - t * 0.3)) - (0.1 + 0.08 * sting) * drawn * (1 - t) + 0.12 * walk * (0.3 + t) * Math.cos(beat * 2 - 1.2 - i * 0.7),
+          0.07 * Math.cos(wave * 0.63) * (0.4 + t) - 0.22 * run * (1 - t) + 0.2 * feel.crouch + over * (sting ? STING[i] : -0.1 * (1.1 - t * 0.5)) - (0.1 + 0.08 * sting) * drawn * (1 - t) + 0.2 * walk * (0.35 + 0.8 * t) * Math.cos(beat * 2 - 1.2 - i * 0.7),
           0.16 * Math.sin(wave) * (0.3 + t) + 0.14 * walk * (0.3 + t) * Math.sin(beat - 0.9 - i * 0.6) + 0.1 * b.wander(20, 0.4) + b.spin * 0.02,
           0
         );

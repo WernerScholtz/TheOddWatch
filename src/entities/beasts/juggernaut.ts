@@ -548,11 +548,22 @@ export function makeJuggernaut(): Kind {
     support: supportPoints(skin, (b) => !limbs.has(b)),
     faint: (b, dt, left) => {
       // All that weight gives way: the hindquarters sink on their own, and the plates lose their hold
-      b.slump([hips], [], 0.4, dt * (1 - left), RUMP, 0.42);
+      // On its belly only a little: bent further, its back would open the shell
+      const { x, z } = b.rig.body.rotation;
+      b.slump([hips], [], 0.4, dt * (1 - left), RUMP, Math.cos(x) * Math.cos(z) > 0.3 ? 0.14 : 0.42);
       shoulders.forEach((p, k) => b.droop([p], V(SIDES[k] * 0.6, -0.3, 0.1), 0.3, dt * (1 - left), 0.5));
       plates.forEach((p, i) => {
         const own = (n: number): number => noise3(b.seed * 0.37 + i * 2.3, n * 5.1, 1) - 0.5;
-        b.bones[p].quaternion.slerp(loose.setFromEuler(ajar.set(-0.05 - 0.3 * Math.abs(own(1)), 0.1 * own(2), 0.3 * own(3))), (1 - left) * (1 - Math.exp(-dt * 4)));
+        loose.setFromEuler(ajar.set(-0.02 - 0.1 * Math.abs(own(1)), 0.06 * own(2), 0.14 * own(3)));
+        const soon = (1 - left) * (1 - Math.exp(-dt * 4));
+        // The front bands go part of the way with the hindquarters, so that the shell stays shut where the two meet
+        if (i === 1 || i === 2) {
+          const part = qa.identity().slerp(b.bones[hips].quaternion, i / 3);
+          loose.premultiply(part);
+          const at = where.copy(frame.at[p]).sub(frame.at[hips]).applyQuaternion(part).add(frame.at[hips]);
+          b.bones[p].position.lerp(at, soon);
+        }
+        b.bones[p].quaternion.slerp(loose, soon);
       });
     },
     move: (b, dt) => {
@@ -560,6 +571,11 @@ export function makeJuggernaut(): Kind {
       // Both fists from above, the horn from below, or one fist round from the side
       const slam = b.strikeKind === 0;
       const hook = b.strikeKind === 2;
+      // With its horn through whatever it was, it sinks back under its own weight and shakes its head free
+      const gored = slam || hook ? 0 : clamp01(b.strikeAgo(0.1)) * out;
+      const free = gored * Math.sin(b.time * 15);
+      // and after a swing of the paw the rest of it goes on round
+      const round = hook ? clamp01(b.strikeAgo(0.12)) * out * b.strikeSide : 0;
       // Breath: the whole back rises
       const breath = Math.sin(b.breathT);
       ask.y = 0.035 * breath + (slam ? 0.5 * back - 0.24 * out : hook ? 0.16 * back - 0.1 * out : -0.16 * back + 0.14 * out);
@@ -567,9 +583,12 @@ export function makeJuggernaut(): Kind {
       ask.rx = (slam ? -0.66 * back + 0.2 * out : hook ? -0.24 * back + 0.06 * out : 0.2 * back - 0.24 * out) + 0.02 * breath + b.wander(1, 0.25) * 0.025;
       ask.ry = b.wander(2, 0.2) * 0.06 * (1 - walk) + (slam ? 0 : hook ? b.strikeSide * (0.5 * back - 0.42 * out) : b.strikeSide * (0.2 * out - 0.14 * back));
       ask.rz = b.wander(3, 0.3) * 0.02 + (hook ? b.strikeSide * (0.14 * out - 0.16 * back) : 0);
+      ask.y -= 0.24 * gored;
+      ask.rx += 0.15 * gored;
+      ask.ry -= 0.1 * round;
       b.turn(hips, b.push.z * 0.006 - 0.06 * out + 0.1 * back, -b.spin * 0.16, -b.push.x * 0.006 + b.roll * -0.35, 1.6, 0.5, dt);
       // The head hangs low and swings from side to side; to strike, it goes down and comes up with the horn
-      b.turn(head, 0.1 + 0.05 * breath + (slam ? 0.3 * back - 0.1 * out : hook ? 0.12 * back + 0.05 * out : 0.5 * back - 0.72 * out) + b.wander(4, 0.35) * 0.08 - b.hangSpeed * 0.07, b.spin * 0.3 + b.wander(5, 0.28) * 0.24 * (1 - rage) - b.strikeSide * (hook ? 0.34 * (back - out) : 0.2 * back), b.wander(6, 0.3) * 0.07 + (slam || hook ? 0 : b.strikeSide * 0.22 * out), 2.1, 0.45, dt);
+      b.turn(head, 0.1 + 0.05 * breath + (slam ? 0.3 * back - 0.1 * out : hook ? 0.12 * back + 0.05 * out : 0.5 * back - 0.72 * out) + b.wander(4, 0.35) * 0.08 - b.hangSpeed * 0.07 + 0.34 * gored, 0.3 * free - 0.2 * round + b.spin * 0.3 + b.wander(5, 0.28) * 0.24 * (1 - rage) - b.strikeSide * (hook ? 0.34 * (back - out) : 0.2 * back), b.wander(6, 0.3) * 0.07 + (slam || hook ? 0 : b.strikeSide * 0.22 * out) + 0.34 * free, 2.1 + 2 * gored, 0.45, dt);
       const chew = Math.max(0, b.wander(7, 0.8));
       for (const [k, s] of SIDES.entries()) {
         b.turn(jaws[k], 0, s * (0.06 + 0.16 * chew + 0.42 * back - 0.14 * out), 0, 4, 0.5, dt);
@@ -623,6 +642,8 @@ export function makeJuggernaut(): Kind {
 /** How a plate of a dead one lies */
 const loose = new THREE.Quaternion();
 const ajar = new THREE.Euler();
+const qa = new THREE.Quaternion();
+const where = new THREE.Vector3();
 const RUMP = V(0, 1.6, -1.25);
 const marks = new Float32Array(16);
 const scratch = { i: [0, 0, 0, 0] as [number, number, number, number], w: [0, 0, 0, 0] as [number, number, number, number] };

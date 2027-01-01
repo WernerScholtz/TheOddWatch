@@ -615,10 +615,10 @@ function dressHair(shader: Shader, u: FleshUniforms, draw: DrawUniforms): void {
   shader.fragmentShader = f;
 }
 
-/** Skin one can look through: nearly clear where it is seen straight on, and the gloss on it stays what it is */
+/** Skin one can look through: nearly clear where it is seen straight on, and the gloss on it stays what it is. It clouds over when it dies. */
 const VEIL = `
 {
-  float veil = clamp( mix( 0.045, 0.85, pow( 1.0 - facing, 2.6 ) ) + 0.3 * hideM * vMix.x * ( 1.0 - 0.6 * facing ) + ( 1.0 - vLook.w ) * 0.95, 0.0, 1.0 );
+  float veil = clamp( mix( 0.045 + 0.34 * clamp( 1.0 - uLive.y, 0.0, 1.0 ), 0.85, pow( 1.0 - facing, 2.6 ) ) + 0.3 * hideM * vMix.x * ( 1.0 - 0.6 * facing ) + ( 1.0 - vLook.w ) * 0.95, 0.0, 1.0 );
   reflectedLight.directDiffuse *= veil;
   reflectedLight.indirectDiffuse *= veil;
   totalEmissiveRadiance *= veil;

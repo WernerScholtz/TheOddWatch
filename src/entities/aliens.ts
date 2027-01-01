@@ -39,7 +39,7 @@ export interface LimbRagdollChain {
   tip?: VerletParticle;
   splayDir: THREE.Vector3;
   /** Where knee and ankle are drawn to once it is dead, when that begins, and when it lets go for a moment */
-  curl?: { knee: THREE.Vector3; tip: THREE.Vector3; wait: number; twitch: number };
+  curl?: { knee: THREE.Vector3; tip: THREE.Vector3; wait: number; twitch: number; flat: boolean };
   /** How fast hip and knee are turning, radians a second */
   upperPace: number;
   lowerPace: number;
@@ -409,7 +409,7 @@ function buildLimbRagdollChains(
       lowerLen,
       tip: tipParticle,
       splayDir,
-      curl: curl && { knee: curl[0], tip: curl[1], wait: randRange(0.02, 0.5), twitch: Math.random() < 0.3 ? randRange(1.1, 1.5) : 9 },
+      curl: curl && { flat: !onBack, knee: curl[0], tip: curl[1], wait: randRange(0.02, 0.5), twitch: Math.random() < 0.3 ? randRange(1.1, 1.5) : 9 },
       upperPace: 2,
       lowerPace: 2,
     };
@@ -675,10 +675,19 @@ export function triggerAlienDeathPose(
     vrx = vrx * heavy + swing.x;
     vry = vry * heavy + swing.y;
     vrz = vrz * heavy + swing.z;
-    const fell = bodyTrz;
-    [bodyTrx, bodyTrz] = comeToRest(rig, bodyTrx, bodyTrz);
-    // So squat a body always rolls back on to its belly: one that fell sideways stays leaning on the legs under that flank
-    if (rig.species === 'spitter' && v === 0) bodyTrz += (fell - bodyTrz) * randRange(0.15, 0.24);
+    if (rig.species === 'spitter' && v < 2) {
+      // So squat a body rolls back on to its belly whichever way it falls: here it stays on its flank, or drops like a sack
+      bodyTrx = randRange(-0.08, 0.1);
+      bodyTrz = s * (v ? randRange(0.03, 0.12) : randRange(1.05, 1.3));
+    } else if (rig.species === 'juggernaut' && v === 2) {
+      // A shell this round lies still whichever way up it is: thrown back, it rolls on over its shoulder, legs in the air
+      bodyTrx = randRange(-0.35, -0.1);
+      bodyTrz = s * randRange(1.9, 2.25);
+      vrz += s * randRange(1.2, 2);
+    } else if (rig.species === 'squid' && v === 0) {
+      // Half on its side and half on its face
+      bodyTrx = randRange(0.7, 1);
+    } else [bodyTrx, bodyTrz] = comeToRest(rig, bodyTrx, bodyTrz);
   }
 
   const bodyQuat = tmpBodyQuat.setFromEuler(rig.body.rotation).clone();
@@ -990,11 +999,14 @@ function stepLimbRagdolls(
       dragParticle(k, subDt);
       if (chain.curl && chain.tip) {
         // One leg after the other, and now and then one lets go again for a moment
-        const { knee, tip, wait, twitch } = chain.curl;
+        const { knee, tip, wait, twitch, flat } = chain.curl;
         const on = THREE.MathUtils.smoothstep(rig.deathTime, wait, wait + 0.8) * (1 - 0.8 * Math.sin(Math.PI * THREE.MathUtils.clamp((rig.deathTime - twitch) / 0.28, 0, 1)));
         const pull = 1 - Math.exp(-subDt * 16 * on);
         k.pos.lerp(tmpVecA.copy(knee).multiply(bScale).applyQuaternion(bQuat).add(bPos), pull);
-        chain.tip.pos.lerp(tmpVecA.copy(tip).multiply(bScale).applyQuaternion(bQuat).add(bPos), pull);
+        tmpVecA.copy(tip).multiply(bScale).applyQuaternion(bQuat).add(bPos);
+        // However the body leans, its feet lie on the deck
+        if (flat) tmpVecA.y = Math.min(tmpVecA.y, floorY - 0.1);
+        chain.tip.pos.lerp(tmpVecA, pull);
       }
 
       for (let iter = 0; iter < 3; iter++) {
@@ -1151,7 +1163,7 @@ function stepHeadRagdoll(rig: AlienVisualRig, headState: HeadRagdollState, dt: n
 }
 
 /** How much flatter a dead one gets */
-const SAG: Partial<Record<AlienSpeciesId, number>> = { squid: 0.22, spitter: 0.22, juggernaut: 0.32, matriarch: 0.1 };
+const SAG: Partial<Record<AlienSpeciesId, number>> = { stalker: 0.2, squid: 0.22, spitter: 0.28, juggernaut: 0.32, matriarch: 0.1 };
 
 function applyRagdollDeathStep(rig: AlienVisualRig, dt: number, p: number): number {
   if (!rig.ragdoll || !rig.ragdoll.initialized) {
@@ -1224,7 +1236,7 @@ function applyRagdollDeathStep(rig: AlienVisualRig, dt: number, p: number): numb
 
   // Left alone it comes to rest: a limb caught between the deck and its own body does not fidget
   rd.quiet += dt;
-  const most = 14 * Math.pow(0.02, THREE.MathUtils.smoothstep(rd.quiet, 0.8, 2.2));
+  const most = (rig.species === 'drone' ? 9 : 14) * Math.pow(0.02, THREE.MathUtils.smoothstep(rd.quiet, 0.8, 2.2));
   if (rd.head) {
     maxSubSpeed = Math.max(maxSubSpeed, stepHeadRagdoll(rig, rd.head, dt, most) * 0.35);
   }

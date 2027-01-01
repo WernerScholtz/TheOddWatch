@@ -42,6 +42,9 @@ const BAGS: Array<{ at: [number, number, number]; r: [number, number, number] }>
   { at: [-0.4, 1.17, -0.68], r: [0.24, 0.25, 0.25] },
 ];
 
+/** What of its hindquarters comes to lie on the deck */
+const SEAT = V(0, 0.5, -0.82);
+
 export function makeSpitter(): Kind {
   const frame = new Frame();
   const rump = frame.add('rump', 'body', 0, 0.86, -0.34);
@@ -573,10 +576,13 @@ export function makeSpitter(): Kind {
       }
     },
     // What was in the bags runs out of them, and they sink in
-    faint: (b, _dt, left) => {
+    trunk: [rump],
+    faint: (b, dt, left) => {
+      // Nothing holds its hindquarters up
+      b.slump([rump], [], 0.1, dt * (1 - left), SEAT, 0.34);
       bags.forEach((g, i) => {
         const gone = 1 - clamp01(left * 1.3 - 0.06 * i);
-        b.bones[g].scale.set(1 - 0.17 * gone, 1 - (0.62 - 0.07 * i) * gone, 1 - 0.14 * gone);
+        b.bones[g].scale.set(1 + 0.03 * gone, 1 - (0.46 - 0.05 * i) * gone, 1 + 0.03 * gone);
       });
     },
     step: (b, leg, hard) => {

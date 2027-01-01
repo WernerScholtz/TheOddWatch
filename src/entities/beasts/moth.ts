@@ -271,11 +271,13 @@ export function makeMoth(tex: TextureLibrary): Kind {
         const hit = out * mine * (low ? 0.75 : 1);
         // For a stab they are swept back and stay there
         const draw = back * mine + stab * 0.9 * Math.max(back, out);
-        const wide = (0.36 + 0.5 * clasp) * draw - (0.42 + 0.3 * rake + 0.1 * clasp) * hit;
+        // In the clasp one side closes a little higher than the other, so that the hands pass each other. In the rake the arms
+        // that have nothing to do stay out of the way.
+        const wide = (0.36 + 0.5 * clasp) * draw - (0.42 + 0.3 * rake - 0.14 * clasp) * hit + (rake && mine < 0.5 ? 0.3 * out : 0);
         const own = b.wander(10 + i, 0.4);
         const swing = Math.sin(step + (s > 0 ? Math.PI : 0) + (low ? 0.9 : 0)) * 0.24 * walk;
         const fling = feel.burn * Math.sin(time * 15 + i * 2) * 0.5;
-        b.follow(arm.upper, chest, 0.09 * own + swing * 0.7 - 0.5 * draw - 0.72 * hit + 0.12 * run - 0.18 * rage - 0.35 * feel.shock + fling, s * (0.05 * own + wide), s * (0.06 * own + (0.42 + 0.3 * clasp) * draw - 0.1 * hit + 0.1 * rage + 0.24 * feel.shock + 0.3 * feel.burn), low ? 3.2 : 3.6, 0.45, dt);
+        b.follow(arm.upper, chest, 0.09 * own + swing * 0.7 - 0.5 * draw - (0.72 + clasp * (s > 0 ? 0.3 : 0.1)) * hit + 0.12 * run - 0.18 * rage - 0.35 * feel.shock + fling, s * (0.05 * own + wide), s * (0.06 * own + (0.42 + 0.3 * clasp) * draw - 0.1 * hit + 0.1 * rage + 0.24 * feel.shock + 0.3 * feel.burn), low ? 3.2 : 3.6, 0.45, dt);
         b.turn(arm.lower, 0.1 * b.wander(20 + i, 0.5) - swing * 0.5 - 0.62 * draw + 0.5 * hit + 0.3 * feel.shock, s * (0.14 * own - 0.2 * hit), 0, 4, 0.42, dt);
         const grab = Math.max(0, Math.sin(time * 1.7 + i * 1.3) * b.wander(24 + i, 0.6));
         b.turn(hands[i], 0.3 * grab - 0.55 * draw + 0.7 * hit - 0.2 * swing + 0.4 * feel.shock, s * 0.12 * b.wander(28 + i, 0.8), 0, 5, 0.38, dt);
@@ -309,8 +311,8 @@ export function makeMoth(tex: TextureLibrary): Kind {
       wings.forEach((w, k) => {
         b.droop([w[0]], V(SIDES[k] * (k ? 0.16 : 0.3 + sm.flare), -1.2 + sm.flare * 0.6, -0.3), k ? 0.16 : 0.1, dt);
         // and the hem after the shoulder, a little to each joint, so that it lies like cloth and not like a board
-        b.droop([w[1]], V(SIDES[k] * 0.3, -1.1, -0.34), 0.12, dt * 0.8, 0.4);
-        b.droop([w[2]], V(SIDES[k] * (k ? 0.5 : 0.05), -1.1, -0.36), 0.1, dt * 0.6, 0.45);
+        b.droop([w[1]], V(SIDES[k] * 0.3, -1.1, -0.34), 0.1, dt * 0.8, 0.7);
+        b.droop([w[2]], V(SIDES[k] * (k ? 0.5 : 0.05), -1.1, -0.36), 0.06, dt * 0.7, 0.9);
       });
       sm.wingForeMat.emissiveIntensity = sm.baseWingGlow * (0.65 + 1.35 * sm.flare) * mix(0.2, 1, left) + b.rig.hitFlash * 0.1;
     },
@@ -354,6 +356,8 @@ function flap(b: Beast, wings: number[][], dt: number, run: number, out: number,
   const held = Math.max(back, out, clamp01(b.strikeAgo(0.16)));
   wings.forEach((w, k) => {
     const s = SIDES[k];
+    // They sink when it is done, one after the other, before they go up again
+    const spent = Math.max(0, clamp01(b.strikeAgo(rake && s !== b.strikeSide ? 0.48 : 0.34)) - out);
     w.forEach((j, i) => {
       // Down fast, up slowly, and the tips after the rest
       const late = i * 0.85;
@@ -363,9 +367,9 @@ function flap(b: Beast, wings: number[][], dt: number, run: number, out: number,
       const hem = (1 - f) * walk * Math.sin(step + (k ? Math.PI : 0) - i * 1.1) * (0.035 + 0.045 * i);
       // The three joints hang on each other, so what they turn forward adds up: together no more than a third of a right angle
       // For a rake the wing on the side of the blow is flung back and the other one comes forward, as arms do in a throw
-      const way = rake * (s === b.strikeSide ? back * 0.7 - out * 0.55 : out * 0.7 - back * 0.4) + clasp * (1.1 * out - 0.75 * back);
-      const ahead = [0.5, 0.3, 0.2][i] * Math.max(-0.7, Math.min(1.05, way - stroke * 0.4 * (1 - held))) * f;
-      const up = (0.3 * rake + clasp * (0.5 * back - 0.45 * out)) * [0.5, 0.3, 0.2][i] * 2;
+      const way = rake * (s === b.strikeSide ? back * 0.7 - out * 0.55 : out * 0.7 - back * 0.4) + clasp * (0.75 * back - 1.1 * out);
+      const ahead = [0.5, 0.3, 0.2][i] * Math.max(-0.7 - 0.35 * clasp, Math.min(1.05, way - stroke * 0.4 * (1 - held))) * f;
+      const up = (0.3 * rake * (1 - spent) + clasp * (0.5 * back - 0.45 * out) - 0.6 * spent) * [0.5, 0.3, 0.2][i] * 2;
       const cloak = (1 - f) * (0.11 * run + 0.24 * stab * (0.4 * back + out) + 0.02 * Math.sin(b.waveT * 0.7 - late + k * 0.6) * (0.5 + run) + air * 0.6);
       b.turn(j, cloak * (0.5 + 0.5 * i) + hem + b.push.z * 0.006 * (1 - f * 0.5) + f * 0.05 * (back - out) - b.hangSpeed * 0.04, s * ahead - b.spin * 0.05 * (1 + i), s * (stroke * (1 - 0.8 * held) + f * up + (1 - f) * 0.02 * run + hem * 0.5) - b.push.x * 0.006, 4 - i * 0.7, 0.42, dt);
     });

@@ -31,7 +31,7 @@ const q3 = new THREE.Quaternion();
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 const TAU = Math.PI * 2;
-const TRAIL = 24;
+const TRAIL = 32;
 const ANKLE = 0.85;
 const part = (x: number): number => x - Math.floor(x);
 
@@ -605,7 +605,7 @@ export class Beast {
       this.bodyOut(at.copy(k.center).sub(kind.frame.at[k.bone]).applyQuaternion(qa).add(v1));
     });
     // It comes to rest little by little, and is not stopped in the middle of a movement
-    this.freely = 14 * Math.pow(0.005, smoothstep(0.9, 2.8, rig.ragdoll?.quiet ?? 0));
+    this.freely = 9 * Math.pow(0.008, smoothstep(0.9, 2.8, rig.ragdoll?.quiet ?? 0));
     this.fastest = 0;
     for (const c of this.chains) this.swingChain(c, dt, true);
     const left = 1 - p;

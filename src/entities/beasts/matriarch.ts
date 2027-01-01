@@ -79,7 +79,7 @@ export function makeMatriarch(): Kind {
     const len = [0];
     for (let k = 1; k < curve.length; k++) len.push(len[k - 1] + curve[k].distanceTo(curve[k - 1]));
     const name = `leg${i}`;
-    chains.push({ name, bones, tip: curve[LINKS], root: waist, stiff: [26, 15], swing: 0.02, carry: 0.2, heavy: 0, radius: [0.2, 0.055] });
+    chains.push({ name, bones, tip: curve[LINKS], root: waist, stiff: [26, 15], swing: 0.02, carry: 0.2, heavy: 0, limp: 0.25, radius: [0.2, 0.055] });
     legs.push({ chain: name, upper: bones[0], lower: bones[1], ankle: curve[6], toe: V(out.x * 1.56 * long, 0, out.z * 1.56 * long), phase: [0, 0.5, 0.25, 0.75, 0.12, 0.62, 0.37, 0.87][i], side: Math.sign(out.x), radius: 0.15 });
     return { out, curve, bones, at: len.slice(0, LINKS).map((l) => l / len[LINKS]) };
   });
@@ -598,7 +598,16 @@ export function makeMatriarch(): Kind {
       b.turn(waist, 0.05 * walk + nod(0) - 0.16 * back + 0.24 * out - b.push.z * 0.01 + feel.hitPitch * 0.3, b.spin * 0.12 + (0.06 + 0.3 * chop) * b.strikeSide * (back - out) + 0.5 * wave(0.5), -wave(0) * 1.2 - b.push.x * 0.008, 1.3, 0.5, dt);
       b.turn(chest, nod(0.9) * 1.4 - 0.18 * back + 0.24 * out + 0.03 * breath, b.spin * 0.14 + (0.06 + 0.28 * chop) * b.strikeSide * (back - out) - 0.9 * wave(1.2), wave(0.9) * 2, 1.4, 0.45, dt);
       b.turn(neck, nod(1.8) + 0.16 * back - 0.05 * out, b.spin * 0.14 + b.wander(3, 0.3) * 0.16, -wave(1.9) * 1.5 + b.wander(4, 0.25) * 0.07, 1.7, 0.45, dt);
-      if (b.struck) b.jolt(0, -0.9, 0.9);
+      if (b.struck) {
+        // All of her goes on after it, one part behind the other: back, neck, crown, and last of all the sac
+        b.jolt(0, -0.9, 0.9);
+        b.knock(waist, 0.9, 0, 0);
+        b.knock(chest, 1.6, 0, 0);
+        b.knock(neck, 2.2, 0, 0);
+        b.knock(head, 2.8, 0, 0);
+        rays.forEach((r, i) => b.knock(r, 3.4 + 0.5 * (i % 3), 0, 0));
+        sac.forEach((n, i) => b.knock(n, -1 - 0.25 * i, 0, 0));
+      }
       // Two of the tentacles in front go up with her, and come down ahead of her
       if (back > 0.12 || out > 0.05) {
         for (const [k, leg] of [0, TENTACLES - 1].entries()) {
@@ -633,17 +642,17 @@ export function makeMatriarch(): Kind {
         const step = Math.sin(b.stepT * TAU + i * 1.7) * 0.07 * walk;
         // Her chest goes down with the blow and would take the arms into her own lap. So they reach out against it: the tips are
         // furthest from her when it lands, and only after that do they fall.
-        const sink = mine ? clamp01(b.strikeAgo(behind + 0.15)) : 0;
+        const sink = mine ? clamp01(b.strikeAgo(behind + 0.28)) : 0;
         // What each of the three asks of shoulder, elbow and blade, on top of how the arms are carried
         // For the thrust the long ones part, so that the short ones can be seen coming out between them
         const part = low ? 0 : thrust * clamp01(drew + fell);
         const [sx, sy, sz, ex, ey, bx] = [
-          -0.2 * part + cross * (-0.75 * draw - 0.4 * hit + 0.2 * sink) + chop * (-1.15 * draw - 0.34 * hit + 0.26 * sink) + thrust * (0.34 * draw - 0.34 * hit),
+          -0.2 * part + cross * (-0.75 * draw - 0.95 * hit + 0.35 * sink) + chop * (-1.15 * draw - 0.95 * hit + 0.4 * sink) + thrust * (0.34 * draw - 0.34 * hit),
           0.8 * part + cross * (0.85 * draw - 0.5 * hit) + chop * (0.1 * draw - 0.16 * hit) + (thrust - part) * (0.7 * draw - 0.9 * hit),
           0.4 * part + cross * (0.42 * draw - 0.3 * hit) + chop * (0.55 * draw - 0.34 * hit),
-          cross * (-0.3 * draw - 0.5 * hit + 0.2 * sink) + chop * (-0.62 * draw - 0.5 * hit + 0.2 * sink) + (thrust - part) * (0.5 * draw - 0.3 * hit),
+          cross * (-0.3 * draw - 0.2 * hit) + chop * (-0.62 * draw - 0.2 * hit) + (thrust - part) * (0.5 * draw - 0.3 * hit),
           cross * (0.5 * draw - 0.15 * hit) + (thrust - part) * (-0.3 * draw + 1.15 * hit),
-          cross * (-0.9 * draw - 0.3 * hit + 0.15 * sink) + chop * (-1.05 * draw - 0.3 * hit + 0.15 * sink) + (thrust - part) * (-0.15 * draw - 0.72 * hit) - 0.45 * part,
+          cross * (-0.9 * draw - 0.02 * hit) + chop * (-1.05 * draw - 0.02 * hit) + (thrust - part) * (-0.15 * draw - 0.72 * hit) - 0.45 * part,
         ];
         b.follow(arm.upper, chest, -0.1 * own + step + sx - 0.25 * rage * (1 - hit), s * (-0.06 * own + sy), s * (0.1 * own + sz + 0.1 * breath * 0.3) + feel.burn * s * 0.3, (low ? 2.6 : 2.2) * (1 + 1.4 * out), 0.62, dt);
         b.turn(arm.lower, 0.16 * own + ex - step, s * ey, s * 0.1 * own, (low ? 3 : 2.5) * (1 + 1.4 * out), 0.55, dt);
@@ -688,7 +697,7 @@ export function makeMatriarch(): Kind {
       clutch.forEach((n, i) => {
         const from = frame.parents[n];
         const bone = b.bones[n];
-        bone.position.copy(frame.at[n]).sub(frame.at[from]).addScaledVector(DOWN, (0.1 + 0.05 * (i % 3)) * gone);
+        bone.position.copy(frame.at[n]).sub(frame.at[from]).addScaledVector(DOWN, (0.04 + 0.03 * (i % 3)) * gone);
         bone.scale.setScalar(1 - 0.1 * gone);
         bone.rotation.set(0.22 * gone * Math.sin(i * 2.4 + b.seed), 0.3 * gone * Math.sin(i * 4.1 + b.seed), 0.2 * gone * Math.sin(i * 3.3));
       });

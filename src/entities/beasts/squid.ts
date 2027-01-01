@@ -447,14 +447,17 @@ export function makeSquid(): Kind {
       const slam = b.strikeKind === 1 ? 1 : 0;
       const burst = b.strikeKind === 2 ? 1 : 0;
       const after = Math.max(0, b.strikeAgo(0.06));
-      const early = smoothstep(0, 0.35, blow);
+      // Arms this long have to be let go out of the draw, or they arrive after the blow
+      const early = Math.max(smoothstep(0, 0.35, blow), (slam + burst) * smoothstep(0.66 - 0.24 * slam, 0.9 - 0.2 * slam, charge) * Math.max(drawn, blow));
+      // The roots of them go down first and hard, and give back a little once they have hit
+      const whip = slam * smoothstep(0.84, 0.94, charge) * Math.max(drawn, blow) * (1 - clamp01(b.strikeAgo(0.12)));
       const busy = Math.min(1, drawn + blow);
       // One stroke: it fills slowly, closes fast, and glides. The body rises on the push.
       const u = (b.breathT / TAU) % 1;
       const fill = u < 0.58 ? smoothstep(0, 0.58, u) : 1 - smoothstep(0.58, 0.8, u);
       const thrust = u > 0.58 ? Math.sin(Math.PI * clamp01((u - 0.58) / 0.42)) : 0;
       const go = clamp01(b.vel.z / 3.8);
-      ask.y = -0.15 + 0.3 * thrust - 0.08 * fill + b.wander(1, 0.3) * 0.1 + (0.3 * slam - 0.16 * burst) * drawn + (0.2 * burst - 0.34 * slam) * blow;
+      ask.y = -0.15 + 0.3 * thrust - 0.08 * fill + b.wander(1, 0.3) * 0.1 + (0.3 * slam - 0.16 * burst) * drawn + (0.2 * burst - 0.52 * slam) * blow;
       ask.x = b.wander(2, 0.25) * 0.16;
       ask.z = b.wander(3, 0.3) * 0.08 + 0.1 * thrust * go - (0.3 * shot + 0.14 * slam + 0.1 * burst) * drawn + (0.34 * shot + 0.3 * slam) * blow;
       ask.rx = 0.16 * go * (1 - busy) + 0.1 * thrust * go + (0.2 * shot - 0.3 * slam + 0.22 * burst) * drawn + (0.3 * slam - 0.06 * shot - 0.24 * burst) * blow + b.wander(4, 0.3) * 0.05;
@@ -478,7 +481,7 @@ export function makeSquid(): Kind {
         const arm = b.chain(`arm${i}`);
         const { bend } = arm;
         const front = cz > 0.3 ? 1 : 0;
-        arm.haste = 1 + 1.6 * drawn + (9 * slam * front + 5 * burst + 3 * shot * front) * Math.max(early, after);
+        arm.haste = 1 + 1.6 * drawn + (14 * slam * front + 5 * burst + 3 * shot * front) * Math.max(early, after);
         const own = i * 1.9;
         let carry = 0;
         for (let k = 0; k < bend.length; k++) {
@@ -496,10 +499,10 @@ export function makeSquid(): Kind {
             ahead = -drawn * (k < 2 ? 0.3 : 0.14) + after * front * (k < 3 ? 0.36 : -0.02) - after * (1 - front) * 0.12;
             grasp = drawn * (k < 2 ? -0.12 : -0.05);
           } else if (slam) {
-            grasp = drawn * (front ? (k < 5 ? 0.62 : 0.3) : 0.16) + blow * (front ? 0 : 0.1 * (1 - t));
-            ahead = early * front * SLAM[k];
+            grasp = drawn * (1 - early) * (front ? (k < 5 ? 0.62 : 0.3) : 0.16) + blow * (front ? 0 : 0.1 * (1 - t));
+            ahead = front * (early * SLAM[k] + whip * (0.07 * k - 0.5));
           } else {
-            grasp = drawn * (k < 2 ? -0.28 : k < 5 ? 0.1 : -0.42) + early * (k < 4 ? 0.44 : 0.1);
+            grasp = drawn * (1 - early) * (k < 2 ? -0.28 : k < 5 ? 0.1 : -0.42) + early * (k < 4 ? 0.44 : 0.1);
           }
           const calm = 1 - 0.75 * busy;
           const out = (k === 0 ? -0.1 : 0) + (wide - 0.45) * mix(0.42, -0.14, t) * calm + wave * calm + grasp - go * 0.08 * cz + feel.shock * (0.25 - t * 0.5) - feel.burn * 0.3 * t;
@@ -547,7 +550,7 @@ export function makeSquid(): Kind {
 
 /** What straightens a feeler out to the front, joint by joint, and what lays an arm down in front after it went up and over */
 const SHOT = [-1.02, -0.31, -0.28, -0.09, 0.19, 0.46, 0.7];
-const SLAM = [0.5, 0.4, 0.26, 0.14, -0.1, -0.3, -0.45];
+const SLAM = [0.5, 0.4, 0.26, 0.14, 0, -0.12, -0.22];
 
 /** As much as is asked for, but never more than `most` */
 const soft = (x: number, most: number): number => most * Math.tanh(x / most);
