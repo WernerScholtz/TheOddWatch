@@ -10444,6 +10444,7 @@ export class XenocryptEngine {
 
       a.meleeCooldown = Math.max(0, a.meleeCooldown - dt);
       let attackingBarrier = false;
+      let wallDist: number | undefined;
       if (breachingBlock && !a.flying) {
         const fp = getTowerFootprintSpec(breachingBlock.type);
         const surfDist = signedDistToFootprint(
@@ -10456,6 +10457,7 @@ export class XenocryptEngine {
         );
         if (surfDist < physR + 0.65) {
           attackingBarrier = true;
+          wallDist = surfDist;
           if (a.stunTimer <= 0 && a.crushPhase === 'none' && a.meleeCooldown <= 0) {
             a.meleeCooldown = a.species === 'drone' ? 0.72 : a.species === 'juggernaut' ? 1.15 : 0.95;
             const chargeBonus = a.ai.intent === 'charge' ? 1.55 : 1.0;
@@ -10937,7 +10939,8 @@ export class XenocryptEngine {
         hitTintIntensity: a.hitTint,
         air: a.flying ? 0 : a.hoverY + a.ai.airOffsetY,
         blow: this.blowIn(a, playerDist, attackingBarrier),
-        near: !a.flying && playerDist < a.radius + 1.6 + this.shift.def.radius ? playerDist - this.shift.def.radius : undefined,
+        near: wallDist ?? (!a.flying && playerDist < a.radius + 1.6 + this.shift.def.radius ? playerDist - this.shift.def.radius : undefined),
+        stoop: wallDist === undefined,
       });
 
       if (!this.mission && Math.hypot(a.pos.x - coreX, a.pos.z - coreZ) < (this.siege ? this.siege.reach(CORE_REACH * 1.4) + a.radius * 0.5 : CORE_REACH * this.coreScale())) {

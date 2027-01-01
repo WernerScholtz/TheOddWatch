@@ -534,8 +534,10 @@ export class Beast {
     if (tac?.near !== undefined) {
       const go = this.part === 'hit' ? 1 : this.blow;
       ask.z += Math.min(0.8, Math.max(0, tac.near - kind.blow.far)) * go;
-      ask.y -= kind.blow.stoop * go;
-      ask.rx += kind.blow.stoop * 0.34 * go;
+      if (tac.stoop) {
+        ask.y -= kind.blow.stoop * go;
+        ask.rx += kind.blow.stoop * 0.34 * go;
+      }
     }
     const hz = calm * (1 + 1.8 * this.blow);
     const drop = kind.crouch * Math.max(feel.crouch, feel.shock * 0.32, feel.burn * 0.55) + kind.crouch * feel.crush * 0.9;

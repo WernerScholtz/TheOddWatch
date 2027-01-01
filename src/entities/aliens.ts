@@ -1539,6 +1539,8 @@ export interface AlienTacticalPose {
   blow?: number;
   /** Metres from its middle to the skin of the one it strikes, if that one is at arm's length */
   near?: number;
+  /** Whoever it strikes is small, and it comes down for it */
+  stoop?: boolean;
 }
 
 /** A flash of the current that runs through it, now and then: brief, and never in time */
