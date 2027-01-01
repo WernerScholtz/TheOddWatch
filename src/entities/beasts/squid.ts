@@ -18,6 +18,8 @@ const PEARL = 0x8a8cb0;
 const TEAL = 0x1f5a66;
 const TAU = Math.PI * 2;
 const ORIGIN = V();
+/** The line down the hood that the fins hang on */
+const HINGE = V(0, 1, -0.1).normalize();
 
 const HEAD = 1;
 const MANTLE = 2;
@@ -61,9 +63,7 @@ export function makeSquid(): Kind {
   const FIN = 0.64;
   const fins = [1, -1].map((s) => {
     const at = (v: number): THREE.Vector3 => V(s * (0.186 + v * FIN), 0.99, -0.56 - v * FIN * 0.36);
-    const bones = [0.06, 0.36, 0.68].map((v, k) => { const p = at(v); return frame.add(`fin${s}_${k}`, 'body', p.x, p.y, p.z); });
-    chains.push({ name: `fin${s}`, bones, tip: at(1), root: mantle, stiff: [16, 6], swing: 0.05, carry: 0.8, heavy: 0.01, limp: 0.12, radius: [0.05, 0.02] });
-    return bones;
+    return [0.06, 0.36, 0.68].map((v, k) => { const p = at(v); return frame.add(`fin${s}_${k}`, k ? `fin${s}_${k - 1}` : 'mantle', p.x, p.y, p.z); });
   });
 
   const skin = new Pelt();
@@ -397,13 +397,13 @@ export function makeSquid(): Kind {
         l.thin = 0.55 * v;
         l.blend = 0.3;
         l.glow = 0.55 * smoothstep(0.9, 1, v) * smoothstep(0.2, 0.9, Math.sin(u * 70));
-        l.wave = 0.1 * v * v;
-        l.phase = u * 8;
+        l.wave = 0.13 * v * v;
+        l.phase = u * 9;
       },
     });
   }
 
-  const loose = new Set(chains.flatMap((c) => c.bones));
+  const loose = new Set([...chains.flatMap((c) => c.bones), ...fins.flat()]);
   return {
     species: 'squid',
     frame,
@@ -431,7 +431,8 @@ export function makeSquid(): Kind {
     ],
     support: supportPoints(skin, (b) => !loose.has(b)),
     // Nothing in it is hard but the beak: the crown goes flat under the head, and the fins lie down
-    faint: (b, _dt, left) => {
+    faint: (b, dt, left) => {
+      for (const [k, s] of [1, -1].entries()) b.fold(fins[k], V(s * (0.186 + FIN), 0.99, -0.56 - FIN * 0.36), HINGE, 0.4, s > 0 ? [0.5, 1.3] : [1.3, 0.5], 0.05, dt, left);
       b.bones[crown].scale.set(1 + 0.16 * (1 - left), 1 - 0.5 * (1 - left), 1 + 0.16 * (1 - left));
       b.bones[mantle].scale.set(1 + 0.05 * (1 - left), 1 - 0.1 * (1 - left), 1 + 0.05 * (1 - left));
     },
@@ -510,23 +511,25 @@ export function makeSquid(): Kind {
         const { bend } = feeler;
         // One of them leads
         const lead = s === b.strikeSide ? 1 : 0.88;
-        // They are on their way at once, and straight when the blow lands
-        const out = shot * smoothstep(0, 0.3, blow) * lead;
-        feeler.haste = 1 + 12 * out + 1.5 * drawn;
+        // They take a while to unroll, link after link, so they are let go out of the draw: straight when the blow lands
+        const sent = shot * Math.max(smoothstep(0, 0.3, blow), smoothstep(0.6, 0.84, charge));
+        const out = sent * lead;
+        feeler.haste = 1 + 45 * out + 1.5 * drawn;
+        feeler.long = 1 + 0.3 * out;
         for (let i = 0; i < bend.length; i++) {
           const t = i / (bend.length - 1);
           const wave = Math.sin(b.time * 1.6 - t * 3.4 + k * 2) * (1 - 0.9 * busy);
           // Coiled back under the head, then shot out straight at whoever stands there
-          const coil = drawn * (shot ? (i === 0 ? 0.55 : -0.92) : i < 2 ? 0.3 : 0.12) * lead;
+          const coil = drawn * (1 - sent) * (shot ? (i === 0 ? 0.55 : -0.92) : i < 2 ? 0.3 : 0.12) * lead;
           const fling = (slam + burst) * blow * (i < 2 ? -0.3 : 0.05);
           bend[i].set(coil + fling + out * SHOT[i] + 0.14 * wave * (0.3 + t) - 0.05 * b.wander(14 + k, 0.5) * (1 - busy), 0, s * 0.05 * (1 - blow) + 0.12 * Math.cos(b.time * 1.1 - t * 2.6 + k * 3) * (0.2 + t) * (1 - busy));
         }
-        // The fins row: back with the push, and forward again with the edge behind
-        const fin = b.chain(`fin${s}`).bend;
-        for (let i = 0; i < fin.length; i++) {
+        // The fins row about the line they hang on: back with the push, forward again, and the edge behind the root
+        for (const [i, f] of fins[k].entries()) {
           const late = ((b.breathT / TAU - i * 0.07) % 1 + 1) % 1;
           const row = late < 0.58 ? smoothstep(0, 0.58, late) : 1 - smoothstep(0.58, 0.84, late);
-          fin[i].set(0, s * (0.3 - 0.42 * row - 0.16 * go) * (0.5 + 0.3 * i), s * (0.34 * (row - 0.5) + 0.1 * Math.sin(b.time * 1.9 - i * 0.9 + k) + b.spin * s * 0.1) * (0.6 + 0.3 * i));
+          const scull = 0.16 * Math.sin(b.time * 1.9 - i * 0.9 + k) - s * b.spin * 0.09;
+          b.turn(f, 0, s * ((0.16 - 0.62 * (row - 0.35) + 0.24 * go + 0.3 * drawn - 0.45 * blow) * (0.55 + 0.25 * i) + scull), i ? 0 : s * 0.1 * (row - 0.5), 2.6 - 0.5 * i, 0.4, dt);
         }
       }
       // Before the blow a light runs from the folds of the brain to the eyes and on down the arms

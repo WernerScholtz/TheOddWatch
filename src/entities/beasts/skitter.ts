@@ -54,7 +54,7 @@ export function makeSkitter(): Kind {
       });
     })
   );
-  const whip = [V(0, 0.62, -0.8), V(0, 0.72, -0.96), V(0, 0.86, -1.08), V(0, 1.01, -1.13), V(0, 1.15, -1.1), V(0, 1.26, -1.0), V(0, 1.32, -0.87), V(0, 1.33, -0.73)];
+  const whip = [V(0, 0.62, -0.8), V(0, 0.742, -0.995), V(0, 0.913, -1.142), V(0, 1.096, -1.203), V(0, 1.267, -1.166), V(0, 1.4, -1.044), V(0, 1.474, -0.885), V(0, 1.486, -0.715)];
   const tail = whip.slice(0, 7).map((p, i) => frame.add(`tail${i}`, 'body', p.x, p.y, p.z));
 
   const skin = new Pelt();
@@ -427,11 +427,19 @@ export function makeSkitter(): Kind {
       const { hip, knee, ankle } = LEGS[leg >> 1];
       const s = SIDES[leg & 1];
       const far = Math.hypot(knee[0] - hip[0], knee[1] - hip[1], knee[2] - hip[2]);
-      // On its back they close over the belly, otherwise they lie folded beside it
-      // and no two of them alike
+      // On its back they close over the belly, and no two of them alike
       const [a, c, d] = [Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5];
-      const way = V(s * (onBack ? 0.55 + 0.5 * a : 0.9), onBack ? -0.8 + 0.5 * c : -0.2 + 0.3 * c, hip[2] * 1.2 + (knee[2] - hip[2]) * (0.8 + 0.5 * d) + 0.3 * a).normalize().multiplyScalar(far).add(V(hip[0] * s, hip[1], hip[2]));
-      return [way, onBack ? V(s * (0.07 + 0.2 * c), -0.25 - 0.26 * Math.abs(d), hip[2] * 0.9 + 0.2 * a) : V(s * ankle[0] * (0.6 + 0.5 * d), 0.1, ankle[2] * (0.6 + 0.5 * a))];
+      if (!onBack) {
+        // Flat on its belly every leg has slid out its own way: some are folded at the knee, some lie nearly straight.
+        // The feet are wanted well under the deck, so that it is the deck that they lie on.
+        const shin = Math.hypot(ankle[0] - knee[0], ankle[1] - knee[1], ankle[2] - knee[2]);
+        const way = [0.75, 0.2, -0.3, -0.85][leg >> 1] + 0.5 * a;
+        const on = way + (c > 0 ? 1 : -1) * (0.35 + 1.5 * Math.abs(d)) * ((leg >> 1) % 3 ? 1 : Math.sign(way) * (c > 0 ? 1 : -1));
+        const at = V(s * (hip[0] + Math.cos(way) * far * 0.93), hip[1] - 0.12 + 0.24 * c, hip[2] + Math.sin(way) * far * 0.93);
+        return [at, V(at.x + s * Math.cos(on) * shin * 0.9, -0.15, at.z + Math.sin(on) * shin * 0.9)];
+      }
+      const way = V(s * (0.55 + 0.5 * a), -0.8 + 0.5 * c, hip[2] * 1.2 + (knee[2] - hip[2]) * (0.8 + 0.5 * d) + 0.3 * a).normalize().multiplyScalar(far).add(V(hip[0] * s, hip[1], hip[2]));
+      return [way, V(s * (0.07 + 0.2 * c), -0.25 - 0.26 * Math.abs(d), hip[2] * 0.9 + 0.2 * a)];
     },
     spheres: [
       { center: V(0, 0.48, 0.14), radius: 0.24 },
@@ -464,9 +472,12 @@ export function makeSkitter(): Kind {
       ask.rx = (-0.46 + 0.62 * sting - 0.1 * grab) * drawn + (0.11 + 0.09 * sting) * blow - 0.1 * rage * (1 - blow) + quiver + b.wander(1, 0.5) * 0.05 * (1 - walk);
       ask.ry = b.wander(2, 0.6) * 0.1 * (1 - walk) + b.strikeSide * (0.18 * blow - 0.12 * drawn) + 0.05 * sway;
       ask.rz = b.wander(3, 0.8) * 0.045 + 0.07 * sway + 0.075 * walk * Math.sin(beat);
+      // The sting comes over a moment after a bite. When it is the blow itself it is on its way before the body is.
+      const over = sting ? Math.max(blow, smoothstep(0.3, 0.52, b.charge)) * (b.charge > 0.05 ? 1 : 0) : Math.max(0, b.strikeAgo(0.05));
+      const heave = sting * over;
       // The head is there before the body, the sac long after it. The sac is carried clear of the deck, whatever the body does.
       b.turn(head, b.wander(4, 0.9) * 0.14 - 0.1 * drawn + (0.2 - 0.26 * sting) * blow, b.spin * 0.1 + b.wander(5, 0.7) * 0.3 * (1 - rage * 0.7), b.wander(6, 0.6) * 0.12, 5, 0.6, dt);
-      b.turn(abdomen, 0.1 * run + b.push.z * 0.01 + Math.max(0, -b.rig.body.rotation.x) * 0.72 + 0.05 * blow - 0.12 * sting * drawn + 0.05 * walk * Math.cos(beat * 2 - 0.9) + b.wander(7, 0.45) * 0.06 + feel.hitPitch * -0.5 + 0.05, -b.spin * 0.1 - b.vel.x * 0.05 - 0.12 * sway - 0.07 * walk * Math.sin(beat - 0.8), b.push.x * -0.012 - feel.hitRoll * 0.5, 2.5, 0.42, dt);
+      b.turn(abdomen, 0.1 * run + b.push.z * 0.01 + Math.max(0, -b.rig.body.rotation.x) * 0.72 + 0.05 * blow - 0.12 * sting * drawn * (1 - over) + 0.62 * heave + 0.05 * walk * Math.cos(beat * 2 - 0.9) + b.wander(7, 0.45) * 0.06 + feel.hitPitch * -0.5 + 0.05, -b.spin * 0.1 - b.vel.x * 0.05 - 0.12 * sway - 0.07 * walk * Math.sin(beat - 0.8), b.push.x * -0.012 - feel.hitRoll * 0.5, 2.5 + 6 * heave, 0.42 + 0.3 * heave, dt);
       // Always chewing on something
       const chew = Math.max(0, b.wander(8, 2.6)) * (1 - rage);
       for (let k = 0; k < 2; k++) {
@@ -486,14 +497,14 @@ export function makeSkitter(): Kind {
         if (up + blow * mine > 0.15) b.holdOut(k, s * mix(mix(0.5, 0.42 + 0.2 * grab, up), grab ? 0.1 : 0.2, blow), mix(0.12 + 0.95 * up, 0.16, blow), mix(0.86, 1.28, blow), Math.max(up, blow * mine));
       }
       const c = b.chain('whip');
-      // The sting comes over a moment after a bite. When it is the blow itself it is on its way before the body is.
-      const over = sting ? Math.max(blow, smoothstep(0.5, 0.72, b.charge)) * (b.charge > 0.05 ? 1 : 0) : Math.max(0, b.strikeAgo(0.05));
-      c.haste = 1 + (5 + 9 * sting) * over;
+      c.haste = 1 + (5 + 40 * sting) * over;
+      // It stretches on its way to whoever stands before the jaws
+      c.long = 1 + 0.32 * heave;
       for (let i = 0; i < c.bend.length; i++) {
         const t = i / (c.bend.length - 1);
         const wave = b.time * (4 + 5 * walk) - i * 0.85;
         c.bend[i].set(
-          0.07 * Math.cos(wave * 0.63) * (0.4 + t) - 0.22 * run * (1 - t) + 0.2 * feel.crouch + over * (sting ? 0.52 - 0.56 * Math.min(1, t * 1.6) : 0.2 * (1.1 - t * 0.3)) - (0.1 + 0.08 * sting) * drawn * (1 - t) + 0.12 * walk * (0.3 + t) * Math.cos(beat * 2 - 1.2 - i * 0.7),
+          0.07 * Math.cos(wave * 0.63) * (0.4 + t) - 0.22 * run * (1 - t) + 0.2 * feel.crouch + over * (sting ? STING[i] : 0.2 * (1.1 - t * 0.3)) - (0.1 + 0.08 * sting) * drawn * (1 - t) + 0.12 * walk * (0.3 + t) * Math.cos(beat * 2 - 1.2 - i * 0.7),
           0.16 * Math.sin(wave) * (0.3 + t) + 0.14 * walk * (0.3 + t) * Math.sin(beat - 0.9 - i * 0.6) + 0.1 * b.wander(20, 0.4) + b.spin * 0.02,
           0
         );
@@ -508,4 +519,6 @@ export function makeSkitter(): Kind {
 }
 
 const TAU = Math.PI * 2;
+/** What brings the sting over the back and down in front of the jaws, joint by joint */
+const STING = [0.78, 0.2, 0.05, -0.1, -0.22, -0.14, -0.16];
 const NO_TURN = new THREE.Quaternion();

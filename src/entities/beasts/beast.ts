@@ -108,6 +108,8 @@ interface Chain {
   foot?: Foot;
   /** How much quicker than usual it does what `bend` says: for a blow. Set by the species. */
   haste: number;
+  /** How much longer than at rest it is: flesh that is flung out stretches. Set by the species. */
+  long: number;
 }
 
 export interface Feel {
@@ -345,7 +347,7 @@ export class Beast {
         len.push(d.length());
         dir.push(d.normalize());
       }
-      this.chains.push({ plan, bones: plan.bones.map((b) => this.bones[b]), pos: rest.map((p) => p.clone()), was: rest.map((p) => p.clone()), rest, len, dir, bend: plan.bones.map(() => new THREE.Vector3()), haste: 1, foot: this.feet.find((f) => f.plan.chain === plan.name) });
+      this.chains.push({ plan, bones: plan.bones.map((b) => this.bones[b]), pos: rest.map((p) => p.clone()), was: rest.map((p) => p.clone()), rest, len, dir, bend: plan.bones.map(() => new THREE.Vector3()), haste: 1, long: 1, foot: this.feet.find((f) => f.plan.chain === plan.name) });
     }
     kind.fit?.(this);
   }
@@ -566,7 +568,7 @@ export class Beast {
     kind.faint?.(this, dt, left);
     this.breathT += dt * 2 * left;
     this.breathDepth = 0.25 + 0.75 * left * left;
-    this.flesh.uLive.value.set(this.breathT, this.breathDepth, (this.waveT += dt * this.waveRate * left * left), this.waveDepth * left);
+    this.flesh.uLive.value.set(this.breathT, this.breathDepth, (this.waveT += dt * this.waveRate * left * left), this.waveDepth * mix(0.6, 1, left));
     this.pour(dt, true);
     this.flesh.uDrag.value.lerp(v1.multiplyScalar(-0.3).clampLength(0, 0.4), 1 - Math.exp(-dt * 6));
     this.sight();
@@ -670,6 +672,32 @@ export class Beast {
       this.bones[j].quaternion.premultiply(q2.setFromAxisAngle(v5.copy(axis).applyQuaternion(qa.invert()), -give / joints.length));
     }
   }
+
+  /**
+   * Lays down a dead fin. It hangs on the body by its whole length, so it folds about that line and no other way. Its joints
+   * hang one on the other. `line` is that line at rest, `reach` how far the fin goes along it to either side of its joints,
+   * `most` how far its root gives to either side before it lies on the flesh.
+   */
+  fold(joints: number[], tip: THREE.Vector3, line: THREE.Vector3, reach: number, most: [number, number], thick: number, dt: number, left: number): void {
+    const { body, deathGroundY } = this.rig;
+    const { at, parents } = this.kind.frame;
+    this.stance(parents[joints[0]], qa, v1);
+    const side = v3.copy(line).applyQuaternion(qa).applyQuaternion(body.quaternion).normalize();
+    const low = Math.abs(side.y) * reach;
+    joints.forEach((j, i) => {
+      let bent = this.folds.get(j) ?? this.turns[j * 3 + 1].x;
+      this.stance(j, qa, v1);
+      const now = v5.copy(at[joints[i + 1]] ?? tip).sub(at[j]).applyQuaternion(qa).applyQuaternion(body.quaternion);
+      // How much higher its edge gets with a little more of this turn
+      const rise = (side.z * now.x - side.x * now.z) / (now.length() || 1);
+      const over = v1.applyQuaternion(body.quaternion).y + now.y + body.position.y - deathGroundY - low - thick;
+      bent -= rise * Math.max(-1, Math.min(1, over * 5)) * dt * (4 + 2 * i) * (1 - left);
+      bent = Math.max(i ? -1.1 : -most[0], Math.min(i ? 1.1 : most[1], bent));
+      this.folds.set(j, bent);
+      this.bones[j].quaternion.setFromAxisAngle(line, bent);
+    });
+  }
+  private readonly folds = new Map<number, number>();
 
   dispose(): void {
     this.skeleton.dispose();
@@ -977,6 +1005,7 @@ export class Beast {
     const { rig } = this;
     const { root, body } = rig;
     const size = root.scale.y;
+    if (dead) c.long += (1 - c.long) * Math.min(1, dt * 3);
     const n = bones.length;
     // Where its root is now, and how that is turned
     this.stance(plan.root, qa, v1);
@@ -1002,7 +1031,7 @@ export class Beast {
       const b = c.bend[i];
       euler.set(b.x, b.y, b.z, 'XYZ');
       qc.multiply(q1.setFromEuler(euler));
-      const goal = v4.copy(dir[i]).applyQuaternion(qc).multiplyScalar(len[i] * size).add(pos[i]);
+      const goal = v4.copy(dir[i]).applyQuaternion(qc).multiplyScalar(len[i] * size * c.long).add(pos[i]);
       if (walks) goal.lerp(track[i + 1], 0.92);
       // A spring that goes the same way at any frame rate, and cannot blow up
       const w = 5.8 * Math.sqrt(mix(plan.stiff[0], plan.stiff[1], t) * (dead ? mix(0.06, 0.012, Math.min(1, t * 3)) * (plan.limp ?? 1) : c.haste * (1 - this.feel.shock * 0.3)));
@@ -1022,7 +1051,7 @@ export class Beast {
       if (dead) this.outOfBody(p, r);
       const away = v5.subVectors(p, pos[i]);
       const l = away.length() || 1;
-      away.multiplyScalar((len[i] * size) / l);
+      away.multiplyScalar((len[i] * size * c.long) / l);
       p.copy(pos[i]).add(away);
       // However far this stretch was bent, the next one begins from there
       away.normalize();
