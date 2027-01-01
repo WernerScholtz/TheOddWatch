@@ -1,4 +1,4 @@
-import type { HudSnapshot, MapId, MapSummaryHud, MissionId, SectorId, SectorSummaryHud, ShipSectorId } from '../types';
+import type { DifficultyId, HudSnapshot, MapId, MapSummaryHud, MissionId, SectorId, SectorSummaryHud, ShipSectorId } from '../types';
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from '../game/data';
 import { foundOn, notesOf } from '../game/notes';
 import { DIFFICULTIES, DIFFICULTY_MAP } from '../game/difficulty';
@@ -238,8 +238,9 @@ function oldDecks(): string {
 }
 
 /** `lit`: seconds since the lamps of the title were switched on. The page is written anew, they do not start over */
-export function titleMarkup(snap: HudSnapshot, page: TitlePage, lit: number): string {
+export function titleMarkup(snap: HudSnapshot, page: TitlePage, lit: number, picked: DifficultyId = 'custodian'): string {
   const save = snap.savedGame;
+  const chosen = DIFFICULTY_MAP[picked] ?? DIFFICULTY_MAP.custodian;
   // Each tube strikes at its own moment; the A never quite settles
   const strike = [0.15, 0.95, 0.55, 1.25, 0.15, 1.6, 0.95, 0.55, 1.25, 0.15, 1.6];
   let lamp = 0;
@@ -254,9 +255,18 @@ export function titleMarkup(snap: HudSnapshot, page: TitlePage, lit: number): st
     : page === 'new'
     ? `<div class="tt-pick">
         <h2>How bad is it out there?</h2>
-        ${DIFFICULTIES.map((d) => `<button data-new-game="${d.id}" style="--c:${d.color}"><b>${d.name}</b><span>${d.blurb}</span></button>`).join('')}
-        ${save ? '<p>Starting over replaces your saved run.</p>' : ''}
-        <button class="tt-back" data-title-view="main">Back</button>
+        <div class="tt-choices" role="radiogroup" aria-label="Difficulty">
+          ${DIFFICULTIES.map((d) => {
+            const on = d.id === chosen.id;
+            return `<button type="button" role="radio" class="tt-choice${on ? ' on' : ''}" data-pick-difficulty="${d.id}" aria-checked="${on}" aria-pressed="${on}" style="--c:${d.color}"><i class="tt-dot" aria-hidden="true"></i><b>${d.name}</b></button>`;
+          }).join('')}
+        </div>
+        <p class="tt-desc" style="--c:${chosen.color}">${chosen.blurb}</p>
+        ${save ? '<p class="tt-warn">Starting over replaces your saved run.</p>' : ''}
+        <div class="tt-pick-actions">
+          <button type="button" class="tt-start" data-start-watch>Begin the watch</button>
+          <button type="button" class="tt-back" data-title-view="main">Back</button>
+        </div>
       </div>`
     : `<nav class="tt-menu">
         ${save ? `<button class="lead" data-act="continue-game">Continue<small>${esc(save.placeName)}, ${isMission(save.sectorId) ? 'stage' : 'wave'} ${save.wave}</small></button>` : ''}

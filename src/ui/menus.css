@@ -229,31 +229,86 @@
   margin-bottom: 18px;
   font-size: 34px;
 }
-.tt-pick > button:not(.tt-back) {
+.tt-choices {
   display: grid;
-  grid-template-columns: 190px 1fr;
-  gap: 18px;
-  align-items: center;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
   width: 100%;
-  padding: 13px 18px 14px;
-  border-top: 1px solid var(--rule);
+}
+.tt .tt-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 16px 14px;
+  border-radius: 3px;
+  background: rgba(22, 25, 26, 0.78);
+  box-shadow: inset 0 0 0 1px var(--rule);
   text-align: left;
+  transition: background 0.12s ease-out, box-shadow 0.12s ease-out;
+}
+.tt .tt-choice b {
+  color: var(--c);
+  font: 700 28px/1 var(--font-display);
+}
+.tt-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 70%, #666);
+  transition: background 0.12s ease-out, box-shadow 0.12s ease-out;
+}
+.tt .tt-choice:hover:not(.on),
+.tt .tt-choice:focus-visible:not(.on) {
+  background: color-mix(in srgb, var(--c) 14%, rgba(22, 25, 26, 0.85));
+}
+.tt .tt-choice.on {
+  background: color-mix(in srgb, var(--c) 20%, rgba(16, 19, 20, 0.92));
+  box-shadow: inset 0 0 0 2px var(--c);
+}
+.tt .tt-choice.on .tt-dot {
+  background: var(--c);
+  box-shadow: 0 0 0 2px rgba(10, 12, 13, 0.9) inset, 0 0 0 1.5px var(--c);
+}
+.tt-desc {
+  width: 100%;
+  min-height: 2.9em;
+  margin-top: 14px;
+  padding: 10px 14px 10px 16px;
+  border-left: 3px solid var(--c);
+  background: rgba(16, 19, 20, 0.72);
+  color: var(--bone);
+  font-size: 18px;
+  line-height: 1.4;
+}
+.tt-warn {
+  margin-top: 12px;
+  color: var(--amber);
+  font-size: 16px;
+}
+.tt-pick-actions {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-top: 20px;
+}
+.tt .tt-start {
+  padding: 13px 32px 14px;
+  border-radius: 3px;
+  background: var(--amber);
+  color: #1a1206;
+  font: 700 22px/1 var(--font-ui);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 0 #0b0d0e;
   transition: background 0.12s ease-out;
 }
-.tt-pick b {
-  color: var(--c);
-  font: 700 29px/1 var(--font-display);
+.tt .tt-start:hover,
+.tt .tt-start:focus-visible {
+  background: #ffc983;
 }
-.tt-pick > button:hover:not(.tt-back),
-.tt-pick > button:focus-visible:not(.tt-back) {
-  background: color-mix(in srgb, var(--c) 18%, transparent);
-}
-.tt-pick p {
-  margin-top: 16px;
-  color: var(--amber);
+.tt .tt-start:active {
+  transform: translateY(1px);
 }
 .tt-back {
-  margin-top: 20px;
   font-weight: 600 !important;
   text-decoration: underline;
   text-underline-offset: 5px;
