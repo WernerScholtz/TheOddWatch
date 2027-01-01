@@ -164,6 +164,7 @@ export const rainBarrel = prop((m, seed: number = 1) => {
   }
   for (const y of [0.06, 0.25, 0.66, 0.85]) m.lathe([[R(y) + 0.002, y], [R(y) + 0.007, y + 0.002], [R(y + 0.05) + 0.007, y + 0.05], [R(y + 0.05) + 0.002, y + 0.052]], IRON, { at: [0, 0.075, 0], sides: 24 });
   m.lathe([[R(0.92), 0.92], [R(0.92) - 0.03, 0.92], [R(0.9) - 0.03, 0.8]], OAK, { at: [0, 0.075, 0], sides: 18 });
+  m.cyl(0.28, 0.03, OAK, { at: [0, 0.075, 0], sides: 18 });
   m.cyl(0.26, 0.004, M.glass(0x2f4c4a, 0.75, { rough: 0.05 }), { at: [0, 0.93, 0], sides: 20, bevel: 0 });
   // Two loose boards for a lid
   plank(m, 0.62, 0.022, 0.16, [0.02, 1.01, -0.14], r, GREY_WOOD, [0, 8, 0]);

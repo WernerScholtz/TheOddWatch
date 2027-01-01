@@ -642,11 +642,12 @@ export const partyRemains = craft((m, seed: number = 1) => {
   const r = dice(seed);
   // Ceramic cake stand with last plate crumbs
   m.lathe([[0.075, 0], [0.032, 0.05], [0.025, 0.11], [0.16, 0.13], [0.165, 0.142], [0.145, 0.142]], M.ceramic(0xd2ccbc), { sides: 18 });
-  // Cone paper party hats (one upright, one tipped over)
+  // Cone paper party hats (one upright, one tipped over, both double-walled inside)
   const hatColors = [0xa83b32, 0x3b688a, 0xc89a34];
-  m.lathe([[0.072, 0], [0.005, 0.19]], M.paper(hatColors[0]), { at: [-0.26, 0, 0.08], sides: 14 });
+  const partyHat: Array<[number, number]> = [[0.004, 0.184], [0.068, 0.002], [0.072, 0], [0.005, 0.19], [0, 0.192]];
+  m.lathe(partyHat, M.paper(hatColors[0]), { at: [-0.26, 0, 0.08], sides: 14 });
   m.ball(0.018, M.cloth(0xd8d0b8), { at: [-0.26, 0.195, 0.08], sides: 8 });
-  m.lathe([[0.072, 0], [0.005, 0.19]], M.paper(hatColors[1]), { at: [0.24, 0.07, -0.06], rot: [82, 34, 0], sides: 14 });
+  m.lathe(partyHat, M.paper(hatColors[1]), { at: [0.24, 0.07, -0.06], rot: [82, 34, 0], sides: 14 });
   // Sagging balloon strings (the rubber balloons perished two centuries ago, their curled ribbons remain!)
   for (let i = 0; i < 3; i++) {
     const a = i * 2.1 + r();

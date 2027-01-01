@@ -213,12 +213,23 @@ export const anvil = prop((m) => {
 
 /** Welding screen: three panes of dark red canvas in a tube frame */
 export const weldScreen = prop((m, color: number = 0x5a1c16) => {
+  const canvas = M.cloth(color, { rough: 0.62 });
+  const hem = M.cloth(color, { rough: 0.72, wear: 0.5 });
   for (let i = 0; i < 3; i++) {
     const a = [24, 0, -24][i];
     const x = (i - 1) * 0.86;
     const z = i === 1 ? 0 : 0.17;
-    m.tube([[-0.43, 0, 0], [-0.43, 1.85, 0], [0.43, 1.85, 0], [0.43, 0, 0]], 0.018, IRON, { at: [x, 0, z], rot: [0, a, 0], corner: 0.05, sides: 6 });
-    m.sheet(0.8, 1.55, M.cloth(color, { rough: 0.6 }), { at: [x, 0.24, z], rot: [0, a, 0] });
+    const pose = { at: [x, 0, z] as V3, rot: [0, a, 0] as V3 };
+    m.tube([[-0.43, 0.02, 0], [-0.43, 1.85, 0], [0.43, 1.85, 0], [0.43, 0.02, 0]], 0.018, IRON, { ...pose, corner: 0.05, sides: 6 });
+    m.tube([[-0.43, 0.21, 0], [0.43, 0.21, 0]], 0.013, IRON, { ...pose, sides: 6 });
+    for (const sx of [-0.43, 0.43]) m.cyl(0.024, 0.03, BLACK, { at: [x + Math.cos((a * Math.PI) / 180) * sx, 0, z - Math.sin((a * Math.PI) / 180) * sx], sides: 8 });
+    // Real double-sided canvas thickness with stitched hems and hanging rings so it is solid from front and rear
+    m.box(0.8, 1.56, 0.016, canvas, { at: [x, 0.24, z], rot: [0, a, 0], bevel: 0.004 });
+    for (const hy of [0.24, 1.77]) m.box(0.8, 0.03, 0.022, hem, { at: [x, hy, z], rot: [0, a, 0], bevel: 0.003 });
+    for (const gx of [-0.34, -0.12, 0.12, 0.34]) {
+      const rad = (a * Math.PI) / 180;
+      m.cyl(0.016, 0.028, STEEL, { at: [x + Math.cos(rad) * gx, 1.825, z - Math.sin(rad) * gx], rot: [0, a, 0], sides: 6 });
+    }
   }
   m.solid(2.5, 1.8, 0.4);
 });

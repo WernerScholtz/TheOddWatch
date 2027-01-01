@@ -168,7 +168,8 @@ export const fridge = craft((m, color: number, notes: boolean = true, open: bool
   if (!open) m.plate(shape, 0.52, c, { at: [0, 0.08 + h / 2, -0.33], bevel: 0.03 });
   else {
     m.plate(shape, 0.52, c, { at: [0, 0.08 + h / 2, -0.33], bevel: 0.02, holes: [roundRect(w - 0.12, h - 0.2, 0.05, 3)] });
-    m.sheet(w - 0.1, h - 0.16, M.gloss(0xb9bdb8, { glow: 0.35 }), { at: [0, 0.16, -0.26] });
+    m.box(w - 0.06, h - 0.08, 0.05, c, { at: [0, 0.12, -0.31] });
+    m.box(w - 0.1, h - 0.16, 0.014, M.gloss(0xb9bdb8, { glow: 0.35 }), { at: [0, 0.16, -0.267], bevel: 0 });
     for (const y of [0.5, 0.85, 1.18]) m.box(w - 0.13, 0.012, 0.42, M.glass(0xb9d0d0, 0.4), { at: [0, y, -0.06], bevel: 0.003 });
     m.box(0.1, 0.03, 0.05, M.glow(0xfff0d0, 2.6), { at: [0, 1.46, -0.1] });
     m.light([0, 1.2, 0.3], 0xf4ecd8, 1.1, 3.2, [0, -0.2, 1]);

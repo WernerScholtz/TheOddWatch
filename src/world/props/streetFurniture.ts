@@ -220,8 +220,7 @@ export const platformBench = prop((m, seats: number = 4, color: number = 0x8a5a3
 /** Slatted litter bin with a steel hood; `full` = nobody emptied it */
 export const litterBin = prop((m, color: number = 0x35503f, full: boolean = false) => {
   const c = M.paint(color, { wear: 0.4 });
-  m.cyl(0.2, 0.68, M.steel(0x5c6264, { wear: 0.6 }), { at: [0, 0.06, 0], open: true, sides: 18 });
-  m.cyl(0.2, 0.02, M.steel(0x3c4142), { at: [0, 0.06, 0], sides: 18 });
+  m.lathe([[0, 0], [0.2, 0], [0.2, 0.68], [0.19, 0.68], [0.19, 0.018], [0, 0.018]], M.steel(0x5c6264, { wear: 0.6 }), { at: [0, 0.06, 0], sides: 18 });
   for (let i = 0; i < 16; i++) {
     const a = i * 22.5;
     m.box(0.055, 0.66, 0.014, c, { at: [Math.sin((a * Math.PI) / 180) * 0.222, 0.07, Math.cos((a * Math.PI) / 180) * 0.222], rot: [0, a, 0], bevel: 0.005 });
@@ -229,7 +228,7 @@ export const litterBin = prop((m, color: number = 0x35503f, full: boolean = fals
   for (const y of [0.1, 0.68]) hoop(m, 0.232, 0.01, M.steel(0x7a8082), { at: [0, y, 0] });
   hoop(m, 0.205, 0.016, c, { at: [0, 0.745, 0] });
   for (let i = 0; i < 3; i++) m.tube([[Math.sin(i * 2.094) * 0.21, 0.7, Math.cos(i * 2.094) * 0.21], [Math.sin(i * 2.094) * 0.2, 0.92, Math.cos(i * 2.094) * 0.2]], 0.01, c);
-  m.lathe([[0.24, 0], [0.245, 0.012], [0.21, 0.05], [0.12, 0.085], [0.03, 0.1], [0.02, 0.12], [0.03, 0.135], [0, 0.15]], c, { at: [0, 0.9, 0], sides: 20 });
+  m.lathe([[0, 0.088], [0.11, 0.074], [0.2, 0.042], [0.236, 0.008], [0.24, 0], [0.245, 0.012], [0.21, 0.05], [0.12, 0.085], [0.03, 0.1], [0.02, 0.12], [0.03, 0.135], [0, 0.15]], c, { at: [0, 0.9, 0], sides: 20 });
   for (let i = 0; i < 3; i++) m.cyl(0.03, 0.06, c, { at: [Math.sin(i * 2.094) * 0.13, 0, Math.cos(i * 2.094) * 0.13] });
   m.print(drawn('bin-badge', 96, 96, (g, w, h, r) => {
     g.strokeStyle = g.fillStyle = '#d9cfa6';
@@ -257,7 +256,8 @@ export const sortingBins = prop((m) => {
     const c = M.paint(color, { wear: 0.55 });
     m.plate([[-0.2, 0], [0.2, 0], [0.2, 0.9], [-0.2, 0.9]], 0.02, c, { at: [x, 0.06, 0.185], holes: [i === 0 ? roundRect(0.28, 0.05, 0.02).map(([a, b]): V2 => [a, b + 0.76]) : i === 1 ? arc(0, 0.75, 0.08, 0, 337, 15) : roundRect(0.26, 0.17, 0.03).map(([a, b]): V2 => [a, b + 0.74])], bevel: 0.006 });
     m.box(0.4, 0.9, 0.34, M.paint(blend(color, 0x101010, 0.55)), { at: [x, 0.06, -0.01], bevel: 0.012 });
-    m.surface(1, 6, (u, v) => [(0.5 - u) * -0.4, 0.96 + Math.sin(v * Math.PI) * 0.07 + (1 - v) * 0.0, 0.2 - v * 0.4], c, { at: [x, 0, 0] });
+    const hood: V2[] = Array.from({ length: 7 }, (_, k) => [0.2 - (k / 6) * 0.4, 0.96 + Math.sin((k / 6) * Math.PI) * 0.07]);
+    m.plate([...hood, [-0.2, 0.945], [0.2, 0.945]], 0.4, c, { at: [x - 0.2, 0, 0], rot: [0, 90, 0], bevel: 0.005 });
     m.print(drawn(`sort-${word}`, 160, 64, (g, w) => text(g, word, w / 2, 44, 40, '#ddd5be', { align: 'center', maxW: w - 8 })), 0.3, 0.12, { at: [x, 0.42, 0.207] });
   });
   m.solid(1.3, 1, 0.44);

@@ -25,7 +25,7 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 - The upgrades panel keeps a fixed height with a scrollable description and clear space between Install and the buttons below it
 - Deck plan and star chart cards now show "Ready to play" for every open sector instead of "Next" or a wave count
 - Ladle three in the casting line pours: the brake slips, the ladle swings, and the metal surges over its lip and heaves where it lands in the lava
-- Bells ring when they are shot, each as deep as it is big, and swing until their clapper is still: in the casting line once it is mended, in the atrium, on the bridge and in the coil
+- Bells ring when they are shot, each as deep as it is big, and swing until their clapper is still: those that hang cooling in the casting line and the great one once it is mended, in the atrium, on the bridge and in the coil
 - An empty weapon slot now says in which sector the next weapon is and what to do there
 - Double jump is now an upgrade in the Command branch (Walks-After still starts with it)
 - A big repair is a film in fast motion instead of a black screen: Patch hurries about with a hammer, the nights go by, and the repaired thing comes together piece by piece
@@ -41,8 +41,8 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 - Hard hats now have a solid shell, rim and inner webbing cradle when lying upside down, and other hollow props (lampshades, bells, glasses, baskets, ladles and wheels) have proper inner surfaces
 - A salvage drone that could not get through its door no longer hangs before it for good, with the others behind it
 - The lake on Lantern hill is no longer black and green after the party has been set up
+- An alien that was thrown over a railing leaps back over it, instead of standing behind it for good while the wave never ends
+- Nothing on the decks can be seen through from behind any more: welding screens are real canvas, and shuttle hulls, boards, bins and sheets have a back
 
 ### Removed
 - The hologram decoys that stood about on the maps
-- An alien that was thrown over a railing leaps back over it, instead of standing behind it for good while the wave never ends
-- Nothing on the decks can be seen through from behind any more: welding screens, shuttle hulls, boards and sheets have a back
