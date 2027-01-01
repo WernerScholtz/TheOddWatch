@@ -220,7 +220,7 @@ export interface Sheet extends Cloth {
   nv: number;
   at: (u: number, v: number, out: THREE.Vector3) => void;
   thick: number;
-  hold: (u: number, v: number, out: Hold) => void;
+  hold: (u: number, v: number, out: Hold, p: THREE.Vector3) => void;
   /** `back` is true for the side that `at` turns away (u across v is the front) */
   paint: (l: Look, u: number, v: number, p: THREE.Vector3, n: THREE.Vector3, back: boolean) => void;
   thin?: [number, number];
@@ -275,7 +275,7 @@ export function sheet(pelt: Pelt, o: Sheet): void {
           look.wave = -look.wave;
           look.swell = -look.swell;
         }
-        o.hold(i / nu, j / nv, hold);
+        o.hold(i / nu, j / nv, hold, p);
         pelt.add(p, n, look, o.open ? 0.15 + 0.85 * o.open(p, n) : 1, (i / nu) * tu, (j / nv) * tv, 0, true, o.a, o.b ?? o.a, o.bump ?? 1, hold);
       }
     }
