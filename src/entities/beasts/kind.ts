@@ -172,6 +172,8 @@ export interface Kind {
   curl?: (leg: number, onBack: boolean) => [THREE.Vector3, THREE.Vector3];
   /** How far a dead hip and a dead knee can be bent from how they stand, in radians: without it, as far as they fall */
   give?: [number, number];
+  /** How far a dead ankle gives, in radians, if not as far as usual: a long foot has to come into line with its shin */
+  ankle?: number;
   /** Bones that keep their place when it dies, because limbs that hang on the body belong to them */
   trunk?: number[];
   spheres: Array<{ center: THREE.Vector3; radius: number }>;

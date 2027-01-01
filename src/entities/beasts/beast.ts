@@ -596,7 +596,8 @@ export class Beast {
     q2.multiply(f.foot!.quaternion);
     // No ankle bends so far that the foot lies back along the shin
     const bent = q2.angleTo(q1.identity());
-    if (bent > ANKLE) q2.slerp(q1, 1 - ANKLE / bent);
+    const most = this.kind.ankle ?? ANKLE;
+    if (bent > most) q2.slerp(q1, 1 - most / bent);
     f.foot!.quaternion.slerp(q2, 1 - Math.exp(-dt * 7));
   }
 
@@ -651,9 +652,9 @@ export class Beast {
 
   /**
    * Lets a dead wing, fin or web sink until its tip lies on the deck. `way` is where the tip is from the joint, at rest and
-   * in the space of the body; the joints all sit in one place, and share the turn.
+   * in the space of the body; the joints all sit in one place, and share the turn. None of them goes further than `most`.
    */
-  droop(joints: number[], way: THREE.Vector3, thick: number, dt: number): void {
+  droop(joints: number[], way: THREE.Vector3, thick: number, dt: number, most = Math.PI): void {
     const { body, deathGroundY } = this.rig;
     this.stance(joints[joints.length - 1], qa, v1);
     const root = v2.copy(v1).applyQuaternion(body.quaternion).y + body.position.y - deathGroundY;
@@ -669,7 +670,10 @@ export class Beast {
     axis.applyQuaternion(q1.copy(body.quaternion).invert());
     for (const j of joints) {
       this.stance(this.kind.frame.parents[j], qa, v1);
-      this.bones[j].quaternion.premultiply(q2.setFromAxisAngle(v5.copy(axis).applyQuaternion(qa.invert()), -give / joints.length));
+      const { quaternion } = this.bones[j];
+      quaternion.premultiply(q2.setFromAxisAngle(v5.copy(axis).applyQuaternion(qa.invert()), give / joints.length));
+      const bent = quaternion.angleTo(q1.identity());
+      if (bent > most) quaternion.slerp(q1, 1 - most / bent);
     }
   }
 
