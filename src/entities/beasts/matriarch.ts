@@ -622,7 +622,8 @@ export function makeMatriarch(): Kind {
         const s = arm.side;
         const low = i > 1;
         // One blade after the other
-        const then = b.strikeAgo([0, 0.08, 0.16, 0.22][(i + (thrust ? 2 : 0) + (b.strikeSide > 0 ? 0 : 1)) % 4]);
+        const behind = [0, 0.05, 0.16, 0.22][(i + (thrust ? 2 : 0) + (b.strikeSide > 0 ? 0 : 1)) % 4];
+        const then = b.strikeAgo(behind);
         const fell = Math.max(0, then);
         const drew = clamp01(-then * 2);
         const own = b.wander(20 + i, 0.35);
@@ -630,16 +631,19 @@ export function makeMatriarch(): Kind {
         const hit = mine ? fell : fell * 0.25;
         const draw = mine ? drew : drew * 0.35;
         const step = Math.sin(b.stepT * TAU + i * 1.7) * 0.07 * walk;
+        // Her chest goes down with the blow and would take the arms into her own lap. So they reach out against it: the tips are
+        // furthest from her when it lands, and only after that do they fall.
+        const sink = mine ? clamp01(b.strikeAgo(behind + 0.15)) : 0;
         // What each of the three asks of shoulder, elbow and blade, on top of how the arms are carried
         // For the thrust the long ones part, so that the short ones can be seen coming out between them
         const part = low ? 0 : thrust * clamp01(drew + fell);
         const [sx, sy, sz, ex, ey, bx] = [
-          -0.2 * part + cross * (-0.55 * draw + 0.42 * hit) + chop * (-1.15 * draw + 0.62 * hit) + thrust * (0.34 * draw - 0.34 * hit),
-          0.8 * part + cross * (0.85 * draw - 0.72 * hit) + chop * (0.1 * draw - 0.16 * hit) + (thrust - part) * (0.7 * draw - 0.9 * hit),
+          -0.2 * part + cross * (-0.75 * draw - 0.4 * hit + 0.2 * sink) + chop * (-1.15 * draw - 0.34 * hit + 0.26 * sink) + thrust * (0.34 * draw - 0.34 * hit),
+          0.8 * part + cross * (0.85 * draw - 0.5 * hit) + chop * (0.1 * draw - 0.16 * hit) + (thrust - part) * (0.7 * draw - 0.9 * hit),
           0.4 * part + cross * (0.42 * draw - 0.3 * hit) + chop * (0.55 * draw - 0.34 * hit),
-          cross * (-0.3 * draw + 0.3 * hit) + chop * (-0.62 * draw + 0.34 * hit) + (thrust - part) * (0.5 * draw - 0.3 * hit),
-          cross * (0.5 * draw - 0.5 * hit) + (thrust - part) * (-0.3 * draw + 1.15 * hit),
-          cross * (-0.9 * draw + 0.5 * hit) + chop * (-1.05 * draw + 0.55 * hit) + (thrust - part) * (-0.15 * draw - 0.72 * hit) - 0.45 * part,
+          cross * (-0.3 * draw - 0.5 * hit + 0.2 * sink) + chop * (-0.62 * draw - 0.5 * hit + 0.2 * sink) + (thrust - part) * (0.5 * draw - 0.3 * hit),
+          cross * (0.5 * draw - 0.15 * hit) + (thrust - part) * (-0.3 * draw + 1.15 * hit),
+          cross * (-0.9 * draw - 0.3 * hit + 0.15 * sink) + chop * (-1.05 * draw - 0.3 * hit + 0.15 * sink) + (thrust - part) * (-0.15 * draw - 0.72 * hit) - 0.45 * part,
         ];
         b.follow(arm.upper, chest, -0.1 * own + step + sx - 0.25 * rage * (1 - hit), s * (-0.06 * own + sy), s * (0.1 * own + sz + 0.1 * breath * 0.3) + feel.burn * s * 0.3, (low ? 2.6 : 2.2) * (1 + 1.4 * out), 0.62, dt);
         b.turn(arm.lower, 0.16 * own + ex - step, s * ey, s * 0.1 * own, (low ? 3 : 2.5) * (1 + 1.4 * out), 0.55, dt);
