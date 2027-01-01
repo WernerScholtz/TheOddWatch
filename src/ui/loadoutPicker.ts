@@ -1,7 +1,7 @@
-import type { HudSnapshot, WeaponId } from '../types';
+import type { HudSnapshot, SectorId, WeaponId } from '../types';
 import { CHARACTER_MAP } from '../game/characters/roster';
 import { WEAPON_MAP, loadout } from '../game/data';
-import { GUNS, whereabouts } from '../game/gear';
+import { GUNS, nextWeaponHint, whereabouts } from '../game/gear';
 import { iconImg } from './playHud';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -17,6 +17,10 @@ export function loadoutMarkup(snap: HudSnapshot, pickingSecondary: boolean): str
   const [, rawSecondary] = snap.preferredLoadout;
   const pSpec = WEAPON_MAP[primary];
   const unlocked = new Set<WeaponId>(snap.unlockedWeapons && snap.unlockedWeapons.length > 0 ? snap.unlockedWeapons : [me.weapon]);
+  const openSectors = new Set<SectorId>(
+    snap.showcaseAllSectorsUnlocked ? (snap.sectorSummaries ?? []).map((s) => s.id) : (snap.unlockedSectors ?? [])
+  );
+  const nextHint = nextWeaponHint(unlocked, openSectors);
   const shipWeapons = loadout(me.weapon).slice(1);
   const unlockedShip = shipWeapons.filter((w) => unlocked.has(w.id));
   const hasSecondary = unlockedShip.length > 0;
@@ -62,7 +66,7 @@ export function loadoutMarkup(snap: HudSnapshot, pickingSecondary: boolean): str
         <span class="dp-slot-top"><kbd>2</kbd><span class="dp-slot-tag s">Secondary</span></span>
         <span class="dp-slot-empty">Locked</span>
         <strong>No secondary yet</strong>
-        <small>Unlock ship weapons as you clear sectors</small>
+        <small>Unlock weapons as you clear sectors.${nextHint ? ` ${esc(nextHint)}` : ''}</small>
       </div>`;
 
   return `<section class="dp-loadout" aria-label="Weapon loadout">

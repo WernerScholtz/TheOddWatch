@@ -911,6 +911,12 @@
   font-size: 13px;
   line-height: 1.2;
 }
+.dp-slot.empty small {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  line-height: 1.25;
+}
 .dp-armory {
   margin-top: 8px;
   padding: 8px 10px 10px;
@@ -999,6 +1005,12 @@
   color: var(--dim);
   font-size: 13px;
   line-height: 1.2;
+}
+.dp-armory-item.shut small {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  line-height: 1.25;
 }
 .dp-badge {
   position: absolute;

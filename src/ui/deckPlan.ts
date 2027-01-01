@@ -2,7 +2,7 @@ import type { DifficultyId, HudSnapshot, MapId, MapSummaryHud, MissionId, Sector
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from '../game/data';
 import { foundOn, notesOf } from '../game/notes';
 import { DIFFICULTIES, DIFFICULTY_MAP } from '../game/difficulty';
-import { GUNS, TRAPS } from '../game/gear';
+import { GUNS, TRAPS, findWhen } from '../game/gear';
 import { MEND_MAP, isMended, mendsLeft } from '../game/mending';
 import { ORDERS, ORDER_MAP, stampsOn } from '../game/orders';
 import { PATCH_MAP } from '../game/patchwork';
@@ -161,7 +161,10 @@ export function deckPlanMarkup(
       : '';
 
   const ready = open(sel);
-  const gear = [...sel.guns.map((w) => ({ pic: iconImg('w:' + w), name: WEAPON_MAP[w].shortName, from: GUNS[w]!.from })), ...sel.traps.map((t) => ({ pic: iconImg(t), name: TOWER_MAP[t].shortName, from: TRAPS[t].from }))];
+  const gear = [
+    ...sel.guns.map((w) => ({ pic: iconImg('w:' + w), name: WEAPON_MAP[w].shortName, from: GUNS[w]!.from, when: findWhen(GUNS[w]!.when) })),
+    ...sel.traps.map((t) => ({ pic: iconImg(t), name: TOWER_MAP[t].shortName, from: TRAPS[t].from, when: findWhen(TRAPS[t].when) })),
+  ];
   const endless = !away && (sel.cleared || snap.showcaseAllSectorsUnlocked);
   const map = sel.maps.find((m) => m.chosen);
   const canReset = ready && (sel.savedTowers > 0 || sel.inProgress);
@@ -204,7 +207,7 @@ export function deckPlanMarkup(
         ${isMission(sel.id) ? stageList(sel.id) : mapChooser(sel.maps, open(sel) ? mendLine(sel.mapId) : '')}
         <div class="dp-kit">
           <section><h4>Expect</h4><ul class="dp-foes">${sel.enemyPreview.filter((id) => !ALIEN_SPECIES[id].rooted).map((id) => `<li title="${esc(ALIEN_SPECIES[id].name)}">${iconImg(id)}<span>${esc(shortSpecies(ALIEN_SPECIES[id].name))}</span></li>`).join('')}</ul></section>
-          ${gear.length > 0 ? `<section><h4>Gear to unlock</h4><ul class="dp-gear">${gear.map((g) => `<li title="${esc(`${g.name}. ${g.from}`)}">${g.pic}<span>${esc(g.name)}</span></li>`).join('')}</ul></section>` : ''}
+          ${gear.length > 0 ? `<section><h4>Gear to unlock</h4><ul class="dp-gear">${gear.map((g) => `<li title="${esc(`${g.name} (${g.when}). ${g.from}`)}">${g.pic}<span>${esc(g.name)}</span></li>`).join('')}</ul></section>` : ''}
         </div>
         ${sel.propLabels.length > 0 ? `<p class="dp-props"><span>Room features</span> ${esc(sentence(sel.propLabels.join(', ').toLowerCase()))}</p>` : ''}
         ${loadoutMarkup(snap, pickingSecondary)}

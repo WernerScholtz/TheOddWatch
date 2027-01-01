@@ -64,9 +64,36 @@ export const gearOf = (sector: SectorId): Haul => haul((f) => f.sector === secto
 /** Ready on arrival. The door of the vault is the last place where the glass may still be whole */
 export const readyIn = (sector: SectorId) => (f: Find): boolean => f.sector === sector && (f.when === 0 || f.when === 'matriarch');
 
-/** Where to look for something that nobody has yet */
+/** Plain phrase for what has to happen in a sector to pick a find up */
+export function findWhen(when: Find['when']): string {
+  if (when === 0) return 'on arrival';
+  if (when === 'coolant') return 'burst a coolant line';
+  if (when === 'matriarch') return 'when the first Matriarch arrives';
+  return `hold ${when} ${when === 1 ? 'wave' : 'waves'}`;
+}
+
+/** Where to look for something that nobody has yet, and what to do there */
 export const whereabouts = (f: Find | undefined): string =>
-  !f ? 'Not found yet' : f.when === 'matriarch' ? 'Unlocks with the first Matriarch' : `Found in ${SECTOR_MAP[f.sector].shortName}`;
+  !f ? 'Not found yet' : `${SECTOR_MAP[f.sector].shortName}: ${findWhen(f.when)}`;
+
+const whenRank = (when: Find['when']): number => (typeof when === 'number' ? when : when === 'coolant' ? 100 : 200);
+
+/** Where the next locked ship weapon lies, preferring a sector open now, without naming the weapon */
+export function nextWeaponHint(unlocked: Set<WeaponId>, openSectors: Set<SectorId>): string | null {
+  const candidates = (Object.entries(GUNS) as Array<[WeaponId, Find]>)
+    .filter(([id]) => !unlocked.has(id))
+    .sort(([, a], [, b]) => {
+      const aOpen = openSectors.has(a.sector) ? 0 : 1;
+      const bOpen = openSectors.has(b.sector) ? 0 : 1;
+      if (aOpen !== bOpen) return aOpen - bOpen;
+      const diff = SECTOR_MAP[a.sector].index - SECTOR_MAP[b.sector].index;
+      if (diff !== 0) return diff;
+      return whenRank(a.when) - whenRank(b.when);
+    });
+  if (candidates.length === 0) return null;
+  const [, find] = candidates[0];
+  return `Next in ${SECTOR_MAP[find.sector].shortName}: ${findWhen(find.when)}.`;
+}
 
 /** What was found on a map since the last deployment, and after how many waves */
 export interface FoundHere extends Haul {

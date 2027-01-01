@@ -23,3 +23,4 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 - New game now lets you pick a difficulty and start with "Begin the watch"
 - The upgrades panel keeps a fixed height with a scrollable description and clear space between Install and the buttons below it
 - Deck plan and star chart cards now show "Ready to play" for every open sector instead of "Next" or a wave count
+- Locked weapon hints now say which sector holds the next weapon and what to do there, without naming it in the empty secondary slot
