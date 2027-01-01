@@ -175,7 +175,7 @@ import { Director, mendedScene, recordingScene, mendingScene, type MendWork, gue
 import { CupboardSet } from '../world/cupboardSet';
 import { ExteriorSet } from '../world/exteriorSet';
 import { bakeNightSky } from '../world/nightSky';
-import { DIFFICULTY_MAP } from './difficulty';
+import { DIFFICULTY_MAP, FIRST_SCRAP, PAY } from './difficulty';
 import { STRAINS, strainForSpawn, styleStrain } from './strains';
 import { LaunchTraps } from './launchTraps';
 import { CorePortals } from '../world/corePortals';
@@ -698,7 +698,7 @@ export class XenocryptEngine {
   private coreHp = 250;
   private coreMaxHp = 250;
   private coreShield = 0;
-  private scrap = 1800; // Showcase bank covering floor, wall & ceiling defenses + upgrades
+  private scrap = FIRST_SCRAP;
   private kills = 0;
   private score = 0;
   private combo = 0;
@@ -2571,7 +2571,7 @@ export class XenocryptEngine {
       this.sectorKills = 0;
       this.sectorSewn = [];
       if (!this.clearedSectors.has(sectorId) && def.startingScrapBonus > 0 && this.sectorBestWaves(sectorId) === 0) {
-        this.scrap += def.startingScrapBonus;
+        this.scrap += Math.round(def.startingScrapBonus * this.payRate);
       }
       this.waveActive = false;
       this.wavePrepRemaining = XenocryptEngine.INITIAL_WAVE_PREP_SECONDS;
@@ -4387,7 +4387,7 @@ export class XenocryptEngine {
     this.upgrades.reset();
     setMended([]);
     this.refreshMods();
-    this.scrap = 1800;
+    this.scrap = FIRST_SCRAP;
     this.kills = 0;
     this.score = 0;
     this.combo = 0;
@@ -8745,7 +8745,7 @@ export class XenocryptEngine {
       this.stageWon = false;
       const sector = this.activeSector;
       const sectorWaves = sector.waves;
-      const bonus = Math.round((200 + this.activeSectorWave * 95 + sector.index * 80) * this.activeWaveBountyScale);
+      const bonus = Math.round((200 + this.activeSectorWave * 95 + sector.index * 80) * this.activeWaveBountyScale * this.payRate);
       this.scrap += bonus;
       this.sectorScrapEarned += bonus;
       this.coreHp = Math.min(this.coreMaxHp, this.coreHp + this.coreMaxHp * this.gains.core);
@@ -8809,8 +8809,9 @@ export class XenocryptEngine {
         this.savedTowers.delete(sector.mapId);
         const joined = this.clearedSectors.has(sector.id) ? undefined : CHARACTERS.find((c) => c.joinsAfter === sector.id)?.id;
         this.clearedSectors.add(sector.id);
-        this.scrap += sector.clearBonusScrap;
-        this.sectorScrapEarned += sector.clearBonusScrap;
+        const prize = Math.round(sector.clearBonusScrap * this.payRate);
+        this.scrap += prize;
+        this.sectorScrapEarned += prize;
 
         const corePct = Math.round((this.coreHp / Math.max(1, this.coreMaxHp)) * 100);
         const grade: 'S' | 'A' | 'B' | 'C' = corePct >= 90 ? 'S' : corePct >= 70 ? 'A' : corePct >= 45 ? 'B' : 'C';
@@ -8850,7 +8851,7 @@ export class XenocryptEngine {
           nextSectorName: nextDef?.name ?? null,
           wavesCleared: sectorWaves.length,
           totalWaves: sectorWaves.length,
-          bonusScrap: sector.clearBonusScrap,
+          bonusScrap: prize,
           totalScrapEarned: this.sectorScrapEarned,
           kills: this.sectorKills,
           coreHpPct: corePct,
@@ -8942,7 +8943,7 @@ export class XenocryptEngine {
 
   /** The atrium pays for a whole ship, and that only once; so does a stamp */
   public orderPay(id: OrderId, map: SectorDef): number {
-    return Math.round((Math.min(1700, map.clearBonusScrap) * ORDER_MAP[id].pay * (isStamped(id, map.mapId) ? 0.5 : 1)) / 10) * 10;
+    return Math.round((Math.min(1700, map.clearBonusScrap) * PAY * ORDER_MAP[id].pay * (isStamped(id, map.mapId) ? 0.5 : 1)) / 10) * 10;
   }
 
   private updateTowers(dt: number): void {
@@ -11758,11 +11759,15 @@ export class XenocryptEngine {
     }
   }
 
+  private get payRate(): number {
+    return this.activeSector.mission ? 1 : PAY;
+  }
+
   /** Scrap, score and the count of kills for one that is dead */
   private payFor(a: AlienEntity, hitKey: string, sourceTower?: TowerEntity): void {
     const spec = ALIEN_SPECIES[a.species];
     const bounty = Math.round(
-      spec.bounty * this.mods.scrapMult * this.activeWaveBountyScale * (a.strain ? STRAINS[a.strain].bounty : 1) * this.rules.bounty * DIFFICULTY_MAP[this.difficulty].scrap
+      spec.bounty * this.mods.scrapMult * this.activeWaveBountyScale * (a.strain ? STRAINS[a.strain].bounty : 1) * this.rules.bounty * DIFFICULTY_MAP[this.difficulty].scrap * this.payRate
     );
     this.scrap += bounty;
     this.sectorScrapEarned += bounty;
@@ -11833,7 +11838,8 @@ export class XenocryptEngine {
     }
   }
 
-  private grantAward(award: ComboAward): void {
+  private grantAward(full: ComboAward): void {
+    const award = { ...full, scrap: Math.round(full.scrap * this.payRate) };
     this.scrap += award.scrap;
     this.sectorScrapEarned += award.scrap;
     this.score += award.scrap * 25;
