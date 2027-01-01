@@ -545,6 +545,11 @@ export function makeJuggernaut(): Kind {
       { center: V(0, 1.75, -0.5), radius: 0.7 },
     ],
     support: supportPoints(skin, (b) => !limbs.has(b)),
+    faint: (b, dt, left) => {
+      // All that weight gives way: the hindquarters and the head sink on their own, and the barrel spreads
+      b.slump([hips], [[head, hips]], 0.62, dt);
+      b.bones[hips].scale.set(1.14 - 0.14 * left, 0.8 + 0.2 * left, 1);
+    },
     move: (b, dt) => {
       const { blow: out, drawn: back, feel, ask, walk, rage } = b;
       // Both fists from above, the horn from below, or one fist round from the side

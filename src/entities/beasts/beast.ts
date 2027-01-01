@@ -728,7 +728,8 @@ export class Beast {
     };
     const choose = (): void => {
       this.strikeSide = Math.random() < 0.72 ? -this.strikeSide : this.strikeSide;
-      this.strikeKind = Math.floor(Math.random() * 3);
+      // Never the same one twice running
+      this.strikeKind = (this.strikeKind + 1 + Math.floor(Math.random() * 2)) % 3;
       this.nextStrike = mix(every[0], every[1], Math.random());
     };
     const soon = this.tac?.blow;

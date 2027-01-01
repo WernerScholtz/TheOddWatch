@@ -632,9 +632,9 @@ export function makeMatriarch(): Kind {
           cross * (-0.55 * draw + 0.42 * hit) + chop * (-1.15 * draw + 0.62 * hit) + thrust * (0.34 * draw - 0.24 * hit),
           cross * (0.85 * draw - 0.72 * hit) + chop * (0.1 * draw - 0.16 * hit) + thrust * (0.7 * draw - 0.6 * hit),
           cross * (0.42 * draw - 0.3 * hit) + chop * (0.55 * draw - 0.34 * hit),
-          cross * (-0.3 * draw - 0.24 * hit) + chop * (-0.62 * draw - 0.3 * hit) + thrust * (0.5 * draw - 0.16 * hit),
+          cross * (-0.3 * draw + 0.3 * hit) + chop * (-0.62 * draw + 0.34 * hit) + thrust * (0.5 * draw - 0.16 * hit),
           cross * (0.5 * draw - 0.5 * hit) + thrust * (-0.3 * draw + 0.25 * hit),
-          cross * (-0.9 * draw - 0.25 * hit) + chop * (-1.05 * draw - 0.05 * hit) + thrust * (-0.15 * draw - 0.72 * hit),
+          cross * (-0.9 * draw + 0.5 * hit) + chop * (-1.05 * draw + 0.55 * hit) + thrust * (-0.15 * draw - 0.72 * hit),
         ];
         b.follow(arm.upper, chest, -0.1 * own + step + sx - 0.25 * rage * (1 - hit), s * (-0.06 * own + sy), s * (0.1 * own + sz + 0.1 * breath * 0.3) + feel.burn * s * 0.3, (low ? 2.6 : 2.2) * (1 + 1.4 * out), 0.62, dt);
         b.turn(arm.lower, 0.16 * own + ex - step, s * ey, s * 0.1 * own, (low ? 3 : 2.5) * (1 + 1.4 * out), 0.55, dt);
@@ -662,7 +662,11 @@ export function makeMatriarch(): Kind {
       });
       b.waveRate = 2.6 + 2 * rage;
     },
-    faint: (b, dt) => b.slump([waist, chest, neck], [[head, neck], ...arms.map((a): [number, number] => [a.upper, chest])], 0.42, dt),
+    faint: (b, dt, left) => {
+      b.slump([waist, chest, neck], [[head, neck], ...arms.map((a): [number, number] => [a.upper, chest])], 0.42, dt);
+      // Nothing holds the sac up any more: it runs out to the sides
+      b.bones[sac[0]].scale.set(1.16 - 0.16 * left, 0.68 + 0.32 * left, 1.1 - 0.1 * left);
+    },
     step: (b, leg, hard) => {
       b.knock(sac[0], 0.06 * hard, 0, (leg % 2 ? 0.05 : -0.05) * hard);
     },
