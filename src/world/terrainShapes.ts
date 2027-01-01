@@ -212,6 +212,31 @@ export const PIT_LOOK: Record<PitFill, { deep: number; bright: number; glow: num
   goo: { deep: 0x10240a, bright: 0x9bff4a, glow: 0x4fae20, flow: 0.24 },
 };
 
+/** What a pit is filled with, as a colour for a spot on the floor plan (metres). Anything that lies on it is drawn with the same */
+export const LIQUID_GLSL = `
+      uniform float uTime;
+      uniform float uFlow;
+      uniform float uCrust;
+      uniform vec3 uDeep;
+      uniform vec3 uBright;
+      float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+      float noise(vec2 p) {
+        vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y);
+      }
+      float fbm(vec2 p) { return noise(p) * 0.55 + noise(p * 2.1 + 7.3) * 0.3 + noise(p * 4.3 + 1.7) * 0.15; }
+      vec3 liquid(vec2 at) {
+        float t = uTime * uFlow;
+        vec2 p = at * 0.16;
+        vec2 warp = vec2(fbm(p + vec2(0.0, t * 0.5)), fbm(p + vec2(5.2, -t * 0.4)));
+        float n = fbm(p * 1.6 + warp * 1.8 + vec2(t * 0.2, t * 0.35));
+        float seam = pow(1.0 - abs(n * 2.0 - 1.0), mix(5.0, 9.0, uCrust));
+        float body = smoothstep(0.35, 0.8, n) * mix(0.28, 0.5, uCrust);
+        vec3 col = mix(uDeep, uBright, clamp(body + seam * 0.75, 0.0, 1.0));
+        return col * (1.0 + seam * uCrust * 0.7);
+      }
+`;
+
 export interface TerrainLayer {
   /** floor: flat deck; slope: stairs/ramp; solid: bulkhead mass; pit: open drop nobody can cross on foot */
   kind: 'floor' | 'slope' | 'solid' | 'pit';

@@ -113,8 +113,11 @@ export const bellFrame = prop((m) => {
 export const shipBell = prop((m) => {
   m.cyl(0.09, 0.2, DARK, { at: [0, -0.2, 0] });
   m.lathe([[0.04, -0.18], [0.3, -0.24], [0.4, -0.42], [0.46, -0.8], [0.56, -1.14], [0.74, -1.36], [0.76, -1.44], [0.7, -1.44], [0.5, -1.12], [0.4, -0.8], [0.34, -0.45], [0, -0.32]].reverse() as [number, number][], M.polished(0xa07c38, { rough: 0.34, wear: 0.3 }), { sides: 44 });
-  m.cyl(0.02, 1.1, DARK, { at: [0, -1.44, 0] }).ball(0.1, DARK, { at: [0, -1.48, 0] });
-  m.tube([[0, -1.5, 0], [0.04, -1.9, 0.02], [0, -2.3, 0]], 0.022, M.cloth(0x8a7a54), { sides: 6 });
+});
+/** Its clapper, with the rope to pull it by */
+export const shipClapper = prop((m) => {
+  m.cyl(0.02, 1.1, DARK, { at: [0, -1.34, 0] }).ball(0.1, DARK, { at: [0, -1.34, 0] });
+  m.tube([[0, -1.4, 0], [0.04, -1.9, 0.02], [0, -2.3, 0]], 0.022, M.cloth(0x8a7a54), { sides: 6 });
 });
 
 /** Rocket the children built from everything they were allowed to have, 4.2 m high: barrels, tins, a colander, paint (hero) */
@@ -223,7 +226,7 @@ export const samples = (): Samples => ({
   'name slab': nameSlab(0, true),
   'watch lamps': watchLamps(),
   'watch book': watchBook(),
-  'ship bell': { width: 4, build: (s) => void s.put(bellFrame(), 0, 0).put(shipBell(), 0, 0, 0, { y: 3.3 }) },
+  'ship bell': { width: 4, build: (s) => void s.put(bellFrame(), 0, 0).put(shipBell(), 0, 0, 0, { y: 3.3 }).put(shipClapper(), 0, 0, 0, { y: 3.3 }) },
   'childrens rocket': childrensRocket(),
   pew: pew(2.6, 0),
   orrery: { width: 26, build: (s) => void s.put(orreryHub(12.4, 6), 0, -10, 0, { y: 5 }).put(orreryArm(4.4, 'home'), 0, -10, 30, { y: 5 }).put(orreryArm(7.6, 'giant'), 0, -10, 150, { y: 5 }).put(orreryArm(10.6, 'far'), 0, -10, 260, { y: 5 }) },

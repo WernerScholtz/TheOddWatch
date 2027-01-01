@@ -1,7 +1,7 @@
 import { coldRiser, coldVent, dewarFlask, floorFrost, hangingGown, iceDrift, kitShelf, knitting, memoryWall, nitrogenDolly, nitrogenTank, queueDisplay, quietSign, readThisFirst, shoeCubby, shoes, sleepConsole, slippers, sshStand, ticketMachine, visitorChair, wakeUpKit, woolBall, aisleSign, aislePaint } from '../props/cryoDeck';
 import { POD, childPod, cryoPod, lyingPod, oldPod, openPod, podLift, podTrolley, crackedPod, unnamedPod } from '../props/cryo';
 import { frostDoor, frozenMop, iceFloe, podOnRail, podRail, scarf, tassels, wornTrack } from '../props/coil';
-import { shipBell } from '../props/commandMachines';
+import { bellBracket, bellPost, wallBell, wallClapper } from '../props/commandMachines';
 import { DREAM_OF, dreamLamp, dreamShoal, dreamWhale } from '../props/dreams';
 import { brokenFurniture, burstPipe, collapsedCeiling, improvisedBarricade, rubbleHeap, scorchMark, shellCasings } from '../props/damage';
 import { pottedPlant } from '../props/gardenGrowing';
@@ -308,7 +308,8 @@ function heart(stage: Stage): void {
   });
   for (const a of [22, 58, 128, 152]) arc(mid, 24.4, a, a, 1, (s) => s.put(nitrogenTank(a % 4 ? 5 : 6), 0, 0, a).put(coldRiser(3, 0.09), 1.1, -0.2));
   arc(mid, 17, 300, 300, 1, (s) => {
-    s.put(shipBell(), 0, 0);
+    s.put(bellPost(), 0, 0).put(bellBracket(), 0, 0.066, 0, { y: 1.25, solid: false });
+    s.bell(wallBell(), wallClapper(), 0, 0.266, 0, { drop: 0.31, mouth: 0.155, play: 0.15 }, { y: 1.62 });
     s.put(label('RING WHEN WE ARE THERE. NOT BEFORE. I HAVE POLISHED IT 10 400 TIMES. PATCH', 0.8, 1), 0.9, 0.3, 0, { y: 0.03, tip: -76, solid: false });
   });
   stage.wall(...at(11, 204), 2.6, (w) => {

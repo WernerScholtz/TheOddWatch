@@ -7,9 +7,9 @@ export const switchback: CrewNote[] = [
     title: 'Tag on the crane pendant, ladle three',
     from: 'Oona Marchetti, engineering',
     when: 'Year 12, last shift',
-    body: `Paused. Not broken. PAUSED.
+    body: `Left running. Not forgotten. LEFT RUNNING.
 
-The shift bell rang mid-pour, and when the bell rings, you drop tools. Forty tonnes will still be waiting in the morning.
+The shift bell rang mid-pour, and when the bell rings, you drop tools. The furnaces fill the ladle, the ladle fills the pit, the pit feeds the furnaces. It can go round without us until the morning.
 
 (Morning is year 340. I checked the math twice.)
 
@@ -84,6 +84,6 @@ Nobody pulls it early. And nobody tell Tomas there's no period at the end.`,
 THE ASH IS WINNING 73,000 TO 0. I AM NOT KEEPING SCORE. THE BROOM IS.
 
 I HAVE NOT TOUCHED THE LADLE. THE TAG SAYS "IN THE MORNING".
-I AM KEEPING IT DUSTED UNTIL THEN.`,
+I AM KEEPING THE OUTSIDE DUSTED UNTIL THEN.`,
   },
 ];

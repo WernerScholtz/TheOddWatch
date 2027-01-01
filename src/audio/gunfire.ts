@@ -1,3 +1,4 @@
+import { BELL_RECIPES } from './bellSounds';
 import { HIT_RECIPES } from './hitSounds';
 import { HIVE_RECIPES } from './hiveSounds';
 import { KNOCK_RECIPES } from './knockSounds';
@@ -856,6 +857,7 @@ const RECIPES = {
   ...HIVE_RECIPES,
   ...HIT_RECIPES,
   ...KNOCK_RECIPES,
+  ...BELL_RECIPES,
   ...SMALL_RECIPES,
   ...KIT_RECIPES,
 } satisfies Record<string, (sr: number, rng: Rng) => Take>;

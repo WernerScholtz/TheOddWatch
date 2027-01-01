@@ -3404,6 +3404,16 @@ export class XenocryptEngine {
 
   /** Shots into the balloons of the parade: a thud, a squeak, and the whole thing nods on its rope. The shot flies on */
   private balloonHits = 0;
+  /** When the cutter last struck a bell: it touches it all the time */
+  private laserBell = 0;
+  /** What was struck since the last picture is heard now */
+  private ringBells(): void {
+    for (const bell of this.sectorDungeon?.bells ?? []) {
+      const loud = bell.rung();
+      if (loud > 0) this.sound.playBell(bell.middle(this.tmpBell), bell.body.mouth, loud);
+    }
+  }
+  private readonly tmpBell = new THREE.Vector3();
   private pokeBalloons(from: THREE.Vector3, dir: THREE.Vector3, far: number, power: number): void {
     for (const b of (this.dungeon as SectorDungeonVisuals).balloons ?? []) {
       const t = b.hit(from, dir, far);
@@ -7552,6 +7562,7 @@ export class XenocryptEngine {
       this.sectorDungeon.setAlert(alert, spawning);
     }
     this.sectorDungeon?.update(this.elapsed, dt, shieldRatio, this.coreHp / Math.max(1, this.coreMaxHp), this.playerPos, this.camera.position);
+    this.ringBells();
     if (this.cinePower < 1) sectorLight.uSlPower.value *= this.cinePower;
   }
 
@@ -8300,6 +8311,11 @@ export class XenocryptEngine {
       };
     }
 
+    for (const bell of this.sectorDungeon?.bells ?? []) {
+      const touch = bell.hit(origin, dir, best ? (best as SurfaceHit).distance : maxDist);
+      if (touch) best = { point: touch.point, normal: touch.normal, distance: touch.distance, kind: 'wall', touch, bell };
+    }
+
     const afloat = this.siege?.boats.hit(origin, dir, best ? (best as SurfaceHit).distance : maxDist);
     if (afloat) {
       const { touch, boat } = afloat;
@@ -8434,6 +8450,10 @@ export class XenocryptEngine {
     this.pokeBalloons(muzzle, dir, maxLen, 9 * dt);
     this.hitAcidPodsRay(muzzle, dir, maxLen);
     if (surfaceHit?.boat !== undefined) this.siege?.boats.push(surfaceHit.boat, surfaceHit.point, dir, 5 * dt, this.sectorDungeon?.lake);
+    if (surfaceHit?.bell && this.laserBell + 0.4 < this.elapsed) {
+      this.laserBell = this.elapsed;
+      surfaceHit.bell.strike(dir, 0.3);
+    }
 
     if (surfaceHit) {
       const touch = this.seen(surfaceHit, dir);
@@ -11891,6 +11911,7 @@ export class XenocryptEngine {
         if (wet) this.liquidSplash.blast(wet, x, level, z, radius, Math.max(0, y - level));
         const at = new THREE.Vector3(x, y, z);
         for (const b of (this.dungeon as SectorDungeonVisuals).balloons ?? []) if (b.blast(at, radius * 2.5, 6) > 1) this.sound.playBalloon(at);
+        for (const bell of this.sectorDungeon?.bells ?? []) bell.blast(at, radius * 2, 5);
         this.siege?.boats.blast(x, y, z, radius, this.sectorDungeon?.lake);
         this.blastAcidPods(x, y, z, radius * 1.35);
         this.life?.startle(x, y, z, 16);
@@ -12804,6 +12825,8 @@ export class XenocryptEngine {
         if (surfaceHit.boat !== undefined && !p.isFlame) {
           this.siege?.boats.push(surfaceHit.boat, surfaceHit.point, stepDir, THREE.MathUtils.clamp(p.damage * 0.02, 0.4, 6), this.sectorDungeon?.lake);
         }
+
+        if (!p.isFlame) surfaceHit.bell?.strike(stepDir, THREE.MathUtils.clamp(p.damage * 0.02, 0.5, 6));
 
         if (p.weaponId === 'singularity' && p.aoeRadius) {
           const vortexPos = surfaceHit.point.clone().addScaledVector(surfaceHit.normal, 0.95);

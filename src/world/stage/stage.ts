@@ -6,7 +6,9 @@ import type { NoteSpot } from '../noteSpots';
 import { LIFE, type LifeName, type LifePart } from '../props/creatures';
 import type { LooseKind } from '../props/looseKinds';
 import { type AirBody, Balloon } from '../balloons';
+import { Bell, type BellBody } from '../bells';
 import { AcidPod, type AcidPodSpec } from '../acidPods';
+import { MoltenPour, type PourPlace } from '../moltenPour';
 import { Rain, type RainPlace } from '../rain';
 import { Snow, type SnowPlace } from '../snow';
 import type { MoundSource } from '../mounds';
@@ -55,7 +57,7 @@ export interface Fixture {
   depth: number;
 }
 
-export const HUMS = ['fridge', 'fan', 'server', 'transformer', 'neon', 'steam', 'water', 'drip', 'radio', 'clock', 'fire', 'creak', 'hive', 'wind', 'jukebox', 'projector', 'pump', 'lullaby', 'song', 'rain', 'waltz', 'train'] as const;
+export const HUMS = ['fridge', 'fan', 'server', 'transformer', 'neon', 'steam', 'water', 'drip', 'radio', 'clock', 'fire', 'creak', 'hive', 'wind', 'jukebox', 'projector', 'pump', 'lullaby', 'song', 'rain', 'waltz', 'train', 'pour'] as const;
 export type HumKind = (typeof HUMS)[number];
 
 export interface StageHum {
@@ -85,6 +87,8 @@ export interface Actor {
   update: (object: THREE.Object3D, t: number, dt: number, stage: ActorView) => void;
   /** Full of air: nods when it is shot */
   balloon?: Balloon;
+  /** Rings when it is shot */
+  bell?: Bell;
 }
 
 /** What a moving part may react to */
@@ -170,6 +174,27 @@ export class Spot {
     const low = this.floor ?? this.stage.deckAt(...this.xz(x, z));
     this.stage.addActor(model, m, update, { solid: opts.solid ?? false, over: opts.over ?? (this.room < 0 && m.elements[13] - low > OVERHEAD), air: opts.air });
     return this;
+  }
+
+  /** A bell that can be rung. Both models hang from y = 0, and the clapper is its own, or it could not strike */
+  bell(model: Model, clapper: Model, x: number, z: number, yaw: number, body: BellBody, opts: PutOptions = {}): this {
+    const m = this.matrix(x, z, yaw, opts);
+    const over = opts.over ?? false;
+    const nothing = (): void => {};
+    this.stage.addActor(clapper, m, nothing, { solid: false, over });
+    this.stage.addActor(model, m, nothing, { solid: false, over, bell: body });
+    return this;
+  }
+
+  /** Metal that runs out of a ladle of half width `r` with its trunnions at `abs`, and into it from a runner whose mouth is at `feed`. Gives the tilt */
+  pour(r: number, abs: number, feed: [number, number]): PourPlace {
+    const at = this.world(0, 0, 0);
+    const along = this.world(1, 0, 0);
+    const yaw = Math.atan2(at.z - along.z, along.x - at.x);
+    at.y = abs;
+    const place = { at, yaw, r, lava: this.stage.terrain.heightAt(at.x, at.z), feed, tilt: 0 };
+    this.stage.pours.push(place);
+    return place;
   }
 
   /** A shootable hanging acid pod that bursts when shot and splashes an acid pool onto the deck below */
@@ -416,7 +441,7 @@ export class Stage {
 
   private readonly chunks = new Map<string, { batch: BatchName; over: boolean; data: MeshData }>();
   private readonly prints: PrintRef[] = [];
-  private readonly pendingActors: Array<{ model: Model; m: THREE.Matrix4; update: Actor['update']; over: boolean; name?: string; air?: AirBody }> = [];
+  private readonly pendingActors: Array<{ model: Model; m: THREE.Matrix4; update: Actor['update']; over: boolean; name?: string; air?: AirBody; bell?: BellBody }> = [];
   private readonly pendingAcidPods: Array<{ model: Model; m: THREE.Matrix4; spec: AcidPodSpec; over: boolean }> = [];
   readonly acidPods: AcidPod[] = [];
   /** Things the game itself moves about, by name; there once the stage is finished */
@@ -431,6 +456,8 @@ export class Stage {
   readonly showers: RainPlace[] = [];
   /** Air that the salvage drones keep out of, because something runs through it: upright posts, world metres */
   readonly keepOut: Array<{ x: number; z: number; r: number; y0: number; y1: number }> = [];
+  /** Ladles that pour into the lava, see `Spot.pour` */
+  readonly pours: PourPlace[] = [];
   /** Where it snows, all the time */
   readonly snows: SnowPlace[] = [];
   /** Birds, mice and moths */
@@ -520,10 +547,10 @@ export class Stage {
   }
 
   /** Moving things are drawn on their own and never block the way. `over`: hidden on the large map, like the ceiling */
-  addActor(model: Model, m: THREE.Matrix4, update: Actor['update'], opts: { solid: boolean; over: boolean; air?: AirBody }): void {
+  addActor(model: Model, m: THREE.Matrix4, update: Actor['update'], opts: { solid: boolean; over: boolean; air?: AirBody; bell?: BellBody }): void {
     if (opts.solid) this.takeSolids(model, m, false);
     this.takeLights(model, m);
-    this.pendingActors.push({ model, m, update, over: opts.over, air: opts.air });
+    this.pendingActors.push({ model, m, update, over: opts.over, air: opts.air, bell: opts.bell });
     for (const p of model.prints) this.usePrint(p);
   }
 
@@ -881,7 +908,11 @@ export class Stage {
       holder.add(root);
       (a.over ? this.overhead : this.group).add(holder);
       if (a.name) this.puppets.set(a.name, holder);
-      else this.actors.push({ object: root, update: a.update, balloon: a.air && new Balloon(root, a.air) });
+      else {
+        // Its clapper was put just before it
+        const clapper = this.actors[this.actors.length - 1]?.object ?? null;
+        this.actors.push({ object: root, update: a.update, balloon: a.air && new Balloon(root, a.air), bell: a.bell && new Bell(root, clapper, a.bell) });
+      }
     }
     for (const p of this.pendingAcidPods) {
       let made = actorGeo.get(p.model);
@@ -917,12 +948,15 @@ export class Stage {
     if (rain) this.overhead.add(rain.group);
     const snow = this.snows.length ? new Snow(this.snows, this.terrain, this.rnd, track) : null;
     if (snow) this.overhead.add(snow.group);
+    const pours = this.pours.map((p) => new MoltenPour(p, track));
+    for (const p of pours) this.overhead.add(p.group);
     return {
       still,
       deckShade,
       loose,
       life,
       balloons: this.actors.flatMap((a) => a.balloon ?? []),
+      bells: this.actors.flatMap((a) => a.bell ?? []),
       acidPods: this.acidPods,
       report: `${Math.round(triangles / 1000)}k triangles, ${chunks.length} chunks, ${this.actors.length} moving, ${this.obstacles.length} solids, ${this.lights.length} lights, prints ${atlas.size}`,
       update: (t, dt, alert, power, patch) => {
@@ -934,10 +968,12 @@ export class Stage {
         for (const a of this.actors) {
           a.update(a.object, t, dt, view);
           a.balloon?.settle(dt);
+          a.bell?.settle(dt);
         }
         for (const pod of this.acidPods) pod.step(dt);
         rain?.update(t);
         snow?.update(t);
+        for (const p of pours) p.update(t, dt);
       },
     };
   }
@@ -989,6 +1025,8 @@ export interface FinishedStage {
   life: LifeSet | null;
   /** What is full of air and nods when it is shot */
   balloons: Balloon[];
+  /** What rings when it is shot */
+  bells: Bell[];
   /** Shootable hanging acid pods */
   acidPods: AcidPod[];
   /** Contact shadows of the props on the deck, mapped over the whole floor plan */

@@ -2,8 +2,8 @@ import { curve } from '../terrainShapes';
 import { observationBench, plaque } from '../props/commandFittings';
 import { CASTINGS, castLetter, castingOnLine, coolingRail, flueVent, letterInSand } from '../props/castings';
 import { brokenFurniture, burstPipe, fallenGirder, rubbleHeap, scorchMark, shellCasings, sparkingCables, tornHull } from '../props/damage';
-import { arrivalBell } from '../props/mending';
-import { anvil, foundrySign, frozenPour, furnace, ingots, ladle, ladleYoke, lavaCanteen, mouldCar, mouldTrack, perfectWeld, pigBed, shiftBoard, tongsRack, weldScreen, workBench } from '../props/foundry';
+import { arrivalBell, arrivalClapper } from '../props/mending';
+import { anvil, foundrySign, furnace, ingots, ladle, ladleYoke, lavaCanteen, mouldCar, mouldTrack, perfectWeld, pigBed, runner, shiftBoard, tongsRack, weldScreen, workBench } from '../props/foundry';
 import { cableDrum, gasRack, loadedPallet, palletStack, trafficCone, woodenCrate } from '../props/freight';
 import { hookBlock, platformScale, riggingRack } from '../props/freightCranes';
 import { clockingIn, firePoint, hoseReel, tripodLamp } from '../props/freightDock';
@@ -29,8 +29,8 @@ import { type WallThing, alongWalls, cradle, homely, patchWasHere, upstairs, ups
 
 /**
  * Casting line: three terraces over the metal. The shift bell went while ladle three was pouring, and a bell is a
- * bell: they put the brake on, hung up their gloves and went to bed for three hundred and twenty eight years. The pour
- * set where it hung.
+ * bell: they hung up their gloves and went to bed for three hundred and twenty eight years. Nobody turned it off. The
+ * furnaces fill the ladle, the ladle fills the pit, the pit feeds the furnaces.
  */
 
 type XY = [number, number];
@@ -100,23 +100,27 @@ function rooms(stage: Stage): void {
   });
 }
 
-/** The picture of this map: ladle three, stopped in mid-pour the night the shift ended */
+/** The picture of this map: ladle three, pouring since the night the shift ended */
 function pour(stage: Stage): void {
   stage.spot(...LADLE, 33, (s) => {
     s.put(ladleYoke(3.8, 9.6), 0, 0, 0, { abs: 8.4, solid: false, over: true });
+    s.put(runner(13, 8.2, !stage.mended), 0.75, 0, 0, { abs: 8.4 + 5.7, solid: false, over: true });
     if (stage.mended) {
       // Poured out and hung up straight. What it was for hangs beside it, and nobody has rung it yet.
-      s.put(ladle(3.8, false), 0, 0, 0, { abs: 8.4, solid: false, over: true });
+      s.put(ladle(3.8), 0, 0, 0, { abs: 8.4, solid: false, over: true });
       s.light(3, 5, 5, 0xffb070, 5, 14).light(-5, 4, 6, 0xffa050, 4, 14).light(4, 14, 4, 0x9ac0e0, 2.4, 14);
       return;
     }
-    s.put(ladle(3.8), 0, 0, 0, { abs: 8.4, roll: -38, solid: false, over: true });
-    s.put(frozenPour(10.4, 1.4), 4.4, 0, 0, { abs: 8.1, solid: false, over: true });
+    const metal = s.pour(3.8, 8.4, [0.75, 5.5]);
+    s.actor(ladle(3.8), 0, 0, 0, (o) => void (o.rotation.z = -metal.tilt), { abs: 8.4, over: true });
     s.light(3, 9.5, 5, 0xffb070, 5, 14).light(-5, 4, 6, 0xff8a3a, 4, 14).light(4, 14, 4, 0x9ac0e0, 2.4, 14);
+    s.hum('pour', 7.8, 0, 1, 2);
+    // What comes off the metal: out of the mouth, off the stream, and from where it lands
+    s.light(2.4, 12.8, 0, 0xffb050, 7, 9).light(7, 7.4, 0, 0xff9a40, 7, 13).light(7.8, 1.6, 0, 0xffa040, 9, 14);
   });
   if (stage.mended) stage.spot(...BELL, 20, (s) => {
     s.put(hookBlock(5.4, 1.6), 0, 0, 0, { abs: 18.4, solid: false, over: true }).cable([[0, 26, 0], [0, 18.2, 0]], 0.09, M.steel(0x4a4e50), 0);
-    s.actor(arrivalBell(2.7), 0, 0, 0, (o, t) => void (o.rotation.x = Math.sin(t * 0.9) * 0.02), { abs: 12.6, over: true });
+    s.bell(arrivalBell(2.7), arrivalClapper(2.7), 0, 0, 0, { drop: 5.2, mouth: 2.7, play: 0.38 }, { abs: 12.6, over: true });
     for (const [x, y, z] of [[4.6, 9, 3], [-4.6, 9, 3], [0, 9, -4.6], [0, 13.4, 4.4]] as const) s.light(x, y, z, 0xffd090, 7, 15);
   });
   // The pendant hangs where the crane driver let go of it

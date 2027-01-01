@@ -2,7 +2,7 @@ import { observationBench, plaque, ropeBarrier } from '../props/commandFittings'
 import { brokenFurniture, rubbleHeap, scorchMark, shellCasings } from '../props/damage';
 import { pottedPlant } from '../props/gardenGrowing';
 import { crawlerMoult, eggCluster, resinFloor, slimePool } from '../props/hive';
-import { bellFrame, childrensRocket, nameSlab, orreryArm, orreryHub, pew, shipBell, watchBook, watchLamps } from '../props/memorial';
+import { bellFrame, childrensRocket, nameSlab, orreryArm, orreryHub, pew, shipBell, shipClapper, watchBook, watchLamps } from '../props/memorial';
 import { companyCamera } from '../props/office';
 import { featherDuster, label, longDuster, polishTin } from '../props/patch';
 import { cushionLadder } from '../props/patchNook';
@@ -93,7 +93,7 @@ function chapels(stage: Stage): void {
   });
   // South-west: the bell
   stage.spot(...at(34, 135), inward(135), (s) => {
-    s.put(bellFrame(), 0, 0).actor(shipBell(), 0, 0, 0, (o, t) => void (o.rotation.z = Math.sin(t * 0.6) * 0.012), { y: 3.3 });
+    s.put(bellFrame(), 0, 0).bell(shipBell(), shipClapper(), 0, 0, 0, { drop: 1.44, mouth: 0.76, play: 0.13 }, { y: 3.3 });
     s.put(crewMug('Tomas'), 1.35, 0.6, 20, { y: 0.2, solid: false }).put(plaque(['For good news', 'And for the other kind'], 0.7), -2.2, -0.2, 20, { y: 0.03, tip: -70, solid: false });
     s.light(0, 4.6, 2.2, 0xffd8a8, 3, 9).note('atrium_bell', 1.9, 1, { y: 0.03 });
   });

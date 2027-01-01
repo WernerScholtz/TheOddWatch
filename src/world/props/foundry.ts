@@ -1,4 +1,4 @@
-import { type Matter, M } from '../stage/matter';
+import { M } from '../stage/matter';
 import { type V3, prop } from '../stage/model';
 import { FONT, paper, print, printsBy, text } from '../stage/prints';
 import { bolts, boltRing, chain, dice, enamelSign, gear, handWheel, hazard, stencil, strut } from './industryKit';
@@ -17,20 +17,31 @@ const HOT = M.glow(0xff7a24, 2.2, 'pulse');
 const EMBER = M.glow(0xd8451a, 1.1, 'pulse');
 const TAU = Math.PI * 2;
 
-/** Steel ladle, `r` metres across half its mouth, hanging from trunnions at y = 0 and tipped by itself: turn the whole thing about Z. Lip to +X. */
-export const ladle = prop((m, r: number = 3.4, full: boolean = true) => {
+/**
+ * Steel ladle, `r` metres across half its mouth, hanging from trunnions at y = 0 and tipped by itself: turn the whole thing
+ * about Z. Lip to +X, in a notch of the rim. Empty: what is in it is drawn by `MoltenPour`.
+ */
+export const ladle = prop((m, r: number = 3.4) => {
   const h = r * 1.9;
   const top = r * 0.62;
-  m.lathe([[0, -h + top], [r * 0.6, -h + top], [r * 0.78, -h + top + r * 0.12], [r * 0.86, -h + top + r * 0.5], [r, top], [r * 1.05, top + 0.02], [r * 1.05, top + 0.16], [r * 0.86, top + 0.16], [r * 0.84, top - 0.1]], IRON, { sides: 56 });
-  // Lining of firebrick, and a skull of cold metal with a hot heart
-  m.lathe([[r * 0.86, top + 0.15], [r * 0.8, top - 0.3], [r * 0.72, -h + top + r * 0.6], [0, -h + top + r * 0.5]], FIREBRICK, { sides: 48 });
-  if (full) m.lathe([[0, top - r * 0.52], [r * 0.4, top - r * 0.5], [r * 0.7, top - r * 0.42], [r * 0.79, top - r * 0.3]].reverse() as [number, number][], BLACK, { sides: 40 });
-  for (let i = 0; i < 9 && full; i++) {
-    const a = i * 0.72;
-    m.tube([[Math.cos(a) * r * 0.1, top - r * 0.5, Math.sin(a) * r * 0.1], [Math.cos(a + 0.2) * r * 0.4, top - r * 0.475, Math.sin(a + 0.2) * r * 0.4], [Math.cos(a - 0.1) * r * 0.7, top - r * 0.4, Math.sin(a - 0.1) * r * 0.7]], r * 0.016, EMBER, { sides: 4 });
+  const notch = top - 0.3;
+  const gap = 19;
+  const round = { sides: 50, arc: 360 - gap * 2, rot: [0, 90 + gap, 0] as V3 };
+  m.lathe([[0, -h + top], [r * 0.6, -h + top], [r * 0.78, -h + top + r * 0.12], [r * 0.86, -h + top + r * 0.5], [r * 0.985, notch], [r * 0.812, notch]], IRON, { sides: 56 });
+  m.lathe([[r * 0.985, notch], [r, top], [r * 1.05, top + 0.02], [r * 1.05, top + 0.26], [r * 0.86, top + 0.26]], IRON, round);
+  // Lining of firebrick
+  m.lathe([[r * 0.86, top + 0.255], [r * 0.8, notch]], FIREBRICK, round);
+  m.lathe([[r * 0.82, notch + 0.008], [r * 0.8, notch + 0.004], [r * 0.72, -h + top + r * 0.6], [0, -h + top + r * 0.5]], FIREBRICK, { sides: 48 });
+  // Lip: a tongue with a cheek on either side, lined like the rest
+  const side = Math.sin((gap * Math.PI) / 180) * r * 0.93;
+  const tip = r * 0.2;
+  const [x0, x1] = [r * 0.8, r * 1.27];
+  m.plate([[-side, 0], [side, 0], [tip, x1 - x0], [-tip, x1 - x0]], 0.24, IRON, { at: [x0, notch - 0.13, 0], rot: [-90, 0, -90], bevel: 0.04 });
+  const turn = (Math.atan2(side - tip, x1 - x0) * 180) / Math.PI;
+  for (const s of [-1, 1]) {
+    m.box(Math.hypot(x1 - x0, side - tip) + 0.06, 0.62, 0.16, IRON, { at: [(x0 + x1) / 2, notch - 0.05, s * ((side + tip) / 2 + 0.07)], rot: [0, s * turn, 0], bevel: 0.05 });
+    m.box(Math.hypot(x1 - x0, side - tip) - 0.1, 0.5, 0.06, FIREBRICK, { at: [(x0 + x1) / 2, notch - 0.02, s * ((side + tip) / 2 - 0.02)], rot: [0, s * turn, 0], bevel: 0.02 });
   }
-  // Lip
-  m.plate([[-r * 0.32, 0], [r * 0.32, 0], [r * 0.2, r * 0.34], [-r * 0.2, r * 0.34]], 0.2, IRON, { at: [r * 0.92, top + 0.06, 0], rot: [-90, 0, -90], bevel: 0.04 });
   // Hoops, rivets, trunnions and the wheel that nobody could turn alone
   for (const [y, k] of [[top - r * 0.36, 1], [-h + top + r * 0.78, 0.93], [-0.1, 0.985]] as const) {
     m.lathe([[r * k - 0.05, y - 0.16], [r * k + 0.1, y - 0.16], [r * k + 0.12, y + 0.16], [r * k - 0.02, y + 0.16]], OXIDE, { sides: 56 });
@@ -57,32 +68,30 @@ export const ladleYoke = prop((m, r: number = 3.4, up: number = 8) => {
   m.box(2.2, 0.9, r * 1.4, BLACK, { at: [0, up, 0], bevel: 0.06 });
 });
 
-/** Metal that was falling when the clock stopped: from the lip at y = 0 down `h` metres, with a crown where it landed */
-export const frozenPour = prop((m, h: number = 9, w: number = 0.9) => {
-  const rnd = dice(5);
-  const crust = M.cast(0x4a3a32, { wear: 0.9, rough: 0.55 });
-  const strand = (x0: number, z0: number, r: number, mat: Matter, to: number, arch: number): void => {
-    const pts: V3[] = [];
-    for (let i = 0; i <= 12; i++) {
-      const t = i / 12;
-      pts.push([x0 + arch * Math.sqrt(t) + Math.sin(t * 9 + z0 * 7) * 0.05, -to * t * t * 0.4 - to * t * 0.6, z0 * (1 - t * 0.55) + Math.sin(t * 7 + x0 * 5) * 0.05]);
-    }
-    m.tube(pts, r, mat, { sides: 9, r2: r * 0.62 });
-  };
-  for (let i = 0; i < 7; i++) strand(0, (i / 6 - 0.5) * w, 0.13 + rnd() * 0.07, i % 3 === 1 ? HOT : crust, h, w * 0.9);
-  for (let i = 0; i < 9; i++) strand(rnd() * 0.2, (rnd() - 0.5) * w * 1.3, 0.035 + rnd() * 0.04, i % 2 ? EMBER : crust, h * (0.25 + rnd() * 0.5), w * (0.8 + rnd() * 0.3));
-  // Crown of the splash, standing up in iron
-  const c = w * 0.9;
-  m.lathe([[0, -h + 0.5], [0.5, -h + 0.42], [1.1, -h + 0.16], [2.3, -h + 0.04], [2.5, -h - 0.2]].reverse() as [number, number][], crust, { at: [c, 0, 0], sides: 30 });
-  m.lathe([[0.42, -h + 0.47], [0.62, -h + 0.4], [0.6, -h + 0.38]], HOT, { at: [c, 0, 0], sides: 24 });
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * TAU + rnd() * 0.3;
-    const out = 0.9 + rnd() * 1;
-    const up = 0.4 + rnd() * 1.1;
-    m.tube([[c + Math.cos(a) * 0.7, -h + 0.25, Math.sin(a) * 0.7], [c + Math.cos(a) * out, -h + up, Math.sin(a) * out], [c + Math.cos(a) * (out + 0.4), -h + up + 0.1, Math.sin(a) * (out + 0.4)]], 0.075, i % 5 === 0 ? EMBER : crust, { sides: 6, r2: 0.03 });
-    m.ball(0.05 + rnd() * 0.06, crust, { at: [c + Math.cos(a) * (out + 0.55), -h + up + 0.02, Math.sin(a) * (out + 0.55)], sides: 7 });
+/** Runner that brings the metal from the furnaces, `len` metres from the mouth at [0, 0, 0] back to -X, a little uphill, on rods from `up` metres above */
+export const runner = prop((m, len: number = 12, up: number = 8, full: boolean = true) => {
+  const rise = len * 0.035;
+  const tilt = (Math.atan2(-rise, len) * 180) / Math.PI;
+  const mid = (y: number, z: number): V3 => [-len / 2, rise / 2 + y, z];
+  m.box(len, 0.16, 1.36, IRON, { at: mid(-0.48, 0), rot: [0, 0, tilt], bevel: 0.03 });
+  for (const s of [-1, 1]) {
+    m.box(len, 0.66, 0.14, IRON, { at: mid(-0.14, s * 0.66), rot: [0, 0, tilt], bevel: 0.03 });
+    m.box(len - 0.06, 0.5, 0.14, FIREBRICK, { at: mid(-0.1, s * 0.54), rot: [0, 0, tilt], bevel: 0.03 });
+    m.box(len, 0.1, 0.24, OXIDE, { at: mid(0.2, s * 0.68), rot: [0, 0, tilt], bevel: 0.02 });
   }
-  m.light([0.6, -h * 0.4, 0], 0xff8a3a, 3.4, 12).light([c, -h + 1.4, 0], 0xff7a2a, 4, 13);
+  m.box(len - 0.06, 0.08, 1, full ? HOT : BLACK, { at: mid(-0.3, 0), rot: [0, 0, tilt], bevel: 0 });
+  for (let x = 1.4; x < len; x += 2.6) {
+    const y = (x / len) * rise;
+    m.box(0.14, 0.2, 1.7, BLACK, { at: [-x, y - 0.66, 0], bevel: 0.02 });
+    for (const s of [-1, 1]) {
+      m.tube([[-x, y - 0.66, s * 0.8], [-x, up, s * 0.8]], 0.035, STEEL, { sides: 6 });
+      m.ball(0.07, STEEL, { at: [-x, y - 0.78, s * 0.8], sides: 8 });
+    }
+  }
+  // The pipe it comes down in, lagged and hooped
+  m.cyl(0.62, up - rise + 0.9, IRON, { at: [-len - 0.3, rise - 0.9, 0], sides: 30 });
+  for (let y = rise - 0.7; y < up; y += 1.5) m.cyl(0.68, 0.16, OXIDE, { at: [-len - 0.3, y, 0], sides: 30, bevel: 0.03 });
+  if (full) m.light([-len * 0.5, 1, 0], 0xff8a3a, 2.4, 9);
 });
 
 /** Blast furnace, `r` metres round and `h` high: firebrick in iron hoops, wind pipe, tapping hole to +Z with an iron door ajar (hero) */
@@ -436,7 +445,7 @@ export const perfectWeld = prop((m) => {
 });
 
 export const samples = (): Samples => ({
-  'the pour': { width: 14, build: (s) => void s.put(ladleYoke(2.4, 5), 0, 0, 0, { y: 6 }).put(ladle(2.4), 0, 0, 0, { y: 6, roll: -38 }).put(frozenPour(5.6, 0.8), 2.8, 0, 0, { y: 5.8 }) },
+  ladle: { width: 14, build: (s) => void s.put(ladleYoke(2.4, 5), 0, 0, 0, { y: 6 }).put(ladle(2.4), 0, 0, 0, { y: 6, roll: -38 }).put(runner(6, 4), 0.5, 0, 0, { y: 9.6 }) },
   furnace: furnace(),
   turbine: turbine(),
   canteen: lavaCanteen(4),

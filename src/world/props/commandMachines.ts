@@ -618,20 +618,32 @@ export const voicePipes = prop((m, n: number = 4, top: number = 2.8) => {
   }
 });
 
-/** Ship's bell on a wall bracket, engraved, with a rope; mouth at y = 0, 0.55 m high */
-export const shipBell = prop((m) => {
+/** Bracket for a bell on the wall: the bell hangs from y = 0.37, 0.2 m before the wall */
+export const bellBracket = prop((m) => {
   m.plate([[-0.07, 0.1], [0.07, 0.1], [0.09, 0.3], [0.05, 0.5], [-0.05, 0.5], [-0.09, 0.3]], 0.025, WALNUT, { bevel: 0.008 });
   m.tube([[0, 0.42, 0.02], [0, 0.46, 0.12], [0, 0.42, 0.2], [0, 0.36, 0.2]], 0.013, BRASS);
   m.tube([[0, 0.22, 0.02], [0, 0.3, 0.08], [0, 0.44, 0.1]], 0.009, BRASS);
-  m.lathe([[0.15, 0], [0.158, 0.006], [0.15, 0.022], [0.12, 0.06], [0.104, 0.12], [0.096, 0.19], [0.08, 0.23], [0.04, 0.25], [0.022, 0.27], [0.022, 0.3], [0, 0.31]], M.polished(TINT.brass, { wear: 0.4 }), { at: [0, 0.06, 0.2], sides: 30, crease: 36 });
-  m.lathe([[0.146, 0], [0.11, 0.07], [0.09, 0.19], [0, 0.22]].reverse() as V2[], OLD_BRASS, { at: [0, 0.06, 0.2], sides: 22 });
-  for (const y of [0.1, 0.24]) m.lathe([[0.11 - y * 0.1, 0], [0.116 - y * 0.1, 0.004], [0.11 - y * 0.1, 0.008]], BRASS, { at: [0, 0.06 + y, 0.2], sides: 28 });
+});
+/** Turned post to hang it on where there is no wall; the bracket goes on its front at y = 1.25 */
+export const bellPost = prop((m) => {
+  m.lathe([[0.3, 0], [0.3, 0.03], [0.24, 0.07], [0.1, 0.1], [0.075, 0.16]], IRON, { sides: 32 });
+  m.lathe([[0.075, 0.1], [0.085, 0.3], [0.06, 0.38], [0.085, 0.46], [0.075, 1.2], [0.075, 1.82], [0.1, 1.86], [0.1, 1.9], [0.05, 1.95], [0.07, 2.02], [0, 2.09]], WALNUT, { sides: 24 });
+  m.solid(0.5, 2, 0.5);
+});
+/** The ship's bell for it, engraved, hanging from y = 0; 0.3 m at the mouth */
+export const wallBell = prop((m) => {
+  m.lathe([[0.15, 0], [0.158, 0.006], [0.15, 0.022], [0.12, 0.06], [0.104, 0.12], [0.096, 0.19], [0.08, 0.23], [0.04, 0.25], [0.022, 0.27], [0.022, 0.3], [0, 0.31]], M.polished(TINT.brass, { wear: 0.4 }), { at: [0, -0.31, 0], sides: 30, crease: 36 });
+  m.lathe([[0.146, 0], [0.11, 0.07], [0.09, 0.19], [0, 0.22]].reverse() as V2[], OLD_BRASS, { at: [0, -0.31, 0], sides: 22 });
+  for (const y of [0.1, 0.24]) m.lathe([[0.11 - y * 0.1, 0], [0.116 - y * 0.1, 0.004], [0.11 - y * 0.1, 0.008]], BRASS, { at: [0, y - 0.31, 0], sides: 28 });
   m.print(printOnce('bell-name', 192, 48, (g, w) => {
     text(g, 'Aegis-IX', w / 2, 35, 34, '#3a2408', { font: FONT.serif, align: 'center' });
-  }), 0.17, 0.0425, { at: [0, 0.215, 0.306], bend: 0.105 });
-  m.ball(0.024, IRON, { at: [0, 0.05, 0.2] });
-  m.tube([[0, 0.04, 0.2], [0.01, -0.06, 0.2], [0, -0.16, 0.2]], 0.008, M.cloth(0xa9a084));
-  m.lathe([[0, -0.03], [0.02, -0.02], [0.014, 0], [0.022, 0.02], [0.01, 0.04]], M.cloth(0x27384e), { at: [0, -0.18, 0.2], sides: 10 });
+  }), 0.17, 0.0425, { at: [0, -0.155, 0.106], bend: 0.105 });
+});
+/** Its clapper, and the rope one rings it with */
+export const wallClapper = prop((m) => {
+  m.tube([[0, -0.1, 0], [0, -0.3, 0]], 0.006, IRON).ball(0.024, IRON, { at: [0, -0.31, 0] });
+  m.tube([[0, -0.33, 0], [0.01, -0.43, 0], [0, -0.53, 0]], 0.008, M.cloth(0xa9a084));
+  m.lathe([[0, -0.03], [0.02, -0.02], [0.014, 0], [0.022, 0.02], [0.01, 0.04]], M.cloth(0x27384e), { at: [0, -0.55, 0], sides: 10 });
 });
 
 /** Three clocks on a walnut board, 1.7 m: Home, Ship and Arrival. Hours as numbers; the note under Home is Patch's. */

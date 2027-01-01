@@ -7,7 +7,7 @@ import { type DeckWear, applyDeckWear, applyWallWear, setDeckTime } from '../gra
 import { type SectorDef, type WindowWallSpan, sectorGridToWorld } from '../game/sectors';
 import type { Steps } from './steps';
 import type { SectorTerrain, TerrainFace, TerrainPoly } from './terrain';
-import { PIT_LOOK, type PitFill } from './terrainShapes';
+import { LIQUID_GLSL, PIT_LOOK, type PitFill } from './terrainShapes';
 import { bakeDeckTraffic } from './deckTraffic';
 import { type BayKeepOut, type DroneBay, bayCut, bayOverlaps, bayTop, bayUnderside, chooseDroneBays, fitDroneBay } from './droneBays';
 import { type Chain, type ChainPoint, type ChainSegment, type Opening, buildChains, openingAt, spansBetween, splitAtOpenings } from './wallChains';
@@ -267,27 +267,10 @@ function pitMaterial(fill: PitFill, look: LiquidLook): THREE.ShaderMaterial {
       }
     `,
     fragmentShader: `
-      uniform float uTime;
-      uniform float uFlow;
-      uniform float uCrust;
-      uniform vec3 uDeep;
-      uniform vec3 uBright;
+      ${LIQUID_GLSL}
       varying vec2 vP;
-      float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
-      float noise(vec2 p) {
-        vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y);
-      }
-      float fbm(vec2 p) { return noise(p) * 0.55 + noise(p * 2.1 + 7.3) * 0.3 + noise(p * 4.3 + 1.7) * 0.15; }
       void main() {
-        float t = uTime * uFlow;
-        vec2 p = vP * 0.16;
-        vec2 warp = vec2(fbm(p + vec2(0.0, t * 0.5)), fbm(p + vec2(5.2, -t * 0.4)));
-        float n = fbm(p * 1.6 + warp * 1.8 + vec2(t * 0.2, t * 0.35));
-        float seam = pow(1.0 - abs(n * 2.0 - 1.0), mix(5.0, 9.0, uCrust));
-        float body = smoothstep(0.35, 0.8, n) * mix(0.28, 0.5, uCrust);
-        vec3 col = mix(uDeep, uBright, clamp(body + seam * 0.75, 0.0, 1.0));
-        gl_FragColor = vec4(col * (1.0 + seam * uCrust * 0.7), 1.0);
+        gl_FragColor = vec4(liquid(vP), 1.0);
         #include <colorspace_fragment>
       }
     `,
