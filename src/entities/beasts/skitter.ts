@@ -257,7 +257,7 @@ export function makeSkitter(): Kind {
         const p1 = mid.clone().add(b.clone().sub(mid).normalize().multiplyScalar(reach * 1.1));
         const top = mid.clone().addScaledVector(V(out.x * 0.5, 0.8, out.z * 0.5), r * 0.12);
         sweep(skin, {
-          path: [p0, top, p1], rings: 9, sides: 8, size: (t) => r * (0.72 + 0.28 * Math.pow(Math.sin(Math.PI * t), 0.8)) * (1 + 0.05 * Math.sin(t * 34)) * (t < 0.02 || t > 0.98 ? 0.8 : 1),
+          path: [p0, top, p1], rings: 12, sides: 10, size: (t) => r * Math.sqrt(Math.max(0, 1 - Math.abs(t * 2 - 1) ** 3.4)) * (1 + 0.05 * Math.sin(t * 34)) + 0.0015,
           shut: true, a: SKIN.shell, tile: 9, bump: 0.7, hold: heldAlong([from, to], [0, 0.5], 0.3), open, thin: [3, 2],
           paint: (c, t, _a, p) => { paint(c, 0x3a1f19); paint(c, BONE, 0.55 * smoothstep(0.3, 0.9, Math.sin(Math.PI * t)) * (0.4 + fbm3(p.x * 24, p.y * 24, p.z * 24))); c.rough = 0.48; c.coat = 0.2; },
         });
