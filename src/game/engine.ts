@@ -216,6 +216,8 @@ import { setBeastEye } from '../entities/beasts';
 import { trapHitsBay } from '../world/droneBays';
 import { FlightSpace } from '../world/flightSpace';
 import { type LiquidFill, LiquidSplash } from '../entities/liquidSplash';
+import { FireFx } from '../entities/fireFx';
+import { flameMouths } from '../entities/towerRigsMounted';
 import { CleanupDroneSwarm, type CorpseTarget, type FlightMover } from '../entities/cleanupDrones';
 import { createTowerRig, disposeTowerRig } from '../entities/towers';
 import { isLaunchTrap } from '../entities/trapRigs';
@@ -326,6 +328,7 @@ export class XenocryptEngine {
   private hillRailings: RailSegment[] | null = null;
   private lightPool: DynamicPointLightPool;
   private liquidSplash!: LiquidSplash;
+  private fire!: FireFx;
   private radio = new Radio({
     seconds: (line) => (this.sound.voiceSeconds(line) > 0 ? this.sound.voiceSeconds(line) + 0.4 : line.duration),
     prepare: (lines) => this.sound.prepareVoices(lines),
@@ -524,7 +527,8 @@ export class XenocryptEngine {
   private geoImpactPlane = new THREE.PlaneGeometry(2.0, 2.0);
   private geoDecal = new THREE.PlaneGeometry(1.0, 1.0);
   private geoSaw = new THREE.CylinderGeometry(0.55, 0.55, 0.09, 14);
-  private geoFlame = new THREE.SphereGeometry(0.55, 8, 8);
+  /** Stands in for the model of whatever is drawn elsewhere, such as the flames of the incinerator */
+  private readonly unseen = new THREE.Mesh();
   private geoAcid = createGobGeometry(0.24);
   private projectileMatCache = new Map<number, THREE.MeshBasicMaterial>();
   private acidProjMatCache = new Map<GooEffectKind, THREE.MeshPhysicalMaterial>();
@@ -904,6 +908,12 @@ export class XenocryptEngine {
     // Its fire lights have to be in the scene before the pool captures them
     this.liquidSplash = new LiquidSplash({ terrain: () => this.terrain, lake: () => this.sectorDungeon?.lake ?? null, sound: this.sound });
     this.gameplayGroup.add(this.liquidSplash.group);
+    this.fire = new FireFx({
+      ray: (from, dir, reach) => this.raycastWorldSurface(from, dir, reach),
+      deck: (x, z) => (this.terrain.isWalkable(x, z) ? this.terrain.heightAt(x, z) : null),
+      eye: () => this.camera.position,
+    });
+    this.gameplayGroup.add(this.fire.group);
 
     // Replace ~40 static/prop/muzzle/drone-beam PointLights with 8 pooled environment lights + 1 dedicated muzzle light
     this.lightPool = new DynamicPointLightPool();
@@ -3519,6 +3529,7 @@ export class XenocryptEngine {
     this.shift.clear();
     this.cleanupSwarm.reset();
     this.liquidSplash.clear();
+    this.fire.clear();
     this.corePortals.clear();
     for (const a of this.aliens) {
       if (ALIEN_SPECIES[a.species].rooted) this.lightPool.releaseRoot(a.rig.root);
@@ -7259,6 +7270,7 @@ export class XenocryptEngine {
     this.updateVortices(sdt);
     this.corePortals.update(sdt, this.elapsed);
     this.liquidSplash.update(sdt);
+    this.fire.update(sdt);
     this.updateFX(sdt);
 
     this.hitMarker = Math.max(0, this.hitMarker - dt * 4.5);
@@ -9367,20 +9379,19 @@ export class XenocryptEngine {
           const targetY = this.alienAimY(primary);
           const alongDist = Math.max(2.0, Math.hypot(primary.pos.x - tw.pos.x, primary.pos.z - tw.pos.z));
           const slopeY = THREE.MathUtils.clamp((targetY - tw.pos.y) / alongDist, -0.58, 0.35);
+          // Burns on until it is asked again, so it never stutters while there is somebody in front of it
+          this.fire.spray(tw.id, { root: tw.rig.root, mouths: flameMouths(tw.tier), tier: tw.tier, range, slope: slopeY, lasts: 1 / fireRate + 0.06 });
 
+          // What does the burning: four unseen pieces of the jet
           for (let f = 0; f < 4; f++) {
-            const sp = new THREE.Mesh(this.geoFlame, new THREE.MeshBasicMaterial({ color: f % 2 === 0 ? 0xff7824 : 0xffd058, transparent: true, opacity: 0.72 }));
-            sp.scale.setScalar((0.45 + f * 0.14) / 0.55);
             const start = tw.pos.clone().addScaledVector(horizDir, 0.8);
-            sp.position.copy(start);
-            this.gameplayGroup.add(sp);
             const fDir = horizDir.clone();
             fDir.x += (Math.random() - 0.5) * 0.36;
             fDir.y = slopeY + (Math.random() - 0.5) * 0.14;
             fDir.z += (Math.random() - 0.5) * 0.36;
             fDir.normalize();
             this.projectiles.push({
-              mesh: sp,
+              mesh: this.unseen,
               pos: start,
               vel: fDir.multiplyScalar(38 + Math.random() * 10),
               life: 0,
@@ -9752,6 +9763,18 @@ export class XenocryptEngine {
       if (this.terrain.hasLineOfSight(tw.pos.x, eyeY, tw.pos.z, alien.pos.x, this.alienAimY(alien), alien.pos.z)) return alien;
     }
     return null;
+  }
+
+  /** Flames on a body that is on fire, fewer the nearer they are to going out */
+  private blaze(a: AlienEntity, dt: number): void {
+    if (a.opacity < 0.4 || this.camera.position.distanceTo(a.pos) > 70) return;
+    const { height } = ALIEN_SPECIES[a.species];
+    if (Math.random() > dt * (12 + 11 * a.radius) * Math.min(1, 0.2 + a.burnTimer * 0.5)) return;
+    const turn = Math.random() * Math.PI * 2;
+    // They start inside it and come out of it, or they would hang in the air beside it
+    const out = a.radius * 0.6 * Math.sqrt(Math.random());
+    const y = this.alienAimY(a) + (Math.random() - 0.7) * Math.min(height, 2.4) * 0.45;
+    this.fire.lick(a.pos.x + Math.cos(turn) * out, y, a.pos.z + Math.sin(turn) * out, (0.42 + 0.34 * Math.random()) * (0.6 + 0.5 * a.radius), a.vel.x * 0.8, a.vel.z * 0.8);
   }
 
   /** Moves a ground alien if the deck carries on there, sliding along ledges and walls otherwise */
@@ -10227,6 +10250,7 @@ export class XenocryptEngine {
       if (a.strain) this.updateStrain(a, dt);
       if (!this.introCooldown) this.maybeIntroduce(a);
       if (a.burnTimer > 0) {
+        this.blaze(a, dt);
         a.burnTimer -= dt;
         a.hp -= 18 * dt;
         if (a.hp <= 0) {
@@ -11808,6 +11832,7 @@ export class XenocryptEngine {
       ring: (x, y, z, r, hex, life) => this.spawnShockwave(x, y, z, r, hex, life),
       puff: (pos, normal, n, hex, s0, s1, speed, life, opacity, rise, additive) =>
         this.spawnPuff(pos, normal, n, hex, s0, s1, speed, life, opacity, rise, additive),
+      flame: (x, y, z, size) => this.fire.stand(x, y, z, size),
       scorch: (x, z, scale) => {
         if (!this.terrain.isWalkable(x, z)) return;
         this.spawnSurfaceMark(
@@ -12372,10 +12397,6 @@ export class XenocryptEngine {
         p.mesh.lookAt(p.pos.x + p.vel.x, p.pos.y + p.vel.y, p.pos.z + p.vel.z);
         p.mesh.rotateZ(p.life * 5);
       }
-      if (p.isFlame) {
-        p.mesh.scale.setScalar(1 + p.life * 4.4);
-        (p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.72 * (1 - p.life / p.maxLife));
-      }
 
       const stepVec = this.tmpV2.copy(p.pos).sub(prevPos);
       const stepDist = stepVec.length();
@@ -12701,9 +12722,6 @@ export class XenocryptEngine {
           this.spawnVortex(p.pos, p.aoeRadius, p.pullStrength ?? 12, p.damage);
         }
         this.gameplayGroup.remove(p.mesh);
-        if (p.isFlame) {
-          (p.mesh.material as THREE.Material).dispose();
-        }
         this.projectiles.splice(i, 1);
       }
     }
@@ -13288,8 +13306,8 @@ export class XenocryptEngine {
     const s = opts?.scale ?? 1.0;
     const sparkMult = opts?.lightSparks ? 0.55 : 1.0;
     const bullet = kind === 'bullet' || kind === 'shotgun';
-    // Frost, acid and lightning lie on a thing, the rest knocks bits out of it
-    if (bullet || (opts?.touch && kind !== 'cryo' && kind !== 'acid' && kind !== 'arc')) {
+    // Fire, frost, acid and lightning lie on a thing, the rest knocks bits out of it
+    if (bullet || (opts?.touch && kind !== 'cryo' && kind !== 'acid' && kind !== 'arc' && kind !== 'flame')) {
       const touch = opts?.touch ?? { point, normal, distance: 0, stuff: 'metal' as const, color: new THREE.Color(0x7d858a) };
       this.hits.hit(touch, (opts?.force ?? 1) * Math.min(1, 30 / this.camera.position.distanceTo(point)), kind === 'shotgun' ? '#ffb85c' : colorHex, !bullet);
       // Nothing to hold a scorch in a hedge
@@ -13380,20 +13398,17 @@ export class XenocryptEngine {
         break;
       }
       case 'flame': {
-        if (!opts?.skipRing) {
-          this.spawnOrientedRing(point, normal, 0.95 * s, '#ff8a2b', 0.3, 0.78);
-        }
-        this.spawnDirectionalBurst(point, normal, Math.ceil(6 * sparkMult), '#ff9c38', 6.8, 1.1, 6, 0.32);
-        this.spawnPuff(point, normal, 2, '#ff7824', 0.42, 1.45, 2.1, 0.52, 0.62, 2.6, true);
-        this.spawnPuff(point, normal, 1, '#261a14', 0.4, 1.75, 1.2, 0.85, 0.46, 2.4, false);
+        this.fire.settle(point.x, point.y, point.z, normal.x, normal.y, normal.z, s);
+        // Nothing to hold a scorch in a hedge
+        if (opts?.touch?.stuff === 'leaf') break;
         mark(point, normal, this.tex.scorchBurn, '#ffffff', 1.35 * s, 22, {
           opacity: 0.86,
-          glowMap: this.tex.emberGlow,
-          glowHex: '#ffbe44',
+          glowMap: this.tex.emberBed,
+          glowHex: '#ffb040',
           glowCoolHex: '#ff3c14',
-          glowOpacity: 0.96,
-          glowCoolTime: 6.5,
-          glowScale: 0.9,
+          glowOpacity: 1,
+          glowCoolTime: 5,
+          glowScale: 1.15,
           flicker: true,
         });
         break;
@@ -13496,8 +13511,7 @@ export class XenocryptEngine {
         this.spawnPuff(point, back, 2, '#c8f6ff', 0.38, 1.65, 1.8, 0.52, 0.4, 0.4);
         break;
       case 'flame':
-        this.spawnPuff(point, back, 1, '#ff7d24', 0.34, 1.2, 1.5, 0.38, 0.56, 2.2, true);
-        this.spawnDirectionalBurst(point, back, 3, '#ffd268', 5.5, 1.1, 5, 0.26);
+        this.fire.burst(point.x, point.y, point.z, incomingDir.x, incomingDir.y, incomingDir.z);
         break;
       case 'saw':
         this.spawnDirectionalBurst(point, back, 8, '#fff0cc', 10.0, 1.0, 16, 0.22);

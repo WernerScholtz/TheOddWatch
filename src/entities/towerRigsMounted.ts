@@ -627,6 +627,12 @@ export function buildWallBladesRig(
 // Flush on wall at local z = 0, facing +Z outward into room.
 // Nozzle tips at z = 0.84–0.90; muzzlePoint at (0, -0.1, 0.90).
 // ═════════════════════════════════════════════════════════════════════════════
+const FLAME_NOZZLES: Record<1 | 2 | 3, readonly number[]> = { 1: [-0.46, 0.46], 2: [-0.66, 0, 0.66], 3: [-0.84, -0.28, 0.28, 0.84] };
+const flameTipZ = (tier: 1 | 2 | 3): number => (tier === 3 ? 0.89 : 0.85);
+
+/** Where the fire comes out of a Wall Incinerator, in the space of its model */
+export const flameMouths = (tier: 1 | 2 | 3): THREE.Vector3[] => FLAME_NOZZLES[tier].map((x) => new THREE.Vector3(x, -0.1, flameTipZ(tier) - 0.04));
+
 export function buildWallFlameRig(
   root: THREE.Group,
   muzzlePoint: THREE.Object3D,
@@ -845,12 +851,7 @@ export function buildWallFlameRig(
   root.add(brow);
 
   // ── Heavy Brass/Gunmetal Fuel Manifold Bar (y = -0.10) ──
-  const nozzleXs =
-    tier === 1
-      ? [-0.46, 0.46]
-      : tier === 2
-      ? [-0.66, 0, 0.66]
-      : [-0.84, -0.28, 0.28, 0.84];
+  const nozzleXs = FLAME_NOZZLES[tier];
   const manifoldW = nozzleXs[nozzleXs.length - 1] * 2 + 0.46;
 
   const manifoldBar = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, manifoldW, 14), p.brassMat);
@@ -895,7 +896,7 @@ export function buildWallFlameRig(
   const nozzleGeo = new THREE.LatheGeometry(nozzlePts, 16);
   nozzleGeo.rotateX(Math.PI / 2); // +Y -> +Z outward
 
-  const nozzleTipZ = tier === 3 ? 0.89 : 0.85;
+  const nozzleTipZ = flameTipZ(tier);
   const nozzleStartZ = nozzleTipZ - (tier === 3 ? 0.56 : 0.52);
 
   for (const nx of nozzleXs) {

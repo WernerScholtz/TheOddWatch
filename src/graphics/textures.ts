@@ -31,6 +31,7 @@ export interface TextureLibrary {
   bulletMark: THREE.CanvasTexture;
   scorchBurn: THREE.CanvasTexture;
   emberGlow: THREE.CanvasTexture;
+  emberBed: THREE.CanvasTexture;
   plasmaSplash: THREE.CanvasTexture;
   frostRime: THREE.CanvasTexture;
   slashMark: THREE.CanvasTexture;
@@ -929,6 +930,43 @@ function makeEmberGlow(): THREE.CanvasTexture {
   return t;
 }
 
+/** What goes on glowing where fire has lain: crumbs, and cracks in the char, in a patch with no edge to it. Black where it is out. */
+function makeEmberBed(): THREE.CanvasTexture {
+  const size = 128;
+  const [c, ctx] = createCanvas(size);
+  const img = ctx.createImageData(size, size);
+  const ease = (f: number): number => f * f * (3 - 2 * f);
+  const noise = (x: number, y: number, seed: number): number => {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const u = ease(x - xi);
+    const v = ease(y - yi);
+    return (hash2(xi, yi, seed) * (1 - u) + hash2(xi + 1, yi, seed) * u) * (1 - v) + (hash2(xi, yi + 1, seed) * (1 - u) + hash2(xi + 1, yi + 1, seed) * u) * v;
+  };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const bx = x + (noise(x / 9, y / 9, 611) - 0.5) * 14;
+      const by = y + (noise(x / 9, y / 9, 613) - 0.5) * 14;
+      const crack = Math.pow(1 - Math.abs(noise(bx / 11, by / 11, 617) * 2 - 1), 9);
+      const crumb = Math.pow(noise(x / 2.6, y / 2.6, 619), 7) * 2.2;
+      const where = noise(x / 17, y / 17, 631);
+      const d = Math.hypot(x / 64 - 1, y / 64 - 1) + (where - 0.5) * 0.8;
+      const lies = Math.max(0, Math.min(1, (0.72 - d) / 0.5)) * Math.max(0, Math.min(1, (1 - Math.hypot(x / 64 - 1, y / 64 - 1)) / 0.15));
+      const heat = Math.min(1, (crack * 0.95 + crumb) * (0.35 + where) * lies * 1.5);
+      const k = (y * size + x) * 4;
+      img.data[k] = 255 * Math.min(1, heat * 1.6);
+      img.data[k + 1] = 255 * Math.pow(heat, 1.3);
+      img.data[k + 2] = 255 * Math.pow(heat, 2.4);
+      img.data[k + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
 function makePlasmaSplash(): THREE.CanvasTexture {
   const size = 128;
   const [c, ctx] = createCanvas(size);
@@ -1312,6 +1350,7 @@ export function createTextureLibrary(): TextureLibrary {
     bulletMark: makeBulletMark(),
     scorchBurn: makeScorchBurn(),
     emberGlow: makeEmberGlow(),
+    emberBed: makeEmberBed(),
     plasmaSplash: makePlasmaSplash(),
     frostRime: makeFrostRime(),
     slashMark: makeSlashMark(),

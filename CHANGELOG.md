@@ -17,4 +17,5 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 ### Changed
 - The game is called The Odd Watch
 - A wave comes as one mixed crowd
+- The Wall Incinerator throws real fire: it rolls through the hall, breaks against walls, lights up what is near, and leaves embers and burning aliens behind. Burning tar burns the same way
 - Guns and defenses are found where they belong on the ship

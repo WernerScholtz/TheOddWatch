@@ -41,6 +41,8 @@ export interface LaunchHost {
   burst(x: number, y: number, z: number, count: number, hex: string, speed: number): void;
   ring(x: number, y: number, z: number, radius: number, hex: string, life: number): void;
   puff(pos: THREE.Vector3, normal: THREE.Vector3, count: number, hex: string, s0: number, s1: number, speed: number, life: number, opacity: number, rise: number, additive: boolean): void;
+  /** One flame standing on something that burns */
+  flame(x: number, y: number, z: number, size: number): void;
   scorch(x: number, z: number, scale: number): void;
   shakeAt(x: number, z: number, amount: number): void;
   hazard(x: number, z: number, weight: number): void;
@@ -400,12 +402,15 @@ export class LaunchTraps {
         if (burning) {
           tw.activeAnimTimer -= dt;
           if (tw.activeAnimTimer <= 0) tw.cooldown = 3.5;
-          if (Math.random() < dt * 26) {
+          // Runs out over the pool from the middle, and burns down at the end
+          const spread = Math.min(1, 0.25 + (4.5 + tw.tier - tw.activeAnimTimer) * 1.6);
+          const left = Math.min(1, 0.35 + Math.max(0, tw.activeAnimTimer) * 0.6);
+          for (let due = dt * 46 * spread * left; due > 0; due--) {
+            if (Math.random() > due) break;
             const a = Math.random() * Math.PI * 2;
-            const r = Math.sqrt(Math.random()) * 1.4;
-            this.v.set(tw.pos.x + Math.cos(a) * r, tw.pos.y + 0.1, tw.pos.z + Math.sin(a) * r);
-            h.puff(this.v, UP, 1, Math.random() < 0.5 ? '#ff9a3a' : '#ff5a18', 0.7, 0.25, 1.1, 0.6, 0.9, 2.6, true);
-            if (Math.random() < 0.22) h.puff(this.v.setY(tw.pos.y + 1.4), UP, 1, '#1d1a19', 0.5, 1.8, 0.9, 1.5, 0.4, 1.8, false);
+            const r = Math.sqrt(Math.random());
+            // Highest in the middle, where the most of it burns
+            h.flame(tw.pos.x + Math.cos(a) * r * 1.3 * spread, tw.pos.y, tw.pos.z + Math.sin(a) * r * 1.3 * spread, (1.15 - 0.5 * r) * left);
           }
         }
         const slow = 0.48 + tw.tier * 0.08;

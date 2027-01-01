@@ -86,8 +86,8 @@ export class DynamicPointLightPool {
       const parent = pl.parent;
       if (!parent) continue;
       const anchor = new THREE.Object3D();
+      // Whether the light is on is asked of the light itself: many are dark when they are captured, and come on later
       anchor.position.copy(pl.position);
-      anchor.visible = pl.visible;
       parent.add(anchor);
       parent.remove(pl);
 
