@@ -1887,10 +1887,13 @@ export class SoundEngine {
 
   public playDash(): void {
     if (!this.canPlay('dash', 80, true)) return;
-    const out = this.createVoiceOutput(this.getSpatial(undefined, 0.16), 0.28);
-    if (!out) return;
-    this.noiseAt(out.in, 'pink', 0, 0.2, 2200, 480, 1.4, 'bandpass', 0.28, 0.008);
-    this.oscAt(out.in, 0, 180, 58, 0.13, 'sine', 0.2, 0.006);
+    this.playTake('boost', this.getSpatial(undefined, 0.16), 0.6);
+  }
+
+  /** Another gun is taken in hand */
+  public playDraw(weapon: WeaponId): void {
+    if (!this.canPlay('draw', 40, true)) return;
+    this.playTake(`draw_${weapon}`, this.getSpatial(undefined, 0.08), 0.42);
   }
 
   public playDoubleJump(): void {

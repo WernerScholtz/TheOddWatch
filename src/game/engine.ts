@@ -5661,6 +5661,7 @@ export class XenocryptEngine {
       this.shift.dropString();
       this.activeWeapon = id;
       this.holdWeapon();
+      this.sound.playDraw(id);
     }
     if (this.newlyUnlockedWeapon === id) {
       this.newlyUnlockedWeapon = null;
