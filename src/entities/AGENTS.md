@@ -9,6 +9,18 @@
 - **The dead are limp.** They fall by their own weight, pile up, give way to shots and lie on the deck: never in it, above it or below it. The living climb over them or go round, and a player can stand on the heap.
 - **A part that turns needs room for the whole turn**, clear of its own model and of the floor, at every tier and with every upgrade. The rings of the sentry and the rail obelisk and the coils of the arc pylon all came back for this.
 
+## Enemies: grown, not put together
+All of them are grown in code as one skinned body: the six that walk in `beasts/`, what is rooted in `hive/`. Nothing of them is a mesh of its own beside the body, apart from hair, clear skins and eyes.
+- **How a body is made**: `beasts/clay.ts` melts eggs, cones and cords into one skin (`cut: true` carves), `beasts/weave.ts` draws everything with a direction (`sweep` along a path, `sheet` for cloth, leaves and wings, `orb`, `grow` for hair), `beasts/pelt.ts` holds the surfaces (`SKIN`) and what a vertex can say (`glow`, `thin`, `coat`, `swell`, `phase`). `hive/suckers.ts`, `hive/hands.ts` and `beasts/unborn.ts` (a young one in its egg) are shared.
+- **A `sheet` faces du x dv.** With `(sin a, cos a)` and `u` running down, `a = v * TAU` looks outward; with `u` running up it is `a = -v * TAU`. Inside out shows as dark or missing.
+- `SKIN.shell` is pitted and looks like cheese on pale bone: take `horn` or `hide` there.
+- **Motion is springs in a chain**, never a sine on its own: hip, then chest, then head; shoulder, then elbow, then hand, each later and a little further than the one before. `Reed` is for what hangs or trails, `Stem` for a spine that somebody steers. A blow is drawn back before it falls, there are three kinds of it for each enemy, and lights go out on death.
+- **They are modelled once** (`grownOnce`, 100 to 800 ms) and that has to be while loading. What only appears late needs a call of its own, as `prepareHeron()` in the constructor of the siege's `Heron`.
+- **Two bodies each**: near, and a far one with a fifth of the triangles and no hair (`farFrom`, metres).
+- **Look at them in their own room as well.** The bench is kind: the First Mother was burned white by a lamp that only hangs in the cradles.
+
+Photographs without the game: `node tools/enemies/sheet.mjs OUT.png "species,turn,height,distance,look[,key=value...];..." 2000x1000 cols=2 mood=ship`. Moods: `ship`, `dock`, `bench`. For a walker `do=raise:0.95/slam:0.13/down:1.9`, `strip=N,STEP` shows a movement as a row of pictures, `far=1` the far body, `dies=1` the dead one. In the game: `tools/enemies/line_up.js`, `in_missions.js`, `auntie_walk.js`, `in_siege.js`; what they cost: `rooted_cost.js`.
+
 ## Walking and standing
 
 - **Patch's walk** (`src/entities/patchGait.ts`) plants each boot in world space and solves the legs to reach it, so a boot on the deck never slides. The cycle runs on his real ground velocity: hips turn part of the way into the step, side steps are a shuffle, back steps are real back steps, and the body and gun keep the aim. Do not animate the leg joints directly: move the boots. Boots stand on `terrain.treadHeightAt` (stairs as drawn), the body follows `heightAt`. `rig.onFootPlant` fires on every footfall (sound, dust). The soft contact shadow is `src/entities/contactShadow.ts`. Keep the boot rims dim: a bright rim reads as a light he hovers on.
