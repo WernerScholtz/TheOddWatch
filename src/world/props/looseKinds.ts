@@ -232,8 +232,30 @@ const cartonModel = prop((m, w: number, h: number, d: number, name: string) => {
 
 const hardHatModel = prop((m, color: number) => {
   const c = M.plastic(color, { wear: 0.7, rough: 0.34 });
-  m.lathe([[0.112, 0.012], [0.114, 0.03], [0.107, 0.075], [0.085, 0.115], [0.05, 0.138], [0, 0.146]], c, { sides: 26, scale: [0.92, 1, 1.1] });
-  m.lathe([[0.108, 0.018], [0.112, 0.008], [0.106, 0.004]], M.leather(0x2a2622), { sides: 22, scale: [0.92, 1, 1.1] });
+  const scale: V3 = [0.92, 1, 1.1];
+  // Full thick shell: inside crown down to rolled rim, then up the outside to the outer crown
+  m.lathe(
+    [
+      [0, 0.138], [0.046, 0.131], [0.079, 0.109], [0.1, 0.072], [0.106, 0.03], [0.106, 0.008],
+      [0.115, 0.007], [0.118, 0.011], [0.115, 0.016],
+      [0.114, 0.03], [0.107, 0.075], [0.085, 0.115], [0.05, 0.138], [0, 0.146],
+    ],
+    c,
+    { sides: 26, scale }
+  );
+  // Inner headband (closed ring with real thickness) and four-point webbing cradle
+  const band = M.leather(0x2a2622);
+  const web = M.cloth(0x3a3630, { rough: 0.9 });
+  const clip = M.plastic(0x1f2123, { rough: 0.5 });
+  m.lathe([[0.095, 0.015], [0.1, 0.015], [0.1, 0.037], [0.095, 0.037], [0.095, 0.015]], band, { sides: 22, scale });
+  m.cyl(0.022, 0.006, clip, { at: [0, 0.116, 0], sides: 12, bevel: 0.002 });
+  for (let i = 0; i < 4; i++) {
+    const a = (i * 90 + 45) * (Math.PI / 180);
+    const sx = Math.cos(a) * scale[0];
+    const sz = Math.sin(a) * scale[2];
+    m.tube([[sx * 0.097, 0.028, sz * 0.097], [sx * 0.076, 0.082, sz * 0.076], [sx * 0.036, 0.114, sz * 0.036], [0, 0.118, 0]], 0.0055, web, { sides: 4 });
+    m.box(0.012, 0.022, 0.012, clip, { at: [sx * 0.102, 0.015, sz * 0.102], rot: [0, -(i * 90 + 45), 0], bevel: 0.002 });
+  }
   // Peak in front, a ridge over the top
   m.surface(12, 3, (u, v) => {
     const a = -Math.PI / 2 + (u - 0.5) * 2.2;
@@ -247,10 +269,9 @@ const hardHatModel = prop((m, color: number) => {
 });
 
 const wheelModel = prop((m) => {
-  // Lies flat: a trolley's wheel, tyre and all
-  m.lathe([[0.075, 0.008], [0.095, 0], [0.112, 0.012], [0.112, 0.038], [0.095, 0.05], [0.075, 0.042]], M.rubber(0x26282a), { sides: 26 });
-  m.lathe([[0.074, 0.006], [0.078, 0.01], [0.078, 0.04], [0.074, 0.044], [0.03, 0.03], [0.02, 0.05], [0, 0.05]], M.steel(0x8d9294, { wear: 0.8 }), { sides: 20 });
-  m.lathe([[0.03, 0.02], [0.02, 0], [0, 0]], M.steel(0x8d9294), { sides: 14, rot: [0, 0, 0] });
+  // Lies flat: a trolley's wheel, tyre and all (closed on both faces so it looks solid upside down)
+  m.lathe([[0.075, 0.008], [0.095, 0], [0.112, 0.012], [0.112, 0.038], [0.095, 0.05], [0.075, 0.042], [0.075, 0.008]], M.rubber(0x26282a), { sides: 26 });
+  m.lathe([[0, 0], [0.02, 0], [0.03, 0.02], [0.074, 0.006], [0.078, 0.01], [0.078, 0.04], [0.074, 0.044], [0.03, 0.03], [0.02, 0.05], [0, 0.05]], M.steel(0x8d9294, { wear: 0.8 }), { sides: 20 });
 });
 
 const shellModel = prop((m, color: number) => {

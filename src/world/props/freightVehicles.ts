@@ -315,6 +315,7 @@ export const palletJack = prop((m, color: number) => {
   m.tube([[0, 1.03, -0.43], [0.05, 1.12, -0.46]], 0.006, steel);
   bolts(m, [[-0.12, 0.3, 0.02], [0.12, 0.3, 0.02]], 0.014);
   m.print(stencil([['2 000 kg', 40], ['Not a scooter', 26]], 220, 90, '#e4dcc4', { align: 'center' }), 0.32, 0.13, { at: [0, 0.22, 0.022] });
+  m.solid(0.55, 0.46, 1.35, [0, 0, 0.48]).solid(0.42, 1.22, 0.48, [0, 0, -0.3]);
 });
 
 /** Two-wheeled hand truck, 1.25 m, standing up and leaning on nothing */
@@ -330,6 +331,7 @@ export const handTruck = prop((m, color: number) => {
   for (const y of [0.28, 0.52, 0.76, 1.0]) m.tube([[-0.185, y, -0.01 - y * 0.03], [0, y, -0.045 - y * 0.03], [0.185, y, -0.01 - y * 0.03]], 0.01, skin, { sides: 6 });
   m.box(0.42, 0.012, 0.24, M.steel(0x6a6f71, { wear: 1 }), { at: [0, 0.006, 0.12], bevel: 0.003 });
   m.box(0.38, 0.11, 0.012, M.steel(0x6a6f71, { wear: 1 }), { at: [0, 0.01, 0.005], bevel: 0.003 });
+  m.solid(0.56, 1.24, 0.44, [0, 0, 0]);
 });
 
 /** Welder's trolley: oxygen and acetylene, chained in, with regulators, hoses and a torch hung over the handle */

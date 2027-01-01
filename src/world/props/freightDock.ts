@@ -164,7 +164,7 @@ export const loadingLamp = prop((m, bend: number = 35, color: number = 0xffd9a0)
   m.tube([[0, -0.09, 0.08], [e[0], 0.09, e[2]]], 0.008, arm);
   m.cyl(0.026, 0.27, iron, { at: [e[0], -0.135, e[2]] });
   for (const y of [-0.06, 0.06]) m.tube([[e[0], y, e[2]], [t[0], y - 0.02, t[2]]], 0.013, arm);
-  m.lathe([[0, -0.1], [0.05, -0.1], [0.075, -0.04], [0.13, 0.08], [0.14, 0.13], [0.128, 0.13]], iron, { at: t, rot: [96, 0, 0], sides: 20, crease: 45 });
+  m.lathe([[0, -0.1], [0.05, -0.1], [0.075, -0.04], [0.13, 0.08], [0.14, 0.13], [0.128, 0.13], [0.12, 0.08], [0.065, -0.03], [0, -0.06]], iron, { at: t, rot: [96, 0, 0], sides: 20, crease: 45 });
   m.cyl(0.12, 0.02, M.glow(color, 3), { at: [t[0], t[1] - 0.01, t[2] + 0.1], rot: [96, 0, 0], sides: 18 });
   for (const s of [-1, 0, 1]) m.tube([[t[0] - 0.13, t[1] + s * 0.06, t[2] + 0.125], [t[0], t[1] + s * 0.06, t[2] + 0.17], [t[0] + 0.13, t[1] + s * 0.06, t[2] + 0.125]], 0.005, M.steel(0x7f8587), { sides: 4 });
   m.tube([[0, 0.17, 0.05], [e[0] * 0.5, 0.14, e[2] * 0.6], [e[0], 0.16, e[2]], [t[0], 0.06, t[2] - 0.1]], 0.008, M.rubber(0x17181a), { sides: 5 });
@@ -193,6 +193,7 @@ export const tripodLamp = prop((m, on: boolean = true, color: number = 0xffe0b0)
   }
   m.tube([[0, 1.72, -0.03], [0.02, 1.2, -0.07], [-0.03, 0.6, -0.12], [-0.05, 0.03, -0.3], [0.2, 0.012, -0.75], [0.7, 0.012, -0.8]], 0.009, M.rubber(0x8c4a1e), { sides: 5 });
   if (on) m.light([0, 1.9, 0.5], color, 3, 10, [0, -0.35, 1]);
+  m.solid(0.95, 2.0, 0.95);
 });
 
 // ------------------------------------------------------------------ the office
@@ -500,7 +501,7 @@ export const foremanBooth = prop((m, raise: number = 0, lit: boolean = true) => 
   b.lathe([[0, 0], [0.085, 0], [0.09, 0.02], [0.07, 0.12], [0.03, 0.15], [0, 0.155]], M.steel(0x9a9d9c, { rough: 0.25 }), { at: [0.25, top, d / 2 - 0.3], sides: 16 }).tube([[0.33, top + 0.06, d / 2 - 0.3], [0.4, top + 0.14, d / 2 - 0.3]], 0.012, M.steel(0x9a9d9c)).tube([[0.19, top + 0.13, d / 2 - 0.3], [0.25, top + 0.23, d / 2 - 0.3], [0.31, top + 0.13, d / 2 - 0.3]], 0.008, M.plastic(0x17181a), { sides: 5 });
   // Desk lamp
   b.cyl(0.07, 0.015, M.paint(0x33503f), { at: [-1.1, top, d / 2 - 0.22] }).tube([[-1.1, top, d / 2 - 0.22], [-1.14, top + 0.24, d / 2 - 0.24], [-1.0, top + 0.36, d / 2 - 0.3]], 0.008, brass(), { corner: 0.05 });
-  b.lathe([[0.02, 0.06], [0.03, 0.05], [0.085, -0.03], [0.08, -0.03]], M.paint(0x33503f, { wear: 0.3 }), { at: [-1.0, top + 0.33, d / 2 - 0.3], sides: 16 }).ball(0.03, M.glow(0xffcf8c, lit ? 3 : 0), { at: [-1.0, top + 0.315, d / 2 - 0.3], sides: 8 });
+  b.lathe([[0.02, 0.048], [0.08, -0.03], [0.085, -0.03], [0.03, 0.05], [0.02, 0.06]], M.paint(0x33503f, { wear: 0.3 }), { at: [-1.0, top + 0.33, d / 2 - 0.3], sides: 16 }).ball(0.03, M.glow(0xffcf8c, lit ? 3 : 0), { at: [-1.0, top + 0.315, d / 2 - 0.3], sides: 8 });
   // Pigeon holes and the trophy shelf behind
   const zb = -d / 2 + 0.05;
   const holes = M.wood(0x6d5232, { wear: 0.5 });
@@ -798,6 +799,7 @@ export const gangway = prop((m, len: number = 2.4, rise: number = 0.6, words: st
   }
   // A mat, because somebody cared
   m.box(0.8, 0.014, 0.5, M.cloth(0x5a452e, { rough: 1 }), { at: [0, 0, len + 0.36] });
+  m.solid(w + 0.08, rise + 1.05, len, [0, 0, len / 2]);
 });
 
 /** Paper bunting with letters, `len` metres along X, hung at y = 0 and sagging; it still says what it was hung up for */

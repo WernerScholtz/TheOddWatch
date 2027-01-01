@@ -437,8 +437,38 @@ export const childPod = prop((m, who: number, color: number, drawings: boolean) 
   star(-0.318, 1.3, 0.018, 0x48707e);
   m.box(0.4, 0.11, 0.2, M.wood(0x7a5a3a, { wear: 0.7 }), { at: [0.06, 0, 0.72], rot: [0, 8, 0], bevel: 0.012 });
   if (drawings) {
-    const pose: Array<[number, number, number, number]> = [[-0.62, 1.52, -6, 0], [0.63, 1.35, 5, 1], [-0.66, 1.17, 4, 2], [0.61, 0.98, -7, 3], [0.02, 2.06, 2, 4], [-0.6, 0.8, -3, 5]];
-    for (const [x, y, roll, c] of pose) cellPrint(m, crayons, 3, 2, c, 0.3, 0.22, { at: [x, y, 0.012], rot: [0, 0, roll] });
+    // Small timber pinboard with a peg string below, standing on its own feet beside the pod
+    const stand = new Model();
+    const pine = M.wood(0x8a6842, { wear: 0.55 });
+    const cork = M.wood(0x9a7a52, { wear: 0.7, rough: 0.9 });
+    const twine = M.cloth(0xb8a882);
+    const tape = M.paper(0xd8cea8);
+    const pins = [0xb03a2a, 0x3a6a9a, 0xc89a28, 0x4a7a4a];
+    for (const s of [-1, 1]) {
+      stand.box(0.032, 1.56, 0.032, pine, { at: [s * 0.22, 0.02, 0], bevel: 0.005 });
+      stand.box(0.044, 0.032, 0.34, pine, { at: [s * 0.22, 0, 0], bevel: 0.006 });
+    }
+    stand.box(0.46, 0.68, 0.018, cork, { at: [0, 0.84, 0], bevel: 0.002 });
+    for (const y of [0.83, 1.52]) stand.box(0.49, 0.026, 0.028, pine, { at: [0, y, 0], bevel: 0.005 });
+    // Four drawings pinned to the cork board
+    const pinned: Array<[number, number, number, number]> = [[-0.1, 1.33, -5, 0], [0.1, 1.31, 4, 1], [-0.1, 1.03, 3, 2], [0.1, 1.02, -6, 3]];
+    for (const [i, [x, y, roll, c]] of pinned.entries()) {
+      stand.box(0.19, 0.145, 0.004, M.paper(0xded6c0), { at: [x, y, 0.011], rot: [0, 0, roll], mid: true, bevel: 0 });
+      cellPrint(stand, crayons, 3, 2, c, 0.184, 0.138, { at: [x, y, 0.014], rot: [0, 0, roll] });
+      stand.ball(0.008, M.plastic(pins[i]), { at: [x, y + 0.06, 0.017], sides: 8 });
+    }
+    // Twine string stretched below the board with wooden pegs holding the other two drawings
+    stand.tube([[-0.21, 0.72, 0.006], [0, 0.685, 0.006], [0.21, 0.72, 0.006]], 0.0035, twine, { sides: 5 });
+    for (const [x, y, roll, c] of [[-0.1, 0.61, -4, 4], [0.1, 0.61, 5, 5]] as const) {
+      stand.box(0.18, 0.135, 0.004, M.paper(0xded6c0), { at: [x, y, 0.006], rot: [0, 0, roll], mid: true, bevel: 0 });
+      cellPrint(stand, crayons, 3, 2, c, 0.174, 0.128, { at: [x, y, 0.009], rot: [0, 0, roll] });
+      // Two tiny wooden pegs clipping the top edge to the string
+      for (const px of [-0.05, 0.05]) stand.box(0.011, 0.036, 0.014, pine, { at: [x + px, y + 0.072, 0.007], rot: [0, 0, roll], mid: true, bevel: 0.002 });
+    }
+    // Tape corners on the top pair so it looks hand-stuck
+    for (const [x, y] of [[-0.18, 1.39], [0.18, 1.37]] as const) stand.box(0.036, 0.012, 0.002, tape, { at: [x, y, 0.015], rot: [0, 0, x < 0 ? 36 : -34], mid: true, bevel: 0 });
+    m.add(stand, { at: [-0.7, 0, 0.36], rot: [0, 10, 0] });
+    m.solid(0.49, 1.56, 0.34, [-0.7, 0, 0.36], 10);
   }
   m.solid(0.86, 1.9, 0.5, [0, 0, 0.27]);
   m.light([0, 1.4, 0.75], WARM, 0.7, 3);

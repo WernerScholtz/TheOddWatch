@@ -669,7 +669,7 @@ export const hangingLamp = prop((m, drop: number = 1.4) => {
   m.lathe([[0.05, -0.03], [0.05, -0.008], [0.02, 0]], BRASS, { sides: 14 });
   m.tube([[0, 0, 0], [0, -drop + 0.2, 0]], 0.006, CABLE);
   m.lathe([[0.24, 0], [0.235, 0.012], [0.15, 0.1], [0.06, 0.15], [0.045, 0.2], [0.02, 0.22], [0, 0.222]], ENAMEL, { at: [0, -drop, 0], sides: 30 });
-  m.lathe([[0.05, 0.146], [0.14, 0.096], [0.228, 0.006]].reverse() as V2[], CREAM, { at: [0, -drop, 0], sides: 26 });
+  m.lathe([[0.05, 0.146], [0.14, 0.096], [0.228, 0.006]], CREAM, { at: [0, -drop, 0], sides: 26 });
   m.lathe([[0.241, 0], [0.244, 0.005], [0.238, 0.014]], BRASS, { at: [0, -drop, 0], sides: 30 });
   m.ball(0.045, M.glow(0xffd9a0, 3), { at: [0, -drop + 0.06, 0], sides: 12 });
   m.light([0, -drop, 0], 0xffd2a0, 2, 6, [0, -1, 0]);

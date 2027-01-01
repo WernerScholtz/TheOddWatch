@@ -214,7 +214,7 @@ function catwalk(stage: Stage): void {
   });
   // Taped to the inside of the south catwalk rail, between the last two intact posts before the gap
   stage.spot(32.622, 28.64, 180).put(label('PLEASE DO NOT JUMP. I DID. IT WAS FINE. PLEASE DO NOT. PATCH', 0.6, 0), 0, 0.022, 0, { y: 0.855, tip: 6, solid: false });
-  stage.spot(30, 25.36, 0).note('horseshoe_chart', 0, 0.1, { y: 0.92, wall: true });
+  stage.spot(30, 25.36, 0).note('horseshoe_chart', 0, -0.02, { y: 0.88, wall: true });
   stage.spot(41, 27, -90, (s) => s.put(starGlobe(20), 0, 0.6).put(observationBench(2), 0, -1.8));
   for (const [c, yaw] of [[24.6, 0], [47.4, 0]] as const) for (const r of [25.66, 28.34]) stage.spot(c, r, yaw).put(lanternPost(3.2, 0x2a3444), 0, 0);
 }
