@@ -24,7 +24,7 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 - New game now lets you pick a difficulty and start with "Begin the watch"
 - The upgrades panel keeps a fixed height with a scrollable description and clear space between Install and the buttons below it
 - Deck plan and star chart cards now show "Ready to play" for every open sector instead of "Next" or a wave count
-- Ladle three in the casting line pours: the brake slips, the ladle swings, and the metal surges over its lip and heaves where it lands in the lava
+- Ladle three in the casting line pours: it tips, the metal runs over its lip and heaves where it lands in the lava, then it rights itself and tips again
 - Bells ring when they are shot, each as deep as it is big, and swing until their clapper is still: those that hang cooling in the casting line and the great one once it is mended, in the atrium, on the bridge and in the coil
 - An empty weapon slot now says in which sector the next weapon is and what to do there
 - Double jump is now an upgrade in the Command branch (Walks-After still starts with it)

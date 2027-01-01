@@ -212,7 +212,7 @@ export const PIT_LOOK: Record<PitFill, { deep: number; bright: number; glow: num
   goo: { deep: 0x10240a, bright: 0x9bff4a, glow: 0x4fae20, flow: 0.24 },
 };
 
-/** What a pit is filled with, as a colour for a spot on the floor plan (metres). Anything that lies on it is drawn with the same */
+/** What a pit is filled with, as a colour for a spot on the floor plan (metres) */
 export const LIQUID_GLSL = `
       uniform float uTime;
       uniform float uFlow;

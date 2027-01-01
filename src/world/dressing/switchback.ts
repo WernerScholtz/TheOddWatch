@@ -3,7 +3,7 @@ import { observationBench, plaque } from '../props/commandFittings';
 import { CAST_BELL, CASTINGS, castBell, castClapper, castLetter, castingOnLine, coolingRail, flueVent, letterInSand } from '../props/castings';
 import { brokenFurniture, burstPipe, fallenGirder, rubbleHeap, scorchMark, shellCasings, sparkingCables, tornHull } from '../props/damage';
 import { arrivalBell, arrivalClapper } from '../props/mending';
-import { anvil, foundrySign, furnace, ingots, ladle, ladleYoke, lavaCanteen, mouldCar, mouldTrack, perfectWeld, pigBed, runner, shiftBoard, tongsRack, weldScreen, workBench } from '../props/foundry';
+import { anvil, foundrySign, furnace, ingots, ladle, ladleYoke, lavaCanteen, mouldCar, mouldTrack, perfectWeld, pigBed, shiftBoard, tongsRack, weldScreen, workBench } from '../props/foundry';
 import { cableDrum, gasRack, loadedPallet, palletStack, trafficCone, woodenCrate } from '../props/freight';
 import { hookBlock, platformScale, riggingRack } from '../props/freightCranes';
 import { clockingIn, firePoint, hoseReel, tripodLamp } from '../props/freightDock';
@@ -100,23 +100,18 @@ function rooms(stage: Stage): void {
   });
 }
 
-/** The picture of this map: ladle three, pouring since the night the shift ended */
+/** The picture of this map: ladle three, tipping and pouring since the night the shift ended */
 function pour(stage: Stage): void {
   stage.spot(...LADLE, 33, (s) => {
-    s.put(ladleYoke(3.8, 9.6), 0, 0, 0, { abs: 8.4, solid: false, over: true });
-    s.put(runner(13, 8.2, !stage.mended), 0.75, 0, 0, { abs: 8.4 + 5.7, solid: false, over: true });
     if (stage.mended) {
       // Poured out and hung up straight. What it was for hangs beside it, and nobody has rung it yet.
-      s.put(ladle(3.8), 0, 0, 0, { abs: 8.4, solid: false, over: true });
+      s.put(ladleYoke(3.8, 9.6), 0, 0, 0, { abs: 8.4, solid: false, over: true }).put(ladle(3.8), 0, 0, 0, { abs: 8.4, solid: false, over: true });
       s.light(3, 5, 5, 0xffb070, 5, 14).light(-5, 4, 6, 0xffa050, 4, 14).light(4, 14, 4, 0x9ac0e0, 2.4, 14);
       return;
     }
-    const metal = s.pour(3.8, 8.4, [0.75, 5.5]);
-    s.actor(ladle(3.8), 0, 0, 0, (o) => void (o.rotation.z = -metal.tilt), { abs: 8.4, over: true });
+    s.pour(ladleYoke(3.8, 9.6), ladle(3.8), 3.8, 9.6, 8.4);
     s.light(3, 9.5, 5, 0xffb070, 5, 14).light(-5, 4, 6, 0xff8a3a, 4, 14).light(4, 14, 4, 0x9ac0e0, 2.4, 14);
-    s.hum('pour', 7.8, 0, 1, 2);
-    // What comes off the metal: out of the mouth, off the stream, and from where it lands
-    s.light(2.4, 12.8, 0, 0xffb050, 7, 9).light(7, 7.4, 0, 0xff9a40, 7, 13).light(7.8, 1.6, 0, 0xffa040, 9, 14);
+    s.light(5.2, 3.6, 0, 0xff8a3a, 3.8, 12).light(5.8, 1.6, 0, 0xff7a2a, 4.4, 13);
   });
   if (stage.mended) stage.spot(...BELL, 20, (s) => {
     s.put(hookBlock(5.4, 1.6), 0, 0, 0, { abs: 18.4, solid: false, over: true }).cable([[0, 26, 0], [0, 18.2, 0]], 0.09, M.steel(0x4a4e50), 0);
