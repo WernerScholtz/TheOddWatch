@@ -52,7 +52,7 @@ interface CampaignEngineHooks {
   dismissRadio?: () => void;
 }
 
-type StagingTab = 'briefing' | 'crew' | 'upgrades' | 'notes' | 'quilt' | 'settings';
+type StagingTab = 'briefing' | 'crew' | 'lab' | 'upgrades' | 'notes' | 'quilt' | 'settings';
 
 const FPS_STORAGE_KEY = 'oddwatch.showFps';
 
@@ -73,7 +73,7 @@ export class HudRenderer {
   private engine: XenocryptEngine;
   private lastKey = '';
   private titleLit = 0;
-  private activeView: 'none' | 'title' | 'play' | 'staging' | 'lab' | 'paused' = 'none';
+  private activeView: 'none' | 'title' | 'play' | 'staging' | 'paused' = 'none';
   private play: PlayHud | null = null;
   private readonly minimap = new Minimap();
   private titlePage: TitlePage = 'main';
@@ -349,8 +349,8 @@ export class HudRenderer {
       return;
     }
 
-    // Intermediate Sector Staging Console: structural cache key preserves slider/scroll focus!
-    if (snap.mode === 'staging' || snap.mode === 'upgrades') {
+    // Intermediate Sector Staging Console (also hosts the Upgrades and Specimen lab tabs)
+    if (snap.mode === 'staging' || snap.mode === 'upgrades' || snap.mode === 'lab') {
       const clearSig = snap.lastClearReport
         ? `${snap.lastClearReport.mapId ?? snap.lastClearReport.sectorId}|${snap.lastClearReport.grade}|${snap.lastClearReport.bonusScrap}|${snap.lastClearReport.kills}`
         : '';
@@ -363,12 +363,16 @@ export class HudRenderer {
       }
       const summaries = this.getSectorSummaries(snap);
       const selectedId = this.resolveStagingSector(snap, summaries);
-      this.engine.expectSector(selectedId);
+      if (snap.mode !== 'lab') this.engine.expectSector(selectedId);
       const kbSig = Object.values(snap.settings.keyboard).join(',');
       const stagingKey = JSON.stringify([
         snap.mode,
         snap.runActive,
         this.stagingTab,
+        snap.labSpecies,
+        snap.labHasRooted,
+        snap.labAnim,
+        snap.labLighting,
         this.crewPick,
         snap.character,
         snap.joined.join(),
@@ -428,26 +432,6 @@ export class HudRenderer {
       this.renderStagingMenu(snap, summaries, selectedId, isEntering);
       return;
     }
-
-    // Specimen Lab
-    const key = JSON.stringify([
-      snap.mode,
-      snap.scrap,
-      snap.unlockedWeapons?.join(','),
-      snap.unlockedTowers?.join(','),
-      snap.labSpecies,
-      snap.labHasRooted,
-      snap.labAnim,
-      snap.labLighting,
-      snap.totalUpgradeRanks,
-      snap.allUpgradesUnlocked,
-    ]);
-    if (key === this.lastKey) return;
-    this.lastKey = key;
-    this.play = null;
-
-    this.activeView = 'lab';
-    this.renderSpecimenLab(snap);
   }
 
   private getSectorSummaries(snap: HudSnapshot): SectorSummaryHud[] {
@@ -538,7 +522,7 @@ export class HudRenderer {
     const clearedCount = ofChapter.filter((s) => s.cleared).length;
     const showcaseAll = Boolean(snap.showcaseAllSectorsUnlocked);
 
-    const tabId = snap.mode === 'upgrades' ? 'upgrades' : this.stagingTab;
+    const tabId = snap.mode === 'upgrades' ? 'upgrades' : snap.mode === 'lab' ? 'lab' : this.stagingTab;
     let tabContentHtml = '';
     if (tabId === 'briefing') {
       // Only where the plain shift has been held already
@@ -556,6 +540,8 @@ export class HudRenderer {
       tabContentHtml = upgradeTreeMarkup(snap, this.engine.upgrades, this.treeNode);
     } else if (tabId === 'crew') {
       tabContentHtml = crewMarkup(snap, this.crewPick ?? snap.character, this.engine.upgrades);
+    } else if (tabId === 'lab') {
+      tabContentHtml = labMarkup(snap);
     } else if (tabId === 'notes') {
       tabContentHtml = notesTabMarkup(this.noteOpen, snap.heard, snap.replaying);
     } else if (tabId === 'quilt') {
@@ -569,13 +555,19 @@ export class HudRenderer {
       <p>${clearedCount} of ${totalSectors} ${ashore ? 'landings made' : 'sectors held'} on ${difficultyName(snap)}</p>
       <div class="dh-scrap">${snap.scrap.toLocaleString('en-US')}<small>scrap</small></div>
       ${snap.runActive ? '<button type="button" class="mbtn" data-act="resume-play">Back to the fight</button>' : ''}
-      <button type="button" class="mbtn" data-act="open-lab">Specimen lab</button>
       <button type="button" class="mbtn" data-act="exit-title">Main menu</button>
     `;
 
     const tab = (id: StagingTab, label: string): string =>
       `<button type="button" role="tab" aria-selected="${tabId === id}" class="${tabId === id ? 'on' : ''}" data-staging-tab="${id}">${label}</button>`;
-    const tabsHtml = tab('briefing', 'Deck plan') + tab('crew', `Watch ${snap.joined.length}/${CHARACTERS.length}`) + tab('upgrades', `Upgrades ${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks}`) + tab('notes', notesTabLabel()) + tab('quilt', quiltTabLabel()) + tab('settings', 'Settings');
+    const tabsHtml =
+      tab('briefing', 'Deck plan') +
+      tab('crew', `Watch ${snap.joined.length}/${CHARACTERS.length}`) +
+      tab('lab', 'Specimen lab') +
+      tab('upgrades', `Upgrades ${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks}`) +
+      tab('notes', notesTabLabel()) +
+      tab('quilt', quiltTabLabel()) +
+      tab('settings', 'Settings');
 
     // Keep the existing overlay root mounted across clicks/updates so the fade animation
     // and backdrop-filter never disappear & reappear (flicker).
@@ -585,6 +577,7 @@ export class HudRenderer {
 
     if (existingOverlay) {
       existingOverlay.classList.remove('is-entering');
+      existingOverlay.classList.toggle('is-lab', tabId === 'lab');
       const headerEl = existingOverlay.querySelector<HTMLElement>('.staging-header');
       const tabsEl = existingOverlay.querySelector<HTMLElement>('.staging-tabs');
       const mainEl = existingOverlay.querySelector<HTMLElement>('.staging-main');
@@ -593,6 +586,7 @@ export class HudRenderer {
           '.dp-map',
           '.dp-brief',
           '.cw-card',
+          '.lb-card',
           '.ns-list',
           '.hr-list',
           '.st-body',
@@ -620,7 +614,7 @@ export class HudRenderer {
     }
 
     this.contentEl.innerHTML = `
-      <div class="menu staging-overlay interactive ${isEntering ? 'is-entering' : ''}" role="region" aria-label="USV Aegis-IX Staging Console">
+      <div class="menu staging-overlay interactive ${tabId === 'lab' ? 'is-lab' : ''} ${isEntering ? 'is-entering' : ''}" role="region" aria-label="USV Aegis-IX Staging Console">
         <header class="staging-header">${headerHtml}</header>
         <nav class="staging-tabs" role="tablist">${tabsHtml}</nav>
         <main class="staging-main ${showcaseAll ? 'showcase-active' : ''}">
@@ -646,8 +640,13 @@ export class HudRenderer {
         this.pickingSecondary = false;
         this.resetConfirmMap = null;
         this.resetNotice = null;
-        this.stagingTab = el.dataset.stagingTab as StagingTab;
-        if (this.currentSnap?.mode === 'upgrades') this.engine.setMode('staging');
+        const nextTab = el.dataset.stagingTab as StagingTab;
+        this.stagingTab = nextTab;
+        if (nextTab === 'lab') {
+          if (this.currentSnap?.mode !== 'lab') this.engine.setMode('lab');
+        } else if (this.currentSnap?.mode === 'upgrades' || this.currentSnap?.mode === 'lab') {
+          this.engine.setMode('staging');
+        }
         this.forceRerender();
       };
     });
@@ -804,13 +803,6 @@ export class HudRenderer {
 
   private settingsView(): SettingsView {
     return { tab: this.settingsTab, rebinding: this.rebindingAction, showFps: this.showFps };
-  }
-
-  private renderSpecimenLab(snap: HudSnapshot): void {
-    const list = this.contentEl.querySelector('.lb-card')?.scrollTop ?? 0;
-    this.contentEl.innerHTML = labMarkup(snap);
-    (this.contentEl.querySelector('.lb-card') as HTMLElement).scrollTop = list;
-    this.bindActions();
   }
 
   private renderPauseMenu(snap: HudSnapshot): void {
@@ -1058,7 +1050,11 @@ export class HudRenderer {
           this.loadSavedRun();
           this.engine.setMode('upgrades');
         }
-        else if (act === 'open-lab') this.engine.setMode('lab');
+        else if (act === 'open-lab') {
+          this.stagingTab = 'lab';
+          this.loadSavedRun();
+          this.engine.setMode('lab');
+        }
         else if (act === 'open-staging') {
           this.engine.playUiClick();
           this.stagingTab = 'briefing';

@@ -6,8 +6,7 @@
   pointer-events: none;
 }
 .menu,
-.tt,
-.lb {
+.tt {
   --amber: #ffb45a;
   --green: #86ffb2;
   --red: #ff4a38;
@@ -22,15 +21,13 @@
   zoom: var(--ui-zoom, 1);
 }
 .menu :is(h1, h2),
-.tt :is(h1, h2),
-.lb :is(h1, h2) {
+.tt :is(h1, h2) {
   font-family: var(--font-display);
   font-weight: 700;
   line-height: 0.95;
 }
 .menu button,
-.tt button,
-.lb button {
+.tt button {
   color: inherit;
   font: inherit;
   border: 0;
@@ -38,8 +35,7 @@
   cursor: pointer;
 }
 .menu button:focus-visible,
-.tt button:focus-visible,
-.lb button:focus-visible {
+.tt button:focus-visible {
   outline: 2px solid var(--amber);
   outline-offset: 3px;
 }
@@ -56,8 +52,7 @@
   font: 600 15px var(--font-ui);
 }
 
-.menu .mbtn,
-.lb .mbtn {
+.menu .mbtn {
   padding: 9px 18px 10px;
   border-radius: 3px;
   background: #2b3032;
@@ -66,12 +61,10 @@
   white-space: nowrap;
   transition: background 0.12s ease-out;
 }
-.menu .mbtn:hover:not(:disabled),
-.lb .mbtn:hover {
+.menu .mbtn:hover:not(:disabled) {
   background: #41484a;
 }
-.menu .mbtn:active:not(:disabled),
-.lb .mbtn:active {
+.menu .mbtn:active:not(:disabled) {
   transform: translateY(1px);
 }
 .menu .mbtn.big {
@@ -401,12 +394,18 @@
   flex: 1;
   min-height: 0;
 }
-.menu ::-webkit-scrollbar,
-.lb ::-webkit-scrollbar {
+.menu.is-lab {
+  background: linear-gradient(to bottom, rgba(4, 8, 16, 0.72) 0%, rgba(4, 8, 16, 0.42) 15%, rgba(4, 8, 16, 0) 30%);
+  pointer-events: none;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+.menu.is-lab :is(.staging-header, .staging-tabs, .lb button, .lb-card) {
+  pointer-events: auto;
+}
+.menu ::-webkit-scrollbar {
   width: 8px;
 }
-.menu ::-webkit-scrollbar-thumb,
-.lb ::-webkit-scrollbar-thumb {
+.menu ::-webkit-scrollbar-thumb {
   border-radius: 4px;
   background: #4a5152;
 }
@@ -1550,34 +1549,20 @@
 
 /* ---------- Specimen lab ---------- */
 .lb {
+  position: relative;
+  height: 100%;
   pointer-events: none;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
-}
-.lb :is(button, .lb-card) {
-  pointer-events: auto;
-}
-.lb-top {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 28px 44px;
-}
-.lb-top h1 {
-  font-size: 46px;
-}
-.lb-top p {
-  flex: 1;
-  margin: 8px 0 0 8px;
-  color: var(--dim);
 }
 .lb-list {
   position: absolute;
-  top: 112px;
-  left: 44px;
+  top: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
   width: 290px;
+  max-height: 100%;
+  overflow-y: auto;
 }
 .lb-list button {
   display: grid;
@@ -1603,17 +1588,17 @@
   height: 72px;
   object-fit: contain;
 }
-/* With what grows on the landings there are ten of them */
+/* With what grows on the landings there are eleven of them */
 .lb-list.many {
-  gap: 4px;
+  gap: 3px;
 }
 .lb-list.many button {
-  grid-template-columns: 66px 1fr;
-  padding-block: 4px;
+  grid-template-columns: 62px 1fr;
+  padding-block: 3px;
 }
 .lb-list.many img {
-  width: 66px;
-  height: 54px;
+  width: 62px;
+  height: 48px;
 }
 .lb-list b {
   align-self: end;
@@ -1625,9 +1610,9 @@
 }
 .lb-card {
   position: absolute;
-  top: 112px;
-  right: 44px;
-  bottom: 40px;
+  top: 0;
+  right: 0;
+  bottom: 0;
   width: 400px;
   padding: 24px 26px;
   overflow-y: auto;
@@ -1690,15 +1675,15 @@
 }
 .lb-ctl {
   position: absolute;
-  left: 374px;
-  right: 484px;
-  bottom: 40px;
+  left: 330px;
+  right: 440px;
+  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 10px 16px;
 }
-.lb-ctl span {
+.lb-ctl :is(p, span) {
   width: 100%;
   color: var(--dim);
   text-align: center;

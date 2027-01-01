@@ -219,14 +219,14 @@ export function labMarkup(snap: HudSnapshot): string {
     ...(spec.id === 'stalker' ? [STRAINS.ghost] : []),
     ...(spec.id !== 'matriarch' && !spec.rooted ? [STRAINS.alpha] : []),
   ];
+  const quip =
+    spec.id === 'mother'
+      ? 'This one is a model. Patch made it from memory and soap.'
+      : spec.id === 'auntie'
+        ? 'She is not dead. She let herself in, and she would like a cup of tea.'
+        : 'Everything here is dead. Patch checked twice.';
   return `
     <div class="lb">
-      <header class="lb-top">
-        <h1>Specimen lab</h1>
-        <p>${spec.id === 'mother' ? 'This one is a model. Patch made it from memory and soap.' : spec.id === 'auntie' ? 'She is not dead. She let herself in, and she would like a cup of tea.' : 'Everything here is dead. Patch checked twice.'}</p>
-        <button class="mbtn" data-act="open-staging">Deck plan</button>
-        <button class="mbtn" data-act="${snap.runActive ? 'resume-play' : 'exit-title'}">${snap.runActive ? 'Back to the fight' : 'Main menu'}</button>
-      </header>
       <nav class="lb-list${snap.labHasRooted ? ' many' : ''}">${[...ALIEN_SPECIES_ORDER, ...(snap.labHasRooted ? ROOTED_ORDER : [])].map(
         (id) => `<button class="${id === spec.id ? 'on' : ''}" data-species="${id}">${iconImg(id)}<b>${esc(ALIEN_SPECIES[id].name)}</b><small>${esc(ALIEN_SPECIES[id].subtitle)}</small></button>`
       ).join('')}</nav>
@@ -244,6 +244,7 @@ export function labMarkup(snap: HudSnapshot): string {
         <div class="lb-note">${renderPatchPortrait('idle')}<p>${esc(PATCH_FIELD_NOTES[spec.id])}</p></div>
       </aside>
       <footer class="lb-ctl">
+        <p class="lb-quip">${quip}</p>
         <div class="st-pick">${ANIMS.map(([id, l]) => [id, id === 'walk' && spec.rooted ? 'Awake' : id === 'die' && spec.id === 'mother' ? 'Listen' : id === 'die' && spec.id === 'auntie' ? 'Go home' : l]).map(([id, l]) => `<button class="${snap.labAnim === id ? 'on' : ''}" data-anim="${id}">${l}</button>`).join('')}</div>
         <div class="st-pick">${LIGHTS.map(([id, l]) => `<button class="${snap.labLighting === id ? 'on' : ''}" data-light="${id}">${l}</button>`).join('')}</div>
         <span class="lb-drag">Drag to turn, scroll to zoom</span>

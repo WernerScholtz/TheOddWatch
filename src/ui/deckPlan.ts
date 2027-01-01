@@ -263,7 +263,6 @@ export function titleMarkup(snap: HudSnapshot, page: TitlePage, lit: number): st
         <button class="${save ? '' : 'lead'}" data-title-view="new">New game</button>
         <button data-act="open-staging">Deck plan</button>
         <button data-act="open-tree">Upgrades</button>
-        <button data-act="open-lab">Specimen lab</button>
         <button data-title-settings>Settings</button>
       </nav>`;
   return `
