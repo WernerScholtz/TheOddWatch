@@ -9,9 +9,10 @@ The owner asked for every enemy to reach at least the Stiltmoth, with fine detai
 
 ## Open, in this order
 1. **A third pair of reviews**: one for the walkers, one for the rooted ones, Opus 5.6 at high effort. Give them the pictures, the files and the scores above. Then work in what they find.
-2. **Play scripts** not seen through to the end since the last changes: `mission_play.js`, `autoplay.js` with `campaign: true`, `crew_check.js`.
-3. **Places where enemies also show up**, not looked at again: the lab (treadmill and rooted specimens, `src/graphics/specimenLab.ts`), icons (`iconStudio.ts`), the title, slung corpses.
-4. **Only on the bench so far**: the drone's sting, the squid's slam, the spitter's thorn roots, the threads on the matriarch's hem, and the strains (volatile, ghost, alpha) on the new bodies.
+2. **Play scripts** not run since the last changes: `autoplay.js` with `campaign: true`, `crew_check.js`. `mission_play.js` played all three landings to the end without console errors, `npm run build` is clean, and `hitch_check.js` shows no late shader once the rehearsal is through (give it `--wait 30000` and nothing else on the graphics card).
+3. **Icons** (`src/graphics/iconStudio.ts`): in the list of the lab the First Mother had no icon a few seconds after opening it, and the other rooted ones are tiny and dark. Find out whether hers only comes late, and frame them closer.
+4. **Not looked at again**: the rooted ones on the lab's turntable, the title, slung corpses. Seen and good: squid and matriarch in the lab; volatile drone and alpha squid. The ghost Stiltmoth was set up by hand there and stood solid, so look at a real one in a fight.
+   Only on the bench so far: the drone's sting, the squid's slam, the spitter's thorn roots, the threads on the matriarch's hem.
 5. `tools/hive/` is an older bench that `tools/enemies/` replaces. It can go.
 
 ## What the owner may want to overrule
