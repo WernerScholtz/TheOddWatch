@@ -20,6 +20,8 @@ const TAU = Math.PI * 2;
 const ORIGIN = V();
 /** The line down the hood that the fins hang on */
 const HINGE = V(0, 1, -0.1).normalize();
+/** The end of the hood */
+const HOOD = V(0, 1.55, -0.58);
 
 const HEAD = 1;
 const MANTLE = 2;
@@ -431,7 +433,9 @@ export function makeSquid(): Kind {
     ],
     support: supportPoints(skin, (b) => !loose.has(b)),
     // Nothing in it is hard but the beak: the crown goes flat under the head, and the fins lie down
+    trunk: [mantle],
     faint: (b, dt, left) => {
+      b.slump([mantle], [], 0.2, dt * (1 - left), HOOD, 0.75);
       for (const [k, s] of [1, -1].entries()) b.fold(fins[k], V(s * (0.186 + FIN), 0.99, -0.56 - FIN * 0.36), HINGE, 0.4, s > 0 ? [0.5, 1.3] : [1.3, 0.5], 0.05, dt, left);
       b.bones[crown].scale.set(1 + 0.16 * (1 - left), 1 - 0.5 * (1 - left), 1 + 0.16 * (1 - left));
       b.bones[mantle].scale.set(1 + 0.05 * (1 - left), 1 - 0.1 * (1 - left), 1 + 0.05 * (1 - left));

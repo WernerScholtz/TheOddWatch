@@ -519,7 +519,7 @@ export function makeSpitter(): Kind {
       ask.y = -(0.13 + 0.06 * high + 0.03 * flat) * back + (0.2 * high - 0.1 * flat + 0.05 * sweeps) * out + 0.03 * Math.sin(b.breathT) * (1 - walk);
       ask.z = (0.12 * high + 0.44 * flat + 0.2 * sweeps) * out - (0.2 + 0.1 * flat) * back;
       ask.x = 0.05 * Math.sin(stride + 0.6) * walk - b.strikeSide * sweeps * 0.1 * (back - out);
-      ask.rx = (-0.16 + 0.24 * high + 0.1 * flat) * back + (-0.3 * high + 0.14 * flat + 0.04 * sweeps) * out + b.wander(1, 0.4) * 0.04;
+      ask.rx = (-0.16 + 0.24 * high + 0.1 * flat) * back + (-0.14 * high + 0.14 * flat + 0.04 * sweeps) * out + b.wander(1, 0.4) * 0.04;
       ask.ry = b.wander(2, 0.3) * 0.08 * (1 - walk) + 0.07 * Math.sin(stride + 1.2) * walk + b.strikeSide * sweeps * (0.24 * out - 0.34 * back);
       ask.rz = b.wander(3, 0.4) * 0.04 + 0.085 * Math.sin(stride) * walk + b.strikeSide * sweeps * (0.1 * back - 0.12 * out);
       if (b.struck) {
@@ -529,8 +529,9 @@ export function makeSpitter(): Kind {
         for (const g of acid) b.knock(g, 3.5, 0, (Math.random() - 0.5) * 3);
       }
       b.turn(rump, b.push.z * 0.008 + 0.1 * back - 0.06 * out - feel.hitPitch * 0.35, -b.spin * 0.12 - 0.1 * Math.sin(stride + 0.5) * walk, -b.push.x * 0.008 - feel.hitRoll * 0.4 + b.wander(4, 0.5) * 0.03 - 0.1 * Math.sin(stride + 0.9) * walk, 1.9, 0.4, dt);
-      // Chin in while it fills, and out when it lets go
-      b.turn(head, -(0.16 + 0.34 * high) * out + 0.2 * back + b.wander(5, 0.5) * 0.09 - b.hangSpeed * 0.09 + 0.05 * Math.sin(stride * 2) * walk, b.spin * 0.16 + b.wander(6, 0.4) * 0.26 * (1 - b.rage * 0.7) * (1 - back) + b.strikeSide * sweeps * (0.42 * out - 0.5 * back), b.wander(7, 0.4) * 0.08 + b.strikeSide * sweeps * 0.16 * (back - out), 3.2 + 3 * out, 0.55, dt);
+      // Chin in while it fills, and out when it lets go. What it throws high it aims first, with its nose up: when it lets go
+      // it looks straight at whoever stands there, and nods after it.
+      b.turn(head, (-0.16 + 0.24 * high) * out + 0.26 * high * clamp01(b.strikeAgo(0.12)) + (0.2 - 0.42 * high) * back + b.wander(5, 0.5) * 0.09 - b.hangSpeed * 0.09 + 0.05 * Math.sin(stride * 2) * walk, b.spin * 0.16 + b.wander(6, 0.4) * 0.26 * (1 - b.rage * 0.7) * (1 - back) + b.strikeSide * sweeps * (0.42 * out - 0.5 * back), b.wander(7, 0.4) * 0.08 + b.strikeSide * sweeps * 0.16 * (back - out), 3.2 + 3 * out, 0.55, dt);
       const gulp = Math.max(0, b.wander(8, 0.9) - 0.35) * 1.4;
       const gape = 0.92 * out - 0.06 * back + 0.1 + 0.07 * b.wander(9, 1.1) * (1 - back) + 0.12 * b.rage * (1 - out) * (1 - back) + 0.12 * feel.burn;
       b.turn(jaw, gape, 0, 0.02 * b.wander(10, 1.3), 7, 0.6, dt);

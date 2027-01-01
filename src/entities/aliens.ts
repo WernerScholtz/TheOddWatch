@@ -658,7 +658,12 @@ export function triggerAlienDeathPose(
     vrz -= imp.x * randRange(1.0, 2.4);
   }
 
-  if (rig.beast) [bodyTrx, bodyTrz] = comeToRest(rig, bodyTrx, bodyTrz);
+  if (rig.beast) {
+    const fell = bodyTrz;
+    [bodyTrx, bodyTrz] = comeToRest(rig, bodyTrx, bodyTrz);
+    // So squat a body always rolls back on to its belly: one that fell sideways stays leaning on the legs under that flank
+    if (rig.species === 'spitter' && v === 0) bodyTrz += (fell - bodyTrz) * randRange(0.15, 0.24);
+  }
 
   const bodyQuat = tmpBodyQuat.setFromEuler(rig.body.rotation).clone();
   const onBack = tmpVecA.set(0, 1, 0).applyEuler(new THREE.Euler(bodyTrx, 0, bodyTrz, rig.body.rotation.order)).y < 0.2;
@@ -1087,6 +1092,9 @@ function stepHeadRagdoll(rig: AlienVisualRig, headState: HeadRagdollState, dt: n
   return tp.pos.distanceTo(tp.prev) / Math.max(0.001, dt);
 }
 
+/** How much flatter a dead one gets */
+const SAG: Partial<Record<AlienSpeciesId, number>> = { squid: 0.22, spitter: 0.22, juggernaut: 0.32, matriarch: 0.1 };
+
 function applyRagdollDeathStep(rig: AlienVisualRig, dt: number, p: number): number {
   if (!rig.ragdoll || !rig.ragdoll.initialized) {
     triggerAlienDeathPose(rig);
@@ -1107,16 +1115,15 @@ function applyRagdollDeathStep(rig: AlienVisualRig, dt: number, p: number): numb
   rd.bodyRz += rd.bodyVrz * dt;
   rig.body.rotation.set(rd.bodyRx, rd.bodyRy, rd.bodyRz);
 
-  if (rig.species === 'squid' || rig.species === 'spitter') {
-    const deflate = easeOutCubic(p);
-    rig.body.scale.set(
-      THREE.MathUtils.lerp(1, 1.12, deflate),
-      THREE.MathUtils.lerp(1, 0.8, deflate),
-      THREE.MathUtils.lerp(1, 1.07, deflate)
-    );
-  } else {
-    rig.body.scale.set(1, 1, 1);
-  }
+  // Nothing holds it up from inside any more: it gets flatter towards the deck, whichever way it has come to lie
+  const flat = (SAG[rig.species] ?? 0) * easeOutCubic(p);
+  const down = tmpVecA.set(0, 1, 0).applyQuaternion(tmpBodyInvQuat.setFromEuler(rig.body.rotation).invert());
+  const wide = 1 + flat * 0.45;
+  rig.body.scale.set(
+    THREE.MathUtils.lerp(wide, 1 - flat, down.x * down.x),
+    THREE.MathUtils.lerp(wide, 1 - flat, down.y * down.y),
+    THREE.MathUtils.lerp(wide, 1 - flat, down.z * down.z)
+  );
 
   const skidDrag = Math.exp(-(rd.bounceCount > 0 ? 7.5 : 2.2) * dt);
   rd.bodyVx *= skidDrag;

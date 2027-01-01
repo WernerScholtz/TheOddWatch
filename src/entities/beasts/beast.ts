@@ -622,12 +622,14 @@ export class Beast {
 
   /**
    * Lets a dead back give way, bone by bone, until what is at the end of it lies on the deck. What hangs on it (a head,
-   * arms, each given with the bone that carries it) goes down with it.
+   * arms, each given with the bone that carries it) goes down with it. `end` is what has to come down, at rest: without it,
+   * the last joint. No bone bends further than `most`. The bones have to be in `trunk`, or they are put back in every picture.
    */
-  slump(back: number[], borne: Array<[number, number]>, thick: number, dt: number): void {
+  slump(back: number[], borne: Array<[number, number]>, thick: number, dt: number, end?: THREE.Vector3, most = Math.PI): void {
     const { body, deathGroundY } = this.rig;
     const last = back[back.length - 1];
     this.stance(last, qa, v1);
+    if (end) v1.add(v2.copy(end).sub(this.kind.frame.at[last]).applyQuaternion(qa));
     const high = v2.copy(v1).applyQuaternion(body.quaternion).y + body.position.y - deathGroundY;
     const first = v3.copy(this.bones[back[0]].position);
     // Towards the deck, by the shortest way; straight up it falls on its face
@@ -643,6 +645,8 @@ export class Beast {
       // The axis as the bone before this one sees it
       this.stance(this.kind.frame.parents[b], qa, v1);
       bone.quaternion.premultiply(q2.setFromAxisAngle(v2.copy(axis).applyQuaternion(qa.invert()), give / back.length));
+      const bent = bone.quaternion.angleTo(q1.identity());
+      if (bent > most) bone.quaternion.slerp(q1, 1 - most / bent);
     }
     for (const [b, on] of borne) {
       this.stance(on, qa, v1);

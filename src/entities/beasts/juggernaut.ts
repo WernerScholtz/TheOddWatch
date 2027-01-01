@@ -537,6 +537,7 @@ export function makeJuggernaut(): Kind {
     answer: [1.5, 0.55],
     muzzle: [head, V(0, 1.7, 1.8)],
     give: [0.95, 1.05],
+    trunk: [hips, ...shoulders, ...plates],
     blow: { draw: 0.7, hit: 0.14, hold: 0.3, back: 0.9, deep: 0.5, lead: 0.06, every: [0.8, 1.5] },
     breath: 15,
     farFrom: 28,
@@ -546,9 +547,13 @@ export function makeJuggernaut(): Kind {
     ],
     support: supportPoints(skin, (b) => !limbs.has(b)),
     faint: (b, dt, left) => {
-      // All that weight gives way: the hindquarters and the head sink on their own, and the barrel spreads
-      b.slump([hips], [[head, hips]], 0.62, dt);
-      b.bones[hips].scale.set(1.14 - 0.14 * left, 0.8 + 0.2 * left, 1);
+      // All that weight gives way: the hindquarters sink on their own, and the plates lose their hold
+      b.slump([hips], [], 0.4, dt * (1 - left), RUMP, 0.42);
+      shoulders.forEach((p, k) => b.droop([p], V(SIDES[k] * 0.6, -0.3, 0.1), 0.3, dt * (1 - left), 0.5));
+      plates.forEach((p, i) => {
+        const own = (n: number): number => noise3(b.seed * 0.37 + i * 2.3, n * 5.1, 1) - 0.5;
+        b.bones[p].quaternion.slerp(loose.setFromEuler(ajar.set(-0.05 - 0.3 * Math.abs(own(1)), 0.1 * own(2), 0.3 * own(3))), (1 - left) * (1 - Math.exp(-dt * 4)));
+      });
     },
     move: (b, dt) => {
       const { blow: out, drawn: back, feel, ask, walk, rage } = b;
@@ -577,7 +582,13 @@ export function makeJuggernaut(): Kind {
         } else if (hook && s === b.strikeSide && (back > 0.06 || out > 0.02)) {
           // Drawn far out and back, and then round in front of it, knuckles first
           const up = smoothstep(0, 1, back);
-          b.holdOut(k, s * (mix(1.12, 1.85, up) * (1 - out) - 0.05 * out), 1.65 * up * (1 - out) + 0.95 * out, mix(1, 0.2, up) * (1 - out) + 2.05 * out, clamp01(0.35 + back + out));
+          // It does not stop where it hit: the paw goes on past its chest and comes down on the deck with a thud
+          const on = clamp01(b.strikeAgo(0.1));
+          if (on > 0.9 && b.strikeAgo(0.1 + dt) <= 0.9) {
+            b.jolt(0, -1.3, 0.3);
+            plates.forEach((p, i) => b.knock(p, -(1.8 - 0.2 * i), 0, -s * 0.4));
+          }
+          b.holdOut(k, s * (mix(1.12, 1.85, up) * (1 - out) - (0.05 + 0.3 * on) * out), 1.65 * up * (1 - out) + 0.95 * out * (1 - on), mix(1, 0.2, up) * (1 - out) + (2.05 - 0.35 * on) * out, clamp01(0.35 + back + out));
         }
       }
       if (b.struck) {
@@ -607,5 +618,10 @@ export function makeJuggernaut(): Kind {
   };
 }
 
+/** What comes down last when its hindquarters give way */
+/** How a plate of a dead one lies */
+const loose = new THREE.Quaternion();
+const ajar = new THREE.Euler();
+const RUMP = V(0, 1.6, -1.25);
 const marks = new Float32Array(16);
 const scratch = { i: [0, 0, 0, 0] as [number, number, number, number], w: [0, 0, 0, 0] as [number, number, number, number] };

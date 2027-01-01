@@ -565,7 +565,7 @@ export function makeMatriarch(): Kind {
     blow: { draw: 0.75, hit: 0.13, hold: 0.2, back: 1, deep: 0.5, lead: 0.15, every: [0.9, 1.6] },
     breath: 16,
     farFrom: 34,
-    trunk: [waist, chest, neck, ...sac, ...clutch],
+    trunk: [waist, chest, neck, ...sac, ...clutch, ...blades],
     spheres: [
       { center: V(0, 2.1, -0.05), radius: 0.48 },
       { center: V(0, 3.1, 0.05), radius: 0.46 },
@@ -668,6 +668,12 @@ export function makeMatriarch(): Kind {
     },
     faint: (b, dt, left) => {
       b.slump([waist, chest, neck], [[head, neck], ...arms.map((a): [number, number] => [a.upper, chest])], 0.42, dt);
+      // Her blades fall flat, and none of them goes into the deck
+      blades.forEach((n, i) => {
+        const { wrist, tip } = SCYTHES[i >> 1];
+        const s = SIDES[i % 2];
+        b.droop([n], V((tip[0] - wrist[0]) * s, tip[1] - wrist[1], tip[2] - wrist[2]), i < 2 ? 0.12 : 0.08, dt * 1.6, 1.3);
+      });
       // Nothing holds the sac up any more: its end comes down on the deck, it runs out to the sides, and the eggs slide together
       const gone = smoothstep(1, 0.15, left);
       b.slump(sac, [], 0.5, dt);
