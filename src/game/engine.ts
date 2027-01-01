@@ -4947,9 +4947,11 @@ export class XenocryptEngine {
     for (let i = 0; i < 12; i++) {
       const a = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6);
       const [sx, sz] = [Math.sin(a), Math.cos(a)];
-      const x = spot.x + sx * 1.8;
-      const z = spot.z + sz * 1.8;
-      if (!this.terrain.isWalkable(x, z)) continue;
+      const [wantX, wantZ] = [spot.x + sx * 1.8, spot.z + sz * 1.8];
+      if (!this.terrain.isWalkable(wantX, wantZ)) continue;
+      // Where the furniture leaves room for a body, and not in the lava beyond the railing
+      const { x, z } = this.pathfinder.resolvePlayerCollisions(wantX, wantZ, XenocryptEngine.PLAYER_RADIUS, this.dungeon.propColliders, this.terrain.heightAt(wantX, wantZ));
+      if (Math.hypot(x - spot.x, z - spot.z) > NOTE_REACH - 0.1 || this.terrain.kindAt(x, z) === 'pit') continue;
       const y = this.terrain.heightAt(x, z);
       if (Math.abs(spot.y - y) > 2.6 || !this.terrain.hasLineOfSight(x, y + 1.2, z, spot.x + (spot.nx ?? 0) * 0.4, spot.y + 0.3, spot.z + (spot.nz ?? 0) * 0.4)) continue;
       // Of all sides, the one with most room behind for the camera; for a note on a wall, straight in front if that has enough

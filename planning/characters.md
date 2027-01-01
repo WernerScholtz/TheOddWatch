@@ -21,7 +21,7 @@ A watch is a crew's shift on duty, and this crew is not the one on the roster.
 | Slot 1 | Pulse Pistol | **Rivet Driver**: belt-fed, shoves, five hits rivet an alien to the spot | **Arc Welder**: short beam; hurts aliens, mends barricades, tunes sentries | **Thornbow**: hold to draw; a full draw goes through everything and pins the small ones |
 | `Q` | Blast grenade | **Both forks down**: slams the deck, throws everything near into the air | **Scrapling**: a wind-up animal of scrap that runs at aliens and holds them up, up to three | **Harpoon**: pulls small aliens in, pulls the hunter to big ones, walls and beams |
 | `Shift` | Dash | **Ram**: longer, tosses whatever is in the way ahead | Dash | **Step**: two in a row, through aliens |
-| Better at | double jump, grenades | barricades cost a third less and hold half as much again; claws do not shove her | sentries near her reload themselves without a pause; upgrades cost 15% less | what the hunter hits is marked: seen through walls, and defenses hurt it a quarter more |
+| Better at | double jump (once it is bought), grenades | barricades cost a third less and hold half as much again; claws do not shove her | sentries near her reload themselves without a pause; upgrades cost 15% less | what the hunter hits is marked: seen through walls, and defenses hurt it a quarter more |
 
 ## Mags Rourke, and Duchess
 
