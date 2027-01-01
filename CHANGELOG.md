@@ -20,3 +20,8 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 - Every enemy has been made anew, from the Skitter Drone to the First Mother: skin, fur, horn and wet eyes up close, bodies that bend and trail instead of turning in their joints, three ways to strike that each announce themselves, and a limp, dark death. Whoever strikes at you turns to you for it, and reaches you
 - The Wall Incinerator throws real fire: it rolls through the hall, breaks against walls, lights up what is near, and leaves embers and burning aliens behind. Burning tar burns the same way
 - Guns and defenses are found where they belong on the ship
+- New game now lets you pick a difficulty and start with "Begin the watch"
+- The upgrades panel keeps a fixed height with a scrollable description and clear space between Install and the buttons below it
+- Deck plan and star chart cards now show "Ready to play" for every open sector instead of "Next" or a wave count
+- Locked weapon hints now say which sector holds the next weapon and what to do there, without naming it in the empty secondary slot
+- Double jump is now an upgrade in the Command branch (Walks-After still starts with it)

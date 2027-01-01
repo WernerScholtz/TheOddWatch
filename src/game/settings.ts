@@ -96,7 +96,7 @@ export const KEY_BIND_LIST: KeyBindMeta[] = [
   { action: 'moveBack', label: 'Move backward', group: 'Movement' },
   { action: 'moveLeft', label: 'Strafe left', group: 'Movement' },
   { action: 'moveRight', label: 'Strafe right', group: 'Movement' },
-  { action: 'jump', label: 'Jump / double jump', group: 'Movement' },
+  { action: 'jump', label: 'Jump', group: 'Movement' },
   { action: 'dash', label: 'Thruster dash', group: 'Movement' },
   { action: 'grenade', label: 'Use ability (or right mouse)', group: 'Combat & Build' },
   { action: 'interact', label: 'Interact / reload sentry / read note', group: 'Combat & Build' },

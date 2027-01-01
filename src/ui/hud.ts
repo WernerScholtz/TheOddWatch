@@ -77,6 +77,8 @@ export class HudRenderer {
   private play: PlayHud | null = null;
   private readonly minimap = new Minimap();
   private titlePage: TitlePage = 'main';
+  private pickedDifficulty: DifficultyId = 'custodian';
+  private difficultyOpenedAt = 0;
   /** How much of the knock on the name has been heard */
   private knocked = 0;
   private pauseTab: 'root' | 'settings' = 'root';
@@ -323,6 +325,7 @@ export class HudRenderer {
       const titleKey = JSON.stringify([
         'title',
         this.titlePage,
+        this.pickedDifficulty,
         snap.totalUpgradeRanks,
         snap.maxUpgradeRanks,
         snap.savedGame?.mapId ?? null,
@@ -422,7 +425,7 @@ export class HudRenderer {
         snap.settings.graphics.showFps,
         snap.settings.gameplay.aimConvergence,
         kbSig,
-        summaries.map((s) => [s.unlocked, s.cleared, s.mapId, s.maps]),
+        summaries.map((s) => [s.unlocked, s.cleared, s.inProgress, s.mapId, s.maps]),
       ]);
       if (stagingKey === this.lastKey) return;
       this.lastKey = stagingKey;
@@ -456,7 +459,7 @@ export class HudRenderer {
   }
 
   private renderTitle(snap: HudSnapshot): void {
-    this.contentEl.innerHTML = titleMarkup(snap, this.titlePage, (performance.now() - this.titleLit) / 1000);
+    this.contentEl.innerHTML = titleMarkup(snap, this.titlePage, (performance.now() - this.titleLit) / 1000, this.pickedDifficulty);
     this.sectorPlans.mount(this.contentEl);
     this.contentEl.querySelectorAll<HTMLElement>('.tt-word span').forEach((el, i) => {
       el.onclick = () => this.knock(i);
@@ -472,17 +475,49 @@ export class HudRenderer {
     this.contentEl.querySelectorAll<HTMLElement>('[data-title-view]').forEach((el) => {
       el.onclick = () => {
         this.engine.playUiClick();
-        this.titlePage = el.dataset.titleView as TitlePage;
+        const next = el.dataset.titleView as TitlePage;
+        this.titlePage = next;
+        if (next === 'new') {
+          this.pickedDifficulty = 'custodian';
+          this.difficultyOpenedAt = performance.now();
+        }
         this.forceRerender();
       };
     });
-    this.contentEl.querySelectorAll<HTMLElement>('[data-new-game]').forEach((el) => {
-      el.onclick = () => {
+    this.contentEl.querySelectorAll<HTMLElement>('[data-pick-difficulty]').forEach((el) => {
+      const pick = (id: DifficultyId) => {
+        if (id === this.pickedDifficulty) return;
         this.engine.playUiClick();
-        this.titlePage = 'main';
-        this.engine.startFreshGame(el.dataset.newGame as DifficultyId);
+        this.pickedDifficulty = id;
+        this.forceRerender();
+        this.contentEl.querySelector<HTMLElement>(`[data-pick-difficulty="${id}"]`)?.focus({ preventScroll: true });
+      };
+      el.onclick = (e) => {
+        e.stopPropagation();
+        pick(el.dataset.pickDifficulty as DifficultyId);
+      };
+      el.onkeydown = (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        const buttons = [...this.contentEl.querySelectorAll<HTMLElement>('[data-pick-difficulty]')];
+        const idx = buttons.indexOf(el);
+        const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+        const next = buttons[(idx + step + buttons.length) % buttons.length];
+        if (next) pick(next.dataset.pickDifficulty as DifficultyId);
       };
     });
+    const startNew = this.contentEl.querySelector<HTMLElement>('[data-start-watch]');
+    if (startNew) {
+      startNew.ondblclick = (e) => e.stopPropagation();
+      startNew.onclick = (e) => {
+        e.stopPropagation();
+        if (e.detail > 1 || performance.now() - this.difficultyOpenedAt < 350) return;
+        this.engine.playUiClick();
+        const difficulty = this.pickedDifficulty;
+        this.titlePage = 'main';
+        this.engine.startFreshGame(difficulty);
+      };
+    }
     const settings = this.contentEl.querySelector<HTMLElement>('[data-title-settings]');
     if (settings)
       settings.onclick = () => {

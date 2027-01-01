@@ -580,7 +580,6 @@ export class XenocryptEngine {
   private readonly climb: Climb = { reach: 0, lift: MAX_STEP_UP };
   /** Last solid footing, in case something throws PATCH into a pit */
   private readonly lastSafePos = new THREE.Vector3();
-  private doubleJumpUnlocked = false;
   private airJumpAvailable = false;
   private coyoteTimer = 0;
   private camYaw = this.activeSector.playerStartYaw;
@@ -1516,7 +1515,7 @@ export class XenocryptEngine {
         showcaseAllSectorsUnlocked: this.showcaseAllSectorsUnlocked,
         scrap: this.scrap,
         coreShield: this.coreShield,
-        doubleJumpUnlocked: this.doubleJumpUnlocked,
+        doubleJumpUnlocked: this.mods.doubleJump,
         character: this.shift.who,
         activeWeapon: this.activeWeapon,
         preferredLoadout: [...this.preferredLoadout],
@@ -1627,7 +1626,7 @@ export class XenocryptEngine {
       camYaw: resetCompleted ? baseSector.playerStartYaw : this.camYaw,
       camPitch: this.camPitch,
       playerHp: resetCompleted ? this.playerMaxHp : this.playerHp,
-      doubleJumpUnlocked: this.doubleJumpUnlocked,
+      doubleJumpUnlocked: this.mods.doubleJump,
       character: this.shift.who,
       activeWeapon: this.activeWeapon,
       preferredLoadout: [...this.preferredLoadout],
@@ -1708,8 +1707,7 @@ export class XenocryptEngine {
       this.activeWeapon = this.lockedLoadout[0];
       this.holdWeapon();
     }
-    this.doubleJumpUnlocked = Boolean(data.doubleJumpUnlocked);
-    this.airJumpAvailable = this.doubleJumpUnlocked;
+    this.airJumpAvailable = this.mods.doubleJump;
 
     this.difficulty = data.difficulty && data.difficulty in DIFFICULTY_MAP ? data.difficulty : 'custodian';
     this.endless = Boolean(data.endless);
@@ -2014,7 +2012,6 @@ export class XenocryptEngine {
 
     if (unlockGear) {
       this.found = nothingFound();
-      if (nextSector.index >= 1) this.unlockDoubleJump({ silent: true });
       // For the last stand, and off the ship, everything there is comes along
       if (nextSector.isFinale || nextSector.mission) this.pickUp(() => true, false);
       else this.pickUp(readyIn(nextSector.id));
@@ -3919,7 +3916,6 @@ export class XenocryptEngine {
     this.radio.restore([]);
     this.resetWeaponUnlocks();
     this.resetTowerUnlocks();
-    this.doubleJumpUnlocked = false;
     this.airJumpAvailable = false;
     this.playerGrounded = true;
     this.coyoteTimer = 0;
@@ -4376,7 +4372,6 @@ export class XenocryptEngine {
     this.combo = 0;
     this.resetWeaponUnlocks();
     this.resetTowerUnlocks();
-    this.doubleJumpUnlocked = false;
     this.bannerText = null;
     this.bannerTimer = 0;
     this.gameOver = false;
@@ -4611,7 +4606,6 @@ export class XenocryptEngine {
     this.upgrades.unlockAll();
     this.unlockAllWeapons(true);
     this.unlockAllTowers(true);
-    this.unlockDoubleJump({ silent: true });
     this.recomputeModifiers();
     this.scrap = Math.max(this.scrap, 3000);
     this.sound.playBulkheadUnlock();
@@ -4619,17 +4613,6 @@ export class XenocryptEngine {
     this.showBanner('Everything unlocked', '#ffd166');
     this.saveGame();
     this.emitHud();
-  }
-
-  private unlockDoubleJump(opts?: { silent?: boolean }): boolean {
-    if (this.doubleJumpUnlocked) return false;
-    this.doubleJumpUnlocked = true;
-    this.airJumpAvailable = true;
-    if (!opts?.silent) {
-      this.sound.playUpgrade();
-      this.showBanner('Double jump unlocked', '#56f2ff');
-    }
-    return true;
   }
 
   public dismissRadio(): void {
@@ -5797,7 +5780,6 @@ export class XenocryptEngine {
     this.upgrades.unlockAll();
     this.unlockAllWeapons(true);
     this.unlockAllTowers(true);
-    this.unlockDoubleJump({ silent: true });
     this.recomputeModifiers();
     this.scrap = Math.max(this.scrap, 3000);
     this.sound.playUpgrade();
@@ -6714,7 +6696,7 @@ export class XenocryptEngine {
 
   private get canAirJump(): boolean {
     const { airJump } = this.shift.def;
-    return airJump === 'always' || (airJump === 'earned' && this.doubleJumpUnlocked);
+    return airJump === 'always' || (airJump === 'earned' && this.mods.doubleJump);
   }
 
   private getOverview(): Overview {
@@ -8727,7 +8709,6 @@ export class XenocryptEngine {
         this.patchHappyTimer = 1.8;
         if (!this.mission) this.cleanupSwarm.deploy();
         const news = this.pickUp((f) => f.sector === sector.id && f.when === this.activeSectorWave);
-        if (this.activeSectorWave === 1 && this.unlockDoubleJump({ silent: true })) news.push('Double jump');
         if (news.length > 0) {
           this.found.after.push(this.activeSectorWave);
           this.sound.playUpgrade();

@@ -15,7 +15,7 @@ const said = new Set();
 const say = E.radio.say;
 E.radio.say = function (beat, weight) { if (beat.startsWith('gear_')) said.add(beat); return say.call(this, beat, weight); };
 const calm = async () => { for (let i = 0; i < 600; i++) { if (E.director.active) E.skipCinematic(); else if (E.mode === 'play') return; await wait(50); } };
-const owned = () => [...E.unlockedWeapons, ...[...E.unlockedTowers].map((t) => `${t} trap`), ...(E.doubleJumpUnlocked ? ['double jump'] : [])];
+const owned = () => [...E.unlockedWeapons, ...[...E.unlockedTowers].map((t) => `${t} trap`)];
 
 /** Plates on places with a liquid or a drop in front of them, and an alien on each: how many of them go in? */
 async function plates() {
@@ -67,7 +67,6 @@ E.unlockedWeapons = new Set(['pistol']);
 E.unlockedTowers = new Set(['barricade', 'sentry', 'spikes']);
 E.preferredLoadout = ['pistol', null];
 E.lockedLoadout = ['pistol', null];
-E.doubleJumpUnlocked = false;
 E.clearedSectors.clear();
 let had = new Set(owned());
 const news = (when) => {

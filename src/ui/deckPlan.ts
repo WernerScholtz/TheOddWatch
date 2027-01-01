@@ -1,8 +1,8 @@
-import type { HudSnapshot, MapId, MapSummaryHud, MissionId, SectorId, SectorSummaryHud, ShipSectorId } from '../types';
+import type { DifficultyId, HudSnapshot, MapId, MapSummaryHud, MissionId, SectorId, SectorSummaryHud, ShipSectorId } from '../types';
 import { ALIEN_SPECIES, TOWER_MAP, WEAPON_MAP } from '../game/data';
 import { foundOn, notesOf } from '../game/notes';
 import { DIFFICULTIES, DIFFICULTY_MAP } from '../game/difficulty';
-import { GUNS, TRAPS } from '../game/gear';
+import { GUNS, TRAPS, findWhen } from '../game/gear';
 import { MEND_MAP, isMended, mendsLeft } from '../game/mending';
 import { ORDERS, ORDER_MAP, stampsOn } from '../game/orders';
 import { PATCH_MAP } from '../game/patchwork';
@@ -114,9 +114,9 @@ export function deckPlanMarkup(
   const rooms = all
     .map((s) => {
       const [x, y, w] = PLACE[s.id as ShipSectorId];
-      const state = s.cleared ? 'held' : open(s) ? (s.isRecommendedNext ? 'open next' : 'open') : 'shut';
+      const state = s.cleared ? 'held' : open(s) ? 'open' : 'shut';
       const held = s.bestGrade ? `Cleared, grade ${s.bestGrade}` : s.maps.length > 1 ? 'Cleared on another map' : 'Cleared';
-      const note = s.cleared ? held : open(s) ? (s.isRecommendedNext ? 'Next' : `${s.waveCount} waves`) : 'Sealed';
+      const note = s.cleared ? held : open(s) ? (s.inProgress ? 'In progress' : 'Ready to play') : 'Sealed';
       const sheets = s.maps.length > 2 ? ' pile' : s.maps.length > 1 ? ' pair' : '';
       return `<button class="dp-room ${state}${sheets}${s.id === sel.id ? ' sel' : ''}" style="left:${x}%;top:${y}%;width:${w}%" data-select-sector="${s.id}" aria-pressed="${s.id === sel.id}"><span class="dp-art" data-plan="${s.mapId}"></span><b>${esc(s.shortName)}</b><small>${note}</small></button>`;
     })
@@ -161,7 +161,10 @@ export function deckPlanMarkup(
       : '';
 
   const ready = open(sel);
-  const gear = [...sel.guns.map((w) => ({ pic: iconImg('w:' + w), name: WEAPON_MAP[w].shortName, from: GUNS[w]!.from })), ...sel.traps.map((t) => ({ pic: iconImg(t), name: TOWER_MAP[t].shortName, from: TRAPS[t].from }))];
+  const gear = [
+    ...sel.guns.map((w) => ({ pic: iconImg('w:' + w), name: WEAPON_MAP[w].shortName, from: GUNS[w]!.from, when: findWhen(GUNS[w]!.when) })),
+    ...sel.traps.map((t) => ({ pic: iconImg(t), name: TOWER_MAP[t].shortName, from: TRAPS[t].from, when: findWhen(TRAPS[t].when) })),
+  ];
   const endless = !away && (sel.cleared || snap.showcaseAllSectorsUnlocked);
   const map = sel.maps.find((m) => m.chosen);
   const canReset = ready && (sel.savedTowers > 0 || sel.inProgress);
@@ -204,7 +207,7 @@ export function deckPlanMarkup(
         ${isMission(sel.id) ? stageList(sel.id) : mapChooser(sel.maps, open(sel) ? mendLine(sel.mapId) : '')}
         <div class="dp-kit">
           <section><h4>Expect</h4><ul class="dp-foes">${sel.enemyPreview.filter((id) => !ALIEN_SPECIES[id].rooted).map((id) => `<li title="${esc(ALIEN_SPECIES[id].name)}">${iconImg(id)}<span>${esc(shortSpecies(ALIEN_SPECIES[id].name))}</span></li>`).join('')}</ul></section>
-          ${gear.length > 0 ? `<section><h4>Gear to unlock</h4><ul class="dp-gear">${gear.map((g) => `<li title="${esc(`${g.name}. ${g.from}`)}">${g.pic}<span>${esc(g.name)}</span></li>`).join('')}</ul></section>` : ''}
+          ${gear.length > 0 ? `<section><h4>Gear to unlock</h4><ul class="dp-gear">${gear.map((g) => `<li title="${esc(`${g.name} (${g.when}). ${g.from}`)}">${g.pic}<span>${esc(g.name)}</span></li>`).join('')}</ul></section>` : ''}
         </div>
         ${sel.propLabels.length > 0 ? `<p class="dp-props"><span>Room features</span> ${esc(sentence(sel.propLabels.join(', ').toLowerCase()))}</p>` : ''}
         ${loadoutMarkup(snap, pickingSecondary)}
@@ -238,8 +241,9 @@ function oldDecks(): string {
 }
 
 /** `lit`: seconds since the lamps of the title were switched on. The page is written anew, they do not start over */
-export function titleMarkup(snap: HudSnapshot, page: TitlePage, lit: number): string {
+export function titleMarkup(snap: HudSnapshot, page: TitlePage, lit: number, picked: DifficultyId = 'custodian'): string {
   const save = snap.savedGame;
+  const chosen = DIFFICULTY_MAP[picked] ?? DIFFICULTY_MAP.custodian;
   // Each tube strikes at its own moment; the A never quite settles
   const strike = [0.15, 0.95, 0.55, 1.25, 0.15, 1.6, 0.95, 0.55, 1.25, 0.15, 1.6];
   let lamp = 0;
@@ -254,9 +258,18 @@ export function titleMarkup(snap: HudSnapshot, page: TitlePage, lit: number): st
     : page === 'new'
     ? `<div class="tt-pick">
         <h2>How bad is it out there?</h2>
-        ${DIFFICULTIES.map((d) => `<button data-new-game="${d.id}" style="--c:${d.color}"><b>${d.name}</b><span>${d.blurb}</span></button>`).join('')}
-        ${save ? '<p>Starting over replaces your saved run.</p>' : ''}
-        <button class="tt-back" data-title-view="main">Back</button>
+        <div class="tt-choices" role="radiogroup" aria-label="Difficulty">
+          ${DIFFICULTIES.map((d) => {
+            const on = d.id === chosen.id;
+            return `<button type="button" role="radio" class="tt-choice${on ? ' on' : ''}" data-pick-difficulty="${d.id}" aria-checked="${on}" aria-pressed="${on}" style="--c:${d.color}"><i class="tt-dot" aria-hidden="true"></i><b>${d.name}</b></button>`;
+          }).join('')}
+        </div>
+        <p class="tt-desc" style="--c:${chosen.color}">${chosen.blurb}</p>
+        ${save ? '<p class="tt-warn">Starting over replaces your saved run.</p>' : ''}
+        <div class="tt-pick-actions">
+          <button type="button" class="tt-start" data-start-watch>Begin the watch</button>
+          <button type="button" class="tt-back" data-title-view="main">Back</button>
+        </div>
       </div>`
     : `<nav class="tt-menu">
         ${save ? `<button class="lead" data-act="continue-game">Continue<small>${esc(save.placeName)}, ${isMission(save.sectorId) ? 'stage' : 'wave'} ${save.wave}</small></button>` : ''}

@@ -32,8 +32,8 @@ export function starChartMarkup(all: SectorSummaryHud[], selected: string, open:
   const nodes = all
     .map((s) => {
       const [x, y, w] = PLACE[s.id as MissionId];
-      const state = s.cleared ? 'held' : open(s) ? (s.isRecommendedNext ? 'open next' : 'open') : 'shut';
-      const note = s.cleared ? (s.bestGrade ? `Done, grade ${s.bestGrade}` : 'Done') : open(s) ? (s.isRecommendedNext ? 'Next' : `${s.waveCount} stages`) : 'Out of reach';
+      const state = s.cleared ? 'held' : open(s) ? 'open' : 'shut';
+      const note = s.cleared ? (s.bestGrade ? `Done, grade ${s.bestGrade}` : 'Done') : open(s) ? (s.inProgress ? 'In progress' : 'Ready to play') : 'Out of reach';
       return `<button class="dp-room ${state}${s.id === selected ? ' sel' : ''}" style="left:${x}%;top:${y}%;width:${w}%" data-select-sector="${s.id}" aria-pressed="${s.id === selected}"><span class="dp-art" data-plan="${s.mapId}"></span><b>${esc(s.shortName)}</b><small>${note}</small></button>`;
     })
     .join('');
