@@ -10,7 +10,7 @@ The owner asked for every enemy to reach at least the Stiltmoth, with fine detai
 ## Open, in this order
 1. **Reviews**: the rooted ones have been reviewed (`planning/enemy_review_rooted.md`): nest 8 and 6.5, stalk 8 and 7.5, lash 8.5 and 7, Heron 8 and 7, Auntie 8 and 6, First Mother 7.5 and 7.
    Worked in: her scythes, arm plates, careful arms, fringe and the pause after a blow; Auntie's walk, bow and lamp; the rebound of the Heron and the lash; the deaths of nest, stalk and lash; the Heron's lights; the nests were orange in the landings because a lamp hung inside them.
-   Left: plainer fronds at the foot of the stalk, and foam and dripping water where a Heron arm leaves the lake.
+   The leaves at the foot of the stalk are uneven, torn and veined now. Left: foam and dripping water where a Heron arm leaves the lake.
    **Still to do: the same review for the six that walk.** Give it the pictures, the files and the scores above.
 2. **Play scripts** not run since the last changes: `autoplay.js` with `campaign: true`, `crew_check.js`. `mission_play.js` played all three landings to the end without console errors, `npm run build` is clean, and `hitch_check.js` shows no late shader once the rehearsal is through (give it `--wait 30000` and nothing else on the graphics card).
 3. **Icons**: done. The walkers were plain white and the First Mother empty, because the studio took their skins off and measured too large. `tools/enemies/icons.js` photographs all eleven.

@@ -20,6 +20,8 @@ const NECK = STALK.length;
 const LOBES = 5;
 const STEM = 16;
 const FRONDS = 7;
+const BROKEN = 2;
+const DRY = 4;
 const STAMENS = 5;
 
 const PEAT = 0x17160f;
@@ -60,9 +62,12 @@ function make(): Growth {
   });
   const fronds = Array.from({ length: FRONDS }, (_, i) => {
     const a = ((i + 0.4 * noise3(i, 2, 7)) / FRONDS) * TAU;
-    const long = 1.5 + 0.9 * noise3(i * 2.2, 3, 3);
+    // No two alike: long ones and short ones, one that somebody has stepped on, and one that has dried up
+    const long = [2.35, 1.25, 1.95, 2.6, 1.45, 2.1, 1.1, 1.8][i % 8] + 0.25 * noise3(i * 2.2, 3, 3);
+    const tall = i === BROKEN ? [1, 1.25, 0.5, 0.3, 1] : long < 1.6 ? [1, 1.35, 1.9, 2.6, 5] : [1, 1, 1, 1, 1];
     const turn = (k: number): number => a + (i % 2 ? 0.3 : -0.25) * k;
-    const curve = ([[0.3, 0.3, 0], [0.3 + long * 0.28, 0.72, 0.2], [0.3 + long * 0.6, 0.62, 0.6], [0.3 + long * 0.86, 0.3, 0.9], [0.3 + long, 0.1, 1.1]] as const).map(([r, y, k]) => V(Math.cos(turn(k)) * r, y * (0.8 + 0.4 * noise3(i, 9, 1)), Math.sin(turn(k)) * r));
+    const curve = ([[0.3, 0.3, 0], [0.3 + long * 0.28, 0.72, 0.2], [0.3 + long * 0.6, 0.62, 0.6], [0.3 + long * 0.86, 0.3, 0.9], [0.3 + long, 0.1, 1.1]] as const)
+      .map(([r, y, k], n) => V(Math.cos(turn(k)) * r, y * tall[n] * (0.8 + 0.4 * noise3(i, 9, 1)), Math.sin(turn(k)) * r));
     return { a, long, curve, bones: curve.slice(0, 4).map((p, k) => frame.add(`frond${i}_${k}`, k ? `frond${i}_${k - 1}` : 'body', p.x, p.y, p.z)) };
   });
 
@@ -260,17 +265,26 @@ function make(): Growth {
     grown(skin, () =>
       sweep(skin, {
         path: f.curve, rings: 46, sides: 14, up: V(0, 1, 0), size: (t) => { const w = 0.3 * Math.pow(Math.sin(Math.PI * (0.14 + 0.85 * t)), 0.75) * (1 - 0.35 * t) * (0.8 + 0.3 * noise3(i, 7, 7)) * Math.pow(1 - t, 0.3); return [w, 0.035 * (1 - t) + 0.008, 0.045 * (1 - t) + 0.006]; },
-        shape: (t, a) => 1 + 0.16 * smoothstep(0.8, 1, Math.abs(Math.cos(a * TAU))) * Math.max(0, Math.sin(t * 66 + i)) ** 2 * (1 - t),
+        shape: (t, a) => 1 + 0.16 * smoothstep(0.8, 1, Math.abs(Math.cos(a * TAU))) * Math.max(0, Math.sin(t * 66 + i)) ** 2 * (1 - t)
+          // Bitten and torn along the rim, each side its own way
+          - 0.42 * smoothstep(0.55, 1, Math.abs(Math.cos(a * TAU))) * smoothstep(0.6, 0.7, noise3(t * 8 + i * 5, Math.sign(Math.cos(a * TAU)) * 3, i * 1.7)) * smoothstep(0.1, 0.25, t),
         bend: (q, t, a) => { const c = Math.cos(a * TAU); q.y += 0.3 * c * c * 0.35 * Math.sin(Math.PI * Math.min(1, t * 1.2)) + 0.03 * Math.sin(t * 12 + c * 2 + i); },
         a: SKIN.fibre, b: SKIN.film, tile: 2, bump: 1.1, hold: heldAlong(f.bones, [0, 0.27, 0.56, 0.82], 0.2), open,
         paint: (l, t, a, q) => {
           const c = Math.abs(Math.cos(a * TAU));
           rind(l, q, 0.8 * smoothstep(0.86, 1, c) + 0.5 * smoothstep(0.85, 1, t));
           paint(l, LIME, 0.25 * smoothstep(0.6, 0.1, c));
-          shade(l, 0.9);
-          l.thin = 0.3;
+          // A pale midrib, and veins that leave it at a slant
+          const vein = smoothstep(0.82, 1, Math.sin((t * 17 - c * 2.4) * TAU)) * smoothstep(0.1, 0.3, c) * (1 - t * 0.5);
+          paint(l, 0xc8cc8a, 0.55 * Math.exp(-((c / 0.09) ** 2)) * (1 - 0.6 * t) + 0.38 * vein);
+          shade(l, 0.68 + 0.5 * noise3(q.x * 3 + i, q.y * 3, q.z * 3));
+          // Brown where it has died back: the tips, the torn rims, and the whole of the dry one
+          const dry = Math.max(i === DRY ? 0.85 : 0, smoothstep(0.72, 1, t + 0.25 * (noise3(t * 20, c * 4, i) - 0.5)), 0.7 * smoothstep(0.8, 1, c) * noise3(t * 14, i, 4));
+          paint(l, 0x6a4a26, 0.85 * dry);
+          l.thin = 0.3 * (1 - dry);
           l.blend = 0.4;
-          l.glow = 0.4 * Math.exp(-((c / 0.12) ** 2)) * smoothstep(0.5, 0, t) * (Math.sin(a * TAU) > 0 ? 1 : 0);
+          l.rough = 0.38 + 0.4 * dry;
+          l.glow = (1 - dry) * 0.4 * Math.exp(-((c / 0.12) ** 2)) * smoothstep(0.5, 0, t) * (Math.sin(a * TAU) > 0 ? 1 : 0);
           l.phase = t * 3;
         },
       })
@@ -284,7 +298,7 @@ function make(): Growth {
   grow(coat, skin, { ...trunk, count: 2600, seed: 401, width: 0.013, segs: 2, lift: 0.75, mess: 0.45, curl: 0.4, loose: 0.7, far: 4, root: 0.35, comb: (_p, _n, o) => void o.set(0, 1, 0), len: (p) => 0.075 + 0.1 * smoothstep(0.45, 0.7, noise3(p.x * 5, p.y * 3, p.z * 5)), col });
   for (const s of shells) grow(coat, skin, { ...s, count: 150, seed: 410 + s.from, width: 0.012, segs: 2, lift: 1.2, mess: 0.3, curl: 0.2, loose: 0.4, far: 3, root: 0.4, comb: (_p, _n, o) => void o.set(0, 1, 0), len: (p, n) => (n.x * p.x + n.z * p.z > 0.15 && p.y < NECK + 1.15 ? 0.09 + 0.06 * noise3(p.x * 9, p.y * 9, p.z * 9) : 0), col });
   grow(coat, skin, { ...knot, count: 900, seed: 450, width: 0.016, segs: 2, lift: 0.5, mess: 0.7, curl: 0.5, loose: 0.8, far: 4, root: 0.3, comb: (p, _n, o) => void o.set(p.x, 0.3, p.z).normalize(), len: (p, n) => (p.y > 0.02 && n.y > -0.2 ? 0.12 * smoothstep(0.35, 0.6, noise3(p.x * 4, p.y * 4, p.z * 4)) : 0), col });
-  void leaves;
+  for (const [i, f] of leaves.entries()) grow(coat, skin, { ...f, count: 190, seed: 470 + i, width: 0.012, segs: 2, lift: 1, mess: 0.4, curl: 0.3, loose: 0.5, far: 4, root: 0.4, comb: (p, _n, o) => void o.set(p.x, 0.2, p.z).normalize(), len: (p, n) => (n.y < 0.45 ? 0.05 + 0.07 * noise3(p.x * 9, p.y * 9, p.z * 9) : 0), col });
 
   return {
     frame, skin: skin.bake(), coat: coat.bake(), veil: veil.bake(), complexion: { fuzz: 0xa8b060, fuzziness: 0.5, thin: 0x9ad040, inside: [SKIN.spawn, 1, 0.05] }, coatRough: 0.2, glow: STALK.acid, reach: 8.5, farFrom: 18, breath: 0.24,
