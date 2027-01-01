@@ -27,8 +27,18 @@
 - **What a shot hits** (`src/world/drawnSurfaces.ts`): collisions use boxes and wall planes, but a shot is shown where it meets the triangles that are drawn, and learns what they are made of from the vertices of the stage (`Stuff`: metal, wood, glass, leaf, flesh, ...). `src/entities/surfaceHits.ts` leaves the hole and throws bits in the colour of the thing, `src/audio/hitSounds.ts` is what it sounds like. A shot goes through the empty corner of a `m.solid` box, so a box may be generous. New props need nothing for it: choose the right material from `M`. In the engine use `seen(hit, dir)` for anything that leaves a mark.
 - **The camera sees what is drawn** (`seenBoom` in the engine, `DrawnSurfaces.clear`): boxes keep it out of walls and furniture, and five lines of sight against the drawn triangles keep it in front of what has no box or a smaller one (a tarpaulin, an awning, a tree crown). Leaves, glass and anything thinner than a pole do not count. `tools/play/camera_check.js` puts Patch on hundreds of places of every map and lists what still hides him: about 1 in 150 is normal.
 
-## Building a map
+## Before a map is handed over
 
+Everything here was found by the owner while playing, most of it on more than one map. Walk the whole map for it, not only the place you changed.
+
+- **Everything hangs on something.** Lamps touch the ceiling, wall lights and notes touch a wall or a railing, and pillars, piers and gate posts reach the ground. Look from below and from the side.
+- **Nothing sticks through a wall**, and two surfaces never lie in the same plane, or they flicker: move one or cut it away.
+- **Nobody sees space, a void, the back of a breach or the inside of a wall** from where a player can stand. Breaches sit flush against the outer wall.
+- **Railings stop everybody**, players and aliens. An edge or a pool without a railing stops no player: whoever walks off falls in.
+- **What looks solid is solid, and what looks open is open**: bodies, shots and building alike. No invisible walls in front of a house, no walking or building inside a pillar.
+- **Room for the largest**: the Matriarch's head and a drone with its load fit through every passage they use, and between a pool and a wall there is room to walk and to build. No rug or crate lies across a pool; only what floats belongs in it.
+- **Wherever a trap looks as if it would fit, it can be placed.**
+- **No black corners and no clutter**: where things crowd into each other, take some away.
 
 ## Building a map
 

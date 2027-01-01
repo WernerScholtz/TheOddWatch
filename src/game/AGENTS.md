@@ -17,6 +17,7 @@
 - **A wave is one crowd** (`src/game/waveStream.ts`): everybody of a wave comes in one mixed stream, through all of its breaches at once, about two a second, for a minute at most (only a crowd too large for three a second takes longer). A map file says only how many of each kind there are and through which breaches (`group('drone', 48, [1, 2])`), nothing about time. The order looks like chance but is the same on every run. Slow kinds are out early, or the quick ones would leave them behind and they would arrive kind by kind; quick kinds come in small bunches; the stream swells towards the end. A wave with a Matriarch turns that round and says how long it `lasts`, so that somebody walks with her. When all are out the HUD says so, and the last five get a ring on both maps.
 - **Gates**: every hive breach of a sector has a number, and each wave lists the breaches it comes through (`gates` in `src/game/sectors.ts`), the same on every run. A breach is sealed with buckled hull and resin until its first wave tears it open; after that it may rest. The minimap shows which are sealed, next, open or quiet.
 - **Order matters in `spawnTiles`**: tiles close together form one breach, and the first cluster is gate 1. `src/game/spawnGates.ts` turns them into numbered gates and works out their state from the sector and the wave alone, so nothing about gates is saved. `openGates` lists breaches that are torn before the first wave.
+- **Balance**: the player's own gun has to count next to the sentries, and a boss must not become easy as soon as the sentries reach her.
 - The first wave of a sector waits for the player. Losing costs the wave, not the run (`retryWave`).
 - **Strains** (`src/game/strains.ts`): Volatile Drone, Ghost Stiltmoth, Alpha. **Difficulty** (`src/game/difficulty.ts`): Cadet, Custodian, Nightmare. **Endless** opens in any held sector.
 
@@ -31,6 +32,8 @@
   - A scene is data in `scenes.ts`: `cast` (who, built how, standing where), `cues` (go, look, round, a pose, drops) and `lines`, in metres of the place. The camera is placed in the dressing with `spot.reel(forgottenCamera(), x, z, look)`, and everybody must stand on deck. `reel.ts` plays it and frames it by itself: heads are never cut off.
   - People are `LightFigure` (`src/entities/lightPeople.ts`): 13 bones, a few thousand points, poses in `POSES`. No faces, ever: who it is shows in the outline and the way they stand.
   - `__XENOCRYPT.playRecording()` plays the one of this map. Never change `REEL_NOTE`, saves remember it. The first camera has to be found; after that the unwatched ones are on the map (`reelHere`).
+
+- **Descriptions** of people, weapons and places read as somebody would say them, and no two are the same, also while they are locked.
 
 ## Things to find and do
 

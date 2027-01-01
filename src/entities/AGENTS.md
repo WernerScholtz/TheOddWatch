@@ -1,5 +1,14 @@
 # Entities: bodies, weapons and effects
 
+## Bodies and moving parts
+
+- **The bar** is the sentry for defenses, the salvage drone for machines and the Stiltmoth for aliens: a strong outline, fine detail up close, and movement that flows.
+- **Movement has weight.** A turret turns, then tips, then fires, and swings a little past. Aliens never move like robots on one sine wave, and they use the whole width of a map: in single file only where the player's defenses force them to.
+- **A hit is a push, not a flash**: the body gives way along the shot, as hard as that weapon hits, and the crusher hurts when it lands, not when it is set off. No white flash and no shaking.
+- **No alien may be held in place.** Shots from defenses do not push back and hand weapons push only the lighter kinds (throwing is for the launch traps), and every stun or pin goes through `applyHardCC` in the engine, which leaves time to walk on afterwards.
+- **The dead are limp.** They fall by their own weight, pile up, give way to shots and lie on the deck: never in it, above it or below it. The living climb over them or go round, and a player can stand on the heap.
+- **A part that turns needs room for the whole turn**, clear of its own model and of the floor, at every tier and with every upgrade. The rings of the sentry and the rail obelisk and the coils of the arc pylon all came back for this.
+
 ## Walking and standing
 
 - **Patch's walk** (`src/entities/patchGait.ts`) plants each boot in world space and solves the legs to reach it, so a boot on the deck never slides. The cycle runs on his real ground velocity: hips turn part of the way into the step, side steps are a shuffle, back steps are real back steps, and the body and gun keep the aim. Do not animate the leg joints directly: move the boots. Boots stand on `terrain.treadHeightAt` (stairs as drawn), the body follows `heightAt`. `rig.onFootPlant` fires on every footfall (sound, dust). The soft contact shadow is `src/entities/contactShadow.ts`. Keep the boot rims dim: a bright rim reads as a light he hovers on.

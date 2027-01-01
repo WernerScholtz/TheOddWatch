@@ -7,6 +7,15 @@
 - Panels on the large map (`M`) are listed in `src/game/overview.ts` so that the camera keeps the decks out from under them: a new or resized panel must be listed there.
 - **The souvenir camera** (`src/game/photoMode.ts`, `P` or the pause menu): the game is paused but still drawn, the camera leaves the shoulder, and a picture is saved at up to twice the size of the screen. Films are in `src/graphics/films.ts`, frames in `src/ui/photoFrames.ts` (one drawing for the preview and the file), the lens blur in `CinematicPass`. While it is out `engine.photo` is set and gets every key first. Whatever it moves it puts back in `closed()`; keep it that way. The last five pictures are kept small in `src/game/album.ts` and hang on a line over Patch's charging nook (`pictureLine` in `src/world/props/patchNook.ts`) from the next map on.
 
+## What the player is told
+
+- **Take away before you add.** The radar, the signs at the breaches, the path arrows, the laser pointer, the subtitle on the title and the "!" behind damage numbers were all removed again, because the world or the minimap showed it already.
+- **A prompt belongs to the thing aimed at**, and lists everything that can be done to it now, and nothing else. A rule nobody can see ("only below 85% of the magazine") is a fault: one missing round is enough to refill.
+- **Show the sum, not only the next step**: an upgrade says what it has brought so far as well as what the next rank adds.
+- **Words people know**: "Resolution" and not "3D sharpness", named steps and not percentages, and a short note on which way is slower.
+- **Nothing wraps, overlaps or is cut off.** Look at it in a small window, at another browser zoom and with the longest text. Text keeps clear of the scrollbar.
+- **Hover and click show in the same picture**, also the first time. Choosing something on a page never makes the page flicker or build itself again.
+
 ## Keys, mouse and controller
 
 - **Keys**: `Q` or right mouse is the ability of whoever is on shift (Patch: grenade), `E` upgrades the defense you aim at, `Y` turns sell mode on and off (aim at a defense and click to sell it), `G` starts the wave, `M` map, `U`/`Tab` upgrades, `P` takes a photo, `Space`, `Enter` or `Esc` skips a cutscene. `1` and `2` pick the gun, `Z` `X` `C` `V` `B` `N` `T` `H` `J` `K` a floor defense and `7` to `0` a wall or ceiling trap. `Esc` shuts whatever is open (a note, the large map, a page, the pause menu) and goes back to the game, or to the title if there is no run; it never opens the pause menu on top of that. With nothing open it first puts away what is in the hand, then pauses. The number keys, the defense keys, `Tab`, `Esc` and the keys that skip a cutscene are fixed; the rest is rebindable.
