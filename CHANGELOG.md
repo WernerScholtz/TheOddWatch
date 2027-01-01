@@ -42,3 +42,4 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 
 ### Removed
 - The hologram decoys that stood about on the maps
+- Nothing on the decks can be seen through from behind any more: welding screens, shuttle hulls, boards and sheets have a back

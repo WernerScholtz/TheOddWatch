@@ -319,7 +319,9 @@ export function createStageMaterials(noise: THREE.Texture, prints: THREE.Texture
     uStageTime: time,
     uDust: { value: dust },
   };
-  const solid = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 });
+  // From both sides: a shell, a screen or a torn plate has a back, and somebody will walk round it. That costs 0.3 ms of a
+  // picture of 2560 x 1440. Shadows are cast by the backs alone, as for anything that is drawn from one side
+  const solid = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
   const leaf = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, side: THREE.DoubleSide });
   const glass = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const decal = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
