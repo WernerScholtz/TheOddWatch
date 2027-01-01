@@ -20,6 +20,8 @@ const ROSE = 0x8a4468;
 const GOLD = 0x9a7440;
 const TAU = Math.PI * 2;
 const ORIGIN = V();
+/** The way down, as her sac sees it while she dies */
+const DOWN = V();
 const EGG = { skin: 0x7a3458, ripe: 0xb06a50, green: 0x8a4a88, vein: 0x4a1030, young: 0x1e0714 };
 
 const SHELL = 1;
@@ -563,7 +565,7 @@ export function makeMatriarch(): Kind {
     blow: { draw: 0.75, hit: 0.13, hold: 0.2, back: 1, deep: 0.5, lead: 0.15, every: [0.9, 1.6] },
     breath: 16,
     farFrom: 34,
-    trunk: [waist, chest, neck],
+    trunk: [waist, chest, neck, ...sac, ...clutch],
     spheres: [
       { center: V(0, 2.1, -0.05), radius: 0.48 },
       { center: V(0, 3.1, 0.05), radius: 0.46 },
@@ -619,7 +621,7 @@ export function makeMatriarch(): Kind {
         const s = arm.side;
         const low = i > 1;
         // One blade after the other
-        const then = b.strikeAgo([0, 0.08, 0.16, 0.22][(i + (b.strikeSide > 0 ? 0 : 1)) % 4]);
+        const then = b.strikeAgo([0, 0.08, 0.16, 0.22][(i + (thrust ? 2 : 0) + (b.strikeSide > 0 ? 0 : 1)) % 4]);
         const fell = Math.max(0, then);
         const drew = clamp01(-then * 2);
         const own = b.wander(20 + i, 0.35);
@@ -628,13 +630,15 @@ export function makeMatriarch(): Kind {
         const draw = mine ? drew : drew * 0.35;
         const step = Math.sin(b.stepT * TAU + i * 1.7) * 0.07 * walk;
         // What each of the three asks of shoulder, elbow and blade, on top of how the arms are carried
+        // For the thrust the long ones part, so that the short ones can be seen coming out between them
+        const part = low ? 0 : thrust * clamp01(drew + fell);
         const [sx, sy, sz, ex, ey, bx] = [
-          cross * (-0.55 * draw + 0.42 * hit) + chop * (-1.15 * draw + 0.62 * hit) + thrust * (0.34 * draw - 0.24 * hit),
-          cross * (0.85 * draw - 0.72 * hit) + chop * (0.1 * draw - 0.16 * hit) + thrust * (0.7 * draw - 0.6 * hit),
-          cross * (0.42 * draw - 0.3 * hit) + chop * (0.55 * draw - 0.34 * hit),
-          cross * (-0.3 * draw + 0.3 * hit) + chop * (-0.62 * draw + 0.34 * hit) + thrust * (0.5 * draw - 0.16 * hit),
-          cross * (0.5 * draw - 0.5 * hit) + thrust * (-0.3 * draw + 0.25 * hit),
-          cross * (-0.9 * draw + 0.5 * hit) + chop * (-1.05 * draw + 0.55 * hit) + thrust * (-0.15 * draw - 0.72 * hit),
+          -0.2 * part + cross * (-0.55 * draw + 0.42 * hit) + chop * (-1.15 * draw + 0.62 * hit) + thrust * (0.34 * draw - 0.34 * hit),
+          0.8 * part + cross * (0.85 * draw - 0.72 * hit) + chop * (0.1 * draw - 0.16 * hit) + (thrust - part) * (0.7 * draw - 0.9 * hit),
+          0.4 * part + cross * (0.42 * draw - 0.3 * hit) + chop * (0.55 * draw - 0.34 * hit),
+          cross * (-0.3 * draw + 0.3 * hit) + chop * (-0.62 * draw + 0.34 * hit) + (thrust - part) * (0.5 * draw - 0.3 * hit),
+          cross * (0.5 * draw - 0.5 * hit) + (thrust - part) * (-0.3 * draw + 1.15 * hit),
+          cross * (-0.9 * draw + 0.5 * hit) + chop * (-1.05 * draw + 0.55 * hit) + (thrust - part) * (-0.15 * draw - 0.72 * hit) - 0.45 * part,
         ];
         b.follow(arm.upper, chest, -0.1 * own + step + sx - 0.25 * rage * (1 - hit), s * (-0.06 * own + sy), s * (0.1 * own + sz + 0.1 * breath * 0.3) + feel.burn * s * 0.3, (low ? 2.6 : 2.2) * (1 + 1.4 * out), 0.62, dt);
         b.turn(arm.lower, 0.16 * own + ex - step, s * ey, s * 0.1 * own, (low ? 3 : 2.5) * (1 + 1.4 * out), 0.55, dt);
@@ -664,8 +668,17 @@ export function makeMatriarch(): Kind {
     },
     faint: (b, dt, left) => {
       b.slump([waist, chest, neck], [[head, neck], ...arms.map((a): [number, number] => [a.upper, chest])], 0.42, dt);
-      // Nothing holds the sac up any more: it runs out to the sides
-      b.bones[sac[0]].scale.set(1.16 - 0.16 * left, 0.68 + 0.32 * left, 1.1 - 0.1 * left);
+      // Nothing holds the sac up any more: its end comes down on the deck, it runs out to the sides, and the eggs slide together
+      const gone = smoothstep(1, 0.15, left);
+      b.slump(sac, [], 0.5, dt);
+      b.spread(sac[0], 0.42 * gone, DOWN);
+      clutch.forEach((n, i) => {
+        const from = frame.parents[n];
+        const bone = b.bones[n];
+        bone.position.copy(frame.at[n]).sub(frame.at[from]).addScaledVector(DOWN, (0.1 + 0.05 * (i % 3)) * gone);
+        bone.scale.setScalar(1 - 0.1 * gone);
+        bone.rotation.set(0.22 * gone * Math.sin(i * 2.4 + b.seed), 0.3 * gone * Math.sin(i * 4.1 + b.seed), 0.2 * gone * Math.sin(i * 3.3));
+      });
     },
     step: (b, leg, hard) => {
       b.knock(sac[0], 0.06 * hard, 0, (leg % 2 ? 0.05 : -0.05) * hard);

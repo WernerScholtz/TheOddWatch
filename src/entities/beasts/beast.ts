@@ -651,6 +651,17 @@ export class Beast {
   }
 
   /**
+   * What is full of water runs out flat on the deck, whichever way the body has come to lie: thinner by `much` from above,
+   * and wider to all sides. `out` gets the way down, as the bone sees it.
+   */
+  spread(bone: number, much: number, out: THREE.Vector3): void {
+    this.stance(bone, qa, v1);
+    out.set(0, -1, 0).applyQuaternion(qa.premultiply(this.rig.body.quaternion).invert());
+    const wide = 1 + much * 0.45;
+    this.bones[bone].scale.set(mix(wide, 1 - much, out.x * out.x), mix(wide, 1 - much, out.y * out.y), mix(wide, 1 - much, out.z * out.z));
+  }
+
+  /**
    * Lets a dead wing, fin or web sink until its tip lies on the deck. `way` is where the tip is from the joint, at rest and
    * in the space of the body; the joints all sit in one place, and share the turn. None of them goes further than `most`.
    */
