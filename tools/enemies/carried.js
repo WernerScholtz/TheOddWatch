@@ -17,7 +17,8 @@ for (const line of opt.who) {
   await wait(300);
   E.damageAlien(it, 1e9, true, false, 'player');
   const mine = () => E.cleanupSwarm.drones.find((q) => q.sling && q.cargo?.id === it.id);
-  for (let t = 0; t < 400 && !mine(); t++) await wait(100);
+  await wait(1500);
+  for (let t = 0; t < 250 && !mine(); t++) { if (!E.cleanupSwarm.isAnyActive()) E.cleanupSwarm.deploy(); await wait(100); }
   if (!mine()) { said.push(`${species}: nobody came for it`); continue; }
   const bones = it.rig.beast?.bones ?? [];
   const was = new Map();

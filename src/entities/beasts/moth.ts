@@ -209,7 +209,7 @@ export function makeMoth(tex: TextureLibrary): Kind {
     pivot: V(0, 1.3, -0.04),
     crouch: 0.42,
     answer: [2.2, 0.55],
-    blow: { draw: 0.36, hit: 0.1, hold: 0.13, back: 0.6, deep: 0.5, lead: 0.04, every: [0.7, 1.3] },
+    blow: { draw: 0.36, hit: 0.1, hold: 0.13, back: 0.6, deep: 0.5, lead: 0.04, far: 0.95, stoop: 0, every: [0.7, 1.3] },
     breath: 20,
     farFrom: Infinity,
     trunk: [chest, neck, lance, ...wings.flat()],

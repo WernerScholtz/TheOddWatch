@@ -1498,9 +1498,11 @@ export function stepSlungAlien(
   slung = { world, ax: pull.x, ay: pull.y, az: pull.z, x: root.position.x, y: root.position.y, z: root.position.z, cos, sin };
   const ground = rig.deathGroundY;
   rig.deathGroundY = -1e4;
-  if (rd.head) stepHeadRagdoll(rig, rd.head, dt);
-  stepLimbRagdolls(rig, rig.legs, rd.legs, dt);
-  stepLimbRagdolls(rig, rig.arms, rd.arms, dt);
+  // A heavy paw swings, and does not flutter
+  const loose = rig.species === 'juggernaut' || rig.species === 'matriarch' ? 6 : 10;
+  if (rd.head) stepHeadRagdoll(rig, rd.head, dt, loose);
+  stepLimbRagdolls(rig, rig.legs, rd.legs, dt, loose);
+  stepLimbRagdolls(rig, rig.arms, rd.arms, dt, loose);
   rig.beast?.limp(dt, 1);
   rig.deathGroundY = ground;
   slung = null;
@@ -1533,6 +1535,8 @@ export interface AlienTacticalPose {
   treadmill?: number;
   /** Seconds until its next blow or shot goes off */
   blow?: number;
+  /** Metres from its middle to the skin of the one it strikes, if that one is at arm's length */
+  near?: number;
 }
 
 /** A flash of the current that runs through it, now and then: brief, and never in time */

@@ -406,7 +406,7 @@ export function makeSkitter(): Kind {
     coat: coat.bake(),
     complexion: { fuzz: 0xc8a888, fuzziness: 0.7, thin: 0xd8402c, inside: [SKIN.spawn, 1.5, 0.05], deep: [0.68, 0.68, 0.7], brew: [1.25, 0.45] },
     brew: { level: 0.3, hz: 1.7 },
-    blow: { draw: 0.26, hit: 0.07, hold: 0.07, back: 0.42, deep: 0.5, lead: 0.03, every: [0.5, 1.1] },
+    blow: { draw: 0.26, hit: 0.07, hold: 0.07, back: 0.42, deep: 0.5, lead: 0.03, far: 0.95, stoop: 0, every: [0.5, 1.1] },
     glow: 0xe01c34,
     shine: 0.8,
     coatRough: 0.16,

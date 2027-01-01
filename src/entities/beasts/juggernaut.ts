@@ -538,7 +538,7 @@ export function makeJuggernaut(): Kind {
     muzzle: [head, V(0, 1.7, 1.8)],
     give: [0.95, 1.05],
     trunk: [hips, ...shoulders, ...plates],
-    blow: { draw: 0.7, hit: 0.14, hold: 0.3, back: 0.9, deep: 0.5, lead: 0.06, every: [0.8, 1.5] },
+    blow: { draw: 0.7, hit: 0.14, hold: 0.3, back: 0.9, deep: 0.5, lead: 0.06, far: 1.5, stoop: 0.4, every: [0.8, 1.5] },
     breath: 15,
     farFrom: 28,
     spheres: [

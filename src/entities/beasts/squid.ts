@@ -423,7 +423,7 @@ export function makeSquid(): Kind {
     crouch: 0.35,
     answer: [1.5, 0.62],
     muzzle: [crown, V(0, -0.5, 0.45)],
-    blow: { draw: 0.6, hit: 0.13, hold: 0.1, back: 1, deep: 0.5, lead: 0.06, every: [1.1, 1.9] },
+    blow: { draw: 0.6, hit: 0.13, hold: 0.1, back: 1, deep: 0.5, lead: 0.06, far: 1.2, stoop: 0, every: [1.1, 1.9] },
     breath: 32,
     farFrom: 22,
     spheres: [

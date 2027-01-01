@@ -530,7 +530,13 @@ export class Beast {
     const shiver = feel.burn * Math.sin(t * 31 + this.seed) * 0.05 + feel.recover * Math.sin(t * 17) * 0.1;
 
     const [calm, firm] = kind.answer;
-    // It throws itself into a blow
+    // It throws itself into a blow, as far as it takes to arrive
+    if (tac?.near !== undefined) {
+      const go = this.part === 'hit' ? 1 : this.blow;
+      ask.z += Math.min(0.8, Math.max(0, tac.near - kind.blow.far)) * go;
+      ask.y -= kind.blow.stoop * go;
+      ask.rx += kind.blow.stoop * 0.34 * go;
+    }
     const hz = calm * (1 + 1.8 * this.blow);
     const drop = kind.crouch * Math.max(feel.crouch, feel.shock * 0.32, feel.burn * 0.55) + kind.crouch * feel.crush * 0.9;
     const ox = this.hang[0].to(ask.x + this.over.x, hz, firm, dt) + (tac?.hitOffsetX ?? 0);

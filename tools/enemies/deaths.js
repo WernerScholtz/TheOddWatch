@@ -32,8 +32,9 @@ for (const line of opt.who) {
     let [low, high, name] = [9, -9, ''];
     it.rig.body.traverse((b) => { if (!b.isBone) return; const y = b.matrixWorld.elements[13] - at.y; if (y < low) { low = y; name = it.rig.beast ? it.rig.beast.kind.frame.names[it.rig.beast.bones.indexOf(b)] : b.name; } high = Math.max(high, y); });
     said.push(`${species} ${n}: way ${it.rig.deathVariant}, bones from ${low.toFixed(2)} to ${high.toFixed(2)} m, lowest ${name}`);
-    E.removeCorpse?.(it);
-    it.rig.root.visible = false;
+    // Gone altogether: the next one would come to lie on top of it
+    it.rig.root.removeFromParent();
+    E.aliens.splice(E.aliens.indexOf(it), 1);
   }
 }
 return said.join('\n');

@@ -10772,6 +10772,16 @@ export class XenocryptEngine {
       let diff = targetYaw - a.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
+      // Its feet go on along the way, its body turns to the one it strikes
+      const turn = aiRes.forceYawDir ? 0 : this.turnToPlayer(a, playerDist);
+      if (turn > 0) {
+        let off = Math.atan2(this.playerPos.x - a.pos.x, this.playerPos.z - a.pos.z) - targetYaw;
+        while (off > Math.PI) off -= Math.PI * 2;
+        while (off < -Math.PI) off += Math.PI * 2;
+        diff += off * turn;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+      }
       a.yaw += diff * Math.min(1, dt * (a.ai.intent === 'leap_windup' ? 16 : 8.5));
 
       if (a.flying) {
@@ -10927,6 +10937,7 @@ export class XenocryptEngine {
         hitTintIntensity: a.hitTint,
         air: a.flying ? 0 : a.hoverY + a.ai.airOffsetY,
         blow: this.blowIn(a, playerDist, attackingBarrier),
+        near: !a.flying && playerDist < a.radius + 1.6 + this.shift.def.radius ? playerDist - this.shift.def.radius : undefined,
       });
 
       if (!this.mission && Math.hypot(a.pos.x - coreX, a.pos.z - coreZ) < (this.siege ? this.siege.reach(CORE_REACH * 1.4) + a.radius * 0.5 : CORE_REACH * this.coreScale())) {
@@ -12319,6 +12330,24 @@ export class XenocryptEngine {
     const lobs = a.ai.intent === 'artillery' && a.ai.artilleryReady;
     if (lobs || (a.ranged && a.pos.distanceTo(this.playerPos) < 22 && this.alienSeesPlayer(a))) return Math.max(0, a.attackCooldown);
     return undefined;
+  }
+
+  /**
+   * How far its body turns from its way towards Patch (0 to 1): all the way for a blow at arm's length, less the further off
+   * he is, and most of the way for a shot, from drawing back until the mouth has closed again.
+   */
+  private turnToPlayer(a: AlienEntity, playerDist: number): number {
+    if (this.mode !== 'play' || this.playerDownTimer > 0 || a.stunTimer > 0 || a.crushPhase !== 'none' || playerDist < 0.3) return 0;
+    let turn = 0;
+    if (!a.flying && Math.abs(this.playerPos.y - a.pos.y) <= 1.7) {
+      const gap = playerDist - (a.radius + 0.9 + this.shift.def.radius);
+      turn = THREE.MathUtils.clamp(1.15 - gap / 2.2, 0, 1);
+    }
+    if (a.ranged && turn < 0.8 && playerDist < 22) {
+      const since = (a.species === 'matriarch' ? 2.6 : 3.4) - a.attackCooldown;
+      if ((a.attackCooldown < 0.8 || (since >= 0 && since < 0.35)) && this.alienSeesPlayer(a)) turn = 0.8;
+    }
+    return turn;
   }
 
   /** Claws and tails for anyone standing in the way */

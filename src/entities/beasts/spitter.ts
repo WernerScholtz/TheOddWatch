@@ -503,7 +503,7 @@ export function makeSpitter(): Kind {
     crouch: 0.3,
     answer: [2.2, 0.5],
     give: [0.9, 1.0],
-    blow: { draw: 0.62, hit: 0.1, hold: 0.14, back: 0.9, deep: 0.5, lead: 0.08, every: [0.9, 1.7] },
+    blow: { draw: 0.62, hit: 0.1, hold: 0.14, back: 0.9, deep: 0.5, lead: 0.08, far: 1.2, stoop: 0, every: [0.9, 1.7] },
     breath: 26,
     farFrom: 22,
     spheres: [

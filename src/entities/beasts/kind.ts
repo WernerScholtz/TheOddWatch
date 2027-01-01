@@ -110,6 +110,10 @@ export interface Blow {
   deep: number;
   /** How long before the blow has to land it is let go: what is heavy or long arrives late at the end of its springs */
   lead: number;
+  /** How far in front of its middle it lands, in metres. Who stands further off is reached with a lunge. */
+  far: number;
+  /** How far it comes down for it, in metres: who strikes with it is taller than the one it strikes */
+  stoop: number;
   /** From one to the next, when nobody tells it the time */
   every: [number, number];
 }

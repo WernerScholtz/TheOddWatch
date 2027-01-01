@@ -563,7 +563,7 @@ export function makeMatriarch(): Kind {
     pivot: V(0, 2.1, -0.1),
     crouch: 0.5,
     answer: [1.1, 0.6],
-    blow: { draw: 0.75, hit: 0.13, hold: 0.2, back: 1, deep: 0.5, lead: 0.15, every: [0.9, 1.6] },
+    blow: { draw: 0.75, hit: 0.13, hold: 0.2, back: 1, deep: 0.5, lead: 0.15, far: 1.75, stoop: 0.6, every: [0.9, 1.6] },
     breath: 16,
     farFrom: 34,
     trunk: [waist, chest, neck, ...sac, ...clutch, ...blades, ...rays],
