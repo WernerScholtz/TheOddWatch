@@ -2160,7 +2160,7 @@ export class DungeonPathfinder {
     pref: RoutePreference,
     lateralBias: number,
     alienRadius: number
-  ): { dx: number; dz: number; targetTowerId: number | null; breaching: boolean } {
+  ): { dx: number; dz: number; targetTowerId: number | null; breaching: boolean; fenced?: boolean } {
     const tier = getAlienSizeTier(alienRadius);
     const cur = this.footing(x, z);
     if (this.distanceToCore(tier)[cur] < UNREACHED) {
@@ -2340,11 +2340,12 @@ export class DungeonPathfinder {
     cur: number,
     tier: AlienSizeTier,
     lateralBias: number
-  ): { dx: number; dz: number; targetTowerId: number | null; breaching: boolean } {
+  ): { dx: number; dz: number; targetTowerId: number | null; breaching: boolean; fenced?: boolean } {
     const field = this.breachField(tier);
     const grid = this.breachGrid(tier);
     const near = this.downhill(field, cur, grid, 0);
-    if (near === cur) return { ...this.headForCore(x, z), targetTowerId: null, breaching: true };
+    // Thrown over a railing onto a ledge: nothing it could break would let it out again
+    if (near === cur) return { ...this.headForCore(x, z), targetTowerId: null, breaching: true, fenced: true };
     const owner = this.towerOwner[near];
     if (owner >= 0) {
       const dx = this.navToWorldX(near % this.navCols) - x;
@@ -3245,6 +3246,15 @@ export class DungeonPathfinder {
 
   /** Open floor within a few metres from which an alien of this size gets on, rather nearer to the core than further */
   public openSpotNear(x: number, z: number, radius: number, flying: boolean): [number, number] | null {
+    return this.openSpot(x, z, radius, flying, 0.6, () => true);
+  }
+
+  /** The nearest open floor it can get to in one leap, over a railing but not through a wall or a tower */
+  public leapOut(x: number, z: number, radius: number, clear: (x: number, z: number) => boolean): [number, number] | null {
+    return this.openSpot(x, z, radius, false, 0.02, clear);
+  }
+
+  private openSpot(x: number, z: number, radius: number, flying: boolean, hurry: number, clear: (x: number, z: number) => boolean): [number, number] | null {
     const walker: Walker = flying ? 'air' : getAlienSizeTier(radius);
     const toCore = this.distanceToCore(walker);
     const { blocked, clearance } = this.navGrid(walker);
@@ -3261,8 +3271,8 @@ export class DungeonPathfinder {
         if (!flying && (this.towerOwner[idx] >= 0 || Math.abs(this.cellY[idx] - y) > 0.7)) continue;
         const d = Math.hypot(this.safeX[idx] - x, this.safeZ[idx] - z);
         if (d < 2 || d > 7) continue;
-        const cost = d + toCore[idx] * this.navCell * 0.6;
-        if (cost < least) {
+        const cost = d + toCore[idx] * this.navCell * hurry;
+        if (cost < least && clear(this.safeX[idx], this.safeZ[idx])) {
           least = cost;
           best = [this.safeX[idx], this.safeZ[idx]];
         }

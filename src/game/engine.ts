@@ -9861,6 +9861,32 @@ export class XenocryptEngine {
     s.detour = 0.35 + s.tries * 0.2;
   }
 
+  /** Thrown over a railing onto a ledge that leads nowhere: looks round for a moment, then leaps back over */
+  private leapFence(a: AlienEntity, dt: number): void {
+    const s = a.stall;
+    if (s.way || a.ai.intent === 'leap' || a.ai.intent === 'leap_windup' || a.stunTimer > 0 || a.pinTimer > 0 || a.crushPhase !== 'none') return;
+    s.still += dt;
+    if (s.still < 1.4) return;
+    const eye = a.pos.y + 1.7;
+    const to = this.pathfinder.leapOut(a.pos.x, a.pos.z, a.radius, (x, z) => this.terrain.hasLineOfSight(a.pos.x, eye, a.pos.z, x, eye, z));
+    if (!to) {
+      if (s.still < XenocryptEngine.STUCK_SECONDS) return;
+      s.way = this.pathfinder.openSpotNear(a.pos.x, a.pos.z, a.radius, false);
+    } else {
+      const far = Math.hypot(to[0] - a.pos.x, to[1] - a.pos.z);
+      Object.assign(a.ai, {
+        intent: 'leap_windup',
+        intentTimer: 0.45,
+        leapEndX: to[0],
+        leapEndZ: to[1],
+        leapDuration: 0.5 + far * 0.07,
+        leapApex: 1.9,
+        leapOverBarricade: false,
+      });
+    }
+    s.still = 0;
+  }
+
   /** The way it wants to go, turned aside for as long as the detour lasts */
   private detourOf(a: AlienEntity, dx: number, dz: number, dt: number): [number, number] {
     a.stall.detour -= dt;
@@ -10458,6 +10484,7 @@ export class XenocryptEngine {
         dx = st.dx;
         dz = st.dz;
         isBreachingRoute = st.breaching;
+        if (st.fenced) this.leapFence(a, dt);
         if (st.targetTowerId !== null) {
           breachingBlock =
             this.towers.find((t) => t.id === st.targetTowerId && TOWER_MAP[t.type].blocksGround) ?? null;
