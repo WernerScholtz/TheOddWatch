@@ -1,0 +1,193 @@
+import * as THREE from 'three';
+import { createAlienRig, triggerAlienDeathPose, updateAlienRigAnimation } from '../../src/entities/aliens';
+import { setBeastEye } from '../../src/entities/beasts';
+import { isRooted, rootedRig } from '../../src/entities/hive';
+import { restPose } from '../../src/entities/hive/rooted';
+import { ALIEN_SPECIES } from '../../src/game/data';
+import { styleStrain } from '../../src/game/strains';
+import { createDungeonEnvironment } from '../../src/graphics/env';
+import { giveShadowMap, installSectorLighting, sectorLight } from '../../src/graphics/sectorLight';
+import { createTextureLibrary } from '../../src/graphics/textures';
+import type { AlienAnimState, AlienSpeciesId } from '../../src/types';
+
+/**
+ * A photo bench for everything that attacks: `node tools/enemies/sheet.mjs OUT.png "drone,35,1,3.4,0.5;..."`.
+ * A view is `species,turn,height,distance,look[,key=value...]`. The camera turns round the body in degrees (0 = its face)
+ * and looks at height `look`. Keys: `state` (walk, idle, attack, hit, stun, die), `t` the seconds it has been at it,
+ * `speed` metres a second over the deck (its own when walking, 0 otherwise), `turn` degrees a second, `strain`, `slow`,
+ * `v` which way it dies, `lab=1` to walk on the spot as in the specimen lab, `side` and `ahead` to move the camera's aim,
+ * `flare` for the wings of a moth. `strip=6,0.08` repeats a view six times, 0.08 seconds apart.
+ */
+const q = new URLSearchParams(location.search);
+/** `far=1` shows what is drawn from a distance */
+if (q.get('far')) setBeastEye(new THREE.Vector3(0, 1e4, 0));
+const W = innerWidth;
+const H = innerHeight;
+const views: string[][] = [];
+for (const v of (q.get('views') ?? 'drone,35,1,3.4,0.5').split(';')) {
+  const parts = v.split(',');
+  const at = parts.findIndex((p) => p.startsWith('strip='));
+  if (at < 0) {
+    views.push(parts);
+    continue;
+  }
+  const n = Number(parts[at].slice(6));
+  const step = Number(parts[at + 1].replace('step=', ''));
+  const rest = [...parts.slice(0, at), ...parts.slice(at + 2)];
+  const t = Number(rest.find((p) => p.startsWith('t='))?.slice(2) ?? 2);
+  for (let i = 0; i < n; i++) views.push([...rest.filter((p) => !p.startsWith('t=')), `t=${t + i * step}`]);
+}
+const cols = Number(q.get('cols') ?? Math.min(views.length, 4));
+const rows = Math.ceil(views.length / cols);
+const mood = q.get('mood') ?? 'bench';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H, false);
+renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = Number(q.get('light') ?? 1.3);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.append(renderer.domElement);
+installSectorLighting();
+
+const scene = new THREE.Scene();
+const dark = mood === 'ship';
+scene.background = new THREE.Color(dark ? 0x0c0e12 : 0x3c4046);
+scene.environment = createDungeonEnvironment(renderer).texture;
+scene.environmentIntensity = dark ? 0.35 : 0.9;
+const key = new THREE.DirectionalLight(dark ? 0xffdcb0 : 0xfff0dc, dark ? 1.9 : 2.6);
+key.castShadow = true;
+Object.assign(key.shadow.camera, { left: -6, right: 6, top: 7, bottom: -5, far: 60 });
+giveShadowMap(key, 2048);
+sectorLight.uSlShadow.value = key.shadow.map!.depthTexture;
+key.shadow.bias = -0.0004;
+key.shadow.normalBias = 0.02;
+const rim = new THREE.DirectionalLight(dark ? 0x6fb4ff : 0x9fc4ff, dark ? 1.5 : 1.8);
+scene.add(key, key.target, rim, new THREE.HemisphereLight(0xa9bccb, 0x2c2622, dark ? 0.35 : 0.8));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 400), new THREE.MeshStandardMaterial({ color: dark ? 0x2c2d30 : 0x4a4644, roughness: 0.9 }));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+const grid = new THREE.Group();
+const line = new THREE.MeshBasicMaterial({ color: dark ? 0x1e2024 : 0x3a3735 });
+for (let i = -12; i <= 12; i++) {
+  const a = new THREE.Mesh(new THREE.BoxGeometry(24, 0.002, 0.012), line);
+  a.position.set(0, 0.002, i * 0.5);
+  const b = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.002, 12), line);
+  b.position.set(i * 0.5, 0.002, 0);
+  grid.add(a, b);
+}
+scene.add(grid);
+
+const tex = createTextureLibrary();
+const cam = new THREE.PerspectiveCamera(Number(q.get('fov') ?? 34), W / cols / (H / rows), 0.05, 200);
+renderer.setScissorTest(true);
+const said = new Set<string>();
+
+views.forEach((v, i) => {
+  const species = v[0] as AlienSpeciesId;
+  const [turn, height, dist, look] = v.slice(1, 5).map(Number);
+  const o: Record<string, string> = {};
+  for (const kv of v.slice(5)) o[kv.split('=')[0]] = kv.slice(kv.indexOf('=') + 1);
+  const state = (o.state ?? 'walk') as AlienAnimState;
+  const time = Number(o.t ?? 2);
+  // The same chances for every picture, so that a strip shows one and the same walk
+  let chance = Number(o.seed ?? 1);
+  Math.random = () => {
+    chance = (chance * 16807) % 2147483647;
+    return chance / 2147483647;
+  };
+  for (let k = 0; k < 9; k++) Math.random();
+  const began = performance.now();
+  const rig = createAlienRig(species, tex);
+  const took = performance.now() - began;
+  rig.size = 1;
+  if (o.strain) styleStrain(rig, o.strain as never);
+  scene.add(rig.root);
+  const x0 = i * 50;
+  rig.root.position.set(x0, 0, 0);
+  const walks = state === 'walk' || (state === 'die' && o.speed);
+  const speed = o.lab ? 0 : Number(o.speed ?? (walks ? ALIEN_SPECIES[species].speed : 0));
+  const spin = THREE.MathUtils.degToRad(Number(o.turn ?? 0));
+  const dt = 1 / 60;
+  const phase = Number(o.phase ?? 3.7);
+  if (isRooted(species)) {
+    const p = restPose();
+    for (const k of ['open', 'dead', 'act', 'health'] as const) if (o[k]) (p as never as Record<string, number>)[k] = Number(o[k]);
+    if (o.move) p.move = o.move as never;
+    for (let t = 0; t < time; t += dt) rootedRig(rig).pose(dt, p);
+  } else {
+    let yaw = 0;
+    const alive = state === 'die' ? 0.8 : time;
+    for (let t = 0; t < alive; t += dt) {
+      yaw += spin * dt;
+      rig.root.rotation.y = yaw;
+      rig.root.position.x += Math.sin(yaw) * speed * dt;
+      rig.root.position.z += Math.cos(yaw) * speed * dt;
+      const st = state === 'die' ? 'walk' : state;
+      updateAlienRigAnimation(rig, t + phase, st, Number(o.slow ?? 0), state === 'stun', dt, {
+        treadmill: o.lab ? Number(o.lab) * ALIEN_SPECIES[species].speed : undefined,
+        ...(o.flare ? { wingFlare: Number(o.flare) } : {}),
+        ...(o.crouch ? { crouch: Number(o.crouch) } : {}),
+        ...(o.lean ? { lean: Number(o.lean) } : {}),
+        ...(o.pitch ? { pitchOffset: Number(o.pitch) } : {}),
+        ...(o.crush ? { crushAmount: Number(o.crush) } : {}),
+        ...(state === 'stun' ? { electrocute: 1 } : {}),
+      } as never);
+    }
+    if (state === 'die') {
+      triggerAlienDeathPose(rig, Number(o.v ?? 0), 1, new THREE.Vector3(0, 0, -1));
+      for (let t = 0; t < time; t += dt) updateAlienRigAnimation(rig, 0, 'die', 0, false, dt);
+    }
+  }
+  rig.root.updateMatrixWorld(true);
+  if (!said.has(species)) {
+    said.add(species);
+    let tris = 0;
+    let meshes = 0;
+    let bones = 0;
+    rig.root.traverse((n) => {
+      if ((n as THREE.Bone).isBone) bones++;
+      const m = n as THREE.Mesh;
+      if (!m.isMesh || !m.visible) return;
+      meshes++;
+      tris += (m.geometry.index?.count ?? m.geometry.getAttribute('position').count) / 3;
+    });
+    const list = (rig.beast as never as { meshes: Array<{ near: THREE.BufferGeometry; far: THREE.BufferGeometry }> } | undefined)?.meshes;
+    if (list) console.log(`${species}: close ${list.map((m) => Math.round(m.near.index!.count / 300) / 10)}k, far ${list.map((m) => Math.round(m.far.index!.count / 300) / 10)}k`);
+    console.log(`${species}: ${meshes} meshes, ${Math.round(tris / 100) / 10}k triangles, ${bones} bones, first built in ${Math.round(took)} ms`);
+  }
+  const at = rig.root.position.clone();
+  if (state === 'die' && !o.world) {
+    // The camera goes where the body has ended up
+    const main = [...(rig.ragdollBodySpheres ?? [])].sort((m, n) => n.radius - m.radius)[0];
+    if (main) at.copy(rig.body.localToWorld(main.center.clone())).setY(0);
+  }
+  const a = THREE.MathUtils.degToRad(turn) + (o.world ? 0 : rig.root.rotation.y);
+  const f = Number(o.ahead ?? 0);
+  const s = Number(o.side ?? 0);
+  const ax = at.x + Math.sin(rig.root.rotation.y) * f + Math.cos(rig.root.rotation.y) * s;
+  const az = at.z + Math.cos(rig.root.rotation.y) * f - Math.sin(rig.root.rotation.y) * s;
+  cam.fov = Number(o.fov ?? q.get('fov') ?? 34);
+  cam.updateProjectionMatrix();
+  cam.position.set(ax + Math.sin(a) * dist, height, az + Math.cos(a) * dist);
+  cam.lookAt(ax, look, az);
+  // The light stays where it is for the camera, so that both sides of a body can be judged
+  const la = a - 0.75;
+  key.position.set(at.x + Math.sin(la) * 9, 13, at.z + Math.cos(la) * 9);
+  key.target.position.copy(at);
+  rim.position.set(at.x - Math.sin(a - 0.5) * 6, 4.5, at.z - Math.cos(a - 0.5) * 6);
+  rim.target = key.target;
+  grid.position.set(x0, 0, Math.round(at.z));
+  grid.visible = height > 0;
+  const w = Math.floor(W / cols);
+  const h = Math.floor(H / rows);
+  const x = (i % cols) * w;
+  const top = H - (Math.floor(i / cols) + 1) * h;
+  renderer.setViewport(x, top, w, h);
+  renderer.setScissor(x, top, w, h);
+  renderer.render(scene, cam);
+  rig.root.visible = false;
+});
+document.title = 'ready';
