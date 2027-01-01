@@ -122,13 +122,15 @@ export function nodeDetailMarkup(node: UpgradeNodeDef, upgrades: UpgradeState, s
           ? `<button class="mbtn big" data-upgrade="${node.id}">Install for ${num(cost)} scrap</button>`
           : `<p class="ut-state short">Costs ${num(cost)} scrap (${num(cost - scrap)} short).</p>`;
   return `
-    <div class="ut-plate">${glyph(node.icon)}</div>
-    <h2>${esc(node.name)}</h2>
-    <p class="ut-rank">Rank ${rank} of ${node.maxRank}</p>
-    <p class="ut-what">${esc(node.shortDesc)}</p>
-    ${statTable(node, rank, upgrades)}
-    <p class="ut-why">${esc(node.detail)}</p>
-    ${foot}`;
+    <div class="ut-scroll">
+      <div class="ut-plate">${glyph(node.icon)}</div>
+      <h2>${esc(node.name)}</h2>
+      <p class="ut-rank">Rank ${rank} of ${node.maxRank}</p>
+      <p class="ut-what">${esc(node.shortDesc)}</p>
+      ${statTable(node, rank, upgrades)}
+      <p class="ut-why">${esc(node.detail)}</p>
+    </div>
+    <div class="ut-action">${foot}</div>`;
 }
 
 export function upgradeTreeMarkup(snap: HudSnapshot, upgrades: UpgradeState, selected: string): string {

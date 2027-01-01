@@ -1152,9 +1152,10 @@
 /* ---------- Upgrades ---------- */
 .ut {
   display: grid;
-  grid-template: 1fr auto / 1fr 340px;
+  grid-template: minmax(0, 1fr) auto / 1fr 340px;
   gap: 18px 40px;
   height: 100%;
+  min-height: 0;
 }
 .ut-tree {
   display: grid;
@@ -1186,7 +1187,7 @@
 .ut-wires {
   position: relative;
   flex: 1;
-  min-height: 480px;
+  min-height: 0;
 }
 .ut-wires > svg {
   position: absolute;
@@ -1285,6 +1286,30 @@
 .ut-side {
   display: flex;
   flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow: hidden;
+}
+.ut-detail {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.ut-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 10px;
+}
+.ut-action {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 68px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
 }
 .ut-detail .ut-plate {
   width: 92px;
@@ -1342,7 +1367,7 @@
   color: var(--amber);
 }
 .ut-why {
-  margin: 10px 0 24px;
+  margin: 10px 0 8px;
   color: #d9dcd6;
 }
 .ut-state {
@@ -1359,8 +1384,8 @@
 }
 .ut-tools {
   display: flex;
+  flex: none;
   gap: 10px;
-  margin-top: auto;
 }
 .ut-tools .mbtn {
   padding: 8px 13px 9px;

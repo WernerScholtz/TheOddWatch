@@ -21,3 +21,4 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 - The Wall Incinerator throws real fire: it rolls through the hall, breaks against walls, lights up what is near, and leaves embers and burning aliens behind. Burning tar burns the same way
 - Guns and defenses are found where they belong on the ship
 - New game now lets you pick a difficulty and start with "Begin the watch"
+- The upgrades panel keeps a fixed height with a scrollable description and clear space between Install and the buttons below it
