@@ -259,6 +259,16 @@ export function setMended(maps: readonly MapId[]): void {
   for (const m of maps) if (MEND_MAP[m]) done.add(m);
 }
 export const markMended = (map: MapId): void => void done.add(map);
+/** What `f` builds or asks is answered as if the repair had been done already */
+export function asMended<T>(map: MapId, f: () => T): T {
+  const had = done.has(map);
+  done.add(map);
+  try {
+    return f();
+  } finally {
+    if (!had) done.delete(map);
+  }
+}
 /** The last one has to wait for all the others */
 export const mendsLeft = (): number => MENDS.filter((m) => !m.last && !done.has(m.map)).length;
 

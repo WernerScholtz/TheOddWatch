@@ -25,3 +25,16 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 - Deck plan and star chart cards now show "Ready to play" for every open sector instead of "Next" or a wave count
 - Locked weapon hints now say which sector holds the next weapon and what to do there, without naming it in the empty secondary slot
 - Double jump is now an upgrade in the Command branch (Walks-After still starts with it)
+- A big repair is a film in fast motion instead of a black screen: Patch hurries about with a hammer, the nights go by, and the repaired thing comes together piece by piece
+- Aliens take an open short cut instead of a long way round, and nobody turns back halfway any more
+- Floor spikes strike half as often
+- The fire of the burners breaks on barricades and goes round them
+- Mags' slam throws the dead about
+- The boost and every weapon that is taken in hand have sounds of their own
+
+### Fixed
+- A salvage drone that could not get through its door no longer hangs before it for good, with the others behind it
+- The lake on Lantern hill is no longer black and green after the party has been set up
+
+### Removed
+- The hologram decoys that stood about on the maps

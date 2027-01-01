@@ -97,6 +97,32 @@
   vertical-align: -0.15em;
 }
 
+/* The photograph of a repair, and the nights that go by over it while the map is built anew: both over the scene,
+   under everything else. Only what the browser can move by itself while the game is busy */
+.mend-photo,
+.mend-nights {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.mend-nights {
+  background: radial-gradient(120% 90% at 50% 62%, rgba(6, 12, 24, 0.55), rgba(3, 6, 14, 0.95));
+  opacity: 0;
+  animation: mend-nights 2.1s ease-in-out infinite;
+  will-change: opacity;
+}
+@keyframes mend-nights {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.62;
+  }
+}
+
 .cine-title {
   font: 700 clamp(40px, 5.6vw, 92px) / 0.95 var(--font-display);
   letter-spacing: 0.01em;

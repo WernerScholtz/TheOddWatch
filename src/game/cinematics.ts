@@ -26,6 +26,8 @@ export interface Shot {
   fadeOut?: number;
   /** Overrides the scene's world speed */
   sim?: number;
+  /** Stands on a tripod instead of on somebody's shoulder */
+  tripod?: boolean;
 }
 
 export interface Cutscene {
@@ -82,6 +84,9 @@ export class Director {
   private serial = 0;
   /** Seconds of the shot that runs: nobody is cut off in the middle of a sentence */
   private dur = 0;
+  /** Seconds the operator has been breathing, and 0..1 how much one sees of it */
+  private breath = 0;
+  private held = 1;
 
   constructor(private readonly host: CineHost) {}
 
@@ -182,9 +187,12 @@ export class Director {
     shot.tick?.(k, t, dt);
     if (!this.scene) return;
     const c = shot.cam(k, t);
-    // A little operator breathing keeps the shot alive
-    const sway = shot.set === 'exterior' ? 0 : 0.035;
-    camera.position.set(c.pos.x + Math.sin(t * 0.9) * sway, c.pos.y + Math.sin(t * 1.3 + 1) * sway, c.pos.z + Math.cos(t * 0.7) * sway);
+    // A little operator breathing keeps the shot alive. It goes on from one shot to the next
+    this.breath += dt;
+    this.held = shot.tripod ? 0 : Math.min(1, this.held + dt * 0.7);
+    const b = this.breath;
+    const sway = shot.set === 'exterior' ? 0 : 0.035 * this.held;
+    camera.position.set(c.pos.x + Math.sin(b * 0.9) * sway, c.pos.y + Math.sin(b * 1.3 + 1) * sway, c.pos.z + Math.cos(b * 0.7) * sway);
     camera.lookAt(c.look);
     const fov = c.fov ?? 48;
     if (Math.abs(camera.fov - fov) > 0.01) {
@@ -411,55 +419,87 @@ export function tourArrival(host: CineHost, sector: SectorDef, shots: ArrivalSho
   };
 }
 
-/** The way to the work: the picture goes dark, and one hears how it is going */
-export function mendingNight(host: CineHost, job: MendDef, eye: { pos: THREE.Vector3; look: THREE.Vector3; fov: number }, knock: () => void, onEnd: () => void): Cutscene {
-  const still = (): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } => eye;
-  let next = 0;
-  // Three or four blows, a pause to look at it, and again
-  const work = (_k: number, _t: number, dt: number): void => {
-    next -= dt;
-    if (next > 0) return;
-    knock();
-    next = Math.random() < 0.24 ? 0.7 : 0.17 + Math.random() * 0.12;
-  };
-  const dark = { cam: still, enter: () => host.setFade(1), fadeIn: 1e6 };
+/** What the film of a repair needs of whoever does it, see `MendFilm` */
+export interface MendWork {
+  begin(tripod: { pos: THREE.Vector3; look: THREE.Vector3; fov: number }): void;
+  work(dt: number): void;
+  takePhoto(): void;
+  assemble(dt: number): void;
+  /** How long the new thing takes to come out from under the photograph */
+  seconds: number;
+}
+
+function mendEye(host: CineHost, sector: SectorDef, [c, r, h]: [number, number, number]): THREE.Vector3 {
+  const terrain = host.terrain();
+  const [x, z] = sectorGridToWorld(sector, c, r);
+  return V(x, (terrain.isWalkable(x, z) ? terrain.heightAt(x, z) : 0) + h, z);
+}
+
+/** Where the camera of `mendedScene` starts from: the repair is filmed from the same place */
+function mendTripod(host: CineHost, sector: SectorDef, { shot }: MendDef): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } {
+  return { pos: mendEye(host, sector, shot.from), look: mendEye(host, sector, shot.look), fov: shot.fov ?? 50 };
+}
+
+/** The work itself, with one picture every few minutes: Patch hurries about, and the nights go by */
+export function mendingScene(host: CineHost, sector: SectorDef, job: MendDef, eye: { pos: THREE.Vector3; look: THREE.Vector3; fov: number }, work: MendWork, onEnd: () => void): Cutscene {
+  const tripod = mendTripod(host, sector, job);
+  const NIGHTS = 3;
   return {
     id: 'mending',
-    simScale: 0.3,
+    simScale: 1,
     skippable: true,
     shots: [
-      { dur: 1.1, fadeOut: 1, cam: still },
-      { ...dark, dur: 3.4, tick: work, caption: { kind: 'crawl', lines: [job.later] } },
-      { ...dark, dur: 3.6, tick: work, caption: line('patch', job.dark) },
-      { ...dark, dur: 0.4 },
+      { dur: 0.4, fadeOut: 0.36, cam: () => eye },
+      {
+        dur: 6.4,
+        // The rest of the ship hurries as well
+        sim: 2.4,
+        tripod: true,
+        fadeIn: 0.4,
+        enter: () => work.begin(tripod),
+        tick: (k, _t, dt) => {
+          host.setPower(1 - 0.36 * (1 - Math.cos(k * NIGHTS * Math.PI * 2)));
+          work.work(dt);
+        },
+        cam: () => tripod,
+        caption: line('patch', job.dark),
+      },
+      {
+        dur: 0.1,
+        tripod: true,
+        enter: () => {
+          host.setPower(1);
+          work.takePhoto();
+        },
+        cam: () => tripod,
+      },
     ],
     onEnd,
   };
 }
 
-/** Patch pulls the sheet off: one slow look at what has been put right, while somebody says something */
-export function mendedScene(host: CineHost, sector: SectorDef, job: MendDef, said: RadioLine[], onEnd: () => void): Cutscene {
-  const terrain = host.terrain();
-  const at = ([c, r, h]: [number, number, number]): THREE.Vector3 => {
-    const [x, z] = sectorGridToWorld(sector, c, r);
-    return V(x, (terrain.isWalkable(x, z) ? terrain.heightAt(x, z) : 0) + h, z);
-  };
+/** One slow look at what has been put right, while somebody says something. `work`: it is still being put together */
+export function mendedScene(host: CineHost, sector: SectorDef, job: MendDef, said: RadioLine[], work: MendWork | null, onEnd: () => void): Cutscene {
+  const at = (spot: [number, number, number]): THREE.Vector3 => mendEye(host, sector, spot);
   const move = (shot: MendDef['shot'], parts: number) => {
     const [from, to, look] = [at(shot.from), at(shot.to), at(shot.look)];
     return (part: number) => (k: number) => ({ pos: mix(from, to, ease((part + k) / parts)), look, fov: shot.fov ?? 50 });
   };
   const cam = move(job.shot, said.length + (job.close ? 0 : 1));
   const close = job.close && move(job.close, 1);
+  const tripod = mendTripod(host, sector, job);
+  const last: Shot[] = work ? [{ dur: work.seconds, tripod: true, cam: () => tripod, tick: (_k, _t, dt) => work.assemble(dt), caption: { kind: 'crawl', lines: [job.later] } }] : [];
   return {
     id: 'mended',
     simScale: 1,
     skippable: true,
     shots: [
+      ...last,
       {
         dur: 4.6,
-        fadeIn: 1.6,
+        fadeIn: work ? 0 : 1.6,
         enter: () => {
-          host.setFade(1);
+          if (!work) host.setFade(1);
           host.sting('title');
         },
         cam: cam(0),

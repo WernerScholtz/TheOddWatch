@@ -51,6 +51,8 @@ export class Mirror {
       uniform sampler2D tPicture;
       void main() {
         vec3 c = texture( tPicture, vUv ).rgb;
+        // One dot that is no number would be mirrored into the next picture, and into every one after that
+        if ( any( isnan( c ) ) || any( isinf( c ) ) ) c = vec3( 0.0 );
         // One spark would shine out of every smaller copy
         gl_FragColor = vec4( c * min( 1.0, 14.0 / max( 0.001, max( c.r, max( c.g, c.b ) ) ) ), 1.0 );
       }`,

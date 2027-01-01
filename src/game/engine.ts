@@ -76,7 +76,7 @@ import { type Recording, RECORDINGS, REEL_NOTE } from './recordings';
 import { Reel } from './recordings/reel';
 import { FILMS } from '../graphics/films';
 import type { StageHum } from '../world/stage/stage';
-import { type MendDef, MENDS, MEND_MAP, applyMends, isMended, markMended, mendGains, mendedMaps, mendsLeft, setMended } from './mending';
+import { type MendDef, MENDS, MEND_MAP, applyMends, asMended, isMended, markMended, mendGains, mendedMaps, mendsLeft, setMended } from './mending';
 import type { NoteSpot } from '../world/noteSpots';
 import { ALL_UPGRADES, UpgradeState } from './upgrades';
 import {
@@ -169,7 +169,8 @@ import { PATCHES, type PatchDef, type PatchId, Sewing, sewnCount } from './patch
 import { Rehearsal, type Act, type Mood } from '../graphics/rehearsal';
 import { Relief } from '../graphics/relief';
 import { ShaderKeep } from '../graphics/shaderKeep';
-import { Director, mendedScene, recordingScene, mendingNight, guestEnding, nurseryEnding, shoreEnding, tourArrival, arrivalScene, crumbScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
+import { MendFilm } from './mendFilm';
+import { Director, mendedScene, recordingScene, mendingScene, type MendWork, guestEnding, nurseryEnding, shoreEnding, tourArrival, arrivalScene, crumbScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
 import { CupboardSet } from '../world/cupboardSet';
 import { ExteriorSet } from '../world/exteriorSet';
 import { bakeNightSky } from '../world/nightSky';
@@ -926,6 +927,7 @@ export class XenocryptEngine {
       excludeRoot: this.lab.group,
       muzzleLight: this.playerRig.muzzleLight,
     });
+    this.mendFilm = this.createMendFilm(canvas);
 
     this.laserBeamMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.18, 0.18, 1, 8, 1, true),
@@ -2059,8 +2061,8 @@ export class XenocryptEngine {
   /** What the map that stands was built as; another map, or the same one after a repair, has to be built anew */
   private builtAs = '';
 
-  private buildKey(map: SectorDef): string {
-    return `${map.mapId} ${isMended(map.mapId)} ${this.gains.levers}`;
+  private buildKey(map: SectorDef, levers = this.gains.levers): string {
+    return `${map.mapId} ${isMended(map.mapId)} ${levers}`;
   }
 
   /** The map that is chosen on the deck plan */
@@ -2074,6 +2076,13 @@ export class XenocryptEngine {
 
   /** Behind the deck plan the chosen map is built little by little, see `BuildAhead` */
   private buildAhead(): void {
+    const { mending } = this;
+    if (mending && this.director.id === 'mending') {
+      // While one watches Patch at work the map is built anew behind it. The hill is not: its acts share the ground one stands on
+      const map = this.activeSector;
+      if (!map.siege && this.mendFilm.running) asMended(mending.map, () => this.ahead.goOn(map, this.buildKey(map, mendGains().levers)));
+      return;
+    }
     if (this.mode === 'play' || this.mode === 'title') return this.ahead.drop();
     const map = this.expected;
     if (this.mode !== 'staging' || !map) return;
@@ -5152,30 +5161,65 @@ export class XenocryptEngine {
       this.sound.playError();
       return;
     }
-    const { def, at } = job;
+    const { def } = job;
     this.openJob = false;
     this.scrap -= def.cost;
     this.sound.playBuild();
     this.radio.hush();
     this.leftMouseDown = false;
     const eye = { pos: this.camera.position.clone(), look: this.camera.position.clone().addScaledVector(this.camera.getWorldDirection(new THREE.Vector3()), 12), fov: this.camera.fov };
-    const spot = new THREE.Vector3(at.x, at.y + 0.6, at.z);
-    this.director.play(
-      mendingNight(
-        this.cineHost,
-        def,
-        eye,
-        () => {
-          if (Math.random() < 0.3) this.sound.playRivetSet(spot);
-          else this.sound.playHit(Math.random() < 0.6 ? 'metal' : 'wood', spot);
-        },
-        () => this.unveil(def)
-      )
-    );
+    this.mending = def;
+    this.director.play(mendingScene(this.cineHost, this.activeSector, def, eye, this.mendWork, () => this.unveil(def)));
     this.emitHud();
   }
 
+  /** The film of a repair, and the map it is about, which is built anew meanwhile */
+  private readonly mendFilm: MendFilm;
+  private mending: MendDef | null = null;
+  private readonly mendWork: MendWork = {
+    begin: (tripod) => {
+      this.playerRig.root.visible = false;
+      if (this.caretaker.at) this.caretaker.body().root.visible = false;
+      this.mendFilm.begin(tripod);
+      this.lightPool.useMuzzle(this.mendFilm.lamp);
+    },
+    work: (dt) => this.mendFilm.work(dt),
+    takePhoto: () => this.mendFilm.takePhoto(),
+    assemble: (dt) => this.mendFilm.assemble(dt),
+    seconds: MendFilm.SECONDS,
+  };
+
+  private createMendFilm(canvas: HTMLCanvasElement): MendFilm {
+    const film = new MendFilm({
+      canvas,
+      parent: this.scene,
+      terrain: () => this.terrain,
+      ground: () => this.patchGround,
+      sparks: (at, much) => this.spawnBurst(at.x, at.y, at.z, much, '#ffdca6', 3.4),
+      knock: (at) => {
+        if (Math.random() < 0.3) this.sound.playRivetSet(at);
+        else this.sound.playHit(Math.random() < 0.6 ? 'metal' : 'wood', at);
+      },
+    });
+    // The welding shines through the lamp of the gun, which nobody fires meanwhile
+    this.scene.add(film.flash);
+    this.lightPool.captureLights(film.flash, { muzzleLight: film.lamp });
+    this.lightPool.useMuzzle(this.playerRig.muzzleLight);
+    return film;
+  }
+
+  /** The film is over, or was left: whoever is on shift is seen again */
+  private endMendFilm(): void {
+    this.mendFilm.end();
+    this.mending = null;
+    this.playerRig.root.visible = true;
+    this.lightPool.useMuzzle(this.playerRig.muzzleLight);
+  }
+
   private unveil(def: MendDef): void {
+    this.mending = null;
+    this.playerRig.root.visible = true;
+    if (!this.mendFilm.covered) this.endMendFilm();
     markMended(def.map);
     this.wavePrepRemaining = this.wavePrepRemaining > 0 ? Math.max(20, this.wavePrepRemaining) : 0;
     this.saveGame();
@@ -5199,7 +5243,9 @@ export class XenocryptEngine {
         this.activeSector,
         def,
         def.said.filter((l) => !l.if || aboard.has(l.if)).map((l) => l.line),
+        this.mendFilm.covered ? this.mendWork : null,
         () => {
+          this.endMendFilm();
           this.endCinematic();
           this.holdWeapon();
           this.showBanner(def.gain, '#ffd166');
@@ -7207,6 +7253,7 @@ export class XenocryptEngine {
       this.updateGameplayCamera(dt);
       this.updateInteractTarget();
     }
+    if (this.mendFilm.running && !this.director.active) this.endMendFilm();
     this.updateOpenNote();
     this.updateOpenJob();
     if (this.mode === 'play') this.crewNotes.update(dt, this.elapsed, this.camera.position, !this.openNote && this.interactTarget?.kind === 'note' ? this.interactTarget.spot.id : null);
@@ -7377,6 +7424,7 @@ export class XenocryptEngine {
     setBeastEye(this.camera.position);
     if (this.composer) this.drawScene(this.composer);
     else this.renderer.render(this.scene, this.camera);
+    this.mendFilm.afterDrawing();
     this.pace.drawn();
     this.shaderKeep.hold();
   }
