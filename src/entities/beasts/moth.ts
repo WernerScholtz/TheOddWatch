@@ -212,7 +212,7 @@ export function makeMoth(tex: TextureLibrary): Kind {
     blow: { draw: 0.36, hit: 0.1, hold: 0.13, back: 0.6, deep: 0.5, lead: 0.04, every: [0.7, 1.3] },
     breath: 20,
     farFrom: Infinity,
-    trunk: [chest, neck, ...wings.flat()],
+    trunk: [chest, neck, lance, ...wings.flat()],
     ankle: 1.5,
     spheres: [
       { center: V(0, 1.02, -0.2), radius: 0.22 },
@@ -299,7 +299,8 @@ export function makeMoth(tex: TextureLibrary): Kind {
       flap(b, wings, dt, run, out, back);
     },
     faint: (b, dt, left) => {
-      b.slump([chest, neck], [[head, neck], ...arms.map((a): [number, number] => [a.upper, chest])], 0.2, dt);
+      b.slump([chest, neck], [[head, neck], ...arms.map((a): [number, number] => [a.upper, chest])], 0.2, dt, frame.at[head]);
+      b.droop([lance], V(0, -0.45, 0.295), 0.03, dt * 1.6, 1.4);
       const sm = b.rig.stiltmoth!;
       sm.flare += (0.14 + 0.1 * left - sm.flare) * (1 - Math.exp(-dt * 3.2));
       applyStiltmothWingMorph(sm, sm.flare);

@@ -247,6 +247,7 @@ export function makeMatriarch(): Kind {
     // It begins deep in the skull
     return [root.clone().lerp(V(0, 4.08, 0.3), 0.62), root.clone(), root.clone().addScaledVector(out, long * 0.34).add(V(0, 0, -0.16)), root.clone().addScaledVector(out, long * 0.7).add(V(0, 0, -0.2)), root.clone().addScaledVector(out, long).add(V(0, 0, -0.08))];
   };
+  const crownTips = rays.map((r, i) => ray(i)[4].sub(frame.at[r]));
   const fan = rays.map((bone, i) => {
     const path = ray(i);
     sweep(skin, {
@@ -565,7 +566,7 @@ export function makeMatriarch(): Kind {
     blow: { draw: 0.75, hit: 0.13, hold: 0.2, back: 1, deep: 0.5, lead: 0.15, every: [0.9, 1.6] },
     breath: 16,
     farFrom: 34,
-    trunk: [waist, chest, neck, ...sac, ...clutch, ...blades],
+    trunk: [waist, chest, neck, ...sac, ...clutch, ...blades, ...rays],
     spheres: [
       { center: V(0, 2.1, -0.05), radius: 0.48 },
       { center: V(0, 3.1, 0.05), radius: 0.46 },
@@ -667,13 +668,15 @@ export function makeMatriarch(): Kind {
       b.waveRate = 2.6 + 2 * rage;
     },
     faint: (b, dt, left) => {
-      b.slump([waist, chest, neck], [[head, neck], ...arms.map((a): [number, number] => [a.upper, chest])], 0.42, dt);
+      b.slump([waist, chest, neck], [[head, neck], ...arms.map((a): [number, number] => [a.upper, chest])], 0.38, dt, frame.at[head]);
       // Her blades fall flat, and none of them goes into the deck
       blades.forEach((n, i) => {
         const { wrist, tip } = SCYTHES[i >> 1];
         const s = SIDES[i % 2];
         b.droop([n], V((tip[0] - wrist[0]) * s, tip[1] - wrist[1], tip[2] - wrist[2]), i < 2 ? 0.12 : 0.08, dt * 1.6, 1.3);
       });
+      // The crown falls shut on the deck, ray by ray
+      rays.forEach((r, i) => b.droop([r], crownTips[i], 0.05 + 0.03 * (i % 3), dt * (0.7 + 0.1 * (i % 4)), 1.25));
       // Nothing holds the sac up any more: its end comes down on the deck, it runs out to the sides, and the eggs slide together
       const gone = smoothstep(1, 0.15, left);
       b.slump(sac, [], 0.5, dt);
