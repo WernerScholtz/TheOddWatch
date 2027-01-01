@@ -215,8 +215,8 @@ export function photographArsenal(tex: TextureLibrary): void {
 // ------------------------------------------------------------------------------------------------ the watch
 
 /** Standing figures, all to the same scale: this many metres of a room fill the height of the picture */
-const ROOM_HEIGHT = 2.95;
-const BODY: [number, number] = [620, 860];
+const ROOM_HEIGHT = 3.15;
+const BODY: [number, number] = [920, 860];
 const FACE = 176;
 
 /** How each of them likes to be photographed: turn of the body, seconds of standing about, gun, how far it is drawn */
@@ -281,7 +281,7 @@ export function photographCrew(): void {
       if (o instanceof THREE.Light) o.visible = false;
     });
     renderer.toneMappingExposure = s.light;
-    shoot(`body:${who}`, BODY[0], BODY[1], ROOM_HEIGHT / 2 - 0.1, ROOM_HEIGHT, -s.turn);
+    shoot(`body:${who}`, BODY[0], BODY[1], ROOM_HEIGHT / 2 - 0.16, ROOM_HEIGHT, -s.turn);
     shoot(`face:${who}`, FACE, FACE, s.face.up, s.face.width, -s.face.turn);
     scene.remove(rig.root);
     listeners.forEach((fn) => fn());

@@ -1773,10 +1773,13 @@
   height: 100%;
 }
 .cw-line {
+  position: relative;
   display: grid;
-  grid-template-columns: 1fr 1.25fr 0.95fr 1fr;
+  grid-template-columns: 508fr 764fr 422fr 465fr;
   align-items: end;
   min-height: 0;
+  container-type: size;
+  --cw-fig-h: min(calc(100cqh - 74px), calc(100cqw * 0.398));
   background: radial-gradient(60% 9% at 50% 88%, rgba(255, 196, 120, 0.13), transparent);
 }
 .cw-body {
@@ -1789,14 +1792,27 @@
   min-width: 0;
   text-align: center;
 }
+/* Shift each figure and its label together so labels stay under the boots while silhouettes never overlap */
+.cw-body[data-crew='patch'] {
+  --cw-dx: calc(var(--cw-fig-h) * 0.038);
+}
+.cw-body[data-crew='mags'] {
+  --cw-dx: calc(var(--cw-fig-h) * 0.105);
+}
+.cw-body[data-crew='oona'] {
+  --cw-dx: 0px;
+}
+.cw-body[data-crew='hunter'] {
+  --cw-dx: calc(var(--cw-fig-h) * 0.013);
+}
 .cw-body img {
-  /* All to one scale: the height of the picture decides, and neighbours may overlap */
+  /* All to one scale, sized so every character fits inside the row at any aspect ratio */
   position: absolute;
   bottom: 74px;
-  left: 50%;
+  left: calc(50% + var(--cw-dx, 0px));
   width: auto;
   max-width: none;
-  height: calc(100% - 74px);
+  height: var(--cw-fig-h);
   transform: translateX(-50%);
   filter: brightness(0.5) saturate(0.7);
   transition: filter 0.2s ease-out;
@@ -1814,11 +1830,13 @@
 }
 .cw-body b {
   position: relative;
+  left: var(--cw-dx, 0px);
   margin-top: 2px;
   font: 700 27px/1.1 var(--font-display);
 }
 .cw-body small {
   position: relative;
+  left: var(--cw-dx, 0px);
   min-height: 44px;
   padding: 0 8px;
   text-wrap: balance;
@@ -1924,6 +1942,13 @@
 }
 .cw-go .big {
   flex: 1;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.15;
+}
+.cw-go .big:disabled {
+  padding: 10px 14px;
+  font-size: 18px;
 }
 .dp-joins {
   display: flex;

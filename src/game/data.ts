@@ -668,7 +668,7 @@ export const PERSONAL_WEAPONS: WeaponSpec[] = [
     knockback: 1.6,
     pierce: 1,
     personal: true,
-    description: 'Red-hot hull rivets that shove. Enough of them in one alien fasten it to the spot.',
+    description: 'Fires red-hot hull rivets that push aliens back and eventually pin them in place.',
   },
   {
     id: 'welder',
@@ -689,7 +689,7 @@ export const PERSONAL_WEAPONS: WeaponSpec[] = [
     isContinuous: true,
     pierce: 2,
     personal: true,
-    description: 'An arc that jumps to the nearest alien in front of it. Held on a barricade it mends, held on a sentry it tunes.',
+    description: 'Fires a short electric arc that snaps to nearby aliens. Aim it at a barricade to repair it, or a sentry to tune it up.',
   },
   {
     id: 'thornbow',
@@ -710,7 +710,7 @@ export const PERSONAL_WEAPONS: WeaponSpec[] = [
     pierce: 1,
     drawn: true,
     personal: true,
-    description: 'Hold to draw, let go to shoot. A full draw goes through everything in line and pins the small ones where they stand.',
+    description: 'Hold to draw and release to fire. A full draw pierces straight through targets and pins smaller aliens in place.',
   },
 ];
 

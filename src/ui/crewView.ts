@@ -9,7 +9,22 @@ import { iconImg } from './playHud';
 import { renderPatchPortrait } from './portraits';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const joins = (id: CharacterId): string => `Joins once ${SECTOR_MAP[CHARACTER_MAP[id].joinsAfter!].name} is held`;
+const joins = (id: CharacterId): string => `Joins after ${SECTOR_MAP[CHARACTER_MAP[id].joinsAfter!].shortName}`;
+
+const LOCKED_INFO: Record<Exclude<CharacterId, 'patch'>, { status: string; story: string }> = {
+  mags: {
+    status: 'Still in cryo',
+    story: 'The dock boss left her forklift rigged to a personal alarm. Whatever breaches the cargo bay is about to wake someone in a very bad mood.',
+  },
+  oona: {
+    status: 'Still in cryo',
+    story: "Someone smudged a name off the shift board beside Engineering. Even now, Solaris keeps checking one pod like she's tempted to break protocol and wake her.",
+  },
+  hunter: {
+    status: 'Outside the hull',
+    story: "Solaris keeps picking up an extra heartbeat outside the hull. She's run the scan four times now, and it still doesn't match anyone on the manifest.",
+  },
+};
 
 function pictures(): void {
   if (!ICONS.has('body:hunter')) photographCrew();
@@ -60,7 +75,10 @@ export function crewMarkup(snap: HudSnapshot, pick: CharacterId, upgrades: Upgra
         <ul class="cw-plays">${c.plays.map((p) => `<li>${esc(p)}</li>`).join('')}<li>${esc(c.knack)}</li></ul>
         <ul class="cw-bars">${bar('Health', s.health / 340, String(s.health))}${bar('Speed', s.speed / 17, `${s.speed.toFixed(1)} m/s`)}</ul>
         <ul class="cw-kit">${kit.map(([pic, name, does]) => `<li>${pic}<div><b>${esc(name)}</b><span>${esc(does)}</span></div></li>`).join('')}</ul>`
-            : `<h2>Somebody else</h2><p class="cw-job">Not awake yet</p><p class="cw-story">${pick === 'hunter' ? 'Solaris counts one heartbeat too many on the outside of the hull. She has counted four times.' : 'The shift board has a name on it that somebody has wiped off. You can nearly read it.'}</p>`
+            : (() => {
+                const info = LOCKED_INFO[pick as Exclude<CharacterId, 'patch'>];
+                return `<h2>Somebody else</h2><p class="cw-job">${esc(info.status)}</p><p class="cw-story">${esc(info.story)}</p>`;
+              })()
         }
         <div class="cw-go">${
           !here
