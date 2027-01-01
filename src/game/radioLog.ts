@@ -14,7 +14,7 @@ export interface Heard {
   lines: RadioMessage[];
 }
 
-const FILMS: Record<string, SectorId> = { film_intro: 'airlock', film_finale: 'atrium', film_crumb: 'atrium', film_guest: 'guest', film_shore: 'shore', film_nursery: 'nursery' };
+const FILMS: Record<string, SectorId> = { film_intro: 'airlock', film_mags: 'airlock', film_oona: 'smelter', film_hunter: 'hydroponics', film_finale: 'atrium', film_crumb: 'atrium', film_guest: 'guest', film_shore: 'shore', film_nursery: 'nursery' };
 const PLACES = [...SECTORS, ...MISSIONS].map((s) => s.id);
 const place = PLACES.join('|');
 /** Everything whose name says which sector it is about */

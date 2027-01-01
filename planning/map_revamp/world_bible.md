@@ -99,7 +99,7 @@ For each: what the place was, what it looks like, the one picture people should 
 
 ### Smelter
 
-**Casting line** (`switchback`). A foundry on three terraces above slag. Black iron, firebrick, orange from below, moulds, ladles on rails, chains. *Picture:* a ladle the size of a house stopped mid-pour, the frozen pour still hanging from its lip. Scenes: Oona's bench with a zoo of scrap animals and one she never finished. A canteen on a balcony over the lava with a "do not dip" sign. A weld line on a wall that is neater than all the others. The shift board, with holidays pencilled in for year 340. The sign for the arrival hall, WELCOME HOM, hung up to cool over the last run in brass letters as high as a door: the last E is still in its box of sand, and goes up when ladle three is mended.
+**Casting line** (`switchback`). A foundry on three terraces above slag. Black iron, firebrick, orange from below, moulds, ladles on rails, chains. *Picture:* a ladle the size of a house that nobody turned off: it has been pouring into the pit for two hundred years, and a runner from the furnaces keeps it full. Scenes: Oona's bench with a zoo of scrap animals and one she never finished. A canteen on a balcony over the lava with a "do not dip" sign. A weld line on a wall that is neater than all the others. The shift board, with holidays pencilled in for year 340. The sign for the arrival hall, WELCOME HOM, hung up to cool over the last run in brass letters as high as a door: the last E is still in its box of sand, and goes up when ladle three is mended.
 
 **Magma Smelter** (`smelter`). Engineering, the turbines and the control room.
 
@@ -171,7 +171,7 @@ In the game now, year 212, Patch can finish the list (`src/game/mending.ts`). Ea
 | --- | --- | --- |
 | dock | Mags's parlour | The parlour the crane has held in the air since year 12 stands on the freight island with its lamp on |
 | nautilus | The night lights | A small warm light in every pod, and Pim's rocket turns over the bed |
-| switchback | Ladle three | The ladle is upright and full, and the bell for the arrival hangs in its frame |
+| switchback | Ladle three | The ladle is upright, the runner is dry, and the bell for the arrival hangs in its frame |
 | clover | The rain | It rains every couple of minutes, with a rainbow. Everything has flowered |
 | corner | The picture house | All the bulbs, a queue of lanterns, and the film about a horse, to the end |
 | hourglass | The great clock | It goes. It shows the time where the player is, eleven minutes slow |

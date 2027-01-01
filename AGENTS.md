@@ -34,7 +34,7 @@ Sorted from all 132 sessions up to January 2027: what was handed over as done an
 9. **A question gets an answer**: the cause and what you would do, and no change unless the message asks for one too. "Or is it just me?" was a real fault all six times it was asked.
 10. **Taste belongs to the owner.** For a new look, a name or a feel, show two to four variants, or put in a slider or a switch; if the owner is away, pick one and say so. Everything else decide yourself, and list what you decided: some of it will be overruled.
 11. **Hand over finished work**: committed without being asked, also when the files hold somebody else's edits. Several agents share this checkout, so stage only your own lines (your hunks of `git diff <file>` as a patch, then `git apply --cached`). Merges go into `develop`. Say how you saw it work and what you could not check, such as sound.
-12. **Usage runs out here, not time**: one subagent at a time and never more than two, unless told otherwise, and every step left so that somebody else can pick it up.
+12. **Usage runs out here, not time**: one subagent at a time and never more than two, unless told otherwise, and every step left so that somebody else can pick it up. `claude -p "/usage" < /dev/null` says how much of the five hours and of the week is gone: look between two pieces of work, and stop at a clean commit before it runs out, because picking up a full conversation again costs more than it saved.
 
 ## Rules everywhere
 - **No em dashes** (the U+2014 character, or its HTML entity and escape forms) anywhere: game text, UI, tab title, code comments, docs and commit messages. Use a colon, comma, full stop or parentheses instead.
@@ -60,7 +60,7 @@ Tables keyed `Partial<Record<MapId, ...>>` compile with a map missing, so a gree
 |---|---|
 | A spoken text (`src/game/story.ts`, `mapLines.ts`, `filmTalk.ts`, `characters/lines.ts`, `missions/talk.ts`, `siege/talk.ts`) | `uv run tools/voices/voices.py make`, then commit `public/voices`, `src/audio/voiceIndex.json`, `tools/voices/script.json`, `tools/voices/direction.json` |
 | A layout or wave (`src/game/maps/`, `sectorPlans.ts`, `sectors.ts`) | Route check, `tools/play/autoplay.js`, `tools/play/interface_check.js` |
-| Furniture (`src/world/dressing/`, `src/world/props/`) | Route check, `tools/play/camera_check.js` |
+| Furniture (`src/world/dressing/`, `src/world/props/`) | Route check, `tools/play/camera_check.js`, `tools/play/backs.js` |
 | A mission's layout, doors or furniture | `tools/play/mission_routes.js`, `tools/play/mission_play.js` |
 | Lantern hill (`src/game/maps/hill.ts`, `dressing/hill.ts`) | Route check for `hill`, `tools/play/bridge_check.js` |
 | A key or a player action | `src/game/settings.ts`, `DOES` in `src/game/pad/control.ts`, `PAD_LIST` in `src/ui/settingsMarkup.ts`, `src/game/guide.ts` if basic, `tools/play/pad_check.js` |

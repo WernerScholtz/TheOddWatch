@@ -1200,6 +1200,14 @@ export class SoundEngine {
     this.playTake('hit_balloon', sp, 0.42, { rate: 0.88 + Math.random() * 0.2 });
   }
 
+  /** A bell, `mouth` metres from its middle to its rim, struck by a shot or by its own clapper. A big one is heard all over the map */
+  public playBell(pos: AudioPos, mouth: number, force: number): void {
+    const [name, size, far] = mouth > 1.5 ? (['bell_great', 2.7, 150] as const) : mouth > 0.4 ? (['bell_ship', 0.76, 110] as const) : (['bell_small', 0.155, 60] as const);
+    const sp = this.getSpatial(pos, 0.42, far * 0.22, far);
+    if (sp.skip || !this.canPlay(name, 90)) return;
+    this.playTake(name, { ...sp, cutoff: Math.min(sp.cutoff, 1400 + 16000 * force) }, 0.16 + 0.5 * force, { rate: size / mouth, exact: true });
+  }
+
   /** Pigeons, sparrows, mice and what lives in the resin */
   public playSmall(kind: SmallSound, pos: AudioPos, level: number): void {
     const sp = this.getSpatial(pos, 0.14, 8, 40);

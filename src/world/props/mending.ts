@@ -67,7 +67,7 @@ export const workOrder = prop((m, name: string) => {
   m.box(0.52, 0.72, 0.024, M.wood(0x6a4c2a), { at: [0.72, 1.18, -0.225], bevel: 0.008 }).print(orderPrint(name), 0.45, 0.62, { at: [0.72, 1.53, -0.209], glow: 0.12 });
   m.box(0.16, 0.035, 0.03, steel, { at: [0.72, 1.85, -0.205], bevel: 0.006 });
   // A work lamp over it, always on
-  m.tube([[0.72, 1.96, -0.26], [0.72, 2.08, -0.2], [0.72, 2.09, 0.02]], 0.012, steel).lathe([[0.03, 0], [0.09, -0.09], [0.086, -0.09], [0.026, -0.006]], M.paint(0x2c4038), { at: [0.72, 2.1, 0.03], sides: 18 });
+  m.tube([[0.72, 1.96, -0.26], [0.72, 2.08, -0.2], [0.72, 2.09, 0.02]], 0.012, steel).lathe([[0.026, -0.006], [0.086, -0.09], [0.09, -0.09], [0.03, 0]], M.paint(0x2c4038), { at: [0.72, 2.1, 0.03], sides: 18 });
   m.ball(0.034, M.glow(0xffc878, 3), { at: [0.72, 2.03, 0.03], sides: 10 }).light([0.72, 1.98, 0.12], 0xffc070, 1.8, 4.5);
   m.solid(1.7, 0.95, 0.75).solid(0.5, 2, 0.2, [0.72, 0, -0.26]);
 });
@@ -95,17 +95,23 @@ export const arrivalBell = prop((m, r: number = 1.5) => {
   const k = r / 1.5;
   const at: V3 = [0, -2.9 * k, 0];
   m.lathe(
-    ([[1.5, 0], [1.5, 0.08], [1.36, 0.26], [1.12, 0.62], [0.96, 1.05], [0.88, 1.5], [0.8, 1.86], [0.62, 2.1], [0.3, 2.22], [0, 2.24]] as Array<[number, number]>).map(([x, y]): [number, number] => [x * k, y * k]),
+    ([[1.42, 0], [1.5, 0], [1.5, 0.08], [1.36, 0.26], [1.12, 0.62], [0.96, 1.05], [0.88, 1.5], [0.8, 1.86], [0.62, 2.1], [0.3, 2.22], [0, 2.24]] as Array<[number, number]>).map(([x, y]): [number, number] => [x * k, y * k]),
     bronze,
     { at, sides: 56 }
   );
-  m.lathe(([[1.42, 0.02], [1.24, 0.3], [1, 0.7], [0.84, 1.3], [0.7, 1.8], [0, 2.05]] as Array<[number, number]>).map(([x, y]): [number, number] => [x * k, y * k]), M.cast(0x5a4220), { at, sides: 40 });
+  m.lathe(([[0, 2.05], [0.7, 1.8], [0.84, 1.3], [1, 0.7], [1.24, 0.3], [1.42, 0]] as Array<[number, number]>).map(([x, y]): [number, number] => [x * k, y * k]), M.cast(0x5a4220), { at, sides: 40 });
   for (const [y, w] of [[0.44, 1.27], [0.52, 1.215], [1.62, 0.875], [1.7, 0.86]] as const) m.lathe([[w * k, 0], [(w + 0.03) * k, 0.02], [w * k, 0.04]], bronze, { at: [0, at[1] + y * k, 0], sides: 56 });
-  // Crown, shackle, clapper
+  // Crown and shackle
   m.tube([[-0.24 * k, at[1] + 2.18 * k, 0], [-0.2 * k, at[1] + 2.62 * k, 0], [0.2 * k, at[1] + 2.62 * k, 0], [0.24 * k, at[1] + 2.18 * k, 0]], 0.07 * k, bronze, { corner: 0.1 }).tube([[0, 0, 0], [0, at[1] + 2.6 * k, 0]], 0.05 * k, iron);
-  m.tube([[0, at[1] + 2 * k, 0], [0.05, at[1] + 0.2 * k, 0.05]], 0.05 * k, iron).ball(0.2 * k, iron, { at: [0.05, at[1] + 0.08 * k, 0.05], sides: 16 });
   const words = print('bell-words', 720, 90, (g: G, w, h) => text(g, 'For the day we get there', w / 2, h / 2, 66, '#3a2408', { font: FONT.serif, align: 'center', maxW: w - 20 }));
   for (const yaw of [0, 180]) m.print(words, 1.7 * k, 0.21 * k, { at: [Math.sin((yaw * Math.PI) / 180) * 0.945 * k, at[1] + 1.22 * k, Math.cos((yaw * Math.PI) / 180) * 0.945 * k], rot: [-6, yaw, 0], bend: 1.06 });
+});
+
+/** What strikes it, from the same pin */
+export const arrivalClapper = prop((m, r: number = 1.5) => {
+  const iron = M.cast(0x2a2c2c);
+  const k = r / 1.5;
+  m.tube([[0, -0.9 * k, 0], [0, -2.7 * k, 0]], 0.05 * k, iron).ball(0.2 * k, iron, { at: [0, -2.72 * k, 0], sides: 20 }).cyl(0.07 * k, 0.16 * k, iron, { at: [0, -3.02 * k, 0], sides: 14 });
 });
 
 const flame = (m: Model, x: number, y: number, z: number): void => void m.lathe([[0, 0], [0.011, 0.012], [0.007, 0.035], [0, 0.055]], M.glow(0xffb84c, 4, 'flame'), { at: [x, y, z], sides: 8 });

@@ -55,7 +55,8 @@ export interface Haul {
 
 export function haul(want: (f: Find) => boolean): Haul {
   const those = <T extends string>(all: Partial<Record<T, Find>>): T[] => (Object.entries(all) as Array<[T, Find]>).filter(([, f]) => want(f)).map(([id]) => id);
-  return { guns: those(GUNS), traps: those(TRAPS) };
+  // The pistol is Patch's own: whoever else is on shift has no use for it, and he has it from the start
+  return { guns: those(GUNS).filter((id) => id !== 'pistol'), traps: those(TRAPS) };
 }
 
 /** Everything that lies in a sector */
@@ -81,7 +82,7 @@ const whenRank = (when: Find['when']): number => (typeof when === 'number' ? whe
 /** Where the next locked ship weapon lies, preferring a sector open now, without naming the weapon */
 export function nextWeaponHint(unlocked: Set<WeaponId>, openSectors: Set<SectorId>): string | null {
   const candidates = (Object.entries(GUNS) as Array<[WeaponId, Find]>)
-    .filter(([id]) => !unlocked.has(id))
+    .filter(([id]) => id !== 'pistol' && !unlocked.has(id))
     .sort(([, a], [, b]) => {
       const aOpen = openSectors.has(a.sector) ? 0 : 1;
       const bOpen = openSectors.has(b.sector) ? 0 : 1;
@@ -91,8 +92,14 @@ export function nextWeaponHint(unlocked: Set<WeaponId>, openSectors: Set<SectorI
       return whenRank(a.when) - whenRank(b.when);
     });
   if (candidates.length === 0) return null;
-  const [, find] = candidates[0];
-  return `Next in ${SECTOR_MAP[find.sector].shortName}: ${findWhen(find.when)}.`;
+  const [, { sector, when }] = candidates[0];
+  const name = SECTOR_MAP[sector].shortName;
+  const place = sector === 'hydroponics' ? name : `the ${name}`;
+  if (!openSectors.has(sector)) return `The next one is in ${place}, which is still sealed.`;
+  if (when === 0) return `The next one is waiting in ${place}.`;
+  if (when === 'matriarch') return `The next one is in ${place}, and yours as soon as the first Matriarch arrives.`;
+  const todo = findWhen(when);
+  return `The next one is in ${place}. ${todo[0].toUpperCase()}${todo.slice(1)} there to get it.`;
 }
 
 /** What was found on a map since the last deployment, and after how many waves */

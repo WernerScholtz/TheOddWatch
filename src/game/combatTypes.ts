@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Bell } from '../world/bells';
 import type { SurfaceTouch } from '../world/drawnSurfaces';
 import type { AlienAnimState, AlienSpeciesId, AlienStrain, MountKind, TowerType, WeaponId } from '../types';
 import type { AlienVisualRig } from '../entities/aliens';
@@ -335,6 +336,8 @@ export interface SurfaceHit {
   touch?: SurfaceTouch;
   /** Which boat on the lake it struck */
   boat?: number;
+  /** The bell it rings */
+  bell?: Bell;
 }
 
 export type ImpactKind =

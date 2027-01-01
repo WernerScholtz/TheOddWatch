@@ -83,7 +83,7 @@ export const MENDS: MendDef[] = [
     name: 'Ladle three',
     cost: 4200,
     order:
-      'The shift bell rang right in the middle of a pour, so everyone clocked off and went home. It was going to be a bell, too. Oona made the mold herself and refused to tell anyone what it was for.\n\nI need the furnace for one night, and something to protect my ears.',
+      'The shift bell rang right in the middle of a pour, so everyone clocked off and went home. It has been pouring ever since. It was going to be a bell, too. Oona made the mold herself and refused to tell anyone what it was for.\n\nI need the furnace for one night, and something to protect my ears.',
     gain: 'Fresh-forged alloy for everyone: defenses have 33% more health.',
     brief: 'Defenses have +33% health',
     at: [47.8, 53.8, 167],
@@ -259,6 +259,16 @@ export function setMended(maps: readonly MapId[]): void {
   for (const m of maps) if (MEND_MAP[m]) done.add(m);
 }
 export const markMended = (map: MapId): void => void done.add(map);
+/** What `f` builds or asks is answered as if the repair had been done already */
+export function asMended<T>(map: MapId, f: () => T): T {
+  const had = done.has(map);
+  done.add(map);
+  try {
+    return f();
+  } finally {
+    if (!had) done.delete(map);
+  }
+}
 /** The last one has to wait for all the others */
 export const mendsLeft = (): number => MENDS.filter((m) => !m.last && !done.has(m.map)).length;
 

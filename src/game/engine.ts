@@ -76,7 +76,7 @@ import { type Recording, RECORDINGS, REEL_NOTE } from './recordings';
 import { Reel } from './recordings/reel';
 import { FILMS } from '../graphics/films';
 import type { StageHum } from '../world/stage/stage';
-import { type MendDef, MENDS, MEND_MAP, applyMends, isMended, markMended, mendGains, mendedMaps, mendsLeft, setMended } from './mending';
+import { type MendDef, MENDS, MEND_MAP, applyMends, asMended, isMended, markMended, mendGains, mendedMaps, mendsLeft, setMended } from './mending';
 import type { NoteSpot } from '../world/noteSpots';
 import { ALL_UPGRADES, UpgradeState } from './upgrades';
 import {
@@ -169,11 +169,13 @@ import { PATCHES, type PatchDef, type PatchId, Sewing, sewnCount } from './patch
 import { Rehearsal, type Act, type Mood } from '../graphics/rehearsal';
 import { Relief } from '../graphics/relief';
 import { ShaderKeep } from '../graphics/shaderKeep';
-import { Director, mendedScene, recordingScene, mendingNight, guestEnding, nurseryEnding, shoreEnding, tourArrival, arrivalScene, crumbScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
+import { MendFilm } from './mendFilm';
+import { joiningScene, type Newcomer } from './joining';
+import { Director, mendedScene, recordingScene, mendingScene, type MendWork, guestEnding, nurseryEnding, shoreEnding, tourArrival, arrivalScene, crumbScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
 import { CupboardSet } from '../world/cupboardSet';
 import { ExteriorSet } from '../world/exteriorSet';
 import { bakeNightSky } from '../world/nightSky';
-import { DIFFICULTY_MAP } from './difficulty';
+import { DIFFICULTY_MAP, FIRST_SCRAP, PAY } from './difficulty';
 import { STRAINS, strainForSpawn, styleStrain } from './strains';
 import { LaunchTraps } from './launchTraps';
 import { CorePortals } from '../world/corePortals';
@@ -618,6 +620,10 @@ export class XenocryptEngine {
   private slowMo = 0;
   /** Seconds left before a held sector hands over to the deck plan */
   private sectorHeldTimer = 0;
+  /** Has joined with this victory, and is introduced before the report comes up */
+  private newcomer: Newcomer | null = null;
+  /** Puts everybody back where they were before the film of a newcomer */
+  private strike: (() => void) | null = null;
   /** True after the active map's final wave is cleared, until a new map load begins */
   private mapCompleted = false;
   private endlessBest = new Map<MapId, number>();
@@ -692,7 +698,7 @@ export class XenocryptEngine {
   private coreHp = 250;
   private coreMaxHp = 250;
   private coreShield = 0;
-  private scrap = 1800; // Showcase bank covering floor, wall & ceiling defenses + upgrades
+  private scrap = FIRST_SCRAP;
   private kills = 0;
   private score = 0;
   private combo = 0;
@@ -926,6 +932,7 @@ export class XenocryptEngine {
       excludeRoot: this.lab.group,
       muzzleLight: this.playerRig.muzzleLight,
     });
+    this.mendFilm = this.createMendFilm(canvas);
 
     this.laserBeamMesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.18, 0.18, 1, 8, 1, true),
@@ -1130,6 +1137,8 @@ export class XenocryptEngine {
       deployToSector: (id: SectorId) => this.deployToSector(id),
       /** Straight to one map, retired or not; it also becomes the chosen map of its sector */
       deployToMap: (id: MapId) => this.deployToMap(id),
+      /** The film in which 'mags', 'oona' or 'hunter' joins, on the map that stands */
+      introduce: (who: Newcomer) => this.playJoining(who),
       /** Clears saved defenses and resets state for a map so it can be played from the start */
       resetMap: (id?: MapId) => this.resetMap(id ?? this.activeSector.mapId),
       /** Resets the currently played map back to wave 1 on a clean deck */
@@ -1913,6 +1922,7 @@ export class XenocryptEngine {
     const unlockGear = opts?.unlockGear ?? true;
     let nextSector = MAP_MAP[mapId] ?? MAP_MAP.airlock;
     this.sectorHeldTimer = 0;
+    this.newcomer = null;
     this.mapCompleted = false;
     this.cineSealed = false;
     this.pendingRun = null;
@@ -2059,8 +2069,8 @@ export class XenocryptEngine {
   /** What the map that stands was built as; another map, or the same one after a repair, has to be built anew */
   private builtAs = '';
 
-  private buildKey(map: SectorDef): string {
-    return `${map.mapId} ${isMended(map.mapId)} ${this.gains.levers}`;
+  private buildKey(map: SectorDef, levers = this.gains.levers): string {
+    return `${map.mapId} ${isMended(map.mapId)} ${levers}`;
   }
 
   /** The map that is chosen on the deck plan */
@@ -2074,6 +2084,13 @@ export class XenocryptEngine {
 
   /** Behind the deck plan the chosen map is built little by little, see `BuildAhead` */
   private buildAhead(): void {
+    const { mending } = this;
+    if (mending && this.director.id === 'mending') {
+      // While one watches Patch at work the map is built anew behind it. The hill is not: its acts share the ground one stands on
+      const map = this.activeSector;
+      if (!map.siege && this.mendFilm.running) asMended(mending.map, () => this.ahead.goOn(map, this.buildKey(map, mendGains().levers)));
+      return;
+    }
     if (this.mode === 'play' || this.mode === 'title') return this.ahead.drop();
     const map = this.expected;
     if (this.mode !== 'staging' || !map) return;
@@ -2554,7 +2571,7 @@ export class XenocryptEngine {
       this.sectorKills = 0;
       this.sectorSewn = [];
       if (!this.clearedSectors.has(sectorId) && def.startingScrapBonus > 0 && this.sectorBestWaves(sectorId) === 0) {
-        this.scrap += def.startingScrapBonus;
+        this.scrap += Math.round(def.startingScrapBonus * this.payRate);
       }
       this.waveActive = false;
       this.wavePrepRemaining = XenocryptEngine.INITIAL_WAVE_PREP_SECONDS;
@@ -3387,6 +3404,16 @@ export class XenocryptEngine {
 
   /** Shots into the balloons of the parade: a thud, a squeak, and the whole thing nods on its rope. The shot flies on */
   private balloonHits = 0;
+  /** When the cutter last struck a bell: it touches it all the time */
+  private laserBell = 0;
+  /** What was struck since the last picture is heard now */
+  private ringBells(): void {
+    for (const bell of this.sectorDungeon?.bells ?? []) {
+      const loud = bell.rung();
+      if (loud > 0) this.sound.playBell(bell.middle(this.tmpBell), bell.body.mouth, loud);
+    }
+  }
+  private readonly tmpBell = new THREE.Vector3();
   private pokeBalloons(from: THREE.Vector3, dir: THREE.Vector3, far: number, power: number): void {
     for (const b of (this.dungeon as SectorDungeonVisuals).balloons ?? []) {
       const t = b.hit(from, dir, far);
@@ -4370,7 +4397,7 @@ export class XenocryptEngine {
     this.upgrades.reset();
     setMended([]);
     this.refreshMods();
-    this.scrap = 1800;
+    this.scrap = FIRST_SCRAP;
     this.kills = 0;
     this.score = 0;
     this.combo = 0;
@@ -5152,30 +5179,65 @@ export class XenocryptEngine {
       this.sound.playError();
       return;
     }
-    const { def, at } = job;
+    const { def } = job;
     this.openJob = false;
     this.scrap -= def.cost;
     this.sound.playBuild();
     this.radio.hush();
     this.leftMouseDown = false;
     const eye = { pos: this.camera.position.clone(), look: this.camera.position.clone().addScaledVector(this.camera.getWorldDirection(new THREE.Vector3()), 12), fov: this.camera.fov };
-    const spot = new THREE.Vector3(at.x, at.y + 0.6, at.z);
-    this.director.play(
-      mendingNight(
-        this.cineHost,
-        def,
-        eye,
-        () => {
-          if (Math.random() < 0.3) this.sound.playRivetSet(spot);
-          else this.sound.playHit(Math.random() < 0.6 ? 'metal' : 'wood', spot);
-        },
-        () => this.unveil(def)
-      )
-    );
+    this.mending = def;
+    this.director.play(mendingScene(this.cineHost, this.activeSector, def, eye, this.mendWork, () => this.unveil(def)));
     this.emitHud();
   }
 
+  /** The film of a repair, and the map it is about, which is built anew meanwhile */
+  private readonly mendFilm: MendFilm;
+  private mending: MendDef | null = null;
+  private readonly mendWork: MendWork = {
+    begin: (tripod) => {
+      this.playerRig.root.visible = false;
+      if (this.caretaker.at) this.caretaker.body().root.visible = false;
+      this.mendFilm.begin(tripod);
+      this.lightPool.useMuzzle(this.mendFilm.lamp);
+    },
+    work: (dt) => this.mendFilm.work(dt),
+    takePhoto: () => this.mendFilm.takePhoto(),
+    assemble: (dt) => this.mendFilm.assemble(dt),
+    seconds: MendFilm.SECONDS,
+  };
+
+  private createMendFilm(canvas: HTMLCanvasElement): MendFilm {
+    const film = new MendFilm({
+      canvas,
+      parent: this.scene,
+      terrain: () => this.terrain,
+      ground: () => this.patchGround,
+      sparks: (at, much) => this.spawnBurst(at.x, at.y, at.z, much, '#ffdca6', 3.4),
+      knock: (at) => {
+        if (Math.random() < 0.3) this.sound.playRivetSet(at);
+        else this.sound.playHit(Math.random() < 0.6 ? 'metal' : 'wood', at);
+      },
+    });
+    // The welding shines through the lamp of the gun, which nobody fires meanwhile
+    this.scene.add(film.flash);
+    this.lightPool.captureLights(film.flash, { muzzleLight: film.lamp });
+    this.lightPool.useMuzzle(this.playerRig.muzzleLight);
+    return film;
+  }
+
+  /** The film is over, or was left: whoever is on shift is seen again */
+  private endMendFilm(): void {
+    this.mendFilm.end();
+    this.mending = null;
+    this.playerRig.root.visible = true;
+    this.lightPool.useMuzzle(this.playerRig.muzzleLight);
+  }
+
   private unveil(def: MendDef): void {
+    this.mending = null;
+    this.playerRig.root.visible = true;
+    if (!this.mendFilm.covered) this.endMendFilm();
     markMended(def.map);
     this.wavePrepRemaining = this.wavePrepRemaining > 0 ? Math.max(20, this.wavePrepRemaining) : 0;
     this.saveGame();
@@ -5199,7 +5261,9 @@ export class XenocryptEngine {
         this.activeSector,
         def,
         def.said.filter((l) => !l.if || aboard.has(l.if)).map((l) => l.line),
+        this.mendFilm.covered ? this.mendWork : null,
         () => {
+          this.endMendFilm();
           this.endCinematic();
           this.holdWeapon();
           this.showBanner(def.gain, '#ffd166');
@@ -5771,6 +5835,8 @@ export class XenocryptEngine {
     this.recomputeModifiers();
     this.sound.playUpgrade();
     this.showBanner('Upgrade installed', '#4effc6');
+    // Solaris has something to say about jumping on the freight
+    if (id === 'cmd_jump') this.radio.say('gear_airlock_1', 'story');
     this.saveGame();
     this.emitHud();
     return true;
@@ -7124,7 +7190,8 @@ export class XenocryptEngine {
     this.slowMo = Math.max(0, this.slowMo - dt);
     if (this.sectorHeldTimer > 0 && this.mode === 'play') {
       this.sectorHeldTimer -= dt;
-      if (this.sectorHeldTimer <= 0) {
+      if (this.sectorHeldTimer <= 0 && this.newcomer) this.playJoining(this.newcomer);
+      else if (this.sectorHeldTimer <= 0) {
         this.openStagingMenu();
         const r = this.lastClearReport;
         if (r) this.sound.say({ speaker: r.debriefSpeaker, text: r.debriefText }, 0.7);
@@ -7207,6 +7274,9 @@ export class XenocryptEngine {
       this.updateGameplayCamera(dt);
       this.updateInteractTarget();
     }
+    if (this.mendFilm.running && !this.director.active) this.endMendFilm();
+    // Left in the middle, for the menu
+    if (this.strike && !this.director.active) this.strike();
     this.updateOpenNote();
     this.updateOpenJob();
     if (this.mode === 'play') this.crewNotes.update(dt, this.elapsed, this.camera.position, !this.openNote && this.interactTarget?.kind === 'note' ? this.interactTarget.spot.id : null);
@@ -7221,7 +7291,8 @@ export class XenocryptEngine {
     this.launchTraps.updateGrenades(sdt);
     this.updateVolatileBursts(sdt);
     if (this.mode === 'play') this.shift.update(this.director.active ? 0 : sdt);
-    this.caretaker.update(sdt, this.playerPos, this.waveActive);
+    // While somebody is introduced he stands where the film wants him
+    if (!this.strike) this.caretaker.update(sdt, this.playerPos, this.waveActive);
     if (this.mission && this.mode === 'play' && !this.gameOver && this.mission.update(sdt)) this.stageWon = true;
     if (this.activeSector.siege) this.layAhead(this.activeSector.siege);
     this.siegeSays = this.siege && this.mode === 'play' && !this.gameOver ? this.siege.update(sdt, this.spawnQueue.length, this.walkingAliens()) : 'free';
@@ -7377,6 +7448,7 @@ export class XenocryptEngine {
     setBeastEye(this.camera.position);
     if (this.composer) this.drawScene(this.composer);
     else this.renderer.render(this.scene, this.camera);
+    this.mendFilm.afterDrawing();
     this.pace.drawn();
     this.shaderKeep.hold();
   }
@@ -7490,6 +7562,7 @@ export class XenocryptEngine {
       this.sectorDungeon.setAlert(alert, spawning);
     }
     this.sectorDungeon?.update(this.elapsed, dt, shieldRatio, this.coreHp / Math.max(1, this.coreMaxHp), this.playerPos, this.camera.position);
+    this.ringBells();
     if (this.cinePower < 1) sectorLight.uSlPower.value *= this.cinePower;
   }
 
@@ -8238,6 +8311,11 @@ export class XenocryptEngine {
       };
     }
 
+    for (const bell of this.sectorDungeon?.bells ?? []) {
+      const touch = bell.hit(origin, dir, best ? (best as SurfaceHit).distance : maxDist);
+      if (touch) best = { point: touch.point, normal: touch.normal, distance: touch.distance, kind: 'wall', touch, bell };
+    }
+
     const afloat = this.siege?.boats.hit(origin, dir, best ? (best as SurfaceHit).distance : maxDist);
     if (afloat) {
       const { touch, boat } = afloat;
@@ -8372,6 +8450,10 @@ export class XenocryptEngine {
     this.pokeBalloons(muzzle, dir, maxLen, 9 * dt);
     this.hitAcidPodsRay(muzzle, dir, maxLen);
     if (surfaceHit?.boat !== undefined) this.siege?.boats.push(surfaceHit.boat, surfaceHit.point, dir, 5 * dt, this.sectorDungeon?.lake);
+    if (surfaceHit?.bell && this.laserBell + 0.4 < this.elapsed) {
+      this.laserBell = this.elapsed;
+      surfaceHit.bell.strike(dir, 0.3);
+    }
 
     if (surfaceHit) {
       const touch = this.seen(surfaceHit, dir);
@@ -8683,7 +8765,7 @@ export class XenocryptEngine {
       this.stageWon = false;
       const sector = this.activeSector;
       const sectorWaves = sector.waves;
-      const bonus = Math.round((200 + this.activeSectorWave * 95 + sector.index * 80) * this.activeWaveBountyScale);
+      const bonus = Math.round((200 + this.activeSectorWave * 95 + sector.index * 80) * this.activeWaveBountyScale * this.payRate);
       this.scrap += bonus;
       this.sectorScrapEarned += bonus;
       this.coreHp = Math.min(this.coreMaxHp, this.coreHp + this.coreMaxHp * this.gains.core);
@@ -8747,8 +8829,9 @@ export class XenocryptEngine {
         this.savedTowers.delete(sector.mapId);
         const joined = this.clearedSectors.has(sector.id) ? undefined : CHARACTERS.find((c) => c.joinsAfter === sector.id)?.id;
         this.clearedSectors.add(sector.id);
-        this.scrap += sector.clearBonusScrap;
-        this.sectorScrapEarned += sector.clearBonusScrap;
+        const prize = Math.round(sector.clearBonusScrap * this.payRate);
+        this.scrap += prize;
+        this.sectorScrapEarned += prize;
 
         const corePct = Math.round((this.coreHp / Math.max(1, this.coreMaxHp)) * 100);
         const grade: 'S' | 'A' | 'B' | 'C' = corePct >= 90 ? 'S' : corePct >= 70 ? 'A' : corePct >= 45 ? 'B' : 'C';
@@ -8788,7 +8871,7 @@ export class XenocryptEngine {
           nextSectorName: nextDef?.name ?? null,
           wavesCleared: sectorWaves.length,
           totalWaves: sectorWaves.length,
-          bonusScrap: sector.clearBonusScrap,
+          bonusScrap: prize,
           totalScrapEarned: this.sectorScrapEarned,
           kills: this.sectorKills,
           coreHpPct: corePct,
@@ -8825,6 +8908,7 @@ export class XenocryptEngine {
         } else {
           // A breath with the smoke still hanging before the report comes up
           this.sectorHeldTimer = 3.6;
+          this.newcomer = joined && joined !== 'patch' ? joined : null;
           if (this.mission) this.playMissionEnd();
           else this.showBanner(`${sector.shortName} is ours`, '#ffb45a');
         }
@@ -8879,7 +8963,7 @@ export class XenocryptEngine {
 
   /** The atrium pays for a whole ship, and that only once; so does a stamp */
   public orderPay(id: OrderId, map: SectorDef): number {
-    return Math.round((Math.min(1700, map.clearBonusScrap) * ORDER_MAP[id].pay * (isStamped(id, map.mapId) ? 0.5 : 1)) / 10) * 10;
+    return Math.round((Math.min(1700, map.clearBonusScrap) * PAY * ORDER_MAP[id].pay * (isStamped(id, map.mapId) ? 0.5 : 1)) / 10) * 10;
   }
 
   private updateTowers(dt: number): void {
@@ -9797,6 +9881,32 @@ export class XenocryptEngine {
     s.detour = 0.35 + s.tries * 0.2;
   }
 
+  /** Thrown over a railing onto a ledge that leads nowhere: looks round for a moment, then leaps back over */
+  private leapFence(a: AlienEntity, dt: number): void {
+    const s = a.stall;
+    if (s.way || a.ai.intent === 'leap' || a.ai.intent === 'leap_windup' || a.stunTimer > 0 || a.pinTimer > 0 || a.crushPhase !== 'none') return;
+    s.still += dt;
+    if (s.still < 1.4) return;
+    const eye = a.pos.y + 1.7;
+    const to = this.pathfinder.leapOut(a.pos.x, a.pos.z, a.radius, (x, z) => this.terrain.hasLineOfSight(a.pos.x, eye, a.pos.z, x, eye, z));
+    if (!to) {
+      if (s.still < XenocryptEngine.STUCK_SECONDS) return;
+      s.way = this.pathfinder.openSpotNear(a.pos.x, a.pos.z, a.radius, false);
+    } else {
+      const far = Math.hypot(to[0] - a.pos.x, to[1] - a.pos.z);
+      Object.assign(a.ai, {
+        intent: 'leap_windup',
+        intentTimer: 0.45,
+        leapEndX: to[0],
+        leapEndZ: to[1],
+        leapDuration: 0.5 + far * 0.07,
+        leapApex: 1.9,
+        leapOverBarricade: false,
+      });
+    }
+    s.still = 0;
+  }
+
   /** The way it wants to go, turned aside for as long as the detour lasts */
   private detourOf(a: AlienEntity, dx: number, dz: number, dt: number): [number, number] {
     a.stall.detour -= dt;
@@ -10394,6 +10504,7 @@ export class XenocryptEngine {
         dx = st.dx;
         dz = st.dz;
         isBreachingRoute = st.breaching;
+        if (st.fenced) this.leapFence(a, dt);
         if (st.targetTowerId !== null) {
           breachingBlock =
             this.towers.find((t) => t.id === st.targetTowerId && TOWER_MAP[t.type].blocksGround) ?? null;
@@ -11695,11 +11806,15 @@ export class XenocryptEngine {
     }
   }
 
+  private get payRate(): number {
+    return this.activeSector.mission ? 1 : PAY;
+  }
+
   /** Scrap, score and the count of kills for one that is dead */
   private payFor(a: AlienEntity, hitKey: string, sourceTower?: TowerEntity): void {
     const spec = ALIEN_SPECIES[a.species];
     const bounty = Math.round(
-      spec.bounty * this.mods.scrapMult * this.activeWaveBountyScale * (a.strain ? STRAINS[a.strain].bounty : 1) * this.rules.bounty * DIFFICULTY_MAP[this.difficulty].scrap
+      spec.bounty * this.mods.scrapMult * this.activeWaveBountyScale * (a.strain ? STRAINS[a.strain].bounty : 1) * this.rules.bounty * DIFFICULTY_MAP[this.difficulty].scrap * this.payRate
     );
     this.scrap += bounty;
     this.sectorScrapEarned += bounty;
@@ -11770,7 +11885,8 @@ export class XenocryptEngine {
     }
   }
 
-  private grantAward(award: ComboAward): void {
+  private grantAward(full: ComboAward): void {
+    const award = { ...full, scrap: Math.round(full.scrap * this.payRate) };
     this.scrap += award.scrap;
     this.sectorScrapEarned += award.scrap;
     this.score += award.scrap * 25;
@@ -11795,6 +11911,7 @@ export class XenocryptEngine {
         if (wet) this.liquidSplash.blast(wet, x, level, z, radius, Math.max(0, y - level));
         const at = new THREE.Vector3(x, y, z);
         for (const b of (this.dungeon as SectorDungeonVisuals).balloons ?? []) if (b.blast(at, radius * 2.5, 6) > 1) this.sound.playBalloon(at);
+        for (const bell of this.sectorDungeon?.bells ?? []) bell.blast(at, radius * 2, 5);
         this.siege?.boats.blast(x, y, z, radius, this.sectorDungeon?.lake);
         this.blastAcidPods(x, y, z, radius * 1.35);
         this.life?.startle(x, y, z, 16);
@@ -11926,9 +12043,12 @@ export class XenocryptEngine {
     this.laserBeamCore.visible = false;
     this.sound.updatePlayerLaser(false, false, 1);
     this.settlePlayerHeight(dt);
-    this.playerRig.root.position.copy(this.playerPos);
-    this.playerRig.root.rotation.y = this.playerYaw;
-    this.playerRig.updateAnim(this.elapsed, dt, 0, false, 0, true, 0);
+    // Somebody else moves him while a newcomer is introduced
+    if (!this.director.id?.startsWith('joins_')) {
+      this.playerRig.root.position.copy(this.playerPos);
+      this.playerRig.root.rotation.y = this.playerYaw;
+      this.playerRig.updateAnim(this.elapsed, dt, 0, false, 0, true, 0);
+    }
     this.hideBuildPreviews();
   }
 
@@ -12107,6 +12227,59 @@ export class XenocryptEngine {
     const heard = sound.voiceSeconds(line) > 0;
     if (radio.opening || !heard) sound.playRadioPing(line.speaker);
     if (heard) sound.say(line, radio.opening ? 0.2 : 0);
+  }
+
+  /** Somebody new comes across the deck that has just been held. The report comes up when it is over */
+  private playJoining(who: Newcomer): void {
+    this.newcomer = null;
+    const mine = this.shift.who === 'patch';
+    const patch = mine ? this.playerRig : this.caretaker.body();
+    const home = patch.root.position.clone();
+    const body = this.bodyOf(who);
+    const film = joiningScene(
+      {
+        cine: this.cineHost,
+        terrain: () => this.terrain,
+        near: this.playerPos.clone(),
+        built: this.towers.filter((t) => t.pos.y < this.playerPos.y + 3).map((t) => ({ x: t.pos.x, z: t.pos.z })),
+        newcomer: body,
+        patch,
+        armed: mine,
+        step: (at, left, weight) => {
+          this.sound.playFootstep(left, weight, who);
+          const { heft } = CHARACTER_MAP[who];
+          if (heft > 1.5) this.spawnPuff(at, this.yAxis, 2, '#8d8a84', 0.16 * heft, 0.6 * weight * heft, 0.5 * heft, 0.34, 0.13, 0.25);
+        },
+        slam: (at) => {
+          this.sound.playDeckSlam();
+          this.spawnPuff(at, this.yAxis, 14, '#8d8a84', 0.5, 3.4, 1.2, 0.5, 0.2, 0.3);
+        },
+      },
+      who,
+      () => {
+        this.strike?.();
+        this.sectorHeldTimer = 0.05;
+        this.endCinematic();
+      }
+    );
+    if (!film) {
+      this.sectorHeldTimer = 0.05;
+      return;
+    }
+    // Until the film is over
+    this.sectorHeldTimer = 999;
+    this.strike = () => {
+      this.strike = null;
+      film.strike();
+      this.holdWeapon();
+      body.root.visible = this.shift.who === who;
+      patch.root.position.copy(home);
+      this.playerRig.root.visible = true;
+    };
+    this.radio.clear();
+    if (!mine) this.playerRig.root.visible = false;
+    this.director.play(film.scene);
+    this.emitHud();
   }
 
   /** How a landing ends. The report comes up when it is over */
@@ -12652,6 +12825,8 @@ export class XenocryptEngine {
         if (surfaceHit.boat !== undefined && !p.isFlame) {
           this.siege?.boats.push(surfaceHit.boat, surfaceHit.point, stepDir, THREE.MathUtils.clamp(p.damage * 0.02, 0.4, 6), this.sectorDungeon?.lake);
         }
+
+        if (!p.isFlame) surfaceHit.bell?.strike(stepDir, THREE.MathUtils.clamp(p.damage * 0.02, 0.5, 6));
 
         if (p.weaponId === 'singularity' && p.aoeRadius) {
           const vortexPos = surfaceHit.point.clone().addScaledVector(surfaceHit.normal, 0.95);

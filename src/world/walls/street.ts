@@ -258,7 +258,7 @@ export const swanLamp = prop((m, state: LampState, color: number) => {
   slab(m, 0.12, 0.2, 0.025, iron, [0, -0.1, 0]);
   m.tube([[0, 0, 0.02], [0, 0.03, 0.12], [0, 0.26, 0.2], [0, 0.32, 0.33], [0, 0.22, 0.4], [0, 0.14, 0.4]], 0.014, iron, { segments: 14, sides: 6 });
   m.lathe([[0.17, -0.02], [0.165, -0.005], [0.13, 0.06], [0.05, 0.105], [0.035, 0.16], [0, 0.165]], M.paint(color, { rough: 0.35, wear: 0.5 }), { at: [0, 0.02, 0.4], sides: 20 });
-  m.lathe([[0, 0.05], [0.12, 0.05], [0.16, -0.012]].map(([r, y]): [number, number] => [r, y]).reverse(), M.gloss(0xd0cab8, { glow: state === 'dark' ? 0 : 0.5 }), { at: [0, 0.02, 0.4], sides: 16 });
+  m.lathe([[0, 0.05], [0.12, 0.05], [0.16, -0.012]], M.gloss(0xd0cab8, { glow: state === 'dark' ? 0 : 0.5 }), { at: [0, 0.02, 0.4], sides: 16 });
   m.ball(0.052, bulb(0xffcf90, 3.4, state), { at: [0, 0.03, 0.4], sides: 10 });
   if (state !== 'dark') m.light([0, -0.12, 0.6], 0xffb468, state === 'faulty' ? 1.3 : 2.3, 7.5);
 });

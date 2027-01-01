@@ -259,6 +259,28 @@ const RECIPES: Record<HumKind, Recipe> = {
       for (let i = 0; i < 90; i++) burst(t, { at: t.rng() * 7, lo: between(t.rng, 900, 2500), hi: 9000, decay: between(t.rng, 0.001, 0.006), level: 2.2 * Math.pow(t.rng(), 3) });
     },
   },
+  // Forty tonnes a minute into a lake of the same: a low roar that heaves, heavy gulps, and spatter that hisses
+  pour: {
+    seconds: 11,
+    gain: 0.24,
+    reach: 30,
+    render: (t) => {
+      const gust = swell(t.rng, 22);
+      const heave = (u: number): number => {
+        const k = u * 22;
+        const a = gust[Math.floor(k) % 22];
+        const b = gust[(Math.floor(k) + 1) % 22];
+        const w = k % 1;
+        return 0.5 + 0.5 * (a + (b - a) * w * w * (3 - 2 * w));
+      };
+      air(t, 35, 190, 1, heave);
+      air(t, 160, 700, 0.42, (u) => heave((u + 0.01) % 1));
+      air(t, 1800, 6500, 0.05, heave);
+      for (let i = 0; i < 46; i++) plink(t, t.rng() * 11, between(t.rng, 48, 150), 0.75 * t.rng());
+      for (let i = 0; i < 70; i++) burst(t, { at: t.rng() * 11, lo: between(t.rng, 1600, 3200), hi: 8500, decay: between(t.rng, 0.004, 0.03), attack: 0.003, level: 0.5 * Math.pow(t.rng(), 3) });
+      echo(t, 0.19, 0.22, 900);
+    },
+  },
   creak: {
     seconds: 19,
     gain: 0.12,

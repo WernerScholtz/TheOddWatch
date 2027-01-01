@@ -1,6 +1,6 @@
 import { HORSESHOE_RAIL_PATHS, HORSESHOE_RAIL_STEP } from '../../game/maps/horseshoe';
 import { galleryColumn, chessTable, curvedSettee, emergencySuit, flagStand, groupPhoto, inOutBoard, observationBench, plaque, portraitFrame, portraitPatch, safe, shipModelCase, spiralStair, suitLocker, trophyCabinet, weaponsLocker } from '../props/commandFittings';
-import { clockSet, messageTubes, radioDesk, receiver, shipBell, sleeperWall, statusBoard, tapeDrive, voicePipes } from '../props/commandMachines';
+import { bellBracket, clockSet, messageTubes, radioDesk, receiver, sleeperWall, statusBoard, tapeDrive, voicePipes, wallBell, wallClapper } from '../props/commandMachines';
 import { bankersLamp, chartBin, chartDrawers, chartTable, coursePlotter, placeOrrery, sextant, starGlobe, telescope, viewingGlasses } from '../props/commandNavigation';
 import { officersChair, thermos } from '../props/commandStations';
 import { brokenFurniture, rubbleHeap, scorchMark, shellCasings } from '../props/damage';
@@ -214,7 +214,7 @@ function catwalk(stage: Stage): void {
   });
   // Taped to the inside of the south catwalk rail, between the last two intact posts before the gap
   stage.spot(32.622, 28.64, 180).put(label('PLEASE DO NOT JUMP. I DID. IT WAS FINE. PLEASE DO NOT. PATCH', 0.6, 0), 0, 0.022, 0, { y: 0.855, tip: 6, solid: false });
-  stage.spot(30, 25.36, 0).note('horseshoe_chart', 0, 0.1, { y: 0.92, wall: true });
+  stage.spot(30, 25.36, 0).note('horseshoe_chart', 0, -0.02, { y: 0.88, wall: true });
   stage.spot(41, 27, -90, (s) => s.put(starGlobe(20), 0, 0.6).put(observationBench(2), 0, -1.8));
   for (const [c, yaw] of [[24.6, 0], [47.4, 0]] as const) for (const r of [25.66, 28.34]) stage.spot(c, r, yaw).put(lanternPost(3.2, 0x2a3444), 0, 0);
 }
@@ -230,7 +230,7 @@ function upper(stage: Stage): void {
     w.put(clockSet(), -0.8, 0.32, 0, { y: 2.6, solid: false }).hum('radio', 0, 0.8, 0.8, 1).light(0, 2.4, 1.6, 0xffd0a0, 1.5, 5);
     w.note('horseshoe_sunday', 0.9, 1.7, { y: 0.03 });
   });
-  stage.wall(62, 22.6, 2.6, (w) => w.put(shipBell(), 0, 0.3, 0, { y: 1.9, solid: false }).put(label('I RING IT ON SUNDAYS. NOBODY COMES. IT IS A GOOD BELL. PATCH', 0.5, 1), 0.9, 0.31, 0, { y: 1.5, solid: false }));
+  stage.wall(62, 22.6, 2.6, (w) => w.put(bellBracket(), 0, 0.3, 0, { y: 1.9, solid: false }).bell(wallBell(), wallClapper(), 0, 0.5, 0, { drop: 0.31, mouth: 0.155, play: 0.15 }, { y: 2.27 }).put(label('I RING IT ON SUNDAYS. NOBODY COMES. IT IS A GOOD BELL. PATCH', 0.5, 1), 0.9, 0.31, 0, { y: 1.5, solid: false }));
   stage.wall(...bend(26, 8), 3, (w) => w.put(statusBoard(), -0.8, 0.32, 0, { y: 1.5, solid: false }).put(voicePipes(4, 4), 1.1, 0.32));
   stage.wall(...bend(26, 20), 3, (w) => w.put(suitLocker(3), 0, 0.6));
   stage.wall(...bend(26, 31.5), 3, (w) => w.put(sleeperWall(3, 1.8, 2), 0, 0.32, 0, { y: 1.8, solid: false }).put(plaque(['Forty thousand', 'One lamp for every ten. Say good night.'], 0.8), 0, 0.32, 0, { y: 0.85, solid: false }));

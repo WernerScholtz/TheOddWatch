@@ -114,17 +114,19 @@ function wards(stage: Stage): void {
     // Has been waiting longest
     s.put(skeletonModel(), 1.6, 0.9, -10).put(magazineRack(), -1.7, 0.4).put(waterCooler(), 3.3, 0.6, -40).put(ticketMachine(), 3.6, 3.4, -60);
     s.put(sideTable(0x5a3f28), 0, 2.4).put(crewMug('Dray'), 0.1, 2.4, 0, { y: 0.55, solid: false });
-    s.note('cryo_magazines', -1.7, 0.03, { y: 1.9, wall: true });
     s.lay(floorFrost(1), 3, 4, 1.6);
   });
-  inNiche(stage, 236, (s) => round(s, -118, -62, 3, 0.9, (t, i) => t.put(waitingSeats(3, [0x5f7b72, 0x7a5a44, 0x5a6a7a][i]), 0, 0)));
+  inNiche(stage, 236, (s) => {
+    round(s, -118, -62, 3, 0.9, (t, i) => t.put(waitingSeats(3, [0x5f7b72, 0x7a5a44, 0x5a6a7a][i]), 0, 0));
+    round(s, -16, -16, 1, 0.27, (t) => t.note('cryo_magazines', 0, 0, { y: 1.9, wall: true }));
+  });
   niche(249, (s) => {
     sign(s, "Children's ward", 'Beds may be jumped on until nine');
-    s.put(pimDrawing(0), -1.2, 0.03, 0, { y: 1.3, solid: false }).put(pimDrawing(3), 0.9, 0.03, 0, { y: 1.3, solid: false });
   });
   inNiche(stage, 249, (s) => {
     beds(s, -78, 50, ['unmade', 'made', 'unmade', 'curtain'], [0xc8a84a, 0x7a9aa0, 0xb07a6a, 0x8a9a7a]);
     round(s, 74, 74, 1, 0.12, (t) => t.put(heightChart(), 0, 0));
+    round(s, -14, 12, 2, 0.27, (t, i) => t.put(pimDrawing(i ? 3 : 0), 0, 0, 0, { y: 1.35, solid: false }));
     s.put(pimCorner('set'), 1.2, 0.4, -60).put(plushRabbit(0x8a7a6a), -0.6, -0.2, 40).put(teddyBear(), 0.2, 1, 170);
   });
   niche(262, (s) => sign(s, 'Ward 1', 'Cuts, scrapes and pride'));
@@ -134,34 +136,34 @@ function wards(stage: Stage): void {
   });
   niche(275, (s) => {
     sign(s, 'Ward 2', 'Bowling injuries');
-    s.put(label('MAGS: 11 TIMES. ALWAYS THE SAME TOE. PATCH', 0.6, 1), 0, 0.02, 0, { y: 1.3, solid: false });
   });
   inNiche(stage, 275, (s) => {
     beds(s, -80, 80, ['made', 'unmade', 'made', 'made', 'curtain'], [0x9a7a72, 0x7a9aa0, 0xa08a6a, 0x8a9a7a]);
     round(s, -22, -22, 1, 0.1, (t) => t.put(crutches(), 0, 0).put(crutches(), 0.35, 0.04, 8));
+    round(s, 0, 0, 1, 0.27, (t) => t.put(label('MAGS: 11 TIMES. ALWAYS THE SAME TOE. PATCH', 0.6, 1), 0, 0, 0, { y: 1.3, solid: false }));
     s.put(wheelchair(0x4a3020, 0x3f6f9e), -0.4, 0.4, 14).put(wheelchair(0x23282c, 0x8a4a3a), 0.9, 0.9, -50);
   });
   niche(288, (s) => {
     sign(s, 'Maternity', 'Please hush');
     s.put(visitorChair(0x7a4a3a, 0), -2.7, 1, 40).put(visitorChair(0x4a5a6a, 2), 2.7, 1, -40).put(quietSign(), 3, 0.02, 0, { y: 2.6, solid: false });
-    // Where a cleaning robot once stood still for a night
-    s.note('cryo_born', -3.2, 0.05, { y: 1.5, wall: true });
     s.lay(floorFrost(0), -2, 4.6, 1.8);
   });
   inNiche(stage, 288, (s) => {
     beds(s, -70, 20, ['curtain', 'made', 'made'], [0xb08a7a, 0x8fb0bc, 0xc8a84a]);
     round(s, 50, 78, 2, 0.7, (t, i) => t.put(cot([0x8fb0bc, 0xc8a84a][i], false), 0, 0));
+    // Where a cleaning robot once stood still for a night
+    round(s, -34, -34, 1, 0.27, (t) => t.note('cryo_born', 0, 0, { y: 1.5, wall: true }));
   });
   niche(301, (s) => {
     sign(s, 'Robot ward', 'One bed, one patient');
     s.put(robotRepairCorner(), -2.3, 0.7).put(hospitalBed('made', 0xa6aca2, 0xc8a040, 2), 1.2, 1.2).put(bedsideCabinet(0x7f9a8c, true), 2.1, 0.4).put(wardCurtain(2.6, 0.7, 0xc8a040, 0), 1.2, 2.6, 0, { solid: false });
-    s.put(label('BED 8. BOOKED EVERY TUESDAY. NEVER LATE. PATCH', 0.6, 0), 1.2, 0.02, 0, { y: 1.8, solid: false });
     s.note('cryo_bed8', 1.2, 2.34, { y: 0.62 });
     s.light(1.2, 2.2, 1, 0xffc070, 1.2, 4);
   });
   inNiche(stage, 301, (s) => {
     beds(s, 45, 80, ['bare', 'bare'], [0x7a9aa0]);
     round(s, -76, -76, 1, 0.5, (t) => t.put(sterileStorage(), 0, 0));
+    round(s, 14, 14, 1, 0.27, (t) => t.put(label('BED 8. BOOKED EVERY TUESDAY. NEVER LATE. PATCH', 0.6, 0), 0, 0, 0, { y: 1.8, solid: false }));
   });
   // Middle of the corridor: where the nurses sat, and something green between them
   const desk = (d: number, i: number): void =>
@@ -192,8 +194,8 @@ function downstairs(stage: Stage): void {
     s.put(operatingTable(), 0, 2.2, 90).put(theatreLamp(1.9), 0, 2.1, 0, { y: 4.1, solid: false, over: true });
     s.put(plushRabbit(0x8a7a6a), 0.1, 2.2, 90, { y: 0.92, solid: false }).put(surgeonsTools(), -0.55, 2.15, 80, { y: 0.92, solid: false });
     s.put(anaestheticMachine(), -1.9, 1.2, 40).put(vitalMonitor(), 1.9, 1.3, -40).put(instrumentTrolley(1), 1.3, 3, -20).put(scrubSink(2), -3.1, 0.6, 30);
-    s.put(label('PATIENT: MR RABBIT. EAR: BACK ON. SURGEON: PIM. NURSE: PATCH', 0.7, 2), 0, 0.02, 0, { y: 1.7, solid: false });
   });
+  inNiche(stage, 72, (s) => round(s, 0, 0, 1, 0.27, (t) => t.put(label('PATIENT: MR RABBIT. EAR: BACK ON. SURGEON: PIM. NURSE: PATCH', 0.7, 2), 0, 0, 0, { y: 1.7, solid: false })));
   niche(85, (s) => {
     s.put(xrayBox(true), -1.4, 0.02, 0, { y: 1.5, solid: false }).put(xrayBox(false), 0.2, 0.02, 0, { y: 1.5, solid: false }).put(examinationCouch(0x3f6470), 1.9, 1.3).put(foldingScreen(0x7f9a8c), 3.1, 1.6, -50).put(stretcher(true), -3, 0.2);
   });

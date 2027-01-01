@@ -1,7 +1,7 @@
 import { coldRiser, coldVent, dewarFlask, floorFrost, hangingGown, iceDrift, kitShelf, knitting, memoryWall, nitrogenDolly, nitrogenTank, queueDisplay, quietSign, readThisFirst, shoeCubby, shoes, sleepConsole, slippers, sshStand, ticketMachine, visitorChair, wakeUpKit, woolBall, aisleSign, aislePaint } from '../props/cryoDeck';
 import { POD, childPod, cryoPod, lyingPod, oldPod, openPod, podLift, podTrolley, crackedPod, unnamedPod } from '../props/cryo';
 import { frostDoor, frozenMop, iceFloe, podOnRail, podRail, scarf, tassels, wornTrack } from '../props/coil';
-import { shipBell } from '../props/commandMachines';
+import { bellBracket, bellPost, wallBell, wallClapper } from '../props/commandMachines';
 import { DREAM_OF, dreamLamp, dreamShoal, dreamWhale } from '../props/dreams';
 import { brokenFurniture, burstPipe, collapsedCeiling, improvisedBarricade, rubbleHeap, scorchMark, shellCasings } from '../props/damage';
 import { pottedPlant } from '../props/gardenGrowing';
@@ -17,6 +17,7 @@ import { crewMug, paperRocket, pimCorner } from '../props/people';
 import { scrapAnimal } from '../props/scrapAnimals';
 import { plushRabbit } from '../props/sleeper';
 import { M } from '../stage/matter';
+import { Model } from '../stage/model';
 import type { Spot, Stage } from '../stage/stage';
 import type { RoomWish } from '../stage/wallRuns';
 import { rocketMobile } from '../props/mending';
@@ -150,7 +151,7 @@ function niches(stage: Stage): void {
   });
   niche(356, (s) => {
     s.put(unnamedPod(), 0, 0.05).put(companyCrate(1, 0.68, 0.72), 1.7, 0.6, 4).put(companyCrate(1, 0.68, 0.72), 1.72, 0.6, 1, { y: 0.68, solid: false });
-    s.note('nautilus_plate', 0, 0.62, { y: 1.35, wall: true });
+    s.note('nautilus_plate', 0, 0.46, { y: 1.35, wall: true });
     s.put(companyCamera(), -1.9, 0.02, 20, { y: 3.4, solid: false });
   });
   niche(380, (s) => s.put(improvisedBarricade(2.6), -0.4, 2.2, 8).put(shellCasings(2), 0.4, 1).put(scorchMark(1.4), 1.6, 2.4).put(brokenFurniture(1), 2, 0.8, 40));
@@ -163,10 +164,27 @@ function pim(s: Spot): void {
   s.put(cryoPod(3, POD.mint), -1.45, 0.05).put(cryoPod(4, POD.mint), 1.45, 0.05);
   s.put(pimCorner('chair'), 0.75, 1.35, 160).put(plushRabbit(0x8a7a6a), 0.78, 1.32, 175, { y: 0.32, solid: false });
   s.put(pimCorner('rocket'), -0.8, 1.3, 30);
-  s.note('nautilus_pim', 0.52, 0.66, { y: 1.5, wall: true }).reel(forgottenCamera(), -3.3, 4.7, [0.3, 2.3]);
+  // Small standing easel beside the pod so Pim's drawing sits on timber instead of air
+  const easel = new Model();
+  const pine = M.wood(0x8a6842, { wear: 0.55 });
+  for (const x of [-0.26, 0.26]) {
+    easel.box(0.036, 1.62, 0.036, pine, { at: [x, 0.02, 0], bevel: 0.005 });
+    easel.box(0.05, 0.034, 0.36, pine, { at: [x, 0, 0], bevel: 0.006 });
+  }
+  easel.box(0.74, 0.58, 0.022, M.wood(0x9a7a52, { wear: 0.65, rough: 0.9 }), { at: [0, 0.98, 0], bevel: 0.004 });
+  for (const y of [0.96, 1.56]) easel.box(0.78, 0.032, 0.04, pine, { at: [0, y, 0.005], bevel: 0.005 });
+  easel.box(0.56, 0.24, 0.02, pine, { at: [0, 0.54, 0], bevel: 0.005 });
+  easel.box(0.08, 0.028, 0.032, M.steel(0x8a9092), { at: [0, 1.53, 0.016], bevel: 0.004 });
+  easel.solid(0.76, 1.62, 0.36);
+  s.spot(0.78, 0.68, -16, (e) => {
+    e.put(easel, 0, 0);
+    // CrewNotes adds +0.05 along the normal, so -0.034 puts the sheet flush on the +0.011 board face
+    e.note('nautilus_pim', 0, -0.034, { y: 1.27, wall: true });
+    e.put(label('VISITING HOURS: ALL OF THEM', 0.46, 0), 0, 0.012, 0, { y: 0.66, solid: false });
+  });
+  s.reel(forgottenCamera(), -3.3, 4.7, [0.3, 2.3]);
   s.light(0, 2.4, 1.6, 0xffc070, 1.5, 4.5);
   for (let i = 0; i < 9; i++) s.lay(wornTrack, Math.sin(i * 0.24) * 0.5, 1.5 + i * 1.12, 0.66, (Math.atan(Math.cos(i * 0.24) * 0.12) * 180) / Math.PI);
-  s.put(label('VISITING HOURS: ALL OF THEM', 0.5, 0), -1.45, 0.62, 0, { y: 2.65, solid: false });
 }
 
 /** Inge's scarf, from her door to the core: one row for every sleeper */
@@ -290,7 +308,8 @@ function heart(stage: Stage): void {
   });
   for (const a of [22, 58, 128, 152]) arc(mid, 24.4, a, a, 1, (s) => s.put(nitrogenTank(a % 4 ? 5 : 6), 0, 0, a).put(coldRiser(3, 0.09), 1.1, -0.2));
   arc(mid, 17, 300, 300, 1, (s) => {
-    s.put(shipBell(), 0, 0);
+    s.put(bellPost(), 0, 0).put(bellBracket(), 0, 0.066, 0, { y: 1.25, solid: false });
+    s.bell(wallBell(), wallClapper(), 0, 0.266, 0, { drop: 0.31, mouth: 0.155, play: 0.15 }, { y: 1.62 });
     s.put(label('RING WHEN WE ARE THERE. NOT BEFORE. I HAVE POLISHED IT 10 400 TIMES. PATCH', 0.8, 1), 0.9, 0.3, 0, { y: 0.03, tip: -76, solid: false });
   });
   stage.wall(...at(11, 204), 2.6, (w) => {

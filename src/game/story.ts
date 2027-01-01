@@ -63,6 +63,7 @@ const LINES: Record<string, RadioLine[]> = {
     ['patch', 'Sentries first. Then spikes where they have to walk. Then, if anyone is left, the mop.', 'build'],
   ],
   // `gear_<sector>_<waves held>`: about what is found there (`gear.ts`), said once in a run
+  // This one when the double jump is bought
   gear_airlock_1: [
     ['solaris', 'Dock rule fourteen says no jumping on the freight. I have just crossed it out.'],
     ['patch', 'I have two hundred years of jumps saved up.', 'happy'],
