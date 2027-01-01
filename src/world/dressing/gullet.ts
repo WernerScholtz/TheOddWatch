@@ -231,7 +231,8 @@ export const gullet: Dressing = {
       stage.spot(n.at[0], n.at[1], n.at[0] * 40, (s) => {
         s.put(resinFloor(6.4, 5.6, Math.round(n.at[1])), 0, 0, 0, { solid: false });
         s.put(eggCluster(3, Math.round(n.at[0])), 3.6, 1.2, 0, { solid: false }).put(crawlerMoult(Math.round(n.at[0]) % 2), -3.4, 1.4, 60, { solid: false });
-        s.light(0, 2.6, 0, 0xff9a40, 4.5, 11);
+        // Low and to both sides: a lamp in the middle shines through the nest from within and bleaches its bark
+        s.light(4.2, 1.2, 2.4, 0xffa658, 1.7, 8).light(-4.2, 1.2, -2.4, 0xffa658, 1.7, 8);
       });
     }
     for (const [c, r] of [[46, 34], [56, 57], [34, 50], [66, 43], [40, 55]] as const) stage.spot(c, r, c * 30).put(acidPuddle(2.4, 1.6, c), 0, 0, 0, { solid: false });

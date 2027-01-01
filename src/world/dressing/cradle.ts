@@ -194,7 +194,8 @@ export const cradle: Dressing = {
     for (const n of stage.map.mission!.stages.flatMap((s) => s.nests)) {
       stage.spot(n.at[0], n.at[1], n.at[0] * 40, (s) => {
         s.put(resinFloor(5.4, 4.8, Math.round(n.at[1])), 0, 0, 0, { solid: false }).put(eggCluster(3, Math.round(n.at[0])), 2.8, 1.2, 0, { solid: false });
-        s.light(0, 2.6, 0, 0xff9a40, 4, 11);
+        // Low and to both sides: a lamp in the middle shines through the nest from within and bleaches its bark
+        s.light(4.2, 1.2, 2.4, 0xffa658, 1.7, 8).light(-4.2, 1.2, -2.4, 0xffa658, 1.7, 8);
       });
     }
     // The honey lights the shaft from below

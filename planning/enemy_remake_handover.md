@@ -8,7 +8,10 @@ The owner asked for every enemy to reach at least the Stiltmoth, with fine detai
 - **Cost** at 2560 x 1440, old against new, milliseconds from picture to picture: corner 10.9 and 11.1, nest 8.9 and 9.1, gullet 7.8 and 8.3, low tide 9.5 and 10.4, cradles 9.3 and 11.7, hill with the Heron's head and seven arms 13.7 and 15.5.
 
 ## Open, in this order
-1. **A third pair of reviews**: one for the walkers, one for the rooted ones, Opus 5.6 at high effort. Give them the pictures, the files and the scores above. Then work in what they find.
+1. **Reviews**: the rooted ones have been reviewed (`planning/enemy_review_rooted.md`): nest 8 and 6.5, stalk 8 and 7.5, lash 8.5 and 7, Heron 8 and 7, Auntie 8 and 6, First Mother 7.5 and 7.
+   Worked in: her scythes, arm plates, careful arms, fringe and the pause after a blow; Auntie's walk, bow and lamp; the rebound of the Heron and the lash; the deaths of nest, stalk and lash; the Heron's lights; the nests were orange in the landings because a lamp hung inside them.
+   Left: plainer fronds at the foot of the stalk, and foam and dripping water where a Heron arm leaves the lake.
+   **Still to do: the same review for the six that walk.** Give it the pictures, the files and the scores above.
 2. **Play scripts** not run since the last changes: `autoplay.js` with `campaign: true`, `crew_check.js`. `mission_play.js` played all three landings to the end without console errors, `npm run build` is clean, and `hitch_check.js` shows no late shader once the rehearsal is through (give it `--wait 30000` and nothing else on the graphics card).
 3. **Icons**: done. The walkers were plain white and the First Mother empty, because the studio took their skins off and measured too large. `tools/enemies/icons.js` photographs all eleven.
 4. **Not looked at again**: the rooted ones on the lab's turntable, the title, slung corpses. Seen and good: squid and matriarch in the lab; volatile drone and alpha squid. The ghost Stiltmoth was set up by hand there and stood solid, so look at a real one in a fight.

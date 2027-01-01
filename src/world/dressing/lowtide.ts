@@ -167,7 +167,8 @@ export const lowtide: Dressing = {
       stage.spot(n.at[0], n.at[1], n.at[0] * 40, (s) => {
         s.put(resinFloor(6.4, 5.6, Math.round(n.at[1])), 0, 0, 0, { solid: false });
         s.put(eggCluster(3, Math.round(n.at[0])), 3.4, 1.2, 0, { solid: false }).put(crawlerMoult(Math.round(n.at[0]) % 2), -3.4, 1.4, 60, { solid: false });
-        s.light(0, 2.4, 0, 0xff9a40, 4, 11);
+        // Low and to both sides: a lamp in the middle shines through the nest from within and bleaches its bark
+        s.light(4.2, 1.2, 2.4, 0xffa658, 1.7, 8).light(-4.2, 1.2, -2.4, 0xffa658, 1.7, 8);
       });
     }
     for (const [c, r] of [[11, 27], [37, 31], [52, 18], [52, 41], [70, 40], [78, 25], [78, 12]] as const) stage.spot(c, r).hum('wind', 0, 0, 0.7, 4);
