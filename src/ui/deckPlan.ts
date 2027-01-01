@@ -13,26 +13,12 @@ import { loadoutMarkup } from './loadoutPicker';
 import { renderPatchPortrait, renderSolarisPortrait } from './portraits';
 import { iconImg } from './playHud';
 import { patchImg } from './quiltPage';
+import { arkCutawayMarkup } from './arkCutaway';
 import { MISSION_BRIEF, stageList, starChartMarkup } from './starChart';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const sentence = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const num = (n: number): string => Math.round(n).toLocaleString('en-US');
-
-/**
- * Where each sector sits on the ship, stern left: centre x, centre y and width in % of the map.
- * The airlock's left edge lies on the stern (x = 1), and rooms that share a height keep a gap between them.
- */
-const PLACE: Record<ShipSectorId, [number, number, number]> = {
-  airlock: [11.5, 50, 21],
-  cryo: [32.75, 21, 16.5],
-  smelter: [32.75, 79, 16.5],
-  hydroponics: [53, 14, 17],
-  commons: [53, 86, 17],
-  bridge: [77.5, 24, 17],
-  xenocrypt: [77.5, 76, 17],
-  atrium: [55, 50, 22],
-};
 
 const isMission = (id: SectorId): id is MissionId => id in MISSION_BRIEF;
 
@@ -97,30 +83,6 @@ export function deckPlanMarkup(
   const missions = everything.filter((s) => isMission(s.id));
   const away = isMission(sel.id);
   const open = (s: SectorSummaryHud): boolean => s.unlocked || Boolean(snap.showcaseAllSectorsUnlocked);
-  const drawn = new Set<string>();
-  const lines = all
-    .flatMap((a) =>
-      a.connections.map((id) => {
-        const b = all.find((s) => s.id === id);
-        const key = [a.id, id].sort().join();
-        if (!b || drawn.has(key)) return '';
-        drawn.add(key);
-        const [ax, ay] = PLACE[a.id as ShipSectorId];
-        const [bx, by] = PLACE[b.id as ShipSectorId];
-        return `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" class="${a.cleared && b.cleared ? 'held' : open(a) && open(b) ? 'open' : ''}"/>`;
-      })
-    )
-    .join('');
-  const rooms = all
-    .map((s) => {
-      const [x, y, w] = PLACE[s.id as ShipSectorId];
-      const state = s.cleared ? 'held' : open(s) ? 'open' : 'shut';
-      const held = s.bestGrade ? `Cleared, grade ${s.bestGrade}` : s.maps.length > 1 ? 'Cleared on another map' : 'Cleared';
-      const note = s.cleared ? held : open(s) ? (s.inProgress ? 'In progress' : 'Ready to play') : 'Sealed';
-      const sheets = s.maps.length > 2 ? ' pile' : s.maps.length > 1 ? ' pair' : '';
-      return `<button class="dp-room ${state}${sheets}${s.id === sel.id ? ' sel' : ''}" style="left:${x}%;top:${y}%;width:${w}%" data-select-sector="${s.id}" aria-pressed="${s.id === sel.id}"><span class="dp-art" data-plan="${s.mapId}"></span><b>${esc(s.shortName)}</b><small>${note}</small></button>`;
-    })
-    .join('');
 
   const several = (id: SectorId): boolean => (all.find((s) => s.id === id)?.maps.length ?? 0) > 1;
   const r = snap.lastClearReport;
@@ -191,13 +153,7 @@ export function deckPlanMarkup(
       <section class="dp-map">
         ${report}
         ${pages}
-        ${away ? starChartMarkup(missions, sel.id, open) : `<div class="dp-ship">
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            <path class="hull" d="M1 33 H4 C10 33 14 14 24 7 C34 0 60 0 72 2 C87 5 94 21 97 34 C99 43 99.5 47 99.5 50 C99.5 53 99 57 97 66 C94 79 87 95 72 98 C60 100 34 100 24 93 C14 86 10 67 4 67 H1 Z"/>
-            ${lines}
-          </svg>
-          ${rooms}
-        </div>`}
+        ${away ? starChartMarkup(missions, sel.id, open) : arkCutawayMarkup(all, sel.id, open)}
         <div class="dp-foot">${shiftRow(snap)}<label class="dp-tour"><button type="button" class="switch${snap.showcaseAllSectorsUnlocked ? ' on' : ''}" data-act="toggle-showcase-sectors" aria-pressed="${Boolean(snap.showcaseAllSectorsUnlocked)}"><i></i></button>Open every sector (showcase)</label></div>
       </section>
 

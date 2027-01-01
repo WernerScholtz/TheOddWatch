@@ -484,39 +484,126 @@
 .dp-ship {
   position: relative;
   flex: 1;
-  min-height: 380px;
+  min-height: 310px;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 4px;
+  background: radial-gradient(ellipse at 58% 45%, #12181c 0%, #0a0e10 74%, #07090b 100%);
+  box-shadow: inset 0 0 0 1px rgba(238, 240, 236, 0.1);
 }
-.dp-ship svg {
+.dp-stars {
+  background: radial-gradient(ellipse at 70% 24%, #191118 0%, #090b10 68%, #06080c 100%);
+}
+.dp-stage {
+  position: relative;
+  width: min(100cqw, calc(100cqh * 1000 / 440));
+  aspect-ratio: 1000 / 440;
+  container-type: inline-size;
+}
+.dp-svg {
   position: absolute;
   inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
 }
-.dp-ship .hull {
-  fill: rgba(40, 46, 47, 0.42);
-  stroke: rgba(238, 240, 236, 0.32);
-  stroke-width: 2;
-  vector-effect: non-scaling-stroke;
+.dp-link {
+  stroke: #40484b;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  opacity: 0.72;
 }
-.dp-ship line {
-  stroke: #555c5c;
-  stroke-width: 7;
-  vector-effect: non-scaling-stroke;
+.dp-link.open {
+  stroke: #b87e38;
+  opacity: 0.85;
 }
-.dp-ship line.open {
-  stroke: #a87436;
-}
-.dp-ship line.held {
+.dp-link.held {
   stroke: #57a676;
+  opacity: 0.85;
 }
-.dp-stars { overflow: hidden; border-radius: 4px; background: #07090d; }
+.dp-link.unlisted {
+  stroke-dasharray: 6 5;
+}
 .dp-stars .course {
   fill: none;
   stroke: var(--amber);
   stroke-width: 3;
-  stroke-dasharray: 3 9;
+  stroke-dasharray: 6 8;
   stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
+  opacity: 0.82;
+}
+.dp-keel-note,
+.dp-chart-note {
+  fill: #857896;
+  font: italic 500 13px/1 var(--font-ui);
+}
+.dp-chart-note {
+  fill: #8c9694;
+  font-style: normal;
+}
+/* Cutaway chambers inside the SVG */
+.dp-ch .dp-ch-fill {
+  fill: rgba(18, 22, 24, 0.88);
+  stroke: #505b5e;
+  stroke-width: 1.7;
+  transition: fill 0.14s ease-out, stroke 0.14s ease-out, stroke-width 0.14s ease-out, filter 0.14s ease-out;
+}
+.dp-ch.held .dp-ch-fill {
+  fill: rgba(17, 34, 26, 0.88);
+  stroke: #5ec789;
+  stroke-width: 1.9;
+}
+.dp-ch.open .dp-ch-fill {
+  fill: rgba(25, 33, 36, 0.88);
+  stroke: #9ea8a4;
+  stroke-width: 1.9;
+}
+.dp-ch.unlisted .dp-ch-fill,
+.dp-ch-nursery.shut .dp-ch-fill {
+  stroke-dasharray: 7 4;
+}
+.dp-ch.shut .dp-art-detail {
+  opacity: 0.55;
+}
+.dp-ch-guest .dp-ch-fill {
+  fill: rgba(52, 23, 39, 0.92);
+}
+.dp-ch-shore .dp-ch-fill {
+  fill: rgba(38, 24, 28, 0.72);
+}
+.dp-ch-nursery .dp-ch-fill {
+  fill: rgba(23, 16, 19, 0.9);
+}
+.dp-ch.sel .dp-ch-fill {
+  fill: rgba(45, 33, 18, 0.9);
+  stroke: var(--amber);
+  stroke-width: 3.1;
+}
+.dp-ch-guest.sel .dp-ch-fill {
+  fill: rgba(68, 30, 44, 0.94);
+}
+.dp-ch-shore.sel .dp-ch-fill {
+  fill: rgba(78, 52, 28, 0.58);
+}
+.dp-ch-nursery.sel .dp-ch-fill {
+  fill: rgba(52, 34, 22, 0.92);
+}
+/* Sync hover & keyboard focus on semantic chamber buttons to their exact SVG cutaway shape */
+.dp-stage:has(.dp-zone-airlock:is(:hover, :focus-visible)) .dp-ch-airlock .dp-ch-fill,
+.dp-stage:has(.dp-zone-cryo:is(:hover, :focus-visible)) .dp-ch-cryo .dp-ch-fill,
+.dp-stage:has(.dp-zone-smelter:is(:hover, :focus-visible)) .dp-ch-smelter .dp-ch-fill,
+.dp-stage:has(.dp-zone-hydroponics:is(:hover, :focus-visible)) .dp-ch-hydroponics .dp-ch-fill,
+.dp-stage:has(.dp-zone-commons:is(:hover, :focus-visible)) .dp-ch-commons .dp-ch-fill,
+.dp-stage:has(.dp-zone-bridge:is(:hover, :focus-visible)) .dp-ch-bridge .dp-ch-fill,
+.dp-stage:has(.dp-zone-atrium:is(:hover, :focus-visible)) .dp-ch-atrium .dp-ch-fill,
+.dp-stage:has(.dp-zone-xenocrypt:is(:hover, :focus-visible)) .dp-ch-xenocrypt .dp-ch-fill,
+.dp-stage:has(.dp-zone-guest:is(:hover, :focus-visible)) .dp-ch-guest .dp-ch-fill,
+.dp-stage:has(.dp-zone-shore:is(:hover, :focus-visible)) .dp-ch-shore .dp-ch-fill,
+.dp-stage:has(.dp-zone-nursery:is(:hover, :focus-visible)) .dp-ch-nursery .dp-ch-fill {
+  filter: brightness(1.3);
+  stroke: #ffd296;
 }
 .dp-pages { display: flex; gap: 6px; }
 .dp-pages button {
@@ -554,33 +641,75 @@
   font: 700 25px/1 var(--font-display);
 }
 .dp-stages b { display: block; color: #f4f2e8; }
-.dp-room {
+.dp-zone {
   position: absolute;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 8px 8px 9px !important;
-  border-radius: 4px;
-  background: #15191a !important;
-  --ring: inset 0 0 0 1px #59605f;
-  --sheets: 0 0 #0000;
-  box-shadow: var(--ring), var(--sheets);
-  line-height: 1.15 !important;
-  transform: translate(-50%, -50%);
-  transition: box-shadow 0.12s ease-out, filter 0.12s ease-out;
+  justify-content: center;
+  padding: 2px 4px !important;
+  border-radius: 6px;
+  background: transparent !important;
+  line-height: 1.1 !important;
+  text-align: center;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.96), 0 0 10px rgba(0, 0, 0, 0.85);
 }
-.dp-room:hover {
-  filter: brightness(1.25);
+.dp-zone b {
+  font: 700 clamp(14px, 1.95cqw, 21px)/1.06 var(--font-display);
+  color: var(--bone);
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+}
+.dp-zone small {
+  margin-top: 2px;
+  font: 500 clamp(13px, 1.36cqw, 15px)/1.12 var(--font-ui);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.dp-zone.held small {
+  color: var(--green);
+}
+.dp-zone.open small {
+  color: #d6dcd6;
+}
+.dp-zone.shut b {
+  color: #a6aeab;
+}
+.dp-zone.shut small {
+  color: #828a88;
+}
+.dp-zone.sel b {
+  color: #ffdca8;
+}
+.dp-zone.sel small {
+  color: var(--amber);
+}
+.dp-zone:hover b {
+  color: #fff;
+}
+.dp-zone-bridge {
+  padding-top: 6px !important;
+}
+.dp-zone-atrium {
+  padding-top: 20px !important;
+}
+.dp-zone-guest {
+  justify-content: flex-end;
+  padding-bottom: 6px !important;
+}
+.dp-zone-shore {
+  justify-content: flex-end;
+  padding-bottom: 4px !important;
+}
+.dp-zone-nursery {
+  justify-content: space-between;
+  padding: 6px 4px 8px !important;
 }
 .dp-art {
   position: relative;
   width: 100%;
   height: 96px;
   margin-bottom: 5px;
-}
-.dp-room[data-select-sector='atrium'] .dp-art,
-.dp-room[data-select-sector='airlock'] .dp-art {
-  height: 150px;
 }
 .dp-art canvas {
   position: absolute;
@@ -589,47 +718,7 @@
   height: 100%;
   object-fit: contain;
 }
-.dp-room b {
-  font-size: 19px;
-}
-.dp-room small {
-  color: var(--dim);
-  font-size: 16px;
-}
-/* One more sheet under the drawing for every other map of the sector, up to two */
-.dp-room.pair {
-  --sheets: 5px 5px 0 -1px #15191a, 5px 5px 0 0 #59605f;
-}
-.dp-room.pile {
-  --sheets: 5px 5px 0 -1px #15191a, 5px 5px 0 0 #59605f, 10px 10px 0 -1px #15191a, 10px 10px 0 0 #59605f;
-}
-.dp-room.held small {
-  color: var(--green);
-}
-.dp-room.open small {
-  color: #cfd5cf;
-}
-.dp-room.shut .dp-art {
-  filter: grayscale(1) brightness(0.55);
-}
-.dp-room.shut b {
-  color: var(--dim);
-}
-.dp-room.open {
-  --ring: inset 0 0 0 1px #8c9693;
-}
-.dp-room.sel {
-  --ring: inset 0 0 0 3px var(--amber);
-}
-.dp-map:has(.dp-report) .dp-art {
-  height: 52px;
-}
-.dp-map:has(.dp-report) :is([data-select-sector='atrium'], [data-select-sector='airlock']) .dp-art {
-  height: 96px;
-}
-.dp-map:has(.dp-more:not(.lone)) .dp-ship { min-height: 330px; }
-.dp-map:has(.dp-more:not(.lone)) .dp-art { height: 40px; }
-.dp-map:has(.dp-more:not(.lone)) :is([data-select-sector='atrium'], [data-select-sector='airlock']) .dp-art { height: 74px; }
+.dp-map:has(.dp-more:not(.lone)) .dp-ship { min-height: 290px; }
 .dp-tour {
   display: flex;
   align-items: center;
