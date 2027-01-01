@@ -1,5 +1,3 @@
-import type { RadioSpeaker } from '../types';
-
 /**
  * The name of the recording of a line. It is worked out from who says it and what is said (and `where`, when the same
  * person needs another room, such as the old security cameras), so a line that has been changed has no recording until

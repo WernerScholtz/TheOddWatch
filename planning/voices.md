@@ -2,7 +2,7 @@
 
 Everything that is said in the game is spoken: radio, films, what Solaris or Patch says when a sector is held. The recordings are made on this Mac with an open model, one small MP3 per line, and are shipped with the game. This page says how to change them.
 
-The old camera recordings of the First Watch are silent films on purpose. In them Patch only beeps, and his voice is something he got later.
+The old camera recordings of the First Watch have voices as well, those of the crew of year twelve. In them Patch only beeps: his voice is something he got later. What is said there has keys of its own (`mags/reel_...`), because it is not heard over a radio but in a room, through the cheap microphone of a hidden camera: that is the `fx` named `reel` in `direction.json`, the same for everybody.
 
 ## In short
 
@@ -16,7 +16,7 @@ uv run tools/voices/voices.py find lost property     finds lines, their keys and
 uv run tools/voices/voices.py redo <key or words>    another take
 ```
 
-Needs Apple silicon, `uv`, `node` and `ffmpeg`. The models lie in `~/.cache/huggingface` (about 9 GB with the one that invents voices) and are fetched if they are not there. A line takes 3 to 6 seconds, all 783 of them about an hour and a quarter: run `make` in the background if there are many.
+Needs Apple silicon, `uv`, `node` and `ffmpeg`. The models lie in `~/.cache/huggingface` (about 9 GB with the one that invents voices) and are fetched if they are not there. A line takes 3 to 6 seconds, all 900 or so of them about an hour and a half: run `make` in the background if there are many.
 
 **After any change to a spoken text run `make` and commit what it changed** (`public/voices`, `src/audio/voiceIndex.json`, `tools/voices/script.json`, `tools/voices/direction.json`). A line without a recording is not an error, it is just read in silence, so nothing tells you that you forgot. `status` does.
 
@@ -33,11 +33,13 @@ Needs Apple silicon, `uv`, `node` and `ffmpeg`. The models lie in `~/.cache/hugg
 
 **A voice should sound different, but say the same.** The radio crackle, the hall round Solaris, how deep the hunter is: that is the `fx` in `cast.json`, an ffmpeg filter. `mix patch` applies it again to the takes that are still in `node_modules/.cache/voices/takes`, in a minute. Without those (another machine, a fresh clone) the lines have to be made anew.
 
-**Somebody needs another voice.** Change `voice` in `cast.json`, then `audition mags 4` makes four people who fit the description, `choose mags 3` takes the third, and `make` records everything they say again. If their pitch is far from before, look at their `fx` as well. Let the user listen before recording everything.
+**Somebody needs another voice.** Change `voice` in `cast.json`, then `audition mags 4` makes four people who fit the description, `choose mags 3` takes the third, and `make` records everything they say again. If their pitch is far from before, look at their `fx` as well. Let the user listen before recording everything. The fourteen of the old recordings were chosen without anybody listening, by pitch and by whether every word was there: all three auditions of each lie in `planning/werner_feedback/sounds/auditions` on the owner's machine.
 
 **Somebody new talks.** Add them to `cast.json` (`voice`, `says`, `seed`, `fx`) and to `RadioSpeaker`, copy an audition into `ref/` with `choose`, and give `portraits.ts` a face.
 
-**A new place in the code where something is said.** `lines.ts` has to find it, or it stays silent. It knows the radio (`STORY_BEATS`), `SECTOR_DEBRIEF`, orders, repairs, `FILM_LINES`, and every `line('patch', '...')` or `says(['patch', '...'])` in `cinematics.ts` and `siege/films.ts`.
+**Somebody new in an old recording.** Only `cast.json` and `choose`: they are never on the radio, so they need no face and are not a `RadioSpeaker`. The name in `cast.json` is their name in the `cast` of the scene.
+
+**A new place in the code where something is said.** `lines.ts` has to find it, or it stays silent. It knows the radio (`STORY_BEATS`), the old recordings (`recordings/scenes.ts`), `SECTOR_DEBRIEF`, orders, repairs, `FILM_LINES`, and every `line('patch', '...')` or `says(['patch', '...'])` in `cinematics.ts` and `siege/films.ts`.
 
 ## How a line is made
 
@@ -61,6 +63,7 @@ Needs Apple silicon, `uv`, `node` and `ffmpeg`. The models lie in `~/.cache/hugg
 ## In the game
 
 - `src/audio/voice.ts` fetches and plays them, `sound.say(line)` is what everybody calls. The rest of the sound makes room while somebody talks (`makeRoom` in `sound.ts`). Players can turn them down under Settings, Sound, Voices; the text is always shown.
+- An old recording keeps to the pace of its voices: `paced` in `src/game/recordings/index.ts` moves everything that comes after a line, what is done as well as what is said, if the line takes longer than the scene had meant for it.
 - `src/game/radio.ts` decides who may talk when: `story` is never cut off or lost, `urgent` goes first, `talk` waits its turn, `aside` is only said if nobody else is talking. The radio stands still while a film runs and in the menus.
 - What was heard lies on the notes page, by sector, to read and hear again (`src/game/radioLog.ts`).
 - A run remembers what it has heard (`heard` in the save), so a retry or Continue does not say it all again.

@@ -2,9 +2,9 @@
  "fx": {
   "reel": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
  },
+ "lines": {},
  "respell": {
-  "USV Aegis-IX": "U S V Aegis Nine",
-  "B7": "B seven"
- },
- "lines": {}
+  "B7": "B seven",
+  "USV Aegis-IX": "U S V Aegis Nine"
+ }
 }

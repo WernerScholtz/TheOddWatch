@@ -1,5 +1,4 @@
 import { voiceKey } from '../game/voiceKey';
-import type { RadioSpeaker } from '../types';
 import INDEX from './voiceIndex.json';
 
 /**
@@ -10,12 +9,17 @@ import INDEX from './voiceIndex.json';
 const SECONDS: Record<string, number> = INDEX;
 
 export interface Spoken {
-  speaker: RadioSpeaker;
+  /** One of the radio, or anybody in the old camera recordings */
+  speaker: string;
   text: string;
+  /** Said in front of one of the old cameras: the same people, in another room */
+  where?: 'reel';
 }
 
+const keyOf = (line: Spoken): string => voiceKey(line.speaker, line.text, line.where);
+
 /** 0: there is no recording of it */
-export const voiceSeconds = (line: Spoken): number => SECONDS[voiceKey(line.speaker, line.text)] ?? 0;
+export const voiceSeconds = (line: Spoken): number => SECONDS[keyOf(line)] ?? 0;
 
 /** A voice that is not at hand after this long comes too late */
 const TOO_LATE = 1500;
@@ -61,17 +65,17 @@ export class Voice {
 
   /** Fetches them, so that they are there when their time comes */
   fetch(lines: Spoken[]): void {
-    for (const line of lines) if (voiceSeconds(line) > 0) void this.file(voiceKey(line.speaker, line.text));
+    for (const line of lines) if (voiceSeconds(line) > 0) void this.file(keyOf(line));
   }
 
   /** Unpacks them as well */
   prepare(lines: Spoken[]): void {
-    for (const line of lines) if (voiceSeconds(line) > 0) void this.open(voiceKey(line.speaker, line.text));
+    for (const line of lines) if (voiceSeconds(line) > 0) void this.open(keyOf(line));
   }
 
   /** True as well when there is nothing to wait for */
   ready(line: Spoken): boolean {
-    const key = voiceKey(line.speaker, line.text);
+    const key = keyOf(line);
     if (!this.ctx || voiceSeconds(line) === 0 || this.clips.has(key)) return true;
     void this.open(key);
     return false;
@@ -81,7 +85,7 @@ export class Voice {
   say(line: Spoken, delay = 0): boolean {
     this.stop();
     if (!this.ctx || voiceSeconds(line) === 0) return false;
-    const key = voiceKey(line.speaker, line.text);
+    const key = keyOf(line);
     const talk: Talk = { key, asked: performance.now(), delay, src: null, gain: null, since: 0 };
     this.now = talk;
     this.onTalk(true);

@@ -25,6 +25,7 @@ node tools/shoot.mjs [options] [shot ...]
   --store K=V      put a value in localStorage before the game starts (repeatable)
   --wait MS        settle time after deploying (default 1500)
   --front          really in front instead of only thinking so: the browser then lets the page hold the mouse
+  --sound          sound runs without anybody having clicked, for whatever waits for a voice; nobody hears it
   --hud            keep the HUD in the pictures (hidden by default)
   --trace FILE     write down what the browser does while the evals run (open it in chrome://tracing)
   --trace-from US  leave out of it whatever took less than this many microseconds (700)
@@ -72,7 +73,7 @@ function printProfile({ nodes, samples, timeDeltas }) {
 }
 
 const args = process.argv.slice(2);
-const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], before: [], store: [], wait: 1500, hud: false, front: false, log: false, profile: false, perf: false, trace: null, traceFrom: 700, bench: null, shots: [] };
+const opt = { url: 'http://127.0.0.1:5173/', map: null, out: 'shots', size: '1600x900', evals: [], before: [], store: [], wait: 1500, hud: false, sound: false, front: false, log: false, profile: false, perf: false, trace: null, traceFrom: 700, bench: null, shots: [] };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--help' || a === '-h') {
@@ -89,6 +90,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--store') opt.store.push(args[++i]);
   else if (a === '--wait') opt.wait = Number(args[++i]);
   else if (a === '--hud') opt.hud = true;
+  else if (a === '--sound') opt.sound = true;
   else if (a === '--front') opt.front = true;
   else if (a === '--perf') opt.perf = true;
   else if (a === '--profile') opt.profile = true;
@@ -146,6 +148,7 @@ const browser = spawn(
   [
     '--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${join(slotDir(slot), 'profile')}`, `--window-size=${W},${H}`,
     '--use-gl=angle', '--use-angle=metal', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--hide-scrollbars',
+    ...(opt.sound ? ['--autoplay-policy=no-user-gesture-required'] : []),
     // Frames as fast as they come only where they are counted
     ...(opt.perf ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []),
     'about:blank',

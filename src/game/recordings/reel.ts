@@ -164,9 +164,9 @@ export class Reel {
 
   private spoken(): Reel['line'] {
     for (let i = this.rec.lines.length - 1; i >= 0; i--) {
-      const [at, who, text] = this.rec.lines[i];
+      const [at, who, text, voice] = this.rec.lines[i];
       if (this.t < at) continue;
-      if (this.t >= at + 1.5 + text.length * 0.06) return null;
+      if (this.t >= at + (voice ? voice + 0.3 : 1.5 + text.length * 0.06)) return null;
       return this.line?.text === text ? this.line : { who: nameOf(who), text };
     }
     return null;

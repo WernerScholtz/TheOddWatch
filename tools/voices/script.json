@@ -7481,5 +7481,718 @@
   "where": [
    "film_dawnFilm"
   ]
+ },
+ "lou/reel_0fge9cs1t9c": {
+  "mark": 1.0,
+  "seconds": 2.46,
+  "seed": 11,
+  "text": "Last frame. Mags needs all ten.",
+  "where": [
+   "reel_dock"
+  ]
+ },
+ "eddo/reel_1gw3pp9xhz8": {
+  "mark": 1.0,
+  "seconds": 1.5,
+  "seed": 11,
+  "text": "She always needs all ten.",
+  "where": [
+   "reel_dock"
+  ]
+ },
+ "mags/reel_2cwok9kq2bp": {
+  "mark": 1.0,
+  "seconds": 2.58,
+  "seed": 11,
+  "text": "She's right here, and she's concentrating.",
+  "where": [
+   "reel_dock"
+  ]
+ },
+ "tomas/reel_23bsjtfr98k": {
+  "mark": 1.0,
+  "seconds": 0.64,
+  "seed": 11,
+  "text": "Ten.",
+  "where": [
+   "reel_dock"
+  ]
+ },
+ "lou/reel_131fwrc32s0": {
+  "mark": 0.977,
+  "seconds": 1.9,
+  "seed": 11,
+  "text": "There are always ten, Tomas.",
+  "where": [
+   "reel_dock"
+  ]
+ },
+ "tomas/reel_1i9t27no6gv": {
+  "mark": 1.0,
+  "seconds": 1.32,
+  "seed": 11,
+  "text": "Someone has to check.",
+  "where": [
+   "reel_dock"
+  ]
+ },
+ "inge/reel_10o33wsuu10": {
+  "mark": 1.0,
+  "seconds": 2.92,
+  "seed": 11,
+  "text": "It's like one really long night, and then it's breakfast.",
+  "where": [
+   "reel_nautilus"
+  ]
+ },
+ "pim/reel_28640ak9luc": {
+  "mark": 1.0,
+  "seconds": 1.8,
+  "seed": 11,
+  "text": "Will you be here when I wake up?",
+  "where": [
+   "reel_nautilus"
+  ]
+ },
+ "inge/reel_114h1b46gt0": {
+  "mark": 1.0,
+  "seconds": 1.16,
+  "seed": 11,
+  "text": "That was a yes.",
+  "where": [
+   "reel_nautilus"
+  ]
+ },
+ "pim/reel_1kecsc2kvhm": {
+  "mark": 1.0,
+  "seconds": 1.1,
+  "seed": 11,
+  "text": "The whole time?",
+  "where": [
+   "reel_nautilus"
+  ]
+ },
+ "pim/reel_1rrt2nx25x0": {
+  "mark": 1.0,
+  "seconds": 2.54,
+  "seed": 11,
+  "text": "You can go do other things too, if you want.",
+  "where": [
+   "reel_nautilus"
+  ]
+ },
+ "inge/reel_1d20pylorbp": {
+  "mark": 1.0,
+  "seconds": 1.08,
+  "seed": 11,
+  "text": "Good night, Pim.",
+  "where": [
+   "reel_nautilus"
+  ]
+ },
+ "inge/reel_0atw1rnkqfg": {
+  "mark": 1.0,
+  "seconds": 1.52,
+  "seed": 11,
+  "text": "Look after them, little one.",
+  "where": [
+   "reel_nautilus"
+  ]
+ },
+ "tomas/reel_1w6vldksimo": {
+  "mark": 0.986,
+  "seconds": 3.82,
+  "seed": 11,
+  "text": "One mould, three metres. Purpose of item: blank.",
+  "where": [
+   "reel_switchback"
+  ]
+ },
+ "oona/reel_2afj4gpohc3": {
+  "mark": 1.0,
+  "seconds": 0.98,
+  "seed": 13,
+  "text": "That's right.",
+  "where": [
+   "reel_switchback"
+  ]
+ },
+ "tomas/reel_29gykd9146h": {
+  "mark": 1.0,
+  "seconds": 1.52,
+  "seed": 12,
+  "text": "I can't file blank.",
+  "where": [
+   "reel_switchback"
+  ]
+ },
+ "oona/reel_078jslo4n99": {
+  "mark": 1.0,
+  "seconds": 1.18,
+  "seed": 11,
+  "text": "Write ornamental.",
+  "where": [
+   "reel_switchback"
+  ]
+ },
+ "tomas/reel_0itqnnbemus": {
+  "mark": 1.0,
+  "seconds": 1.78,
+  "seed": 11,
+  "text": "It weighs forty tonnes.",
+  "where": [
+   "reel_switchback"
+  ]
+ },
+ "oona/reel_1bzcunx9nji": {
+  "mark": 1.0,
+  "seconds": 1.84,
+  "seed": 11,
+  "text": "Write very ornamental.",
+  "where": [
+   "reel_switchback"
+  ]
+ },
+ "tomas/reel_15nlrff513z": {
+  "mark": 1.0,
+  "seconds": 1.22,
+  "seed": 11,
+  "text": "There goes the bell.",
+  "where": [
+   "reel_switchback"
+  ]
+ },
+ "oona/reel_110fbh3iz7u": {
+  "mark": 1.0,
+  "seconds": 1.64,
+  "seed": 11,
+  "text": "Who told you about the bell?",
+  "where": [
+   "reel_switchback"
+  ]
+ },
+ "tomas/reel_0z7u567uotd": {
+  "mark": 1.0,
+  "seconds": 1.62,
+  "seed": 11,
+  "text": "The shift bell, Oona.",
+  "where": [
+   "reel_switchback"
+  ]
+ },
+ "oona/reel_0gvxxhbxc6x": {
+  "mark": 1.0,
+  "seconds": 1.96,
+  "seed": 11,
+  "text": "Ah. Yes. That one.",
+  "where": [
+   "reel_switchback"
+  ]
+ },
+ "oona/reel_1kdm02xio25": {
+  "mark": 1.0,
+  "seconds": 1.16,
+  "seed": 11,
+  "text": "In the morning, then.",
+  "where": [
+   "reel_switchback"
+  ]
+ },
+ "bashir/reel_26cbsejkb63": {
+  "mark": 1.0,
+  "seconds": 3.42,
+  "seed": 11,
+  "text": "Mags Rourke. Do you take this man, and his trumpet?",
+  "where": [
+   "reel_clover"
+  ]
+ },
+ "mags/reel_24xpr9581lh": {
+  "mark": 1.0,
+  "seconds": 0.82,
+  "seed": 11,
+  "text": "The man.",
+  "where": [
+   "reel_clover"
+  ]
+ },
+ "bashir/reel_1fayifmjjht": {
+  "heard": "Edo?",
+  "mark": 0.857,
+  "seconds": 0.74,
+  "seed": 11,
+  "text": "Eddo?",
+  "where": [
+   "reel_clover"
+  ]
+ },
+ "eddo/reel_0pzu9dtfdzt": {
+  "mark": 1.0,
+  "seconds": 1.88,
+  "seed": 11,
+  "text": "I've been standing here since Tuesday.",
+  "where": [
+   "reel_clover"
+  ]
+ },
+ "bashir/reel_2e6v3rfvty8": {
+  "mark": 1.0,
+  "seconds": 5.42,
+  "seed": 11,
+  "text": "Then by the power vested in me by nobody in particular, with Admiral as my witness: go on.",
+  "where": [
+   "reel_clover"
+  ]
+ },
+ "lou/reel_05r0vll664k": {
+  "mark": 1.0,
+  "seconds": 0.9,
+  "seed": 11,
+  "text": "There's cake!",
+  "where": [
+   "reel_clover"
+  ]
+ },
+ "eddo/reel_1nnpe0wulcs": {
+  "mark": 1.0,
+  "seconds": 1.46,
+  "seed": 11,
+  "text": "There's cake, Mrs Rourke.",
+  "where": [
+   "reel_clover"
+  ]
+ },
+ "mags/reel_1bkt6d7fzbi": {
+  "mark": 1.0,
+  "seconds": 0.92,
+  "seed": 11,
+  "text": "In a minute.",
+  "where": [
+   "reel_clover"
+  ]
+ },
+ "eddo/reel_2167fk1z74t": {
+  "mark": 1.0,
+  "seconds": 2.08,
+  "seed": 11,
+  "text": "This one's for the lady with the forklift.",
+  "where": [
+   "reel_corner"
+  ]
+ },
+ "mags/reel_1im67xsko5a": {
+  "mark": 1.0,
+  "seconds": 1.44,
+  "seed": 11,
+  "text": "Duchess says thank you!",
+  "where": [
+   "reel_corner"
+  ]
+ },
+ "pim/reel_15wiih9pp0f": {
+  "mark": 1.0,
+  "seconds": 1.82,
+  "seed": 11,
+  "text": "Again! Again!",
+  "where": [
+   "reel_corner"
+  ]
+ },
+ "lou/reel_1y7y52a7cmx": {
+  "mark": 0.97,
+  "seconds": 1.78,
+  "seed": 11,
+  "text": "Eddo. It's ten o'clock.",
+  "where": [
+   "reel_corner"
+  ]
+ },
+ "eddo/reel_033z5uea2jj": {
+  "mark": 1.0,
+  "seconds": 1.4,
+  "seed": 11,
+  "text": "It's nine fifty-nine.",
+  "where": [
+   "reel_corner"
+  ]
+ },
+ "tomas/reel_1jjobojtvtt": {
+  "mark": 1.0,
+  "seconds": 0.8,
+  "seed": 15,
+  "text": "Sixty.",
+  "where": [
+   "reel_hourglass"
+  ]
+ },
+ "lou/reel_1tkt6g4bwle": {
+  "mark": 1.0,
+  "seconds": 3.06,
+  "seed": 11,
+  "text": "Wake me first. Someone has to make the porridge.",
+  "where": [
+   "reel_hourglass"
+  ]
+ },
+ "tomas/reel_1985m9etyvk": {
+  "mark": 1.0,
+  "seconds": 4.18,
+  "seed": 11,
+  "text": "Sixty-one, sixty-two, sixty-three. Sixty-three, Captain.",
+  "where": [
+   "reel_hourglass"
+  ]
+ },
+ "ruth/reel_1drqed7ri4q": {
+  "mark": 1.0,
+  "seconds": 1.34,
+  "seed": 11,
+  "text": "Sixty-four.",
+  "where": [
+   "reel_hourglass"
+  ]
+ },
+ "tomas/reel_1ii3l46l1b6": {
+  "mark": 1.0,
+  "seconds": 0.94,
+  "seed": 11,
+  "text": "I counted.",
+  "where": [
+   "reel_hourglass"
+  ]
+ },
+ "ruth/reel_2e97853d3ps": {
+  "mark": 1.0,
+  "seconds": 1.1,
+  "seed": 11,
+  "text": "Did you count him?",
+  "where": [
+   "reel_hourglass"
+  ]
+ },
+ "tomas/reel_1omkxgytbda": {
+  "mark": 1.0,
+  "seconds": 3.46,
+  "seed": 11,
+  "text": "He's not on the list. And Mr Crane says he went ahead.",
+  "where": [
+   "reel_hourglass"
+  ]
+ },
+ "ruth/reel_0u4tn3kr9az": {
+  "mark": 1.0,
+  "seconds": 0.84,
+  "seed": 11,
+  "text": "Does he.",
+  "where": [
+   "reel_hourglass"
+  ]
+ },
+ "ruth/reel_1qy4zyvmuef": {
+  "mark": 1.0,
+  "seconds": 2.1,
+  "seed": 11,
+  "text": "See you at the other end, then.",
+  "where": [
+   "reel_hourglass"
+  ]
+ },
+ "mum/reel_1mvrtp6i4q8": {
+  "mark": 1.0,
+  "seconds": 2.78,
+  "seed": 11,
+  "text": "Heels against the wall. No tiptoes.",
+  "where": [
+   "reel_quarters"
+  ]
+ },
+ "pim/reel_22ccoqae0lc": {
+  "mark": 1.0,
+  "seconds": 1.62,
+  "seed": 11,
+  "text": "I'm not on tiptoes.",
+  "where": [
+   "reel_quarters"
+  ]
+ },
+ "mum/reel_28ya0kunvhh": {
+  "heard": "Pym.",
+  "mark": 0.667,
+  "seconds": 0.64,
+  "seed": 11,
+  "text": "Pim.",
+  "where": [
+   "reel_quarters"
+  ]
+ },
+ "mum/reel_1sk1xcxjh2m": {
+  "mark": 0.968,
+  "seconds": 2.24,
+  "seed": 11,
+  "text": "There. Two centimetres since winter.",
+  "where": [
+   "reel_quarters"
+  ]
+ },
+ "pim/reel_1iplm8dddqa": {
+  "mark": 1.0,
+  "seconds": 1.06,
+  "seed": 11,
+  "text": "Now him.",
+  "where": [
+   "reel_quarters"
+  ]
+ },
+ "mum/reel_0ozgwtcg278": {
+  "mark": 1.0,
+  "seconds": 2.6,
+  "seed": 11,
+  "text": "He's a robot, love. He doesn't grow.",
+  "where": [
+   "reel_quarters"
+  ]
+ },
+ "pim/reel_12w6u87kz43": {
+  "mark": 1.0,
+  "seconds": 2.84,
+  "seed": 11,
+  "text": "You don't know that. You have to measure.",
+  "where": [
+   "reel_quarters"
+  ]
+ },
+ "mum/reel_22pyfdhfiju": {
+  "mark": 1.0,
+  "seconds": 1.78,
+  "seed": 11,
+  "text": "Heels against the wall, then.",
+  "where": [
+   "reel_quarters"
+  ]
+ },
+ "pim/reel_2bvn3w6tqml": {
+  "mark": 1.0,
+  "seconds": 0.92,
+  "seed": 11,
+  "text": "The same.",
+  "where": [
+   "reel_quarters"
+  ]
+ },
+ "pim/reel_0c4o8gm2aer": {
+  "mark": 0.977,
+  "seconds": 2.3,
+  "seed": 11,
+  "text": "That's all right. Next year.",
+  "where": [
+   "reel_quarters"
+  ]
+ },
+ "ruth/reel_1amy4cakj2t": {
+  "mark": 1.0,
+  "seconds": 1.64,
+  "seed": 11,
+  "text": "How many is that?",
+  "where": [
+   "reel_horseshoe"
+  ]
+ },
+ "ilse/reel_22x23yawdav": {
+  "mark": 1.0,
+  "seconds": 0.86,
+  "seed": 11,
+  "text": "Eleven.",
+  "where": [
+   "reel_horseshoe"
+  ]
+ },
+ "ruth/reel_1w00a4uu9wl": {
+  "mark": 1.0,
+  "seconds": 2.16,
+  "seed": 11,
+  "text": "You're going to run out of evenings.",
+  "where": [
+   "reel_horseshoe"
+  ]
+ },
+ "ilse/reel_02pt51t1e9n": {
+  "mark": 1.0,
+  "seconds": 3.12,
+  "seed": 11,
+  "text": "I am. That's why I showed him how to fold.",
+  "where": [
+   "reel_horseshoe"
+  ]
+ },
+ "ruth/reel_00wp86v91xg": {
+  "mark": 1.0,
+  "seconds": 1.68,
+  "seed": 11,
+  "text": "And when he runs out?",
+  "where": [
+   "reel_horseshoe"
+  ]
+ },
+ "ilse/reel_2alkosco8g1": {
+  "mark": 1.0,
+  "seconds": 1.24,
+  "seed": 11,
+  "text": "Then we're there.",
+  "where": [
+   "reel_horseshoe"
+  ]
+ },
+ "ruth/reel_1h5qjl7b2gj": {
+  "mark": 1.0,
+  "seconds": 0.74,
+  "seed": 11,
+  "text": "Bishop.",
+  "where": [
+   "reel_horseshoe"
+  ]
+ },
+ "ilse/reel_1xr2qlzx4v2": {
+  "mark": 1.0,
+  "seconds": 1.12,
+  "seed": 11,
+  "text": "I saw that.",
+  "where": [
+   "reel_horseshoe"
+  ]
+ },
+ "crane/reel_16vsfqnosdk": {
+  "mark": 0.973,
+  "seconds": 2.3,
+  "seed": 11,
+  "text": "Hm. A little to the left.",
+  "where": [
+   "reel_nest"
+  ]
+ },
+ "crane/reel_11m7g8a4gl4": {
+  "mark": 1.0,
+  "seconds": 0.74,
+  "seed": 11,
+  "text": "There.",
+  "where": [
+   "reel_nest"
+  ]
+ },
+ "crane/reel_1kou576vm0i": {
+  "mark": 1.0,
+  "seconds": 1.1,
+  "seed": 12,
+  "text": "That will do.",
+  "where": [
+   "reel_nest"
+  ]
+ },
+ "crane/reel_0tjluwirxbs": {
+  "mark": 1.0,
+  "seconds": 2.34,
+  "seed": 12,
+  "text": "And here is where you will be having breakfast.",
+  "where": [
+   "reel_islands"
+  ]
+ },
+ "father/reel_0p2gsvl5c6p": {
+  "mark": 1.0,
+  "seconds": 1.2,
+  "seed": 11,
+  "text": "It has a window!",
+  "where": [
+   "reel_islands"
+  ]
+ },
+ "crane/reel_1c4mcjrb8vd": {
+  "mark": 1.0,
+  "seconds": 1.26,
+  "seed": 12,
+  "text": "It has a view.",
+  "where": [
+   "reel_islands"
+  ]
+ },
+ "child/reel_05j86l25ohn": {
+  "mark": 1.0,
+  "seconds": 1.82,
+  "seed": 11,
+  "text": "There's nothing behind this door.",
+  "where": [
+   "reel_islands"
+  ]
+ },
+ "crane/reel_14ovdm64ky4": {
+  "mark": 1.0,
+  "seconds": 1.06,
+  "seed": 14,
+  "text": "Not yet.",
+  "where": [
+   "reel_islands"
+  ]
+ },
+ "mother/reel_1eoo1rbeju1": {
+  "mark": 1.0,
+  "seconds": 1.38,
+  "seed": 11,
+  "text": "And when can we move in?",
+  "where": [
+   "reel_islands"
+  ]
+ },
+ "crane/reel_088sxgc4t5f": {
+  "mark": 1.0,
+  "seconds": 1.14,
+  "seed": 11,
+  "text": "When you wake up.",
+  "where": [
+   "reel_islands"
+  ]
+ },
+ "ruth/reel_0ob74sh3uv1": {
+  "mark": 1.0,
+  "seconds": 4.92,
+  "seed": 11,
+  "text": "I had a speech. It was very long. Tomas has it in triplicate.",
+  "where": [
+   "reel_hill"
+  ]
+ },
+ "ruth/reel_0w8rl81thcc": {
+  "mark": 1.0,
+  "seconds": 1.16,
+  "seed": 11,
+  "text": "To the other end.",
+  "where": [
+   "reel_hill"
+  ]
+ },
+ "lou/reel_10xi8ltqa1k": {
+  "mark": 1.0,
+  "seconds": 2.4,
+  "seed": 11,
+  "text": "Nobody washes up. That's an order.",
+  "where": [
+   "reel_hill"
+  ]
+ },
+ "pim/reel_0z28z9e4tdw": {
+  "mark": 1.0,
+  "seconds": 1.58,
+  "seed": 11,
+  "text": "Night, Mop.",
+  "where": [
+   "reel_hill"
+  ]
+ },
+ "ruth/reel_28apjs23hvb": {
+  "mark": 1.0,
+  "seconds": 2.2,
+  "seed": 11,
+  "text": "Last one turns off the light.",
+  "where": [
+   "reel_hill"
+  ]
  }
 }

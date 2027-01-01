@@ -20,6 +20,8 @@ export interface Shot {
   /** Places the camera; `k` runs 0..1 over the shot, `t` is seconds */
   cam: (k: number, t: number) => { pos: THREE.Vector3; look: THREE.Vector3; fov?: number };
   caption?: Omit<CineCaption, 'id'>;
+  /** What is heard with it, if the caption alone does not say */
+  voice?: Spoken;
   enter?: () => void;
   tick?: (k: number, t: number, dt: number) => void;
   fadeIn?: number;
@@ -62,6 +64,8 @@ export interface CineHost {
   prepare(lines: Spoken[]): void;
   /** Can be read again from now on */
   remember(beat: string): void;
+  /** All that Patch could say in year twelve */
+  beep(): void;
   /** Nobody talks any more: a film begins, or was left before it was over */
   silence(): void;
   sting(name: 'boom' | 'riser' | 'ping' | 'power' | 'roar' | 'title' | 'glitch' | 'rumble', heavy?: boolean): void;
@@ -74,7 +78,7 @@ const mix = (a: THREE.Vector3, b: THREE.Vector3, k: number): THREE.Vector3 => a.
 /** After the last word, before the picture changes */
 const SAID = 0.75;
 
-const spokenIn = ({ caption }: Shot): Spoken | null => (caption?.kind === 'line' && caption.speaker && caption.lines?.[0] ? { speaker: caption.speaker, text: caption.lines[0] } : null);
+const spokenIn = ({ caption, voice }: Shot): Spoken | null => voice ?? (caption?.kind === 'line' && caption.speaker && caption.lines?.[0] ? { speaker: caption.speaker, text: caption.lines[0] } : null);
 
 /** Plays one cutscene at a time: camera, fades and captions */
 export class Director {
@@ -511,6 +515,9 @@ export function mendedScene(host: CineHost, sector: SectorDef, job: MendDef, sai
   };
 }
 
+/** A line of an old recording, as it is looked for among the voices */
+export const inReel = (who: string, text: string): Spoken => ({ speaker: who, text, where: 'reel' });
+
 /**
  * What the camera saw: the view goes into the lens and stays there until the tape is over. The old thing still does
  * what it was made for, it follows whoever is moving or talking and draws near when the room empties.
@@ -519,14 +526,14 @@ export function recordingScene(host: CineHost, reel: Reel, eye: { pos: THREE.Vec
   const { rec } = reel;
   const seen = (): { pos: THREE.Vector3; look: THREE.Vector3; fov: number } => ({ pos: reel.lens.clone(), look: reel.focus.clone(), fov: reel.fov });
   // One shot per line, and one for every silence in between
-  const beats: Array<{ from: number; caption?: Shot['caption'] }> = [{ from: 0, caption: { kind: 'place', kicker: rec.when, title: rec.title, lines: [], color: '#c9b6ff' } }];
+  const beats: Array<{ from: number } & Pick<Shot, 'caption' | 'voice' | 'enter'>> = [{ from: 0, caption: { kind: 'place', kicker: rec.when, title: rec.title, lines: [], color: '#c9b6ff' } }];
   if (rec.lines[0][0] > 5.4) beats.push({ from: 4.8 });
-  for (const [i, [at, who, text]] of rec.lines.entries()) {
-    beats.push({ from: at, caption: { kind: 'line', who: nameOf(who), lines: [text] } });
-    const over = at + 1.7 + text.length * 0.06;
+  for (const [i, [at, who, text, voice = 0]] of rec.lines.entries()) {
+    beats.push({ from: at, caption: { kind: 'line', who: nameOf(who), lines: [text] }, ...(who === 'patch' ? { enter: () => host.beep() } : { voice: inReel(who, text) }) });
+    const over = at + Math.max(1.7 + text.length * 0.06, voice + SAID);
     if (over < (rec.lines[i + 1]?.[0] ?? rec.seconds) - 0.4) beats.push({ from: over });
   }
-  const shots = beats.map(({ from, caption }, i): Shot => ({ dur: Math.max(0.05, (beats[i + 1]?.from ?? rec.seconds) - from), cam: seen, caption }));
+  const shots = beats.map(({ from, ...beat }, i): Shot => ({ dur: Math.max(0.05, (beats[i + 1]?.from ?? rec.seconds) - from), cam: seen, ...beat }));
   shots[0].enter = roll;
   shots[0].tick = (_, t) => host.setGlitch(t < 0.5 ? 0.55 * (1 - t / 0.5) : 0);
   const tail: Shot = rec.cut
