@@ -575,13 +575,14 @@ export function makeJuggernaut(): Kind {
         b.turn(jaws[k], 0, s * (0.06 + 0.16 * chew + 0.42 * back - 0.14 * out), 0, 4, 0.5, dt);
         b.turn(shoulders[k], b.wander(10 + k, 0.5) * 0.02, 0, s * (0.03 * breath + 0.05 * b.footUp(k) + 0.1 * back) - b.push.x * 0.01, 3.4, 0.22, dt);
         // Both fists go up and come down, or one of them swings
-        if (slam && (back > 0.06 || out > 0.02)) {
+        if (slam && (back > 0.06 || (out > 0.02 && !b.done))) {
           // Up on both sides of its horn, one fist a little before the other, and down with all its weight behind it
-          const up = smoothstep(s === b.strikeSide ? 0 : 0.12, 1, back);
+          const late = s === b.strikeSide ? 0 : 0.12;
+          const up = clamp01((back - late) / (1 - late));
           b.holdOut(k, s * mix(1.12, 1.16, up) * mix(1, 0.7, out), 3.4 * up * (1 - out), mix(1.02, 0.95, up) + 0.78 * out, clamp01(0.35 + back + out));
-        } else if (hook && s === b.strikeSide && (back > 0.06 || out > 0.02)) {
+        } else if (hook && s === b.strikeSide && (back > 0.06 || (out > 0.02 && !b.done))) {
           // Drawn far out and back, and then round in front of it, knuckles first
-          const up = smoothstep(0, 1, back);
+          const up = back;
           // It does not stop where it hit: the paw goes on past its chest and comes down on the deck with a thud
           const on = clamp01(b.strikeAgo(0.1));
           if (on > 0.9 && b.strikeAgo(0.1 + dt) <= 0.9) {

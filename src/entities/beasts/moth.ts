@@ -242,7 +242,7 @@ export function makeMoth(tex: TextureLibrary): Kind {
       const rake = b.strikeKind === 0 ? 1 : 0;
       const stab = b.strikeKind === 1 ? 1 : 0;
       const clasp = b.strikeKind === 2 ? 1 : 0;
-      if (back > 0.55 || out > 0.1) b.holdOut(lead, SIDES[lead] * 0.24, out > 0.5 ? 0 : 0.4 * (1 - out), 0.24 + (0.4 + 0.24 * stab) * out, 0.6 + 0.4 * out);
+      if (back > 0.55 || (out > 0.1 && !b.done)) b.holdOut(lead, SIDES[lead] * 0.24, out > 0.5 ? 0 : 0.4 * (1 - out), 0.24 + (0.4 + 0.24 * stab) * out, 0.6 + 0.4 * out);
       ask.y = -0.06 * walk + 0.012 * breath + (0.05 + 0.06 * clasp) * back - (0.36 - 0.07 * stab) * out;
       ask.x = b.wander(1, 0.2) * 0.05 * (1 - walk);
       ask.z = -0.14 * back + (0.4 + 0.1 * stab) * out;

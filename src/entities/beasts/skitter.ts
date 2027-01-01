@@ -494,7 +494,7 @@ export function makeSkitter(): Kind {
         const mine = grab ? 1.15 : sting ? 0.1 : s === b.strikeSide ? 0.7 : 0.2;
         const paw = rage * Math.max(0, Math.sin(b.time * 6.1 + k * Math.PI)) * (1 - Math.min(1, drawn + blow));
         const up = Math.max(drawn * mine, 0.5 * paw);
-        if (up + blow * mine > 0.15) b.holdOut(k, s * mix(mix(0.5, 0.42 + 0.2 * grab, up), grab ? 0.1 : 0.2, blow), mix(0.12 + 0.95 * up, 0.16, blow), mix(0.86, 1.28, blow), Math.max(up, blow * mine));
+        if (!b.done && up + blow * mine > 0.15) b.holdOut(k, s * mix(mix(0.5, 0.42 + 0.2 * grab, up), grab ? 0.1 : 0.2, blow), mix(0.12 + 0.95 * up, 0.16, blow), mix(0.86, 1.28, blow), Math.max(up, blow * mine));
       }
       const c = b.chain('whip');
       c.haste = 1 + (5 + 40 * sting) * over;

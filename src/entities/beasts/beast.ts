@@ -91,6 +91,8 @@ interface Foot {
   /** Held out for something other than walking: where, and how much of it */
   claim: THREE.Vector3;
   claimed: number;
+  /** Was claimed in the last picture */
+  held?: boolean;
 }
 
 interface Chain {
@@ -161,6 +163,10 @@ export class Beast {
   }
   private readonly trail = new Array<number>(TRAIL).fill(0);
   private trailT = 0;
+  /** The blow has landed, and it pulls itself together again */
+  get done(): boolean {
+    return this.part === 'back';
+  }
   /** From the moment it begins to draw back (0) until the blow lands (1) */
   charge = 0;
   /** True in the one picture in which the blow lands */
@@ -938,14 +944,29 @@ export class Beast {
       if (f.claimed > 0.02) {
         // Let go of, it begins a step from wherever it is
         f.swinging = true;
+        f.held = true;
         f.s = 0;
-        f.long = 0.2;
+        f.long = Math.max(0.2, gait.step[1] * 0.7);
         f.pitch *= Math.exp(-dt * 12);
         f.here.lerp(f.claim, 1 - Math.exp(-dt * (26 + 50 * this.blow) * f.claimed));
         f.from.copy(f.here);
         f.high = 0.3;
         f.claimed = 0;
         continue;
+      }
+      if (f.held) {
+        // Between the draw and the blow nobody asks for it, for a picture or two
+        if (this.part === 'hit') continue;
+        f.held = false;
+        if (f.here.y < 0.06) {
+          // It stands where it came down, and steps back when its turn comes
+          f.swinging = false;
+          f.high = 0;
+          f.rest = 0;
+          f.pitch = 0;
+          f.here.y = 0;
+          this.out(f.down.copy(f.here));
+        }
       }
       if (f.swinging) {
         f.s += (dt * (rate > 0 ? 1 : pace)) / f.long;
@@ -968,7 +989,9 @@ export class Beast {
           const k = f.s * f.s * (3 - 2 * f.s);
           f.high = Math.pow(Math.sin(Math.PI * Math.pow(f.s, gait.snap)), 0.85);
           f.here.lerpVectors(f.from, home, k);
-          f.here.y = f.from.y * (1 - k) + f.high * gait.lift * (f.plan.lift ?? 1) * (0.45 + 0.55 * clamp01(speed / gait.top));
+          const lift = gait.lift * (f.plan.lift ?? 1) * (0.45 + 0.55 * clamp01(speed / gait.top));
+          // What is up already is not lifted any higher
+          f.here.y = f.from.y * (1 - k) + f.high * lift * (1 - clamp01(f.from.y / lift));
           f.pitch = Math.sin(Math.PI * f.s) * (1 - f.s);
         }
       } else {
