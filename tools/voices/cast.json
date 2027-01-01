@@ -28,5 +28,89 @@
     "says": "I have walked behind her for a long time. She does not turn around. I do not stop.",
     "seed": 1,
     "fx": "asetrate=24000*0.93,aresample=24000,atempo=1.03,aecho=0.9:0.4:23|37:0.18|0.1"
+  },
+  "ruth": {
+    "voice": "A woman in her early fifties, a ship captain with a steady, medium-low mezzo-soprano voice. Light Scottish accent. Composed, understated authority, warm but unsentimental, with quiet dry fondness.",
+    "says": "One move a week, Captain's rules. I have already thought about it, and I am still going to take your bishop.",
+    "seed": 1,
+    "fx": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
+  },
+  "tomas": {
+    "voice": "A man in his late forties, a quartermaster with a tidy, slightly tight mid tenor voice. Crisp neutral English accent. Pedantic, earnest and faintly anxious about forms and counts, even precise rhythm.",
+    "says": "Every crate in bay three has a number. I counted them twice, and there is still a gap between forty-one and forty-three.",
+    "seed": 1,
+    "fx": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
+  },
+  "bashir": {
+    "voice": "A man in his late fifties, a ship gardener with a warm, resonant baritone voice. Gentle South Asian British accent. Smiling, unhurried, slightly theatrical and playful, with deep affection.",
+    "says": "I named the thorny one after Mr Crane. It does not like being watered, and it bites the secateurs.",
+    "seed": 1,
+    "fx": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
+  },
+  "inge": {
+    "voice": "A woman in her late thirties, a doctor with a soft, warm, clear mezzo voice. Gentle Scandinavian-lilting English accent. Quiet, soothing, patient and kind, softly reassuring without haste.",
+    "says": "Sit still for a minute and let me finish this row. If it is too long, we can wrap it around twice.",
+    "seed": 1,
+    "fx": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
+  },
+  "lou": {
+    "voice": "A man in his early fifties, a ship cook with a hearty, rounded lower-mid baritone voice. Light French accent. Cheerful, gruffly hospitable, lively conversational pace, amused and fond.",
+    "says": "The chilli is on the board in red chalk. If you want a second bowl, you sign the sheet first.",
+    "seed": 1,
+    "fx": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
+  },
+  "eddo": {
+    "voice": "A man in his early forties, a tram driver and bandleader with a bright, easygoing warm baritone-tenor voice. Light Irish accent. Relaxed, smiling, musical rhythm, quick-witted and gently teasing.",
+    "says": "The tram leaves on the hour, every hour, rain or shine. Tonight it is four minutes early, which is practically punctual.",
+    "seed": 1,
+    "fx": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
+  },
+  "ilse": {
+    "voice": "A woman in her late twenties, a navigator with a clear, light soprano-mezzo voice. Soft German-accented English. Quiet, thoughtful, slightly airy yet observant, calm steady pace with a faint smile.",
+    "says": "One paper star for every light year. You crease it here, fold the point back, and hang it where the draught catches it.",
+    "seed": 1,
+    "fx": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
+  },
+  "dray": {
+    "voice": "A man in his late thirties, a security officer with a low, gravelly, solid bass-baritone voice. Subtle Eastern European accent. Unflappable, dry, slow and reassuring, plainspoken with quiet warmth underneath.",
+    "says": "I have three hundred pieces on the table and two hundred and ninety-nine in the box. Nobody leaves the commons until I find the sky.",
+    "seed": 1,
+    "fx": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
+  },
+  "pim": {
+    "voice": "A young child about seven years old with a bright, high, piping voice. Neutral English accent. Curious, sincere, literal and earnest, natural gentle childlike rhythm, never cartoonish or shrill.",
+    "says": "I made a rocket out of the yellow paper. If you throw it really hard from the stairs, it goes right past the lights.",
+    "seed": 1,
+    "fx": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
+  },
+  "crane": {
+    "voice": "A man in his late forties, a company representative with a smooth, cool, crisp baritone voice. Polished Received Pronunciation British accent. Polite, quiet, controlled and completely even, courteous without warmth.",
+    "says": "Please do not concern yourself with the form. It is purely routine, and I will make sure it reaches the right desk.",
+    "seed": 1,
+    "fx": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
+  },
+  "mum": {
+    "voice": "A woman in her early thirties with a warm, grounded mid-pitch alto-mezzo voice. Soft English Midlands accent. Patient, amused and fond, natural everyday conversational pace.",
+    "says": "Stand up straight, stop fidgeting, and keep your chin level. I am only going to draw one line on this doorframe.",
+    "seed": 1,
+    "fx": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
+  },
+  "father": {
+    "voice": "A man in his early thirties with an open, bright mid tenor voice. Everyday Southern English accent. Genuine, hopeful and pleasantly surprised, easy natural warmth.",
+    "says": "Look at the size of that kitchen. We could actually put the table by the glass and see the street.",
+    "seed": 1,
+    "fx": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
+  },
+  "mother": {
+    "voice": "A woman in her early thirties with a gentle, clear light mezzo voice. Soft Welsh English accent. Warm, hopeful, softly excited and curious.",
+    "says": "It looks just like the brochure, only quieter. Are the keys already cut, or do we pick them up later?",
+    "seed": 1,
+    "fx": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
+  },
+  "child": {
+    "voice": "A young girl about seven years old with a clear, soft, light high child voice. Light Welsh English accent. Matter-of-fact, observant and gently puzzled.",
+    "says": "I knocked three times and nobody answered. The handle turns all the way round, though.",
+    "seed": 1,
+    "fx": "highpass=f=240,lowpass=f=4400,equalizer=f=1800:t=q:w=1.2:g=2,aecho=0.88:0.35:19|37|61:0.16|0.09|0.04,acompressor=threshold=-20dB:ratio=2.2:attack=15:release=180:makeup=2dB"
   }
 }
