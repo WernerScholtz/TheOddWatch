@@ -202,6 +202,11 @@ export class Stem {
   /** A wave that runs out along it: metres at the tip, waves from end to end, turns a second */
   readonly wave = { deep: 0, many: 1.1, hz: 0.4 };
   private t = Math.random() * 9;
+  /** How high its middle leaps when it has come down hard, in metres; lying there, it drags its tip about half as far */
+  leap = 0;
+  private since = 9;
+  private lies = 0;
+  private floored = false;
 
   constructor(private readonly bones: THREE.Object3D[], private readonly length: number, from: readonly V3[]) {
     this.points = from.map((p) => new THREE.Vector3(...p));
@@ -216,6 +221,9 @@ export class Stem {
   /** `quick`: about how many times a second it could get there; the tip is slower and swings further. `firm` 1 does not overshoot. */
   lean(dt: number, to: readonly V3[], quick: number, firm = 0.55, loose = 0.35): void {
     this.t += dt;
+    this.since += dt;
+    this.lies += ((this.floored ? 1 : 0) - this.lies) * (1 - Math.exp(-dt * (this.floored ? 2 : 9)));
+    this.floored = false;
     for (let i = 0; i < 5; i++) {
       const w = quick * (1 - (loose * i) / 4) * Math.PI * 2;
       const z = firm * (1 - 0.25 * (i / 4));
@@ -236,9 +244,11 @@ export class Stem {
   /** A point of it that may not go lower than `y`: it comes down on the deck there, and bounces a little */
   land(i: number, y: number): void {
     const p = this.points[i];
+    this.floored = true;
     if (p.y >= y) return;
     p.y = y;
     const v = this.speed[i];
+    if (v.y < -4 && this.since > 1) this.since = 0;
     v.y = Math.abs(v.y) * 0.22;
   }
 
@@ -252,6 +262,13 @@ export class Stem {
       const far = deep * t * t * (1.2 - 0.2 * t);
       out.addScaledVector(this.side, Math.sin(a) * far);
       out.y += Math.cos(a * 0.8 + 1) * far * 0.35;
+    }
+    if (this.leap) {
+      // The blow runs out along it: first the middle comes up once more, then the tip, each time lower
+      const q = this.since - 0.16 * t;
+      const free = Math.min(1, t * 3.2) ** 2;
+      if (q > 0 && q < 1.2) out.y += this.leap * free * (1 - 0.45 * t) * Math.exp(-q * 4.2) * Math.abs(Math.sin(q * 11));
+      out.addScaledVector(this.side, Math.min(0.8, this.leap * 0.55) * this.lies * t ** 3 * Math.sin(Math.max(0, this.since - 0.5) * 2.1));
     }
     return out;
   }

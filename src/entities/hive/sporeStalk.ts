@@ -294,7 +294,7 @@ function make(): Growth {
 const REST: V3[] = [[0, 0.1, 0], [0, 1.6, -0.25], [0, 3, -0.7], [0, 4.4, -0.5], [0, 4.7, 0.6]];
 const BACK: V3[] = [[0, 0.1, 0], [0, 1.6, -0.3], [0, 2.7, -1.2], [0, 3.6, -2.1], [0, 4.3, -1.5]];
 const THROWN: V3[] = [[0, 0.1, 0], [0, 1.6, 0.1], [0, 3.1, 0.3], [0, 4.3, 1], [0, 4.6, 2.2]];
-const LIMP: V3[] = [[0, 0.1, 0], [0.1, 1.3, 0.5], [0.5, 1.1, 1.7], [0.2, 0.7, 3], [-0.3, 0.55, 4]];
+const LIMP: V3[] = [[0, 0.1, 0], [0.1, 1.3, 0.5], [0.5, 1.1, 1.7], [0.2, 0.7, 3], [-0.3, 0.85, 4]];
 
 export function createSporeStalk(_tex: TextureLibrary): RootedRig {
   const g = new Grown(grownOnce('stalk', make));
@@ -324,7 +324,9 @@ export function createSporeStalk(_tex: TextureLibrary): RootedRig {
       const away = throwing ? smoothstep(0.48, 0.56, p.act) * (1 - smoothstep(0.66, 1, p.act)) : 0;
       if (p.dead > 0) {
         stem.wave.deep = Math.max(0, stem.wave.deep - dt);
-        stem.lean(dt, LIMP, 0.75, 1, 0);
+        // It buckles from the foot up, and its head bounces
+        stem.lean(dt, LIMP, 0.72, 0.5, 0.25);
+        for (const i of [2, 3, 4]) stem.land(i, LIMP[i][1]);
       } else {
         // Never quite still, like something under water; quite still just before it throws
         stem.wave.deep += ((throwing ? 0.06 : 0.55) - stem.wave.deep) * (1 - Math.exp(-on * 3));
@@ -335,7 +337,7 @@ export function createSporeStalk(_tex: TextureLibrary): RootedRig {
       stem.set();
       open += (Math.max(p.open, away, wind * 0.3) - open) * (1 - Math.exp(-on * 14));
       for (const [k, l] of lobes.entries()) {
-        const wide = p.dead ? 0.42 + 0.3 * noise3(k * 3, 1, 8) : open;
+        const wide = p.dead ? 0.24 + 0.24 * noise3(k * 3, 1, 8) : open;
         l.to(dt, p.dead ? 0.6 : 2.2, 0.38, (i) => [0.8, 0.3, 0.5][i] * wide + (1 - p.dead) * 0.025 * (i + 1) * Math.sin(t * 1.5 + k * 1.3 - i));
       }
       for (const [k, s] of stamens.entries()) s.to(dt, 1.8, 0.3, (_i, q) => (1 - p.dead) * (open * 0.28 + 0.07 * Math.sin(t * 2.2 - q * 2 + k * 2)), (_i, q) => 0.1 * open * Math.sin(t * 1.9 + k - q * 2));

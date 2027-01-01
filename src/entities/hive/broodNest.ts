@@ -395,16 +395,19 @@ export function createBroodNest(_tex: TextureLibrary): RootedRig {
       for (const [i, q] of petals.entries()) {
         // They do not go all at once; each goes a little too far and swings back
         if (since > q.late) q.at = p.open;
-        const wide = q.at * q.own + p.dead * (q.ring ? 0.62 : 0.3);
+        // Dying, each one gives way at its own moment: some fall right out, some fold in over the sac
+        const gone = smoothstep(0.11 * ((i * 7) % 5), 0.11 * ((i * 7) % 5) + 0.42, p.dead);
+        const fate = q.ring ? i % 4 : 1;
+        const wide = q.at * q.own * (1 - 0.5 * p.dead) + gone * (q.ring ? [1, 0.5, 0.12, 0.72][fate] : 0.3);
         const quick = p.dead ? 0.55 : p.open ? 1.5 : 0.95;
         const breath = (1 - p.dead) * (0.018 * Math.sin(t * 1.7 + i * 1.9) + 0.03 * q.at * Math.sin(t * 1.15 + i * 2.3));
         const swing = q.ring ? [0.56, 0.24, 0.42] : [0.84, 0.2, 0.52];
         // Its claws hang when it is dead
-        q.reed.to(on, quick, p.dead ? 0.7 : p.open ? 0.42 : 0.6, (k) => swing[k] * wide + breath * (1 + k) + (k === 2 ? 0.42 : k ? 0.2 : 0) * p.dead, (k) => 0.05 * k * Math.sin(t * 0.9 + i * 2.1 - k) * q.at * (1 - p.dead));
+        q.reed.to(on, quick, p.dead ? 0.7 : p.open ? 0.42 : 0.6, (k) => swing[k] * wide + breath * (1 + k) + (fate === 2 ? [0, -0.5, -0.45][k] : k === 2 ? 0.42 : k ? 0.2 : 0) * gone, (k) => 0.05 * k * Math.sin(t * 0.9 + i * 2.1 - k) * q.at * (1 - p.dead));
       }
       for (const [i, f] of feelers.entries()) {
         const up = open * (1 - p.dead);
-        f.to(on, 1.3, 0.35, (k, s) => up * (0.3 + 0.16 * Math.sin(t * 2.1 - s * 2.6 + i * 1.7)) + p.dead * [1.5, 0.45, 0.25, 0.1, 0.1][k], (_k, s) => up * 0.24 * Math.sin(t * 1.6 - s * 3 + i * 2.9));
+        f.to(on, 1.3, 0.35, (k, s) => up * (0.3 + 0.16 * Math.sin(t * 2.1 - s * 2.6 + i * 1.7)) + p.dead * [0.35, 0.35, 0.5, 0.6, 0.6][k], (_k, s) => up * 0.24 * Math.sin(t * 1.6 - s * 3 + i * 2.9));
       }
       // It strains while it gives birth
       const push = open * Math.max(0, Math.sin(t * 9)) * 0.05;

@@ -243,12 +243,13 @@ const HID: V3[] = [[0, -9.6, 0], [0, -7.4, 0], [0, -5.2, 0], [0, -3, 0], [0, -1.
 const UP: V3[] = [[0, -1.2, 0], [0, 2.2, -0.4], [0, 5, -1.7], [0, 7.6, 0.6], [0, 5.6, 2.6]];
 const RAISED: V3[] = [[0, -1.2, 0], [0, 2, -0.2], [0, 4.6, -2.6], [0, 7.4, -4.4], [0, 8.6, -2.2]];
 const SLAMMED: V3[] = [[0, -1.2, 0], [0, 2.6, 0.3], [0, 0.15, 3.4], [0, 0.1, 5.4], [0, 0.48, 8]];
-const LIMP: V3[] = [[0, -1.2, 0], [0, 2.2, 0.5], [0.9, 0.2, 2.6], [-0.9, 0.12, 4.8], [1.9, 0.46, 6.4]];
+const LIMP: V3[] = [[0, -1.2, 0], [0.3, 2, 0.4], [1.9, 0.3, 2.2], [0.2, 0.14, 4.6], [-2.2, 0.46, 4.5]];
 
 export function createLash(_tex: TextureLibrary): RootedRig {
   const g = new Grown(grownOnce('lash', make));
   const arm = new Stem(Array.from({ length: ARM }, (_, i) => g.bone(`arm${i}`)), L, HID);
   arm.hide();
+  arm.leap = 0.6;
   const lips = Array.from({ length: LIPS }, (_, i) => g.reed(`lip${i}`, 3, V(Math.sin(lipAngle(i)), 0, -Math.cos(lipAngle(i))), 0.35));
   const dir = V();
   let shine = 0.9;
@@ -261,7 +262,7 @@ export function createLash(_tex: TextureLibrary): RootedRig {
       const down = p.move === 'slam' || p.move === 'down';
       let calm = 0;
       if (p.dead > 0) {
-        arm.lean(dt, LIMP, 0.8, 0.8, 0);
+        arm.lean(dt, LIMP, 0.85, 0.55, 0.3);
       } else if (down) {
         // Flat along the deck all at once, and it jumps once before it lies still
         arm.lean(on, SLAMMED, p.move === 'slam' ? 4.6 : 2.4, 0.62, 0.04);
@@ -283,7 +284,7 @@ export function createLash(_tex: TextureLibrary): RootedRig {
       for (const [i, l] of lips.entries()) {
         // They gape, and shiver while it winds itself up
         const breath = 0.05 * Math.sin(t * 1.5 + i * 0.5) + (p.move === 'raise' ? 0.07 * Math.sin(t * 19 + i * 2) * p.act : 0);
-        l.to(on, out ? 1.5 : 0.8, 0.45, (k) => (1 - p.dead) * breath + out * [1.75, 0.35, 0.3][k] * (0.9 + 0.2 * noise3(i * 3, 2, 2)), (k) => out * 0.1 * Math.sin(t * 1.1 + i * 2 - k));
+        l.to(on, out ? 1.5 : 0.8, 0.45, (k) => (1 - p.dead) * breath + out * [1.75, 0.35, 0.3][k] * (0.9 + 0.2 * noise3(i * 3, 2, 2)) + (down && !k && Math.cos(lipAngle(i)) < -0.72 ? 0.4 : 0), (k) => out * 0.1 * Math.sin(t * 1.1 + i * 2 - k));
       }
       shine += ((p.move === 'raise' ? 1 + 2 * p.act : p.move === 'down' ? 0.4 : 0.9) - shine) * (1 - Math.exp(-on * 8));
       // Light runs out to its tip while it draws itself up

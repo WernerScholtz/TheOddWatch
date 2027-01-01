@@ -101,13 +101,23 @@ function makeArm(): Growth {
   suckers(skin, { long: L, radius: thick, hold: along, from: 0.045, to: 0.975, size: 0.37, side: 0.44, front: 0.6, teeth: 0.34, rim: 0xd2b09c, pit: 0x4a1a1e, glow: 0.3, phase });
   // Lights along both flanks, like a ship that has not switched anything off
   for (const side of [1, -1]) {
-    for (let i = 0; i < 34; i++) {
-      const v = 0.03 + 0.93 * Math.pow((i + 0.3 * noise3(i, side + 2, 1)) / 34, 1.05);
-      const r = thick(v);
-      const a = 0.05 + 0.34 * (noise3(i * 1.3, side * 3 + 5, 2) - 0.5);
-      const out = V(side * Math.cos(a), 0, -Math.sin(a));
-      const size = (0.1 + 0.1 * r) * (0.6 + 0.8 * noise3(i * 2.7, side + 4, 6));
-      orb(skin, { at: V(out.x * r * 0.97, v * L, out.z * r * 0.97), r: [size, size, size * 0.6], to: out, rings: 6, sides: 14, span: 0.55, a: SKIN.smooth, bump: 0, tile: 1, hold: (_t, o, p) => along(v, o, p), paint: (l, x, y) => lantern(l, x, y, phase(v)) });
+    for (let c = 0; c < 11; c++) {
+      // In nests of two to five with dark in between, a large one and its young, each in a lid of its own
+      const v0 = 0.05 + 0.88 * Math.pow((c + 0.7 * noise3(c * 1.7, side + 2, 1)) / 11, 1.05);
+      const a0 = 0.05 + 0.9 * (noise3(c * 1.3, side * 3 + 5, 2) - 0.5);
+      const many = 2 + Math.floor(noise3(c * 2.3, side + 9, 4) * 3.99);
+      for (let j = 0; j < many; j++) {
+        const unit = 0.1 + 0.1 * thick(v0);
+        const off = j ? unit * (1.9 + 0.75 * Math.sqrt(j)) : 0;
+        const v = v0 + (off * Math.cos(j * 2.1 + c)) / L;
+        const r = thick(v);
+        const a = a0 + (off * Math.sin(j * 2.1 + c)) / r;
+        const out = V(side * Math.cos(a), 0, -Math.sin(a));
+        const size = unit * (j ? 0.35 + 0.5 * noise3(j * 2.7, c, 6) : 1.15 + 0.45 * noise3(c * 2.7, side + 4, 6));
+        const at = V(out.x * r * 0.97, v * L, out.z * r * 0.97);
+        orb(skin, { at, r: [size * 1.5, size * 1.35, size * 0.62], to: out, rings: 6, sides: 14, span: 0.55, a: SKIN.hide, bump: 1.4, tile: 0.7, hold: (_t, o, p) => along(v, o, p), paint: (l, x, y) => { paint(l, 0x1d2b30); l.glow = 0.05 * Math.max(0, 1 - Math.hypot(x, y)); l.rough = 0.35; } });
+        orb(skin, { at: at.clone().addScaledVector(out, size * 0.16), r: [size, size, size * 0.62], to: out, rings: 6, sides: 14, span: 0.55, a: SKIN.smooth, bump: 0, tile: 1, hold: (_t, o, p) => along(v, o, p), paint: (l, x, y) => lantern(l, x, y, phase(v)) });
+      }
     }
   }
   for (let i = 0; i < 26; i++) {
@@ -151,6 +161,7 @@ export function createHeronArm(_tex: TextureLibrary): HeronArmRig {
   const g = new Grown(grownOnce('heron-arm', makeArm));
   const stem = new Stem(Array.from({ length: BONES }, (_, i) => g.bone(`arm${i}`)), L, DOWN);
   stem.hide();
+  stem.leap = 2.6;
   g.visible = false;
   const calm = DOWN.map((p): V3 => [...p]);
   const dir = V();
@@ -170,7 +181,7 @@ export function createHeronArm(_tex: TextureLibrary): HeronArmRig {
       });
       // The tip follows the shoulder, never the other way round; only when it comes down do they arrive together
       const falls = quick >= 15;
-      stem.lean(dt, calm, quick * 0.17, falls ? 0.66 : 0.6, falls ? 0.02 : 0.34);
+      stem.lean(dt, calm, quick * 0.17, falls ? 0.66 : 0.6, falls ? 0.1 : 0.34);
       if (falls) for (const i of [2, 3, 4]) stem.land(i, to[i][1]);
       stem.wave.hz = 0.16;
       stem.wave.many = 1.3;
