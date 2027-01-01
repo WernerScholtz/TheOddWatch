@@ -833,7 +833,7 @@ export const TOWERS: TowerSpec[] = [
     upgradeCosts: [115, 220],
     maxHp: 9999,
     range: 2.3,
-    fireRate: 0.62,
+    fireRate: 0.31,
     damage: 126,
     isFloorTrap: true,
     blocksGround: false,

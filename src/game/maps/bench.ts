@@ -36,7 +36,7 @@ export const bench: MapSpec = {
     playerStartYaw: FACING.west,
     skylights: [],
     windows: [],
-    props: { cm_decoy: { at: [54, 28], target: [52, 28] }, cm_drop: { at: [54, 18], target: [52, 18] }, cm_repair: { at: [44, 35], target: [46, 35] } },
+    props: { cm_drop: { at: [54, 18], target: [52, 18] }, cm_repair: { at: [44, 35], target: [46, 35] } },
     decor: [],
   },
   hasSpaceWindows: false,

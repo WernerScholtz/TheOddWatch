@@ -8,12 +8,36 @@ import * as THREE from 'three';
  * then moved, torn and cooled by the shaders, so a jet costs one small upload per frame and no meshes or materials.
  *
  * A puff knows from a ray how far it can go and what it meets there: it spreads along a wall or the deck instead of
- * going into it, and melts into the surface without an edge.
+ * going into it, and melts into the surface without an edge. At a barricade it breaks: part of it runs along the steel,
+ * and the rest is thrown over the top and round the open ends and burns on behind them.
  */
+
+/** Something the player built that stands on the deck in the way of a flame: a box, turned about its foot */
+export interface FireBlock {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  halfW: number;
+  halfD: number;
+  height: number;
+}
+
+/** Where a flame meets a block, and the edge of it that is the nearest way past */
+interface Parting {
+  distance: number;
+  normal: THREE.Vector3;
+  edge: THREE.Vector3;
+  /** From the middle of the block towards that edge */
+  away: THREE.Vector3;
+  top: boolean;
+}
 
 export interface FireHost {
   /** What a flame runs into on its way, if anything */
   ray(from: THREE.Vector3, dir: THREE.Vector3, reach: number): { distance: number; normal: THREE.Vector3 } | null;
+  /** What stands on the deck in the way of it. Asked once a frame while a jet burns */
+  blocks(): FireBlock[];
   /** Height of the deck, or null where there is nothing to burn on */
   deck(x: number, z: number): number | null;
   eye(): THREE.Vector3;
@@ -54,6 +78,8 @@ const STRIDE = 20;
 /** Nothing in the way */
 const OPEN = 999;
 const NO_DECK = -999;
+/** A flame is so thick that it still breaks on a block this far under its middle */
+const BRUSH = 0.25;
 /** Puffs a second out of one nozzle, by tier: the more nozzles, the fewer each */
 const RATE = { 1: 32, 2: 27, 3: 24 } as const;
 const GIRTH = { 1: 0.95, 2: 1.08, 3: 1.22 } as const;
@@ -386,6 +412,9 @@ export class FireFx {
   private thick = 1;
   private readonly from = new THREE.Vector3();
   private readonly dir = new THREE.Vector3();
+  private readonly round = new THREE.Vector3();
+  private readonly spot = new THREE.Vector3();
+  private blocks: FireBlock[] = [];
 
   /** Create it before the light pool captures the scene: its lights have to be among them */
   constructor(private readonly host: FireHost) {
@@ -471,15 +500,115 @@ export class FireFx {
     }
   }
 
+  /** The first block a flame runs into within `reach`. The puffs are wide, so it also counts when it only brushes the top */
+  private part(from: THREE.Vector3, dir: THREE.Vector3, reach: number): Parting | null {
+    let best: { b: FireBlock; t: number; face: number; lx: number; lz: number; y: number } | null = null;
+    for (const b of this.blocks) {
+      const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
+      const [ox, oz] = [from.x - b.x, from.z - b.z];
+      // Into the space of the block
+      const p = [ox * c - oz * s, from.y - b.y, ox * s + oz * c];
+      const d = [dir.x * c - dir.z * s, dir.y, dir.x * s + dir.z * c];
+      const low = [-b.halfW, -0.2, -b.halfD];
+      const high = [b.halfW, b.height + BRUSH, b.halfD];
+      let near = 0;
+      let far = best ? best.t : reach;
+      let face = -1;
+      for (let k = 0; k < 3 && near <= far; k++) {
+        if (Math.abs(d[k]) < 1e-6) {
+          if (p[k] < low[k] || p[k] > high[k]) near = Infinity;
+          continue;
+        }
+        const t0 = (low[k] - p[k]) / d[k];
+        const t1 = (high[k] - p[k]) / d[k];
+        if (Math.min(t0, t1) > near) [near, face] = [Math.min(t0, t1), k];
+        far = Math.min(far, Math.max(t0, t1));
+      }
+      // From above it only settles on the cap, which the deck of the puff sees to
+      if (near > far || face < 0 || face === 1) continue;
+      best = { b, t: near, face, lx: p[0] + d[0] * near, lz: p[2] + d[2] * near, y: from.y + dir.y * near };
+    }
+    if (!best) return null;
+    const { b, t, face, lx, lz, y } = best;
+    const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
+    const out = (x: number, z: number, v: THREE.Vector3) => v.set(x * c + z * s, 0, -x * s + z * c);
+    const normal = out(face === 0 ? -Math.sign(dir.x * c - dir.z * s) : 0, face === 2 ? -Math.sign(dir.x * s + dir.z * c) : 0, new THREE.Vector3());
+    // Along the face: over the top, or round whichever end is open. The nearer, the likelier
+    const [at, half] = face === 0 ? [lz, b.halfD] : [lx, b.halfW];
+    const ways: Array<{ gap: number; side: number }> = [{ gap: Math.max(0.1, b.y + b.height - y), side: 0 }];
+    for (const side of [-1, 1]) {
+      out(face === 0 ? lx : side * (half + 0.5), face === 0 ? side * (half + 0.5) : lz, this.spot);
+      const [sx, sz] = [this.spot.x + b.x, this.spot.z + b.z];
+      if (!this.blocks.some((o) => o !== b && this.covers(o, sx, sz, y))) ways.push({ gap: half - side * at, side });
+    }
+    let roll = Math.random() * ways.reduce((sum, w) => sum + 1 / (w.gap + 0.35), 0);
+    const way = ways.find((w) => (roll -= 1 / (w.gap + 0.35)) <= 0) ?? ways[0];
+    const edge = new THREE.Vector3();
+    const away = new THREE.Vector3();
+    if (way.side === 0) {
+      out(lx, lz, edge).add(this.spot.set(b.x, b.y + b.height + 0.3, b.z));
+      away.set(0, 1, 0);
+    } else {
+      const k = way.side * (half + 0.35);
+      out(face === 0 ? lx : k, face === 0 ? k : lz, edge).add(this.spot.set(b.x, y, b.z));
+      out(face === 0 ? 0 : way.side, face === 0 ? way.side : 0, away);
+    }
+    return { distance: t, normal, edge, away, top: way.side === 0 };
+  }
+
+  private covers(b: FireBlock, x: number, z: number, y: number): boolean {
+    const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
+    const [ox, oz] = [x - b.x, z - b.z];
+    return Math.abs(ox * c - oz * s) < b.halfW && Math.abs(ox * s + oz * c) < b.halfD && y > b.y - 0.5 && y < b.y + b.height;
+  }
+
+  /** What is left of the push after a flame met a block goes on past the edge of it */
+  private goRound(at: Parting, girth: number, birth: number, speed: number, drag: number, life: number): void {
+    const spent = 1 - (at.distance * drag) / speed;
+    if (spent <= 0.08) return;
+    const late = -Math.log(spent) / drag;
+    // The way along the steel takes its time too
+    const t = late + 0.05;
+    const rest = life - t;
+    if (rest < 0.12) return;
+    const push = speed * spent * rand(0.72, 0.95);
+    const way = this.round.copy(this.dir).addScaledVector(at.away, at.top ? rand(0.1, 0.34) : rand(0.2, 0.55));
+    if (at.top) way.y = Math.max(way.y, rand(-0.02, 0.2));
+    way.normalize();
+    const hit = this.host.ray(at.edge, way, push / drag + 1);
+    const next = this.part(at.edge, way, hit?.distance ?? push / drag + 1);
+    const stop = next ?? hit;
+    const reach = stop ? Math.max(0.05, stop.distance) : OPEN;
+    const end = Math.min(reach, 2);
+    const deck = this.host.deck(at.edge.x + way.x * end, at.edge.z + way.z * end) ?? NO_DECK;
+    const size = girth * rand(0.8, 1.25);
+    this.flames.put(
+      birth + t + rest,
+      at.edge.x, at.edge.y, at.edge.z, birth + t,
+      way.x * push, way.y * push, way.z * push, rest,
+      size * 0.5, size, Math.random(), Kind.Puff,
+      stop?.normal.x ?? 0, stop?.normal.y ?? 1, stop?.normal.z ?? 0, reach,
+      deck, drag, rand(2.4, 4.8), rand(0.86, 1.02)
+    );
+  }
+
   private puff(jet: Jet, from: THREE.Vector3, birth: number, range: number, girth: number): void {
     const { dir } = this;
     const drag = 1.75;
-    const hit = this.host.ray(from, dir, range * 1.12);
+    let hit = this.host.ray(from, dir, range * 1.12);
+    const block = this.blocks.length > 0 ? this.part(from, dir, hit?.distance ?? range * 1.12) : null;
+    if (block) hit = block;
     const reach = hit ? Math.max(0.05, hit.distance) : OPEN;
     jet.long += ((hit ? hit.distance : range) - jet.long) * 0.05;
     const speed = range * 2.55 * (0.5 + 0.5 * jet.pressure) * rand(0.9, 1.1);
-    const life = rand(0.56, 0.92);
+    let life = rand(0.56, 0.92);
     const seed = Math.random();
+    if (block) {
+      if (Math.random() < 0.8) this.goRound(block, girth, birth, speed, drag, life);
+      // What is smeared along the steel goes out soon: most of the gas went past it
+      const spent = Math.max(0.1, 1 - (block.distance * drag) / speed);
+      life = Math.min(life, -Math.log(spent) / drag + rand(0.16, 0.34));
+    }
     // Where it will be when it is large enough to touch the deck
     const way = Math.min(reach, range * 0.72);
     const deck = this.host.deck(from.x + dir.x * way, from.z + dir.z * way) ?? NO_DECK;
@@ -597,6 +726,7 @@ export class FireFx {
       return;
     }
     this.thick += (this.density() - this.thick) * Math.min(1, dt * 3);
+    if (this.jets.size > 0) this.blocks = this.host.blocks();
     for (const [id, jet] of this.jets) {
       this.runJet(jet, dt);
       if (jet.pressure <= 0 && (jet.lasts <= 0 || !jet.root.parent)) {

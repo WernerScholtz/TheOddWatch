@@ -407,9 +407,6 @@ export class XenocryptEngine {
   private cryoValveTimer = 0;
   private cryoValveCenter = new THREE.Vector3();
   private cryoValveRadius = 12.5;
-  private holoDecoyTimer = 0;
-  private holoDecoyCenter = new THREE.Vector3();
-  private holoDecoyRadius = 15.0;
   private turretOverchargeTimer = 0;
   private turretOverchargeCenter = new THREE.Vector3();
   private turretOverchargeRadius = 22.0;
@@ -909,6 +906,15 @@ export class XenocryptEngine {
     this.gameplayGroup.add(this.liquidSplash.group);
     this.fire = new FireFx({
       ray: (from, dir, reach) => this.raycastWorldSurface(from, dir, reach),
+      blocks: () =>
+        this.towers
+          .filter((t) => t.mountKind === 'floor' && TOWER_MAP[t.type].blocksGround)
+          .map((t) => {
+            const { shape, halfW, halfD } = getTowerFootprintSpec(t.type);
+            const wall = t.type === 'barricade';
+            const round = shape === 'circle' ? 0.72 : 1;
+            return { x: t.pos.x, y: t.pos.y, z: t.pos.z, yaw: t.yaw, halfW: halfW * round, halfD: halfD * round, height: wall ? BARRICADE_CREST[t.tier] : 1.9 };
+          }),
       deck: (x, z) => (this.terrain.isWalkable(x, z) ? this.terrain.heightAt(x, z) : null),
       eye: () => this.camera.position,
     });
@@ -2007,7 +2013,6 @@ export class XenocryptEngine {
     this.cargoDropImpactDone = false;
     this.cargoDropHitIds.clear();
     this.cryoValveTimer = 0;
-    this.holoDecoyTimer = 0;
     this.turretOverchargeTimer = 0;
 
     if (unlockGear) {
@@ -3937,7 +3942,6 @@ export class XenocryptEngine {
     this.cargoDropImpactDone = false;
     this.cargoDropHitIds.clear();
     this.cryoValveTimer = 0;
-    this.holoDecoyTimer = 0;
     this.turretOverchargeTimer = 0;
     this.dungeon.setShutterClosed(false);
     this.pathfinder.setShutterClosed(false);
@@ -4696,15 +4700,6 @@ export class XenocryptEngine {
         this.showBanner('Coolant burst', '#66f0ff');
         this.radio.say('prop_cryo_valve', 'aside');
       }
-    } else if (prop.kind === 'holo_decoy') {
-      this.holoDecoyTimer = prop.activeDuration;
-      this.holoDecoyCenter.set(tx, ty, tz);
-      this.holoDecoyRadius = prop.effectRadius;
-      this.sound.playHoloDecoy();
-      this.sound.playPatchChirp('happy');
-      this.spawnShockwave(tx, ty + 0.35, tz, 6.2, '#56e8ff', 0.5);
-      this.showBanner('Free coffee', '#56e8ff');
-      this.radio.say('prop_holo_decoy', 'aside');
     } else if (prop.kind === 'blast_shutter') {
       this.shutterActiveTimer = prop.activeDuration;
       this.dungeon.setShutterClosed(true);
@@ -5410,6 +5405,11 @@ export class XenocryptEngine {
       pin: (a, duration, scaled) => this.applyHardCC(a, 'pin', duration, scaled),
       mark: (a, key) => markHit(a.hitLedger, key, this.elapsed),
       launch: (a, dx, dz, out, up) => this.launchTraps.launch(a, dx, dz, out, up, undefined, true),
+      toss: (a, dx, dz, out, up) => {
+        const give = THREE.MathUtils.clamp(this.getAlienMassInv(a.species), 0.3, 1);
+        this.applyCorpseHitImpulse(a, 'slam', dx, dz);
+        this.launchTraps.toss(a, dx, dz, out * give, up * give);
+      },
       explode: (x, y, z, radius, damage, push, key) => {
         this.launchTraps.explode(x, y, z, radius, damage, push, 'blast', key, undefined, true);
       },
@@ -7141,7 +7141,6 @@ export class XenocryptEngine {
     this.updateRadio(dt);
     if (this.airlockVentTimer > 0) this.airlockVentTimer = Math.max(0, this.airlockVentTimer - sdt);
     if (this.cryoValveTimer > 0) this.cryoValveTimer = Math.max(0, this.cryoValveTimer - sdt);
-    if (this.holoDecoyTimer > 0) this.holoDecoyTimer = Math.max(0, this.holoDecoyTimer - sdt);
     if (this.turretOverchargeTimer > 0) this.turretOverchargeTimer = Math.max(0, this.turretOverchargeTimer - sdt);
     if (this.shutterActiveTimer > 0) {
       this.shutterActiveTimer = Math.max(0, this.shutterActiveTimer - sdt);
@@ -10385,18 +10384,7 @@ export class XenocryptEngine {
       const physR = getAlienPhysicalRadius(a.radius);
       let isBreachingRoute = false;
 
-      if (
-        this.holoDecoyTimer > 0 &&
-        !a.flying &&
-        (a.species === 'drone' || a.species === 'stalker') &&
-        Math.hypot(a.pos.x - this.holoDecoyCenter.x, a.pos.z - this.holoDecoyCenter.z) < this.holoDecoyRadius
-      ) {
-        const lx = this.holoDecoyCenter.x - a.pos.x;
-        const lz = this.holoDecoyCenter.z - a.pos.z;
-        const ld = Math.hypot(lx, lz) || 1;
-        dx = ld > 1.6 ? lx / ld : 0;
-        dz = ld > 1.6 ? lz / ld : 0;
-      } else if (a.flying) {
+      if (a.flying) {
         const st = this.pathfinder.getAirSteering(a.pos.x, a.pos.z, a.routePref, a.lateralBias);
         dx = st.dx;
         dz = st.dz;
@@ -10536,23 +10524,16 @@ export class XenocryptEngine {
         this.handleAlienTacticalEvents(a, aiRes.events);
       }
 
-      const decoyActive =
-        this.holoDecoyTimer > 0 &&
-        !a.flying &&
-        (a.species === 'drone' || a.species === 'stalker') &&
-        Math.hypot(a.pos.x - this.holoDecoyCenter.x, a.pos.z - this.holoDecoyCenter.z) < this.holoDecoyRadius;
-
-      if (!decoyActive && !aiRes.skipGroundCollision) {
+      if (!aiRes.skipGroundCollision) {
         dx = aiRes.dx;
         dz = aiRes.dz;
       }
-      let aiSpeedMult = decoyActive ? 1.0 : aiRes.speedMult;
+      let aiSpeedMult = aiRes.speedMult;
       const clawing = !attackingBarrier && this.tryAlienMelee(a, playerDist);
       // Some of the pack peels off to deal with PATCH when he gets close
       const hunts = !a.bent && (a.species === 'drone' || a.species === 'stalker') && a.id % 3 === 0;
       if (
         hunts &&
-        !decoyActive &&
         !aiRes.skipGroundCollision &&
         this.mode === 'play' &&
         this.playerDownTimer <= 0 &&
@@ -11257,6 +11238,11 @@ export class XenocryptEngine {
         ragdoll = 1.35;
         upKick = 0.95;
         flash = 0.18;
+        break;
+      case 'slam':
+        ragdoll = 1.9;
+        upKick = 1.3;
+        flash = 0;
         break;
       default:
         break;

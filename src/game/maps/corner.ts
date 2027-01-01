@@ -122,7 +122,6 @@ export const corner: MapSpec = {
     ],
     windows: [{ side: 'east', start: 6, end: 22, edge: 75, depth: 5, bottomY: 6, topY: 16, hero: true }],
     props: {
-      cm_decoy: { at: [48, 18], target: [44, 13] },
       cm_drop: { at: [69.6, 38], target: [66, 37] },
       cm_repair: { at: [58.4, 20.4], target: [61, 17] },
     },

@@ -2167,21 +2167,6 @@ export class SoundEngine {
     }
   }
 
-  public playHoloDecoy(): void {
-    if (!this.canPlay('holo_decoy', 300, true)) return;
-    const out = this.createVoiceOutput(this.getSpatial(undefined, 0.2), 0.72, { ui: true });
-    if (!out) return;
-    this.oscAt(out.in, 0.0, 1480, 1480, 0.05, 'sine', 0.09, 0.004);
-    this.noiseAt(out.in, 'pink', 0.0, 0.05, 2600, 2100, 3.0, 'bandpass', 0.05, 0.004);
-    const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
-    for (let i = 0; i < notes.length; i++) {
-      const t = 0.055 + i * 0.068;
-      const dur = i === notes.length - 1 ? 0.3 : 0.14;
-      this.oscAt(out.in, t, notes[i], notes[i] * 1.004, dur, 'sine', 0.1, 0.006);
-      this.oscAt(out.in, t + 0.004, notes[i] * 2, notes[i] * 2.004, dur * 0.68, 'sine', 0.036, 0.006);
-    }
-  }
-
   public playShutterSlam(): void {
     if (!this.canPlay('shutter_slam', 300, true)) return;
     const out = this.createVoiceOutput(this.getSpatial(undefined, 0.4), 0.9, { drive: 'hard' });

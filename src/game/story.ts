@@ -216,7 +216,6 @@ const LINES: Record<string, RadioLine[]> = {
   prop_airlock_vent: [['patch', 'Opening a window. Everyone near the hole, thank you for visiting.', 'happy']],
   prop_cargo_drop: [['solaris', 'Freight released. I will log it as delivered.']],
   prop_cryo_valve: [['patch', 'Coolant line open. Anyone without a jumper is in trouble.', 'build']],
-  prop_holo_decoy: [['solaris', 'I am broadcasting free coffee. It works on everybody.']],
   prop_blast_shutter: [['patch', 'Gate shut. This way please, past the sentries.', 'combat']],
   prop_repair_terminal: [['patch', 'Fresh parts for me, fresh power for the guns.', 'happy']],
   sentry_dry: [['solaris', 'A sentry ran dry. It reloads itself in a few seconds, or you can walk over and slap a magazine in.']],

@@ -135,7 +135,6 @@ export const nest: MapSpec = {
     windows: [],
     props: {
       xc_vent: { at: [27, 25.4], target: [30, 23] },
-      xc_decoy: { at: [58.6, 38.4], target: [61, 34] },
       xc_repair: { at: [51, 33.4], target: [47, 30] },
     },
     decor: [],

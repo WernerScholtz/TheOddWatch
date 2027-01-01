@@ -118,7 +118,6 @@ export const nautilus: MapSpec = {
     ],
     props: {
       cr_valve: { at: [12.8, 23.6], target: [20.4, 21.8] },
-      cr_decoy: { at: [34.4, 47.1], target: [38, 45] },
       cr_repair: { at: [28.6, 32.4], target: [30, 28] },
     },
     decor: [],

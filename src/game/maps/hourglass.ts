@@ -110,7 +110,6 @@ export const hourglass: MapSpec = {
       { side: 'south', start: 66, end: 84, edge: 39, depth: 5, bottomY: 4, topY: 14.5 },
     ],
     props: {
-      cm_decoy: { at: [50, 25.4], target: [44, 23] },
       cm_drop: { at: [60, 26.6], target: [57, 23] },
       cm_repair: { at: [70, 27.6], target: [72, 23] },
     },

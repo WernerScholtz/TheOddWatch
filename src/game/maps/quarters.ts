@@ -106,7 +106,6 @@ export const quarters: MapSpec = {
     skylights: [],
     windows: [],
     props: {
-      cm_decoy: { at: [23, 14.2], target: [18, 13] },
       cm_drop: { at: [23, 29.8], target: [27, 31] },
       cm_repair: { at: [26.6, 25.6], target: [28, 22] },
     },

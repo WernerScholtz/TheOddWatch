@@ -222,7 +222,6 @@ function cryo(): SectorPlan {
     ],
     props: {
       cr_valve: { at: [34.6, 24.6], target: [32, 26.5] },
-      cr_decoy: { at: [22.8, 22.6], target: [18, 26.5] },
       cr_repair: { at: [58, 21.6], target: [57, 26.5] },
     },
     decor: [],
@@ -406,7 +405,6 @@ function hydroponics(): SectorPlan {
     ],
     props: {
       hy_cryo: { at: [27.4, 24], target: [29, 22] },
-      hy_decoy: { at: [37.4, 16.6], target: [34, 15] },
       hy_repair: { at: [60, 21.6], target: [59, 26.5] },
     },
     decor: [],
@@ -488,7 +486,6 @@ function commons(): SectorPlan {
       { side: 'north', start: 10, end: 20, edge: 6, depth: 4, bottomY: 2, topY: 14 },
     ],
     props: {
-      cm_decoy: { at: [38.6, 23], target: [35, 22] },
       cm_drop: { at: [22.6, 24.4], target: [18, 26.5] },
       cm_repair: { at: [60, 21], target: [58, 26.5] },
     },
@@ -658,7 +655,6 @@ function xenocrypt(): SectorPlan {
     ],
     props: {
       xc_vent: { at: [24.2, 23.4], target: [18.2, 27.4] },
-      xc_decoy: { at: [44.6, 19.8], target: [46.6, 27.5] },
       xc_repair: { at: [31.6, 29.4], target: [35.5, 30.6] },
     },
     decor: [],
@@ -760,7 +756,6 @@ function atrium(): SectorPlan {
       at_repair: { at: [46.6, 39.4], target: [43.5, 35.5] },
       at_cryo: { at: [46, 19.6], target: [43.5, 19] },
       at_drop: { at: [27.6, 33], target: [28.4, 35.5] },
-      at_decoy: { at: [59.4, 33], target: [58.6, 35.5] },
     },
     decor: [],
   };

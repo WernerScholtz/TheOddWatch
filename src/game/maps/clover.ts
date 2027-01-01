@@ -127,7 +127,6 @@ export const clover: MapSpec = {
     ],
     props: {
       hy_cryo: { at: [24.6, 34], target: [27, 38] },
-      hy_decoy: { at: [59, 37.6], target: [56, 32] },
       hy_repair: { at: [33.6, 64], target: [40, 60] },
     },
     decor: [],

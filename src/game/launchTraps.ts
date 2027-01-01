@@ -81,6 +81,17 @@ export class LaunchTraps {
 
   // ------------------------------------------------------------------ flight
 
+  /** Throws a dead body off the deck, away from whatever went off beside it */
+  public toss(a: AlienEntity, dx: number, dz: number, out: number, up: number): void {
+    if (!a.dead || a.sinking || a.corpseDeposited || a.corpseCarriedBy !== null) return;
+    const l = Math.hypot(dx, dz) || 1;
+    a.vel.set((dx / l) * out, 0, (dz / l) * out);
+    const terrain = this.host.terrain();
+    const minDeck = terrain.kindAt(a.pos.x, a.pos.z) === 'pit' ? -Infinity : terrain.heightAt(a.pos.x, a.pos.z);
+    a.corpseY = Math.max(minDeck, a.corpseY + 0.12);
+    a.corpseVelY = -up;
+  }
+
   public launch(a: AlienEntity, dx: number, dz: number, out: number, up: number, by: TowerEntity | undefined, fromPlayer: boolean): void {
     if (a.dead) return;
     const k = THROW[a.species];
@@ -279,12 +290,7 @@ export class LaunchTraps {
       const fall = 1 - 0.55 * Math.min(1, d / radius);
       if (a.dead) {
         if (a.corpseCarriedBy === null && !a.corpseDeposited && d < radius) {
-          const l = Math.hypot(dx, dz) || 1;
-          a.vel.set((dx / l) * push * fall, 0, (dz / l) * push * fall);
-          const terrain = h.terrain();
-          const minDeck = terrain.kindAt(a.pos.x, a.pos.z) === 'pit' ? -Infinity : terrain.heightAt(a.pos.x, a.pos.z);
-          a.corpseY = Math.max(minDeck, a.corpseY + 0.12);
-          a.corpseVelY = -push * 0.6 * fall;
+          this.toss(a, dx, dz, push * fall, push * 0.6 * fall);
         }
         continue;
       }

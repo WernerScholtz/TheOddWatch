@@ -112,7 +112,6 @@ export const islands: MapSpec = {
     windows: [],
     props: {
       xc_vent: { at: [22, 30.4], target: [17, 32] },
-      xc_decoy: { at: [58, 13], target: [55, 16] },
       xc_repair: { at: [63, 45], target: [62, 40] },
     },
     decor: [],

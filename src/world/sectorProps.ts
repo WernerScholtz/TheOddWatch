@@ -176,7 +176,6 @@ const KIND_SUBTITLES: Record<InteractivePropKind, string> = {
   airlock_vent: 'VACUUM SUCTION',
   cargo_drop: 'ORBITAL DROP',
   cryo_valve: 'N2 FLASH FREEZE',
-  holo_decoy: 'DECOY BEACON',
   blast_shutter: 'LANE SEAL',
   repair_terminal: 'TURRET OVERDRIVE',
 };
@@ -487,30 +486,6 @@ export function createSectorProps(tex: TextureLibrary, sector: SectorDef, pace =
       onUpdate = (_dt, elapsed, _ar, isActive) => {
         mistMat.opacity = isActive ? 0.34 + 0.1 * Math.sin(elapsed * 6.0) : 0;
         if (isActive) mistDisc.rotation.z = elapsed * 0.8;
-      };
-    } else if (def.kind === 'holo_decoy') {
-      const holoMat = trackMat(
-        new THREE.MeshBasicMaterial({
-          color: accent,
-          transparent: true,
-          opacity: 0,
-          wireframe: true,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      const mugPivot = new THREE.Group();
-      mugPivot.position.set(targetPos.x, targetPos.y + 3.8, targetPos.z);
-      const mugBody = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.1, 0.95, 2.2, 16)), holoMat);
-      const mugHandle = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.65, 0.18, 8, 16)), holoMat);
-      mugHandle.position.set(1.25, 0, 0);
-      mugPivot.add(mugBody, mugHandle);
-      group.add(mugPivot);
-
-      onUpdate = (_dt, elapsed, _ar, isActive) => {
-        holoMat.opacity = isActive ? 0.65 + 0.25 * Math.sin(elapsed * 8.0) : 0;
-        mugPivot.rotation.y = elapsed * 2.2;
-        mugPivot.position.y = targetPos.y + 3.6 + Math.sin(elapsed * 2.8) * 0.45;
       };
     } else if (def.kind === 'repair_terminal') {
       const domeMat = trackMat(

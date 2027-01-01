@@ -199,7 +199,6 @@ export type InteractivePropKind =
   | 'airlock_vent'
   | 'cargo_drop'
   | 'cryo_valve'
-  | 'holo_decoy'
   | 'blast_shutter'
   | 'repair_terminal';
 

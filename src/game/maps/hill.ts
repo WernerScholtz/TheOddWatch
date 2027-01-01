@@ -373,7 +373,6 @@ export const hill: MapSpec = {
       at_repair: { at: [28.4, 38.8], target: [26, 42] },
       at_cryo: { at: rim(V, 250, -1), target: rim(V, 262, -2.6) },
       at_drop: { at: rim(U, 288, -1), target: rim(U, 300, -1.4) },
-      at_decoy: { at: rim(V, 70, -1.2), target: rim(V, 80, -3) },
     },
     decor: [],
   },

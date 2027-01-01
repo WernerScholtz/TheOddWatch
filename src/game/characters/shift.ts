@@ -51,6 +51,8 @@ export interface ShiftHost {
   pin(a: AlienEntity, duration: number, scaled?: boolean): boolean;
   mark(a: AlienEntity, key: string): void;
   launch(a: AlienEntity, dx: number, dz: number, out: number, up: number): void;
+  /** The same for a dead one, as far as its weight lets it go */
+  toss(a: AlienEntity, dx: number, dz: number, out: number, up: number): void;
   explode(x: number, y: number, z: number, radius: number, damage: number, push: number, key: string): void;
   throwGrenade(from: THREE.Vector3, dir: THREE.Vector3): void;
   burst(x: number, y: number, z: number, count: number, hex: string, speed: number): void;
@@ -322,12 +324,17 @@ export class Shift {
     }
     let n = 0;
     for (const a of host.aliens()) {
-      if (a.dead) continue;
       const dx = a.pos.x - x;
       const dz = a.pos.z - z;
       const d = Math.hypot(dx, dz);
-      if (d > reach + a.radius || Math.abs(a.pos.y - y) > 3) continue;
+      if (d > reach + a.radius || Math.abs((a.dead ? a.corpseY : a.pos.y) - y) > 3) continue;
       const fall = 1 - 0.5 * Math.min(1, d / reach);
+      if (a.dead) {
+        // No two of a heap fly the same way
+        const turn = (Math.random() - 0.5) * 0.5;
+        host.toss(a, dx - dz * turn || 0.01, dz + dx * turn, (5 + 6 * fall) * (0.8 + Math.random() * 0.4), (3 + 3.5 * fall) * Math.sqrt(k) * (0.75 + Math.random() * 0.5));
+        continue;
+      }
       n++;
       if (!a.launch) host.launch(a, dx || 0.01, dz, 5 + 6 * fall, (7.5 + 5 * fall) * Math.sqrt(k));
       host.damage(a, stats.abilityPower * host.power() * fall * k, { kind: 'slam', key: 'forks', dirX: dx, dirZ: dz });
