@@ -20,5 +20,5 @@ const deep = S.deep.map((q) => [q, Math.hypot(q[0] - mid[0], q[1] - mid[1])]).so
 const V = at.constructor; const lvl = E.siege.host.dungeon.lake.level;
 deep.slice(0, 4).forEach((q, i) => H.arms[i].loom(new V(q[0], lvl, q[1]), new V(mid[0], g, mid[1])));
 await wait(2600);
-for (let i = 0; i < 2; i++) { const q = deep[i]; const e = Math.hypot(q[0] - mid[0], q[1] - mid[1]); const ux = (q[0] - mid[0]) / e, uz = (q[1] - mid[1]) / e; X.setCameraDebug(q[0] - ux * 26, lvl + 9, q[1] - uz * 26, q[0], lvl + 9, q[1]); await wait(400); await snap('loom' + i); }
+for (let i = 0; i < 2; i++) { const q = deep[i]; const e = Math.hypot(q[0] - mid[0], q[1] - mid[1]); const ux = (q[0] - mid[0]) / e, uz = (q[1] - mid[1]) / e; X.setCameraDebug(q[0] - ux * 26, lvl + 9, q[1] - uz * 26, q[0], lvl + 9, q[1]); await wait(400); await snap('loom' + i); X.setCameraDebug(q[0] - ux * 10, lvl + 3.2, q[1] - uz * 10, q[0], lvl + 1, q[1]); await wait(900); await snap('foot' + i); }
 return [names.length, Math.round(d), deep.length, `tris ${E.renderer.info.render.triangles}`];

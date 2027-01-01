@@ -10,8 +10,8 @@ The owner asked for every enemy to reach at least the Stiltmoth, with fine detai
 ## Open, in this order
 1. **Reviews**: the rooted ones have been reviewed (`planning/enemy_review_rooted.md`): nest 8 and 6.5, stalk 8 and 7.5, lash 8.5 and 7, Heron 8 and 7, Auntie 8 and 6, First Mother 7.5 and 7.
    Worked in: her scythes, arm plates, careful arms, fringe and the pause after a blow; Auntie's walk, bow and lamp; the rebound of the Heron and the lash; the deaths of nest, stalk and lash; the Heron's lights; the nests were orange in the landings because a lamp hung inside them.
-   The leaves at the foot of the stalk are uneven, torn and veined now. Left: foam and dripping water where a Heron arm leaves the lake.
-   **Still to do: the same review for the six that walk.** Give it the pictures, the files and the scores above.
+   The leaves at the foot of the stalk are uneven, torn and veined now. A Heron arm in the lake has foam and running water round its foot.
+   The same review for the six that walk was started on 1 January 2027 at 95% of the 5 hours: what it found is in `planning/enemy_review_walkers.md` if that file exists. None of it is worked in yet.
 2. **Play scripts** not run since the last changes: `autoplay.js` with `campaign: true`, `crew_check.js`. `mission_play.js` played all three landings to the end without console errors, `npm run build` is clean, and `hitch_check.js` shows no late shader once the rehearsal is through (give it `--wait 30000` and nothing else on the graphics card).
 3. **Icons**: done. The walkers were plain white and the First Mother empty, because the studio took their skins off and measured too large. `tools/enemies/icons.js` photographs all eleven.
 4. **Not looked at again**: the rooted ones on the lab's turntable, the title, slung corpses. Seen and good: squid and matriarch in the lab; volatile drone and alpha squid. The ghost Stiltmoth was set up by hand there and stood solid, so look at a real one in a fight.

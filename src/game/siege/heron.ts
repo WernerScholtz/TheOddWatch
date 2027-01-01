@@ -152,6 +152,9 @@ class Arm {
   private readonly pose = restPose();
   private pale = 0;
   private wet = 0;
+  /** Until the next slap of water at its foot, and how long it has been out */
+  private slap = 0;
+  private age = 0;
   private readonly to: V3[] = HERON_DOWN.map((p): V3 => [...p]);
   readonly shade: Shade;
 
@@ -322,6 +325,7 @@ class Arm {
     rig.reach(step, this.to, quick, sway, this.seed);
     rig.pose(dt, p);
     rig.root.updateMatrixWorld();
+    this.wade(step);
     this.offer(a, rig);
   }
 
@@ -347,6 +351,24 @@ class Arm {
     a.pos.copy(this.best);
     a.aimAt = 0;
     a.hoverY = 0;
+  }
+
+  /** The lake closes round its foot: it foams there and slaps, and water runs down it for as long as it is fresh out */
+  private wade(dt: number): void {
+    const { host, base, state } = this;
+    this.age = state === 'rise' ? this.t : this.age + dt;
+    this.slap -= dt;
+    if (this.slap > 0) return;
+    const wild = state === 'rise' || state === 'back' || state === 'slam';
+    this.slap = wild ? 0.05 : 0.14;
+    const a = Math.random() * Math.PI * 2;
+    const r = 1.5 + Math.random() * 0.5;
+    const [x, z] = [base.x + Math.sin(a) * r, base.z + Math.cos(a) * r];
+    host.dungeon.lake?.stir(x, z, 0.9, wild ? 0.1 : 0.05, wild ? 0.9 : 0.5);
+    host.burst(x, base.y + 0.1, z, wild ? 2 : 1, '#d6eef2', wild ? 2.6 : 1.1);
+    if (Math.random() * 2.6 < this.age) return;
+    this.rig!.at(0.25 + Math.random() * 0.6, this.spot);
+    host.burst(this.spot.x, this.spot.y - 0.6, this.spot.z, 2, '#9fd8e8', 0.8);
   }
 
   /** Lake water runs off it on to the place it is after */
