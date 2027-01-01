@@ -136,7 +136,13 @@ export function makeJuggernaut(): Kind {
     l.rough = mix(0.34, 0.6, smoothstep(0.1, 0.8, edge)) + (wear - 0.5) * 0.14;
     l.coat = 0.55 * (1 - smoothstep(0.1, 0.7, edge));
   };
-  const plate = (s: { of: (t: number) => number }): number => smoothstep(0.35, 0.65, s.of(PLATE));
+  /** Where flesh has grown over a plate its rim is ragged */
+  const plate = (s: { of: (t: number) => number; p: THREE.Vector3 }): number => {
+    const limb = Math.max(smoothstep(0.86, 1.02, Math.abs(s.p.x)), smoothstep(1.35, 1.1, s.p.y));
+    return smoothstep(0.35, 0.65, s.of(PLATE) - limb * (0.18 + 0.5 * (fbm3(s.p.x * 5 + 2, s.p.y * 5, s.p.z * 5) - 0.35)));
+  };
+  /** The face, which is rubbed down to the bone */
+  const faceAt = (p: THREE.Vector3): number => smoothstep(1.1, 1.3, p.z) * smoothstep(1.45, 1.6, p.y) * smoothstep(2.46, 2.26, p.y) * smoothstep(0.62, 0.5, Math.abs(p.x));
   const trunk = grown(skin, () =>
     clay.skin(skin, {
       a: SKIN.hide, b: SKIN.shell, tile: 1.15, bump: 1.25, soft: 0.1, sharp: 0.02, reach: 0.5, far: 0.14,
@@ -145,7 +151,10 @@ export function makeJuggernaut(): Kind {
         const hard = plate(s);
         // Strings of muscle, and ridges that grew on the plates year by year
         const meat = Math.sin((p.y * 0.9 + p.x * 0.35 + p.z * 0.3) * 30 + fbm3(p.x * 3, p.y * 3, p.z * 3) * 10) * 0.014;
-        const years = Math.sin(p.y * 40 + fbm3(p.x * 2, p.y * 2, p.z * 2) * 12) * 0.007 + (fbm3(p.x * 7, p.y * 7, p.z * 7) - 0.5) * 0.03;
+        const face = faceAt(p);
+        const years = (Math.sin(p.y * 40 + fbm3(p.x * 2, p.y * 2, p.z * 2) * 12) * 0.007 + (fbm3(p.x * 7, p.y * 7, p.z * 7) - 0.5) * 0.03) * (1 - 0.8 * face)
+          // Cracks in old bone
+          - face * 0.012 * smoothstep(0.09, 0, Math.abs(fbm3(p.x * 5 + 9, p.y * 5, p.z * 3) - 0.5));
         return mix(meat, years + 0.012, hard);
       },
       paint: (l, s) => {
@@ -162,16 +171,24 @@ export function makeJuggernaut(): Kind {
         shell(c, p, Math.max(0, (s.edge - 0.62) * 1.7));
         shade(c, 0.85 + s.edge * 0.5);
         // The face is rubbed down to the bone: muzzle, brow and cheeks
-        const face = smoothstep(1.16, 1.34, p.z) * smoothstep(1.45, 1.6, p.y) * smoothstep(2.42, 2.2, p.y);
+        const face = faceAt(p);
+        c.rough += 0.2;
+        c.coat *= 0.3;
         const rubbed = face * clamp01(0.3 + 0.8 * Math.exp(-(((p.y - 1.86) / 0.13) ** 2) - (p.x / 0.2) ** 2) + 0.9 * smoothstep(0.2, 0.7, s.edge)) * (0.45 + 0.9 * fbm3(p.x * 8, p.y * 8, p.z * 8));
         paint(c, WORN, clamp01(rubbed) * 0.85);
         paint(c, 0x2a1a12, face * 0.7 * smoothstep(0.55, 0.3, s.ao));
+        // Cracks with the dirt of centuries in them, and a horn-brown stain towards the back of the skull
+        paint(c, 0x1c110b, face * 0.75 * smoothstep(0.045, 0, Math.abs(fbm3(p.x * 5 + 9, p.y * 5, p.z * 3) - 0.5)));
+        paint(c, 0x4a2f1c, 0.5 * face * smoothstep(0.45, 0.7, fbm3(p.x * 3 + 5, p.y * 3, p.z * 3)));
+        c.rough = mix(c.rough, 0.8, face);
+        c.coat *= 1 - face;
         l.r = mix(l.r, c.r, hard);
         l.g = mix(l.g, c.g, hard);
         l.b = mix(l.b, c.b, hard);
         l.rough = mix(l.rough, c.rough, hard);
         l.coat = mix(l.coat, c.coat, hard);
-        l.blend = hard * 0.85;
+        l.blend = hard * 0.85 * (1 - 0.8 * face);
+        l.bump = 1 - 0.68 * face;
         const vent = s.of(VENT);
         paint(l, 0x1a0805, vent * 0.8);
         // Deep in the slits it is hottest
@@ -180,7 +197,7 @@ export function makeJuggernaut(): Kind {
         // Its throat is as hot as the rest of it, and that lights the jaw from inside
         const maw = s.of(MAW);
         paint(l, 0x2a0a06, maw * 0.85);
-        l.glow = Math.max(l.glow, maw * (0.25 + 0.75 * smoothstep(1.62, 1.34, p.z)), 0.22 * smoothstep(1.3, 1.4, p.z) * smoothstep(1.74, 1.62, p.y) * clamp01(s.n.y) * smoothstep(0.3, 0.1, Math.abs(p.x)));
+        l.glow = Math.max(l.glow, maw * smoothstep(0.95, 0.5, s.ao) * (0.12 + 0.88 * smoothstep(1.6, 1.34, p.z)));
         l.swell = 0.03 * (1 - hard) * smoothstep(1.3, 2, p.y) * (1 - smoothstep(0.7, 1.1, Math.abs(p.z)));
         l.phase = -p.z;
       },
@@ -272,13 +289,15 @@ export function makeJuggernaut(): Kind {
       const long = mid ? 0.3 - i * 0.02 : 0.13 - 0.03 * Math.abs(k - 3) + 0.03;
       sweep(skin, {
         path: [at, at.clone().addScaledVector(up, long * 0.55).addScaledVector(back, long * 0.2), at.clone().addScaledVector(up, long * 0.85).addScaledVector(back, long * 0.75)], rings: mid ? 9 : 6, sides: mid ? 10 : 7,
-        size: (t) => (mid ? 0.1 : 0.062) * Math.pow(1 - t, 0.75) + 0.002, a: SKIN.horn, tile: 2.6, bump: 1, hold: plates[i],
+        size: (t) => (mid ? 0.1 : 0.062) * (Math.pow(1 - t, 0.75) + 0.45 * Math.exp(-((t / 0.13) ** 2))) + 0.002, a: SKIN.horn, tile: 2.6, bump: 1, hold: plates[i],
         paint: (l, t, _a, p) => { shell(l, p, 0.2 + t * 0.7); l.coat = 0.3; },
       });
     }
   });
 
   // ------------------------------------------------------------------ shoulder shields
+  /** -1 in the groove between two rings of growth, 1 on top of one */
+  const ringOf = (t: number, a: number): number => Math.sin(Math.max(Math.abs(Math.cos(a * TAU)), (Math.abs(t - 0.5) * 2) ** 2) * 30 + fbm3(t * 5, Math.cos(a * TAU) * 2, 4) * 5);
   SIDES.forEach((s, k) => {
     const rim: THREE.Vector3[] = [];
     for (let i = 0; i <= 8; i++) {
@@ -288,18 +307,30 @@ export function makeJuggernaut(): Kind {
     fringe.push(
       grown(skin, () =>
         sweep(skin, {
-          path: rim, rings: 24, sides: 14, up: V(s * 0.9, 0.55, 0),
+          path: rim, rings: 46, sides: 30, up: V(s * 0.9, 0.55, 0),
           size: (t) => { const e = Math.abs(t - 0.5) * 2; const end = Math.sqrt(Math.max(0, 1 - e ** 4)); return [0.43 * end + 0.004, 0.13 * end + 0.004, 0.06 * end + 0.004]; },
-          shape: (t, a) => 1 + (Math.sin(a * TAU) > 0 ? 0.1 * Math.sin(Math.cos(a * TAU) * 12 + t * 3) : 0) + 0.08 * smoothstep(0.7, 1, Math.abs(Math.cos(a * TAU))) * Math.sin(t * 40),
-          a: SKIN.horn, b: SKIN.shell, tile: [1.1, 2.4], bump: 0.75, hold: shoulders[k],
-          paint: (l, t, a, p) => { const outer = smoothstep(-0.1, 0.2, Math.sin(a * TAU)); shell(l, p, Math.max(smoothstep(0.75, 1, Math.abs(Math.cos(a * TAU))), smoothstep(0.9, 1, Math.abs(t - 0.5) * 2)) * outer); paint(l, SOOT, 0.7 * (1 - outer)); l.blend = 0.25; },
+          // Rings of growth, one inside the other like those of a tortoise, and a rim with pieces broken out of it
+          shape: (t, a) => {
+            const edge = smoothstep(0.72, 1, Math.abs(Math.cos(a * TAU)));
+            const chip = Math.max(0, noise3(t * 13, Math.cos(a * TAU) * 2, k * 9) - 0.56) * 0.75 + 0.05 * noise3(t * 40, k * 3, 2);
+            return 1 - edge * chip + (Math.sin(a * TAU) > 0 ? 0.09 * ringOf(t, a) * (1 - edge) : 0);
+          },
+          a: SKIN.shell, b: SKIN.horn, tile: [1.9, 1.9], bump: 0.7, hold: shoulders[k],
+          paint: (l, t, a, p) => {
+            const outer = smoothstep(-0.1, 0.2, Math.sin(a * TAU));
+            shell(l, p, Math.max(smoothstep(0.86, 1, Math.abs(Math.cos(a * TAU))) * 0.9, smoothstep(0.93, 1, Math.abs(t - 0.5) * 2)) * outer);
+            paint(l, BRONZE, 0.28 * outer * smoothstep(0.3, 0.9, ringOf(t, a)));
+            paint(l, SOOT, 0.45 * outer * smoothstep(-0.3, -0.9, ringOf(t, a)));
+            paint(l, SOOT, 0.7 * (1 - outer));
+            l.rough = Math.max(l.rough, 0.44); l.coat *= 0.6; l.blend = 0.3;
+          },
         })
       )
     );
     for (let i = 0; i < 3; i++) {
       const at = V(s * (1.16 - i * 0.02), 2.5 - i * 0.1, 0.86 - i * 0.32);
       sweep(skin, {
-        path: [at, at.clone().add(V(s * 0.16, 0.13, 0.03)), at.clone().add(V(s * 0.23, 0.33, 0.02 - i * 0.04))], rings: 9, sides: 9, size: (t) => (0.1 - i * 0.012) * Math.pow(1 - t, 0.8) + 0.002, a: SKIN.horn, tile: 2.6, bump: 1, hold: shoulders[k],
+        path: [at.clone().add(V(s * -0.13, -0.11, -0.02)), at.clone().add(V(s * 0.16, 0.13, 0.03)), at.clone().add(V(s * 0.23, 0.33, 0.02 - i * 0.04))], rings: 13, sides: 12, size: (t) => (0.1 - i * 0.012) * (Math.pow(1 - t, 0.75) * 1.1 + 0.42 * Math.exp(-(((t - 0.24) / 0.12) ** 2))) + 0.002, shape: (t, a) => 1 + 0.1 * smoothstep(0.5, 0.2, t) * Math.sin(a * TAU * 4 + i), a: SKIN.horn, tile: 2.6, bump: 1, hold: shoulders[k],
         paint: (l, t, _a, p) => { shell(l, p, 0.15 + t * 0.8); l.coat = 0.3; },
       });
     }
@@ -312,10 +343,26 @@ export function makeJuggernaut(): Kind {
       a: SKIN.horn, b: SKIN.shell, tile: 1.9, bump: 1.3, hold: bone, open,
       paint: (l, t, a, p) => { shell(l, p, 0.12 + 0.75 * smoothstep(0.35, 1, t) + 0.25 * Math.max(0, Math.sin(a * TAU * 5 + t * 5)) * (1 - t)); l.coat = 0.45; },
     });
+  /** Bone that has grown up round the root of a horn, split where the horn pushed through */
+  const collar = (from: THREE.Vector3, to: THREE.Vector3, r: number, bone: number, seed: number): void => {
+    fringe.push(
+      grown(skin, () =>
+        sweep(skin, {
+          path: [from, from.clone().lerp(to, 0.5), to], rings: 14, sides: 26, size: (t) => r * mix(1.5, 1.08, smoothstep(0, 0.9, t)) * (t > 0.93 ? 0.94 : 1),
+          shape: (t, a) => 1 + 0.16 * (noise3(Math.cos(a * TAU) * 2.4 + seed, Math.sin(a * TAU) * 2.4, t * 2) - 0.5) - 0.12 * smoothstep(0.72, 0.95, Math.sin(a * TAU * 7 + seed + t * 2)) * smoothstep(0.1, 0.6, t),
+          bend: (p, t, a) => void p.addScaledVector(V().subVectors(to, from), 0.24 * t * (noise3(Math.cos(a * TAU) * 3 + seed, Math.sin(a * TAU) * 3, 5) - 0.5)),
+          a: SKIN.hide, tile: 3.4, bump: 0.45, hold: bone, open,
+          paint: (l, t, a, p) => { paint(l, WORN); paint(l, 0x4a2f1c, 0.75 * fbm3(p.x * 9, p.y * 9, p.z * 9)); paint(l, 0x150d09, 0.85 * smoothstep(0.72, 0.95, Math.sin(a * TAU * 7 + seed + t * 2)) * smoothstep(0.1, 0.6, t)); paint(l, 0xd0bc98, 0.5 * smoothstep(0.75, 0.95, t)); l.rough = 0.8; l.coat = 0; },
+        })
+      )
+    );
+  };
+  collar(V(0, 2.06, 1.44), V(0, 2.27, 1.83), 0.168, head, 3);
   horn([V(0, 2.08, 1.5), V(0, 2.26, 1.86), V(0, 2.62, 2.1), V(0, 3.02, 2.08), V(0, 3.36, 1.92)], 0.165, head, 26, 0.86);
   for (const s of SIDES) {
     // The great horn forks near its end
     horn([V(0, 2.9, 2.1), V(s * 0.08, 3.08, 2.08), V(s * 0.23, 3.24, 2.06), V(s * 0.3, 3.44, 2.1)], 0.075, head, 12);
+    collar(V(s * 0.2, 2.17, 1.27), V(s * 0.45, 2.27, 1.38), 0.1, head, 7 + s);
     horn([V(s * 0.26, 2.2, 1.3), V(s * 0.5, 2.3, 1.42), V(s * 0.66, 2.46, 1.66), V(s * 0.64, 2.66, 1.88)], 0.1, head, 16);
     // Two more from the first band, over the head
     horn([V(s * 0.34, 2.8, 0.56), V(s * 0.42, 3.02, 0.82), V(s * 0.38, 3.12, 1.14), V(s * 0.27, 3.06, 1.42)], 0.125, plates[0], 18);
@@ -344,7 +391,25 @@ export function makeJuggernaut(): Kind {
       const r = 0.052 - i * 0.01;
       orb(skin, {
         at: V(s * (0.235 + i * 0.07), 2.015 + i * 0.022, 1.535 - i * 0.065), r: [r, r, r], to: V(s * (0.35 + i * 0.35), 0, 1), rings: 8, sides: 14, span: 0.7, a: SKIN.smooth, bump: 0, tile: 1, hold: head,
-        paint: (l, u, v) => { const d = Math.hypot(u, v); paint(l, 0x080303); l.glow = 1 * Math.exp(-d * d * 5); l.rough = 0.08; l.coat = 1; },
+        paint: (l, u, v) => {
+          const d = Math.hypot(u, v);
+          // A slit in a coal: dark in the middle, hottest right beside it
+          const slit = 1 - smoothstep(0.05, 0.13, Math.abs(u) + 0.12 * (v / 0.6) ** 2);
+          paint(l, 0x2a0a04);
+          paint(l, 0x030101, Math.max(slit, smoothstep(0.55, 0.8, d)));
+          l.glow = (1 - slit) * (0.3 + 0.9 * Math.exp(-(((Math.abs(u) - 0.17) / 0.12) ** 2))) * smoothstep(0.75, 0.45, d) * (0.7 + 0.5 * noise3(u * 9, v * 9, i));
+          l.rough = 0.06;
+          l.coat = 1;
+        },
+      });
+      // Lids of bare hide, the upper one heavier
+      const c = V(s * (0.235 + i * 0.07), 2.015 + i * 0.022, 1.535 - i * 0.065);
+      const to = V(s * (0.35 + i * 0.35), 0, 1).normalize();
+      const across = V().crossVectors(V(0, 1, 0), to).normalize();
+      sweep(skin, {
+        path: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((q) => { const a = (q / 8) * TAU - Math.PI / 2; return c.clone().addScaledVector(to, r * 0.34).addScaledVector(across, Math.cos(a) * r * 1.04).add(V(0, Math.sin(a) * r * 0.86, 0)); }),
+        rings: 24, sides: 7, up: to, size: (t) => r * (0.3 + 0.24 * Math.exp(-(((t - 0.5) / 0.2) ** 2))) + 0.002, a: SKIN.hide, tile: 9, bump: 0.8, hold: head, open, shut: true,
+        paint: (l, _t, _a, p) => { paint(l, 0x1c100c); paint(l, 0x5a3824, 0.6 * fbm3(p.x * 30, p.y * 30, p.z * 30)); l.rough = 0.6; l.coat = 0.15; },
       });
     }
   }
@@ -427,7 +492,8 @@ export function makeJuggernaut(): Kind {
   for (const f of fringe.slice(BANDS.length, BANDS.length + 2)) {
     grow(coat, skin, {
       ...f, count: 190, seed: 71, width: 0.02, segs: 2, lift: 0.2, mess: 0.5, curl: 0.35, loose: 0.8, far: 3, root: 0.25,
-      comb: (p, _n, o) => void o.set(Math.sign(p.x) * 0.3, -1, 0).normalize(), len: (_p, n) => (n.y < 0.05 ? 0.2 : 0), col: (p, _n, o) => void o.copy(ember).lerp(straw, noise3(p.x * 14, p.y * 14, p.z * 14)),
+      // Only from under the rim: nothing grows through a plate
+      comb: (p, _n, o) => void o.set(Math.sign(p.x) * 0.3, -1, 0).normalize(), len: (p, n) => (n.x * Math.sign(p.x) < -0.15 && p.y < 2.5 ? 0.24 : 0), col: (p, _n, o) => void o.copy(ember).lerp(straw, noise3(p.x * 14, p.y * 14, p.z * 14)),
     });
   }
   // Coarse hair where there is no plate: chest, neck, belly, inside of the limbs
@@ -436,6 +502,17 @@ export function makeJuggernaut(): Kind {
     comb: (p, _n, o) => void o.set(Math.sign(p.x) * 0.15, -1, -0.3).normalize(),
     len: (p, n) => { const c = clay.hold(p.x, p.y, p.z, 0.1, scratch, marks, 0.02); void c; return marks[FLESH] > 0.92 && clay.open(p, n, 0.3) > 0.3 && marks[VENT] < 0.1 ? 0.09 + 0.09 * noise3(p.x * 3, p.y * 3, p.z * 3) + 0.1 * smoothstep(0.75, 1.05, p.z) * smoothstep(2.4, 1.7, p.y) * smoothstep(1.2, 1.5, p.y) : 0; },
     col: (p, _n, o) => void o.copy(tar).lerp(ember, 0.55 * noise3(p.x * 9, p.y * 9, p.z * 9)),
+  });
+
+  // A mane over neck and hump, black with burnt ends, that hangs out from under the shield
+  grow(coat, skin, {
+    ...trunk, count: 1900, seed: 93, width: 0.024, segs: 3, lift: 0.5, mess: 0.45, curl: 0.5, loose: 1, far: 3, root: 0.3,
+    comb: (p, _n, o) => void o.set(Math.sign(p.x) * 0.75, -0.55, p.z > 0.95 ? -0.9 : 0.35).normalize(),
+    len: (p, n) => {
+      const on = smoothstep(0.42, 0.62, p.z) * smoothstep(1.22, 1.08, p.z) * smoothstep(1.72, 1.95, p.y) * smoothstep(0.92, 0.7, Math.abs(p.x));
+      return on > 0.3 && n.y > -0.5 ? on * (0.2 + 0.13 * noise3(p.x * 4, p.y * 4, p.z * 4)) : 0;
+    },
+    col: (p, _n, o) => void o.copy(tar).lerp(ember, 0.85 * noise3(p.x * 20, p.y * 20, p.z * 20)).lerp(straw, 0.35 * noise3(p.x * 50, p.y * 50, p.z * 50)),
   });
 
   const limbs = new Set([...legs.flatMap((l) => [l.upper, l.lower, l.foot!]), ...tail]);
@@ -459,7 +536,8 @@ export function makeJuggernaut(): Kind {
     crouch: 0.42,
     answer: [1.5, 0.55],
     muzzle: [head, V(0, 1.7, 1.8)],
-    blow: { draw: 0.7, hit: 0.14, hold: 0.3, back: 0.9, deep: 0.5, every: [0.8, 1.5] },
+    give: [0.95, 1.05],
+    blow: { draw: 0.7, hit: 0.14, hold: 0.3, back: 0.9, deep: 0.5, lead: 0.06, every: [0.8, 1.5] },
     breath: 15,
     farFrom: 28,
     spheres: [
@@ -469,28 +547,32 @@ export function makeJuggernaut(): Kind {
     support: supportPoints(skin, (b) => !limbs.has(b)),
     move: (b, dt) => {
       const { blow: out, drawn: back, feel, ask, walk, rage } = b;
-      const slam = b.strikeKind !== 1;
+      // Both fists from above, the horn from below, or one fist round from the side
+      const slam = b.strikeKind === 0;
+      const hook = b.strikeKind === 2;
       // Breath: the whole back rises
       const breath = Math.sin(b.breathT);
-      ask.y = 0.035 * breath + (slam ? 0.5 * back - 0.24 * out : -0.12 * back + 0.06 * out);
-      ask.z = (slam ? -0.5 : -0.24) * back + 0.34 * out;
-      ask.rx = (slam ? -0.66 * back + 0.2 * out : 0.16 * back - 0.16 * out) + 0.02 * breath + b.wander(1, 0.25) * 0.025;
-      ask.ry = b.wander(2, 0.2) * 0.06 * (1 - walk) + (slam ? 0 : b.strikeSide * (0.2 * out - 0.14 * back));
-      ask.rz = b.wander(3, 0.3) * 0.02;
+      ask.y = 0.035 * breath + (slam ? 0.5 * back - 0.24 * out : hook ? 0.16 * back - 0.1 * out : -0.16 * back + 0.14 * out);
+      ask.z = (slam ? -0.5 : hook ? -0.16 : -0.34) * back + (slam || hook ? 0.34 : 0.6) * out;
+      ask.rx = (slam ? -0.66 * back + 0.2 * out : hook ? -0.24 * back + 0.06 * out : 0.2 * back - 0.24 * out) + 0.02 * breath + b.wander(1, 0.25) * 0.025;
+      ask.ry = b.wander(2, 0.2) * 0.06 * (1 - walk) + (slam ? 0 : hook ? b.strikeSide * (0.5 * back - 0.42 * out) : b.strikeSide * (0.2 * out - 0.14 * back));
+      ask.rz = b.wander(3, 0.3) * 0.02 + (hook ? b.strikeSide * (0.14 * out - 0.16 * back) : 0);
       b.turn(hips, b.push.z * 0.006 - 0.06 * out + 0.1 * back, -b.spin * 0.16, -b.push.x * 0.006 + b.roll * -0.35, 1.6, 0.5, dt);
       // The head hangs low and swings from side to side; to strike, it goes down and comes up with the horn
-      b.turn(head, 0.1 + 0.05 * breath + (slam ? 0.3 * back - 0.1 * out : 0.5 * back - 0.72 * out) + b.wander(4, 0.35) * 0.08 - b.hangSpeed * 0.07, b.spin * 0.3 + b.wander(5, 0.28) * 0.24 * (1 - rage) - b.strikeSide * 0.2 * back, b.wander(6, 0.3) * 0.07 + (slam ? 0 : b.strikeSide * 0.22 * out), 2.1, 0.45, dt);
+      b.turn(head, 0.1 + 0.05 * breath + (slam ? 0.3 * back - 0.1 * out : hook ? 0.12 * back + 0.05 * out : 0.5 * back - 0.72 * out) + b.wander(4, 0.35) * 0.08 - b.hangSpeed * 0.07, b.spin * 0.3 + b.wander(5, 0.28) * 0.24 * (1 - rage) - b.strikeSide * (hook ? 0.34 * (back - out) : 0.2 * back), b.wander(6, 0.3) * 0.07 + (slam || hook ? 0 : b.strikeSide * 0.22 * out), 2.1, 0.45, dt);
       const chew = Math.max(0, b.wander(7, 0.8));
       for (const [k, s] of SIDES.entries()) {
         b.turn(jaws[k], 0, s * (0.06 + 0.16 * chew + 0.42 * back - 0.14 * out), 0, 4, 0.5, dt);
         b.turn(shoulders[k], b.wander(10 + k, 0.5) * 0.02, 0, s * (0.03 * breath + 0.05 * b.footUp(k) + 0.1 * back) - b.push.x * 0.01, 3.4, 0.22, dt);
         // Both fists go up and come down, or one of them swings
-        const mine = slam ? 1 : 0;
-        if (mine && (back > 0.06 || out > 0.02)) {
-          // Up over its horn, one fist a little before the other, and down with all its weight behind it
-          const swipe = b.strikeKind === 2 && s !== b.strikeSide ? 0.45 : 1;
-          const up = smoothstep(0, 1, back) * swipe;
-          b.holdOut(k, s * mix(1.12, 0.86, up) * mix(1, 0.8, out), 2.95 * up * (1 - out), mix(1.02, 1.1, up) + 0.62 * out, clamp01(0.35 + back + out));
+        if (slam && (back > 0.06 || out > 0.02)) {
+          // Up on both sides of its horn, one fist a little before the other, and down with all its weight behind it
+          const up = smoothstep(s === b.strikeSide ? 0 : 0.12, 1, back);
+          b.holdOut(k, s * mix(1.12, 1.16, up) * mix(1, 0.7, out), 3.4 * up * (1 - out), mix(1.02, 0.95, up) + 0.78 * out, clamp01(0.35 + back + out));
+        } else if (hook && s === b.strikeSide && (back > 0.06 || out > 0.02)) {
+          // Drawn far out and back, and then round in front of it, knuckles first
+          const up = smoothstep(0, 1, back);
+          b.holdOut(k, s * (mix(1.12, 1.85, up) * (1 - out) - 0.05 * out), 1.65 * up * (1 - out) + 0.95 * out, mix(1, 0.2, up) * (1 - out) + 2.05 * out, clamp01(0.35 + back + out));
         }
       }
       if (b.struck) {

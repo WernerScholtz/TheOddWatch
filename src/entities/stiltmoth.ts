@@ -374,6 +374,19 @@ function createWingTextures(kind: 'fore' | 'hind'): {
       g.quadraticCurveTo(x + w * 0.35, S - h * 0.55, x + w, S + 4);
       g.fill();
     }
+    // The two corners of the far edge are rounded off and torn: square ones look like cardboard
+    for (const side of [0, 1]) {
+      g.beginPath();
+      const X = (k: number): number => (side ? S * (1 - k) : S * k);
+      g.moveTo(X(-0.02), S * 0.62);
+      for (let i = 1; i <= 12; i++) {
+        const a = (i / 12) * Math.PI * 0.5;
+        const nick = i % 2 ? 0.022 * rng() : -0.008;
+        g.lineTo(X(0.24 * (1 - Math.cos(a)) + nick), S * (0.62 + 0.4 * Math.sin(a)));
+      }
+      g.lineTo(X(-0.02), S * 1.04);
+      g.fill();
+    }
     // Delicate fibrous trailing edge serration
     g.strokeStyle = '#000';
     for (let i = 0; i < 95; i++) {

@@ -24,6 +24,7 @@ const SHELL = 1;
 const FLESH = 2;
 const FACE = 3;
 const SOCKET = 4;
+const MAW = 5;
 
 const SIDES = [1, -1];
 const RAYS = 9;
@@ -114,7 +115,10 @@ export function makeMatriarch(): Kind {
   clay
     .egg(head, [0, 4.1, 0.3], [0.255, 0.25, 0.31], 0.08, { tag: SHELL, turn: [-0.3, 0, 0] })
     .egg(head, [0, 4.04, 0.55], [0.21, 0.3, 0.19], 0.08, { tag: FACE, turn: [-0.3, 0, 0] })
-    .cone(head, [0, 3.86, 0.66], [0, 3.6, 0.77], 0.135, 0.055, 0.1, { tag: FACE })
+    .cone(head, [0, 3.86, 0.66], [0, 3.6, 0.77], 0.128, 0.032, 0.09, { tag: FACE })
+    // Under the point of it her mouth, deep and round
+    .cone(head, [0, 3.66, 0.5], [0, 3.62, 0.62], 0.1, 0.09, 0.06, { tag: FACE })
+    .egg(head, [0, 3.6, 0.68], [0.068, 0.092, 0.14], 0.02, { cut: true, tag: MAW, turn: [0.5, 0, 0] })
     .cone(head, [0, 4.2, 0.72], [0, 3.78, 0.81], 0.018, 0.022, 0.09, { tag: FACE });
   for (const s of SIDES) {
     // Brows that run up into the crown, over eyes that lie deep and slant
@@ -175,9 +179,13 @@ export function makeMatriarch(): Kind {
         }
         shade(l, 0.84 + s.edge * 0.5);
         paint(l, 0x080408, s.of(SOCKET) * 0.95);
+        const maw = s.of(MAW);
+        paint(l, 0x4a0c22, maw * 0.9);
+        l.coat = mix(l.coat, 1, maw);
+        l.rough = mix(l.rough, 0.22, maw);
         l.blend = clamp01(hard + face);
         l.bump = 1 - 0.72 * face;
-        l.glow = 0.5 * (1 - hard) * (1 - face) * smoothstep(0.55, 0.3, s.ao) * smoothstep(3.5, 3, p.y) * smoothstep(0, 0.3, p.z);
+        l.glow = 0.55 * maw * smoothstep(0.95, 0.4, s.ao) + 0.5 * (1 - hard) * (1 - face) * (1 - maw) * smoothstep(0.55, 0.3, s.ao) * smoothstep(3.5, 3, p.y) * smoothstep(0, 0.3, p.z);
         l.swell = 0.02 * (1 - face) * smoothstep(3.7, 3.3, p.y);
         l.phase = -p.y;
       },
@@ -206,13 +214,25 @@ export function makeMatriarch(): Kind {
       const to = V(s * 0.012 * (1 + i), mix(3.34, 3.44, q), mix(0.87, 0.78, q));
       sweep(skin, {
         path: [from, from.clone().lerp(mid, 0.5).add(V(s * 0.01, 0, 0.015)), mid, mid.clone().lerp(to, 0.55).add(V(s * 0.014, 0, 0.012)), to], rings: 16, sides: 9, shut: true, up: V(s * 0.9, 0.1, 0.5),
-        size: (t) => { const w = Math.pow(1 - t, 0.55) * (0.6 + 0.4 * smoothstep(0, 0.2, t)) * (1 + 0.12 * Math.sin(t * 19)); return [0.036 * w + 0.002, 0.024 * w + 0.002]; }, a: SKIN.shell, b: SKIN.horn, tile: 4, bump: 0.5, hold: jaws[k],
+        size: (t) => { const w = Math.pow(1 - t, 0.55) * (0.6 + 0.4 * smoothstep(0, 0.2, t)) * (1 + 0.05 * Math.sin(t * 19 + i)); return [0.036 * w + 0.002, 0.024 * w + 0.002]; }, a: SKIN.shell, b: SKIN.horn, tile: 4, bump: 0.5, hold: jaws[k],
         paint: (l, t, a, p) => { shell(l, p, 0.35 * smoothstep(0.7, 1, Math.abs(Math.cos(a * TAU)))); paint(l, MASK, 0.78 * (1 - smoothstep(0.35, 0.85, t)) * smoothstep(-0.2, 0.3, Math.sin(a * TAU))); l.coat = 0.6; },
       });
     }
   });
-  // and behind them it is wet, and it glows
-  orb(skin, { at: V(0, 3.68, 0.68), r: [0.085, 0.13, 0.06], to: V(0, -0.25, 1), rings: 8, sides: 14, span: 0.9, a: SKIN.veins, bump: 1, tile: 4, hold: head, paint: (l, u, v) => { paint(l, 0x3a0a1c); l.glow = 0.5 * Math.exp(-(u * u + v * v) * 3); l.rough = 0.2; l.coat = 1; } });
+  // and behind them a round mouth with two rows of needles that all point inwards
+  for (let row = 0; row < 2; row++) {
+    const n = row ? 11 : 15;
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.6 * noise3(i * 2.7, row * 3, 4)) / n) * TAU;
+      const root = V(Math.cos(a) * (0.066 - row * 0.012), 3.6 + Math.sin(a) * (0.084 - row * 0.014), 0.735 - row * 0.05 - Math.sin(a) * 0.035);
+      const long = (0.03 + 0.03 * noise3(i * 3.1, row, 8)) * (row ? 0.8 : 1);
+      const way = V(-Math.cos(a) * 0.75, -Math.sin(a) * 0.75, 0.55).normalize();
+      sweep(skin, {
+        path: [root.clone().addScaledVector(way, -0.025), root.clone().addScaledVector(way, long * 0.5).add(V(0, 0, 0.004)), root.clone().addScaledVector(way, long)], rings: 5, sides: 5, size: (t) => 0.0085 * (1 - t) ** 0.8 + 0.0005, a: SKIN.smooth, tile: 4, bump: 0.2, hold: head, closeOnly: true,
+        paint: (l, t) => { paint(l, 0xd8c8c0); paint(l, 0x5a1428, 0.8 * (1 - smoothstep(0.2, 0.55, t))); l.rough = 0.12; l.coat = 1; l.thin = 0.5; },
+      });
+    }
+  }
 
   // ------------------------------------------------------------------ the crown: rays of horn with skin between them
   const ray = (i: number): THREE.Vector3[] => {
@@ -234,7 +254,7 @@ export function makeMatriarch(): Kind {
   });
   for (let i = 0; i < RAYS - 1; i++) {
     sheet(skin, {
-      nu: 14, nv: 8, thick: 0.01, a: SKIN.film, b: SKIN.veins, tile: [1.6, 0.9], bump: 1, thin: [2, 2],
+      nu: 14, nv: 8, thick: 0.01, a: SKIN.film, b: SKIN.veins, tile: [1.6, 0.9], bump: 0.6, thin: [2, 2],
       at: (u, v, out) => {
         // Hangs between the points and is torn here and there
         const torn = 0.08 * noise3(i * 5 + v * 9, 3, 3) * smoothstep(0.7, 1, u);
@@ -254,8 +274,8 @@ export function makeMatriarch(): Kind {
         l.thin = 0.7;
         l.glow = 0.5 * smoothstep(0.24, 0.1, e) + 0.3 * smoothstep(0.92, 1, u) * (1 - q * 0.5) + 0.07;
         l.blend = 0.55;
-        l.rough = 0.36;
-        l.coat = 0.5;
+        l.rough = 0.5;
+        l.coat = 0.15;
         l.wave = 0.016 * Math.sin(Math.PI * v) * u;
         l.phase = u * 4 + i * 0.9;
       },
@@ -288,7 +308,7 @@ export function makeMatriarch(): Kind {
           paint: (c, t, a, p) => { shell(c, p, Math.max(smoothstep(0.7, 1, Math.abs(Math.cos(a * TAU))), smoothstep(0.85, 1, Math.abs(t - 0.45) / 0.55)) * (a < 0.52 ? 1 : 0.2)); c.blend = 0.3; },
         });
       const up1 = V(s * 0.25, 1, -0.2).normalize();
-      plate(shoulder.clone().lerp(elbow, 0.1), shoulder.clone().lerp(elbow, 0.98), up1, 0.15 * m + 0.02, 0.085 * m + 0.02, arm.upper, 0.07 * m);
+      plate(shoulder.clone().lerp(elbow, 0.1), shoulder.clone().lerp(elbow, 0.98), up1, 0.15 * m + 0.02, 0.085 * m + 0.02, arm.upper, 0.118 * m);
       // Elbow spike
       const spike = elbow.clone().sub(wrist).normalize();
       sweep(skin, {
@@ -304,7 +324,7 @@ export function makeMatriarch(): Kind {
           })
         ),
       });
-      plate(elbow.clone().lerp(wrist, 0.05), wrist.clone().lerp(elbow, -0.04), V(s * 0.55, 0.35, 0.75).normalize(), 0.12 * m + 0.02, 0.07 * m + 0.015, arm.lower, 0.06 * m);
+      plate(elbow.clone().lerp(wrist, 0.05), wrist.clone().lerp(elbow, -0.04), V(s * 0.55, 0.35, 0.75).normalize(), 0.12 * m + 0.02, 0.07 * m + 0.015, arm.lower, 0.088 * m);
       // The blade: thin as a leaf, toothed inside, worn bright along the edge
       const mid = wrist.clone().lerp(tip, 0.5).add(V(s * 0.12 * m, 0.1 * m, 0.3 * m));
       sweep(skin, {
@@ -423,7 +443,7 @@ export function makeMatriarch(): Kind {
 
   // ------------------------------------------------------------------ tentacles, armoured on top, and a gown between them
   skirt.forEach((leg, i) => {
-    const thick = (t: number): number => mix(0.215, 0.022, Math.pow(t, 0.85));
+    const thick = (t: number): number => mix(0.215, 0.03, Math.pow(t, 0.85)) * (1 - 0.88 * smoothstep(0.8, 1, t) ** 1.4);
     const scale = (t: number): number => Math.pow(1 - ((t * 24) % 1), 0.8);
     sweep(skin, {
       path: leg.curve, rings: 72, sides: 11, up: V(0, 1, 0), size: (t) => [thick(t), thick(t) * 0.95, thick(t) * 0.75],
@@ -446,7 +466,7 @@ export function makeMatriarch(): Kind {
         l.rough = mix(l.rough, c.rough, top);
         l.coat = 0.65;
         l.blend = top;
-        l.glow = top * 0.55 * smoothstep(0.22, 0.04, scale(t)) * smoothstep(0.06, 0.2, t) * (1 - 0.5 * t) + 0.5 * smoothstep(0.95, 1, t);
+        l.glow = top * 0.55 * smoothstep(0.22, 0.04, scale(t)) * smoothstep(0.06, 0.2, t) * (1 - 0.5 * t) + 0.6 * smoothstep(0.78, 1, t) ** 1.6;
         l.phase = t * 9 + i;
         // Something is always on its way down through it
         l.swell = 0.034 * (1 - t);
@@ -478,9 +498,9 @@ export function makeMatriarch(): Kind {
     const other = new THREE.CatmullRomCurve3(next.curve, false, 'centripetal');
     const hb = heldAlong(next.bones, next.at, 0.09);
     const mid = V(leg.out.x + next.out.x, 0, leg.out.z + next.out.z).normalize();
-    const hem = (u: number, v: number): number => 0.02 + u * (0.5 - 0.15 * Math.sin(Math.PI * v) - 0.07 * noise3(v * 11 + i * 7, 2, 2));
+    const hem = (u: number, v: number): number => 0.02 + u * (0.5 - 0.15 * Math.sin(Math.PI * v) - 0.07 * noise3(v * 11 + i * 7, 2, 2) - 0.035 * noise3(v * 37 + i * 3, 5, 2));
     sheet(skin, {
-      nu: 14, nv: 8, thick: 0.012, a: SKIN.film, b: SKIN.veins, tile: [1.8, 1], bump: 1,
+      nu: 16, nv: 18, thick: 0.012, a: SKIN.film, b: SKIN.veins, tile: [1.8, 1], bump: 0.5,
       at: (u, v, out) => { const t = hem(u, v); out.copy(curve.getPointAt(t)).lerp(other.getPointAt(t), v); out.y -= 0.16 * Math.sin(Math.PI * v) * u; out.addScaledVector(mid, 0.05 * Math.sin(Math.PI * v)); },
       hold: (u, v, out) => { const t = hem(u, v); along(t, one, mid); hb(t, two, mid); blend(out, one, two, v); },
       paint: (l, u, v) => {
@@ -490,12 +510,27 @@ export function makeMatriarch(): Kind {
         l.thin = 0.55;
         l.glow = 0.4 * smoothstep(0.93, 1, u) * Math.sin(Math.PI * v) + 0.04;
         l.blend = 0.5;
-        l.rough = 0.38;
-        l.coat = 0.45;
+        l.rough = 0.52;
+        l.coat = 0.12;
         l.wave = 0.035 * u * Math.sin(Math.PI * v);
         l.phase = u * 5 + i * 1.7;
       },
     });
+    // The hem is worn to threads, each with a bead of light at its end
+    for (let k = 0; k < 11; k++) {
+      const v = 0.06 + 0.88 * ((k + 0.7 * noise3(k * 3.3, i * 2, 6)) / 11);
+      const t = hem(0.93, v);
+      const from = curve.getPointAt(t).lerp(other.getPointAt(t), v);
+      from.y -= 0.15 * Math.sin(Math.PI * v) - 0.01;
+      from.addScaledVector(mid, 0.05 * Math.sin(Math.PI * v));
+      const long = 0.11 + 0.17 * noise3(k * 1.9, i * 5, 3) ** 1.5;
+      const lean = V(noise3(k, i, 1) - 0.5, 0, noise3(k, i, 2) - 0.5).multiplyScalar(0.5 * long);
+      sweep(skin, {
+        path: [from, from.clone().addScaledVector(lean, 0.4).add(V(0, -long * 0.5, 0)), from.clone().add(lean).add(V(0, -long, 0))], rings: 7, sides: 4, size: (q) => 0.007 * (1 - q) ** 0.7 + 0.0016 + 0.005 * Math.exp(-(((q - 0.95) / 0.07) ** 2)), a: SKIN.smooth, tile: 4, bump: 0.2, closeOnly: true,
+        hold: (_q, out) => { along(t, one, mid); hb(t, two, mid); blend(out, one, two, v); },
+        paint: (l, q) => { paint(l, 0x8a4a78); l.thin = 0.5; l.glow = 0.7 * smoothstep(0.82, 1, q); l.rough = 0.4; l.coat = 0.4; l.phase = 5 + i; },
+      });
+    }
   });
 
   // ------------------------------------------------------------------ feelers
@@ -550,7 +585,7 @@ export function makeMatriarch(): Kind {
     pivot: V(0, 2.1, -0.1),
     crouch: 0.5,
     answer: [1.1, 0.6],
-    blow: { draw: 0.75, hit: 0.13, hold: 0.2, back: 1, deep: 0.5, every: [0.9, 1.6] },
+    blow: { draw: 0.75, hit: 0.13, hold: 0.2, back: 1, deep: 0.5, lead: 0.15, every: [0.9, 1.6] },
     breath: 16,
     farFrom: 34,
     trunk: [waist, chest, neck],
@@ -559,15 +594,20 @@ export function makeMatriarch(): Kind {
       { center: V(0, 3.1, 0.05), radius: 0.46 },
       { center: V(0, 2.0, -1.45), radius: 0.9 },
     ],
+    knots: [{ bone: head, center: V(0, 4.05, 0.45), radius: 0.34 }, { bone: chest, center: V(0, 3.15, 0.05), radius: 0.46 }, { bone: waist, center: V(0, 2.35, 0), radius: 0.3 }],
     support: supportPoints(skin, (b) => !limbs.has(b)),
     move: (b, dt) => {
       const { blow: out, drawn: back, feel, ask, walk, rage } = b;
       const breath = Math.sin(b.breathT);
-      // She rears up over whoever it is, and comes down on them with everything she has
-      ask.y = 0.05 * breath + 0.42 * back - 0.2 * out;
-      ask.z = -0.24 * back + 0.5 * out;
-      ask.rx = -0.14 * back + 0.13 * out;
-      ask.ry = b.wander(1, 0.16) * 0.1;
+      // She rears up over whoever it is and crosses both long blades, chops with one of them and her whole back behind it, or
+      // sinks down and thrusts with the short ones
+      const cross = b.strikeKind === 0 ? 1 : 0;
+      const chop = b.strikeKind === 1 ? 1 : 0;
+      const thrust = b.strikeKind === 2 ? 1 : 0;
+      ask.y = 0.05 * breath + (0.42 - 0.66 * thrust) * back - (0.2 - 0.06 * thrust) * out;
+      ask.z = -(0.24 + 0.14 * thrust) * back + (0.5 + 0.24 * thrust) * out;
+      ask.rx = -(0.14 - 0.2 * thrust) * back + 0.13 * out;
+      ask.ry = b.wander(1, 0.16) * 0.1 + b.strikeSide * chop * (0.16 * back - 0.14 * out);
       // She sways like a snake that has reared up. It begins in the hips and runs up: the chest comes after the waist, the neck
       // after the chest, and the head stays on you. Walking, it goes with her steps.
       const calm = 1 - 0.7 * Math.max(back, out);
@@ -577,8 +617,8 @@ export function makeMatriarch(): Kind {
       const sway = wave(0);
       ask.x = -0.1 * Math.sin(beat + 0.4) * calm;
       ask.rz = 0.03 * Math.sin(beat + 0.4) * calm + b.wander(2, 0.2) * 0.02;
-      b.turn(waist, 0.05 * walk + nod(0) - 0.16 * back + 0.24 * out - b.push.z * 0.01 + feel.hitPitch * 0.3, b.spin * 0.12 + 0.12 * b.strikeSide * (out - back) + 0.5 * wave(0.5), -wave(0) * 1.2 - b.push.x * 0.008, 1.3, 0.5, dt);
-      b.turn(chest, nod(0.9) * 1.4 - 0.18 * back + 0.24 * out + 0.03 * breath, b.spin * 0.14 - 0.2 * b.strikeSide * (out - back) - 0.9 * wave(1.2), wave(0.9) * 2, 1.4, 0.45, dt);
+      b.turn(waist, 0.05 * walk + nod(0) - 0.16 * back + 0.24 * out - b.push.z * 0.01 + feel.hitPitch * 0.3, b.spin * 0.12 + (0.06 + 0.3 * chop) * b.strikeSide * (back - out) + 0.5 * wave(0.5), -wave(0) * 1.2 - b.push.x * 0.008, 1.3, 0.5, dt);
+      b.turn(chest, nod(0.9) * 1.4 - 0.18 * back + 0.24 * out + 0.03 * breath, b.spin * 0.14 + (0.06 + 0.28 * chop) * b.strikeSide * (back - out) - 0.9 * wave(1.2), wave(0.9) * 2, 1.4, 0.45, dt);
       b.turn(neck, nod(1.8) + 0.16 * back - 0.05 * out, b.spin * 0.14 + b.wander(3, 0.3) * 0.16, -wave(1.9) * 1.5 + b.wander(4, 0.25) * 0.07, 1.7, 0.45, dt);
       if (b.struck) b.jolt(0, -0.9, 0.9);
       // Two of the tentacles in front go up with her, and come down ahead of her
@@ -591,7 +631,7 @@ export function makeMatriarch(): Kind {
       }
       const tilt = b.wander(5, 0.22);
       b.follow(head, neck, 0.05 * b.wander(6, 0.4) - nod(1.8) - 0.3 * back + 0.34 * out - 0.08 * walk + feel.hitPitch * 0.4, b.spin * 0.12 + b.wander(7, 0.3) * 0.22 * (1 - rage), 0.26 * tilt * (1 - rage * 0.6) + wave(1.9) * 0.6, 2, 0.55, dt);
-      SIDES.forEach((s, k) => b.turn(jaws[k], -0.05 * Math.max(0, b.wander(8 + k, 1)) - 0.3 * out - 0.12 * back, s * (0.1 * Math.max(0, b.wander(10 + k, 0.9) - 0.3) + 0.75 * Math.max(out, back)), s * 0.35 * Math.max(out, back), 4, 0.55, dt));
+      SIDES.forEach((s, k) => b.turn(jaws[k], -0.05 * Math.max(0, b.wander(8 + k, 1)) + 0.5 * Math.max(out, 0.8 * back), s * (0.1 * Math.max(0, b.wander(10 + k, 0.9) - 0.3) + 0.45 * Math.max(out, back)), s * 0.42 * Math.max(out, back), 4, 0.55, dt));
       // The crown opens like a fan when she is angry, and a shiver runs through it now and then
       const flare = 0.1 + 0.9 * clamp01(rage * 0.9 + Math.max(out, back) * 0.5 + feel.burn * 0.5) + 0.1 * breath;
       rays.forEach((r, i) => {
@@ -608,14 +648,22 @@ export function makeMatriarch(): Kind {
         const fell = Math.max(0, then);
         const drew = clamp01(-then * 2);
         const own = b.wander(20 + i, 0.35);
-        const mine = b.strikeKind === 0 ? s === b.strikeSide : b.strikeKind === 1 ? true : !low || s === b.strikeSide;
-        const hit = mine ? fell : fell * 0.3;
-        const draw = mine ? drew : drew * 0.45;
-        const late = low ? 0.8 : 1;
+        const mine = cross ? !low : chop ? !low && s === b.strikeSide : low;
+        const hit = mine ? fell : fell * 0.25;
+        const draw = mine ? drew : drew * 0.35;
         const step = Math.sin(b.stepT * TAU + i * 1.7) * 0.07 * walk;
-        b.follow(arm.upper, chest, -0.1 * own + step - 0.75 * draw * late + 0.3 * hit * late - 0.25 * rage * (1 - hit), s * (-0.06 * own + 0.3 * draw - 0.3 * hit), s * (0.1 * own + 0.34 * draw - 0.3 * hit + 0.1 * breath * 0.3) + feel.burn * s * 0.3, low ? 2.6 : 2.2, 0.62, dt);
-        b.turn(arm.lower, 0.16 * own - 0.5 * draw - 0.34 * hit - step, s * (0.2 * draw - 0.12 * hit), s * 0.1 * own, low ? 3 : 2.5, 0.55, dt);
-        b.turn(blades[i], -0.14 + 0.16 * b.wander(30 + i, 0.5) - 0.95 * draw - 0.1 * hit + 0.5 * (1 - rage) * (low ? 0.5 : 0.35), 0, 0, low ? 3.6 : 3, 0.5, dt);
+        // What each of the three asks of shoulder, elbow and blade, on top of how the arms are carried
+        const [sx, sy, sz, ex, ey, bx] = [
+          cross * (-0.55 * draw + 0.42 * hit) + chop * (-1.15 * draw + 0.62 * hit) + thrust * (0.34 * draw - 0.24 * hit),
+          cross * (0.85 * draw - 0.72 * hit) + chop * (0.1 * draw - 0.16 * hit) + thrust * (0.7 * draw - 0.6 * hit),
+          cross * (0.42 * draw - 0.3 * hit) + chop * (0.55 * draw - 0.34 * hit),
+          cross * (-0.3 * draw - 0.24 * hit) + chop * (-0.62 * draw - 0.3 * hit) + thrust * (0.5 * draw - 0.16 * hit),
+          cross * (0.5 * draw - 0.5 * hit) + thrust * (-0.3 * draw + 0.25 * hit),
+          cross * (-0.9 * draw - 0.25 * hit) + chop * (-1.05 * draw - 0.05 * hit) + thrust * (-0.15 * draw - 0.72 * hit),
+        ];
+        b.follow(arm.upper, chest, -0.1 * own + step + sx - 0.25 * rage * (1 - hit), s * (-0.06 * own + sy), s * (0.1 * own + sz + 0.1 * breath * 0.3) + feel.burn * s * 0.3, (low ? 2.6 : 2.2) * (1 + 1.4 * out), 0.62, dt);
+        b.turn(arm.lower, 0.16 * own + ex - step, s * ey, s * 0.1 * own, (low ? 3 : 2.5) * (1 + 1.4 * out), 0.55, dt);
+        b.turn(blades[i], -0.14 + 0.16 * b.wander(30 + i, 0.5) + bx + 0.5 * (1 - rage) * (low ? 0.5 : 0.35), 0, 0, (low ? 3.6 : 3) * (1 + 1.4 * out), 0.5, dt);
       });
       // The sac drags behind and works: it is never done laying
       const work = Math.max(0, b.wander(40, 0.3));

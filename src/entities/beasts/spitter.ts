@@ -343,6 +343,11 @@ export function makeSpitter(): Kind {
       const long = (up > 0 ? 0.085 : 0.1) * (0.5 + 1.1 * c * c) * (1 - 0.35 * Math.abs(a) / 1.32);
       const out = V(Math.sin(a), 0, Math.cos(a));
       const end = at.clone().addScaledVector(out, long * 0.2).add(V((noise3(i, 7, 3) - 0.5) * 0.03, -up * long, 0));
+      // The gum stands up round it
+      sweep(skin, {
+        path: [at.clone().addScaledVector(out, -0.012).add(V(0, up * 0.035, 0)), at.clone().add(V(0, up * 0.004, 0)), at.clone().lerp(end, 0.2)], rings: 5, sides: 6, size: (t) => mix(0.024, 0.0105, t ** 0.7), a: SKIN.smooth, tile: 4, bump: 0.4, hold: up > 0 ? head : jaw, closeOnly: true,
+        paint: (l, t) => { paint(l, 0x5a1a20); paint(l, 0xa04a44, 0.7 * t); l.rough = 0.2; l.coat = 1; l.thin = 0.2; },
+      });
       sweep(skin, {
         // Rooted deep in the gum, which draws back from them when the mouth opens
         path: [at.clone().addScaledVector(out, -0.03).add(V(0, up * 0.07, 0)), at.clone().add(V(0, up * 0.01, 0)), at.clone().lerp(end, 0.5).addScaledVector(out, long * 0.16), end], rings: 9, sides: 6, size: (t) => 0.0105 * (1 - Math.max(0, t - 0.3) / 0.7) ** 0.8 + 0.0005, a: SKIN.smooth, tile: 4, bump: 0.2, hold: up > 0 ? head : jaw, closeOnly: i % 3 > 0,
@@ -386,7 +391,7 @@ export function makeSpitter(): Kind {
   // Thorns: round every bag, down the flanks and over the neck
   const thorn = (at: THREE.Vector3, way: THREE.Vector3, long: number, hold: number): void =>
     void sweep(skin, {
-      path: [at.clone().addScaledVector(way, -0.06), at.clone().addScaledVector(way, long * 0.5), at.clone().addScaledVector(way, long).add(V(0, long * 0.1, -long * 0.32))], rings: 8, sides: 7, size: (t) => long * 0.17 * (1 - t) ** 0.75 + 0.001, a: SKIN.horn, tile: 5, bump: 0.8, hold, thin: [2, 1],
+      path: [at.clone().addScaledVector(way, -0.15), at.clone().addScaledVector(way, long * 0.5), at.clone().addScaledVector(way, long).add(V(0, long * 0.1, -long * 0.32))], rings: 8, sides: 7, size: (t) => long * 0.17 * (1 - t) ** 0.75 + 0.001, a: SKIN.horn, tile: 5, bump: 0.8, hold, thin: [2, 1],
       paint: (l, t) => { paint(l, 0x1c1a10); paint(l, 0x8a8a4a, 0.8 * smoothstep(0.3, 0.9, t)); l.rough = 0.24; l.coat = 0.8; l.thin = 0.3 * t; l.glow = 0.22 * smoothstep(0.75, 1, t); },
     });
   BAGS.forEach((b, i) => {
@@ -408,8 +413,11 @@ export function makeSpitter(): Kind {
     }
   }
   drool.forEach((d, i) => {
+    // It runs off the gum, over the lip: a film that gathers into a thread
+    const lip = clay.seat(V(d.curve[0].x * 1.05, 0.885, d.curve[0].z + 0.06));
+    const in_ = V(-lip.x * 0.4, 0, 0.6 - lip.z).normalize();
     sweep(skin, {
-      path: d.curve, rings: 14, sides: 6, size: (t) => mix(0.013, 0.005, smoothstep(0, 0.35, t)) + 0.018 * Math.exp(-(((t - 0.93) / 0.05) ** 2)) + 0.008 * Math.exp(-(((t - 0.45 - i * 0.07) / 0.04) ** 2)), a: SKIN.smooth, tile: 4, bump: 0, hold: heldAlong(d.bones, [0, 0.33, 0.66], 0.15), closeOnly: true,
+      path: [lip.clone().addScaledVector(in_, 0.05).add(V(0, 0.012, 0)), lip.clone().addScaledVector(in_, -0.004), ...d.curve.slice(1).map((p) => V(lip.x, p.y, mix(p.z, lip.z, 0.8)))], rings: 18, sides: 6, up: V(0, 0, 1), size: (t) => mix(0.013, 0.0045, smoothstep(0, 0.4, t)) + 0.026 * (1 - smoothstep(0, 0.22, t)) + 0.018 * Math.exp(-(((t - 0.93) / 0.05) ** 2)) + 0.008 * Math.exp(-(((t - 0.45 - i * 0.07) / 0.04) ** 2)), a: SKIN.smooth, tile: 4, bump: 0, hold: heldAlong([jaw, ...d.bones], [0, 0.1, 0.4, 0.7], 0.12), closeOnly: true,
       paint: (l, t) => { paint(l, 0xa8b048); l.rough = 0.06; l.coat = 1; l.thin = 0.9; l.glow = 0.16 + 0.35 * smoothstep(0.85, 1, t); },
     });
   });
@@ -491,7 +499,8 @@ export function makeSpitter(): Kind {
     pivot: V(0, 0.8, -0.05),
     crouch: 0.3,
     answer: [2.2, 0.5],
-    blow: { draw: 0.62, hit: 0.1, hold: 0.14, back: 0.9, deep: 0.5, every: [0.9, 1.7] },
+    give: [0.9, 1.0],
+    blow: { draw: 0.62, hit: 0.1, hold: 0.14, back: 0.9, deep: 0.5, lead: 0.08, every: [0.9, 1.7] },
     breath: 26,
     farFrom: 22,
     spheres: [
@@ -501,14 +510,18 @@ export function makeSpitter(): Kind {
     support: supportPoints(skin, (b) => !limbs.has(b)),
     move: (b, dt) => {
       const { blow: out, drawn: back, feel, ask, walk } = b;
-      // It sits back and fills its throat, and then all of it lurches after what it spits
+      // It sits back and fills its throat, and then all of it lurches after what it spits: high up in a bow with its chest
+      // off the deck, flat out from down low, or in one sweep of the head from one side to the other
+      const high = b.strikeKind === 0 ? 1 : 0;
+      const flat = b.strikeKind === 1 ? 1 : 0;
+      const sweeps = b.strikeKind === 2 ? 1 : 0;
       const stride = b.stepT * TAU;
-      ask.y = -0.13 * back + 0.07 * out + 0.03 * Math.sin(b.breathT) * (1 - walk);
-      ask.z = 0.3 * out - 0.2 * back;
-      ask.x = 0.05 * Math.sin(stride + 0.6) * walk;
-      ask.rx = -0.16 * back + 0.1 * out + b.wander(1, 0.4) * 0.04;
-      ask.ry = b.wander(2, 0.3) * 0.08 * (1 - walk) + 0.07 * Math.sin(stride + 1.2) * walk;
-      ask.rz = b.wander(3, 0.4) * 0.04 + 0.085 * Math.sin(stride) * walk;
+      ask.y = -(0.13 + 0.06 * high + 0.03 * flat) * back + (0.2 * high - 0.1 * flat + 0.05 * sweeps) * out + 0.03 * Math.sin(b.breathT) * (1 - walk);
+      ask.z = (0.12 * high + 0.44 * flat + 0.2 * sweeps) * out - (0.2 + 0.1 * flat) * back;
+      ask.x = 0.05 * Math.sin(stride + 0.6) * walk - b.strikeSide * sweeps * 0.1 * (back - out);
+      ask.rx = (-0.16 + 0.24 * high + 0.1 * flat) * back + (-0.3 * high + 0.14 * flat + 0.04 * sweeps) * out + b.wander(1, 0.4) * 0.04;
+      ask.ry = b.wander(2, 0.3) * 0.08 * (1 - walk) + 0.07 * Math.sin(stride + 1.2) * walk + b.strikeSide * sweeps * (0.24 * out - 0.34 * back);
+      ask.rz = b.wander(3, 0.4) * 0.04 + 0.085 * Math.sin(stride) * walk + b.strikeSide * sweeps * (0.1 * back - 0.12 * out);
       if (b.struck) {
         // The kick of it goes back through the bags
         b.jolt(0, 0.35, -2.1);
@@ -517,7 +530,7 @@ export function makeSpitter(): Kind {
       }
       b.turn(rump, b.push.z * 0.008 + 0.1 * back - 0.06 * out - feel.hitPitch * 0.35, -b.spin * 0.12 - 0.1 * Math.sin(stride + 0.5) * walk, -b.push.x * 0.008 - feel.hitRoll * 0.4 + b.wander(4, 0.5) * 0.03 - 0.1 * Math.sin(stride + 0.9) * walk, 1.9, 0.4, dt);
       // Chin in while it fills, and out when it lets go
-      b.turn(head, -0.34 * out + 0.2 * back + b.wander(5, 0.5) * 0.09 - b.hangSpeed * 0.09 + 0.05 * Math.sin(stride * 2) * walk, b.spin * 0.16 + b.wander(6, 0.4) * 0.26 * (1 - b.rage * 0.7) * (1 - back), b.wander(7, 0.4) * 0.08, 3.2, 0.55, dt);
+      b.turn(head, -(0.16 + 0.34 * high) * out + 0.2 * back + b.wander(5, 0.5) * 0.09 - b.hangSpeed * 0.09 + 0.05 * Math.sin(stride * 2) * walk, b.spin * 0.16 + b.wander(6, 0.4) * 0.26 * (1 - b.rage * 0.7) * (1 - back) + b.strikeSide * sweeps * (0.42 * out - 0.5 * back), b.wander(7, 0.4) * 0.08 + b.strikeSide * sweeps * 0.16 * (back - out), 3.2 + 3 * out, 0.55, dt);
       const gulp = Math.max(0, b.wander(8, 0.9) - 0.35) * 1.4;
       const gape = 0.92 * out - 0.06 * back + 0.1 + 0.07 * b.wander(9, 1.1) * (1 - back) + 0.12 * b.rage * (1 - out) * (1 - back) + 0.12 * feel.burn;
       b.turn(jaw, gape, 0, 0.02 * b.wander(10, 1.3), 7, 0.6, dt);
@@ -562,7 +575,7 @@ export function makeSpitter(): Kind {
     faint: (b, _dt, left) => {
       bags.forEach((g, i) => {
         const gone = 1 - clamp01(left * 1.3 - 0.06 * i);
-        b.bones[g].scale.set(1 - 0.06 * gone, 1 - (0.62 - 0.09 * i) * gone, 1 - 0.04 * gone);
+        b.bones[g].scale.set(1 - 0.17 * gone, 1 - (0.62 - 0.07 * i) * gone, 1 - 0.14 * gone);
       });
     },
     step: (b, leg, hard) => {

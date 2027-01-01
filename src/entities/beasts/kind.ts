@@ -70,6 +70,8 @@ export interface ChainPlan {
   carry: number;
   /** Part of gravity that it feels while alive */
   heavy: number;
+  /** How much of its own shape it keeps when it is dead: 1, or less for what is thin and wide */
+  limp?: number;
   /** Half as thick as it is: it lies on the floor with that */
   radius: [number, number];
 }
@@ -106,6 +108,8 @@ export interface Blow {
   back: number;
   /** How far it draws back, where the blow itself is 1 */
   deep: number;
+  /** How long before the blow has to land it is let go: what is heavy or long arrives late at the end of its springs */
+  lead: number;
   /** From one to the next, when nobody tells it the time */
   every: [number, number];
 }
@@ -166,9 +170,13 @@ export interface Kind {
   farFrom: number;
   /** How its legs draw in when it is dead: where knee and ankle of a leg end up, on the body at rest */
   curl?: (leg: number, onBack: boolean) => [THREE.Vector3, THREE.Vector3];
+  /** How far a dead hip and a dead knee can be bent from how they stand, in radians: without it, as far as they fall */
+  give?: [number, number];
   /** Bones that keep their place when it dies, because limbs that hang on the body belong to them */
   trunk?: number[];
   spheres: Array<{ center: THREE.Vector3; radius: number }>;
+  /** Round parts that hang on a bone of their own (a head, a chest): dead tentacles lie over them and not through them */
+  knots?: Array<{ bone: number; center: THREE.Vector3; radius: number }>;
   support: THREE.Vector3[];
   move: (b: Beast, dt: number) => void;
   step?: (b: Beast, leg: number, hard: number) => void;

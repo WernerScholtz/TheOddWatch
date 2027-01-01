@@ -497,7 +497,8 @@ function comeToRest(rig: AlienVisualRig, rx: number, rz: number): [number, numbe
     return tmpDeathPt.copy(weight).applyQuaternion(tmpDeathQuat).y - low;
   };
   let at = height(rx, rz);
-  for (let step = 0.16, n = 0; step > 0.02 && n < 60; n++) {
+  // With a long stride first: nobody stays balanced on a nose or a horn
+  for (let step = 0.55, n = 0; step > 0.02 && n < 90; n++) {
     let bx = 0;
     let bz = 0;
     let best = at - 1e-4;
@@ -873,6 +874,7 @@ function stepLimbRagdolls(
   const bScale = rig.body.scale;
   const floorY = rig.deathGroundY;
   const spheres = rig.ragdollBodySpheres;
+  const give = rig.beast?.kind.give;
 
   const substeps = 2;
   const subDt = dt / substeps;
@@ -945,6 +947,20 @@ function stepLimbRagdolls(
           const d1b = tmpVecA.length();
           if (d1b > 1e-4) k.pos.copy(hipRoot).addScaledVector(tmpVecA, chain.upperLen / d1b);
         }
+        if (give && limb.upperRestVec) {
+          // A joint only goes as far as the skin over it
+          tmpVecB.copy(limb.upperRestVec).normalize().applyQuaternion(bQuat);
+          tmpVecA.subVectors(k.pos, hipRoot).normalize();
+          withinCone(tmpVecA, tmpVecB, give[0]);
+          k.pos.copy(hipRoot).addScaledVector(tmpVecA, chain.upperLen);
+          if (chain.tip && limb.lowerRestVec) {
+            tmpDeltaQ.setFromUnitVectors(tmpVecB, tmpVecA);
+            tmpVecB.copy(limb.lowerRestVec).normalize().applyQuaternion(bQuat).applyQuaternion(tmpDeltaQ);
+            tmpVecA.subVectors(chain.tip.pos, k.pos).normalize();
+            withinCone(tmpVecA, tmpVecB, give[1]);
+            chain.tip.pos.copy(k.pos).addScaledVector(tmpVecA, chain.lowerLen);
+          }
+        }
 
         if (!chain.curl) {
           pushOutOfBodySpheres(k.pos, k.radius * 0.65, bPos, bQuat, bScale, spheres, 0.86, floorY);
@@ -1001,6 +1017,16 @@ function stepLimbRagdolls(
   }
 
   return Math.sqrt(maxDispSq) / Math.max(0.001, subDt);
+}
+
+const coneAxis = new THREE.Vector3();
+/** Turns `dir` back towards `rest` until it is no more than `most` radians away from it */
+function withinCone(dir: THREE.Vector3, rest: THREE.Vector3, most: number): void {
+  const angle = dir.angleTo(rest);
+  if (angle <= most) return;
+  coneAxis.crossVectors(dir, rest);
+  if (coneAxis.lengthSq() < 1e-8) return;
+  dir.applyAxisAngle(coneAxis.normalize(), angle - most);
 }
 
 function stepHeadRagdoll(rig: AlienVisualRig, headState: HeadRagdollState, dt: number): number {

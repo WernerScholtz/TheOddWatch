@@ -10,8 +10,8 @@ import { grow, grown, heldAlong, orb, sweep } from './weave';
  * a sac of blood stretched so tight that the light comes through.
  */
 
-const BONE = 0xb9a688;
-const ASH = 0x8d7a63;
+const BONE = 0x8d8466;
+const ASH = 0x655e4a;
 const UMBER = 0x2c1a14;
 const MAROON = 0x4a1d1c;
 
@@ -230,13 +230,15 @@ export function makeSkitter(): Kind {
       const at = (p: number[]): THREE.Vector3 => V(p[0] * s, p[1], p[2]);
       const [hip, knee, ankle, toe] = [l.hip, l.knee, l.ankle, l.toe].map(at);
       const out = V(knee.x - hip.x, 0, knee.z - hip.z).normalize();
-      const band = (q: number, seed: number): number => smoothstep(0.38, 0.6, 0.5 + 0.5 * Math.sin(q * 15 + seed + noise3(q * 9, seed, 2) * 1.5));
+      const band = (q: number, seed: number): number => smoothstep(0.24, 0.5, 0.5 + 0.5 * Math.sin(q * 15 + seed + noise3(q * 9, seed, 2) * 1.5));
       const segment = (from: THREE.Vector3, to: THREE.Vector3, bow: number, r: (t: number) => number, bone: number, seed: number, rings: number, dark: number): void => {
         const mid = from.clone().lerp(to, 0.5).addScaledVector(V(out.x * 0.4, 1, out.z * 0.4), bow);
         hairy.push({
           ...grown(skin, () =>
             sweep(skin, {
-              path: [from, mid, to], rings, sides: 9, size: (t) => [r(t) * 0.88, r(t)], up: V(0, 1, 0), shape: (t, a) => 1 + 0.05 * Math.sin(a * TAU * 3 + seed) + 0.04 * Math.sin(t * 40),
+              path: [from, mid, to], rings, sides: 10, up: V(0, 1, 0),
+              // Flat on both sides with a keel along the top, as legs are that have to lift something
+              size: (t) => [r(t) * mix(0.78, 0.9, t), r(t) * 1.08], shape: (t, a) => 1 + 0.13 * Math.exp(-(((a - 0.25) / 0.06) ** 2)) * (1 - t * 0.6) + 0.05 * Math.sin(a * TAU * 3 + seed) + 0.05 * fbm3(t * 16, a * 5, seed),
               a: SKIN.shell, b: SKIN.fibre, tile: 9, bump: 0.8, hold: bone, open,
               paint: (c, t, _a, p, n) => {
                 paint(c, BONE);
@@ -244,7 +246,7 @@ export function makeSkitter(): Kind {
                 paint(c, MAROON, band(t, seed) * 0.82);
                 paint(c, UMBER, dark + 0.5 * clamp01(-n.y));
                 // Joints are darker and bare
-                paint(c, 0x170c0a, 0.8 * (1 - smoothstep(0, 0.07, t)) + 0.8 * smoothstep(0.94, 1, t));
+                paint(c, UMBER, 0.75 * (1 - smoothstep(0, 0.1, t)) + 0.75 * smoothstep(0.86, 1, t));
                 c.rough = 0.62;
                 c.coat = 0.05;
                 c.blend = 0.5;
@@ -255,8 +257,8 @@ export function makeSkitter(): Kind {
           fine: 0,
         });
       };
-      segment(hip, knee, 0.03, (t) => mix(0.05, 0.03, t) * (0.84 + 0.36 * Math.sin(Math.PI * Math.min(1, t * 1.25))), plan.upper, i * 2.1, 13, 0);
-      segment(knee, ankle, 0.022, (t) => mix(0.032, 0.021, t) * (1 + 0.3 * Math.sin(Math.PI * t)), plan.lower, 1.3 + i, 11, 0.12);
+      segment(hip, knee, 0.03, (t) => mix(0.054, 0.025, t) * (0.84 + 0.4 * Math.sin(Math.PI * Math.min(1, t * 1.35))), plan.upper, i * 2.1, 13, 0);
+      segment(knee, ankle, 0.022, (t) => mix(0.029, 0.019, t) * (1 + 0.42 * Math.sin(Math.PI * Math.min(1, t * 1.3)) ** 2), plan.lower, 1.3 + i, 11, 0.12);
       segment(ankle, toe.clone().setY(0.02), 0.012, (t) => mix(0.02, 0.0115, t) * (1 + 0.12 * Math.sin(Math.PI * t)), plan.foot!, 2.9 + i, 9, 0.3);
       // Over the knee a dark fold of bare skin, and on top of it a long plate like a saddle, flush with the limb
       const cap = (a: THREE.Vector3, mid: THREE.Vector3, b: THREE.Vector3, r: number, back: number, ahead: number, from: number, to: number): void => {
@@ -265,23 +267,23 @@ export function makeSkitter(): Kind {
         const up = V(out.x * 0.7, 0.75, out.z * 0.7).normalize();
         const span = back / (back + ahead);
         sweep(skin, {
-          path: [p0, mid.clone().addScaledVector(up, r * 0.1), p1], rings: 9, sides: 9, size: (t) => r * (0.8 + 0.1 * Math.sin(t * 70)) * Math.sqrt(Math.max(0, 1 - Math.abs(t * 2 - 1) ** 6)) + 0.001,
+          path: [mid.clone().lerp(p0, 0.45), mid.clone().addScaledVector(up, r * 0.1), mid.clone().lerp(p1, 0.45)], rings: 9, sides: 9, size: (t) => r * (0.66 + 0.04 * Math.sin(t * 50)) * Math.sqrt(Math.max(0, 1 - Math.abs(t * 2 - 1) ** 2.4)) + 0.001,
           a: SKIN.hide, tile: 12, bump: 1, hold: heldAlong([from, to], [0, span], 0.3), open, thin: [3, 2],
-          paint: (c) => { paint(c, 0x1c0f0c); c.rough = 0.5; c.coat = 0.25; },
+          paint: (c, t) => { paint(c, UMBER); paint(c, MAROON, 0.5 * Math.abs(t * 2 - 1)); c.rough = 0.62; c.coat = 0.08; },
         });
         hairy.push({
           ...grown(skin, () =>
             sweep(skin, {
               path: [p0.clone().addScaledVector(up, r * 0.1), mid.clone().addScaledVector(up, r * 0.28), p1.clone().addScaledVector(up, r * 0.1)], rings: 14, sides: 14, up,
               // Thin along its edge: it lies on the limb and does not sit on it like a bead
-              size: (t) => { const q = Math.max(0, 1 - Math.abs(t * 2 - 1) ** 2.6) ** 0.5; return [r * (0.62 + 0.42 * q) * Math.min(1, q * 3) + 0.0008, r * (0.5 + 0.5 * q) * Math.min(1, q * 3) + 0.0008, 0.0008]; },
+              size: (t) => { const q = Math.max(0, 1 - Math.abs(t * 2 - 1) ** 2.2); const e = smoothstep(0, 0.6, q); return [r * (0.55 + 0.42 * q) * e + 0.0008, r * (0.42 + 0.5 * q) * e + 0.0008, 0.0008]; },
               shape: (t, a) => 1 + 0.07 * Math.exp(-(((a - 0.25) / 0.05) ** 2)) * Math.sin(Math.PI * t) + 0.02 * Math.sin(t * 60),
               a: SKIN.shell, b: SKIN.fibre, tile: 9, bump: 0.8, hold: heldAlong([from, to], [0, span], 0.22), open, thin: [2, 2],
               paint: (c, t, a, p) => {
                 paint(c, ASH);
                 paint(c, BONE, 0.7 * fbm3(p.x * 24, p.y * 24, p.z * 24));
                 paint(c, MAROON, 0.65 * (1 - smoothstep(0.03, 0.14, Math.abs(a - 0.25))));
-                paint(c, UMBER, 0.85 * smoothstep(0.62, 1, Math.abs(t * 2 - 1)) + 0.7 * smoothstep(0.14, 0.24, Math.abs(a - 0.25)));
+                paint(c, UMBER, 0.3 * smoothstep(0.5, 1, Math.abs(t * 2 - 1)) + 0.6 * smoothstep(0.14, 0.24, Math.abs(a - 0.25)));
                 c.rough = 0.5; c.coat = 0.18; c.blend = 0.3;
               },
             })
@@ -289,7 +291,7 @@ export function makeSkitter(): Kind {
           fine: 2,
         });
       };
-      cap(hip, knee, ankle, 0.037, 0.13, 0.1, plan.upper, plan.lower);
+      cap(hip, knee, ankle, 0.037, 0.15, 0.13, plan.upper, plan.lower);
       cap(knee, ankle, toe, 0.0245, 0.07, 0.06, plan.lower, plan.foot!);
       // Two claws and the pad between them
       for (const c of [-1, 1]) {
@@ -345,7 +347,7 @@ export function makeSkitter(): Kind {
   // ------------------------------------------------------------------ hair
   const back = new THREE.Vector3(0, 0.1, -1);
   const combBack = (p: THREE.Vector3, n: THREE.Vector3, o: THREE.Vector3): void => void o.copy(back).setX(p.x * 1.6).addScaledVector(n, -back.dot(n)).normalize();
-  const pale = new THREE.Color(0xcdb994);
+  const pale = new THREE.Color(0xa89c78);
   const dark = new THREE.Color(0x3a231b);
   const red = new THREE.Color(0x8a4634);
   const isShell = (p: THREE.Vector3): boolean => p.z > -0.2;
@@ -378,16 +380,16 @@ export function makeSkitter(): Kind {
       });
       continue;
     }
-    const short = h.fine ? 110 : 120;
     grow(coat, skin, {
-      ...h, count: short, seed: 20 + j, width: 0.0135, segs: 1, lift: 0.36, mess: 0.5, comb: h.fine ? (_p, _n, o) => void o.set(0, -0.4, 1) : down, curl: 0.15, loose: 0.3, far: 3, root: 0.3,
-      len: () => (h.fine ? 0.04 : 0.042),
-      col: (p, _n, o) => void o.copy(pale).lerp(red, noise3(p.x * 14, p.y * 14, p.z * 14)).lerp(dark, 0.35),
+      // A coat as on a tarantula: it stands off the limb, so the outline is hair and not a tube
+      ...h, count: h.fine ? 380 : 300, seed: 20 + j, width: h.fine ? 0.0085 : 0.0105, segs: 1, lift: 0.85, mess: 0.55, comb: h.fine ? (_p, _n, o) => void o.set(0, -0.4, 1) : down, curl: 0.3, loose: 0.35, far: 5, root: 0.55,
+      len: () => (h.fine ? 0.036 : 0.044),
+      col: (p, _n, o) => void o.copy(dark).lerp(red, 0.75 * noise3(p.x * 14, p.y * 14, p.z * 14)).lerp(pale, 0.55 * noise3(p.x * 60, p.y * 60, p.z * 60)),
     });
     if (!h.fine) {
       grow(coat, skin, {
         ...h, count: 13, seed: 80 + j, width: 0.006, segs: 2, lift: 1.2, mess: 0.4, comb: down, curl: 0.25, loose: 0.8, far: 99, root: 0.5,
-        len: () => 0.1, col: (_p, _n, o) => void o.copy(dark).lerp(pale, 0.3),
+        len: () => 0.1, col: (_p, _n, o) => void o.copy(dark).lerp(pale, 0.45),
       });
     }
   }
@@ -402,15 +404,15 @@ export function makeSkitter(): Kind {
     frame,
     skin: skin.bake(),
     coat: coat.bake(),
-    complexion: { fuzz: 0xc8a888, fuzziness: 0.7, thin: 0xd8402c, inside: [SKIN.spawn, 1.5, 0.05], deep: [0.6, 0.56, 0.58], brew: [1.25, 0.45] },
+    complexion: { fuzz: 0xc8a888, fuzziness: 0.7, thin: 0xd8402c, inside: [SKIN.spawn, 1.5, 0.05], deep: [0.68, 0.68, 0.7], brew: [1.25, 0.45] },
     brew: { level: 0.3, hz: 1.7 },
-    blow: { draw: 0.26, hit: 0.07, hold: 0.07, back: 0.42, deep: 0.5, every: [0.5, 1.1] },
+    blow: { draw: 0.26, hit: 0.07, hold: 0.07, back: 0.42, deep: 0.5, lead: 0.03, every: [0.5, 1.1] },
     glow: 0xe01c34,
     shine: 0.8,
     coatRough: 0.16,
     legs,
     arms: [],
-    chains: [{ name: 'whip', bones: tail, tip: whip[7], root: abdomen, stiff: [30, 17], swing: 0.02, carry: 0.88, heavy: 0.05, radius: [0.05, 0.02] }],
+    chains: [{ name: 'whip', bones: tail, tip: whip[7], root: abdomen, stiff: [30, 17], swing: 0.08, carry: 0.62, heavy: 0.05, radius: [0.05, 0.02] }],
     gait: { stride: [0.34, 0.66], top: 6.4, duty: 0.56, lift: 0.15, step: [0.07, 0.2], slack: 0.13, tuck: 0.14, loose: 0.1, follow: 0.35, dip: 0.035, snap: 0.8 },
     head,
     headTip: V(0, -0.02, 0.38),
@@ -426,14 +428,22 @@ export function makeSkitter(): Kind {
       const s = SIDES[leg & 1];
       const far = Math.hypot(knee[0] - hip[0], knee[1] - hip[1], knee[2] - hip[2]);
       // On its back they close over the belly, otherwise they lie folded beside it
-      const way = V(s * (onBack ? 0.55 : 0.9), onBack ? -0.75 - 0.12 * (leg % 3) : 0.25, hip[2] * 1.2 + (knee[2] - hip[2]) * 0.8).normalize().multiplyScalar(far).add(V(hip[0] * s, hip[1], hip[2]));
-      return [way, onBack ? V(s * (0.03 + 0.05 * (leg % 3)), -0.28 - 0.05 * (leg % 4), hip[2] * 0.9 + 0.02) : V(s * ankle[0] * 0.55, 0.12, ankle[2] * 0.5)];
+      // and no two of them alike
+      const [a, c, d] = [Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5];
+      const way = V(s * (onBack ? 0.55 + 0.5 * a : 0.9), onBack ? -0.8 + 0.5 * c : -0.2 + 0.3 * c, hip[2] * 1.2 + (knee[2] - hip[2]) * (0.8 + 0.5 * d) + 0.3 * a).normalize().multiplyScalar(far).add(V(hip[0] * s, hip[1], hip[2]));
+      return [way, onBack ? V(s * (0.07 + 0.2 * c), -0.25 - 0.26 * Math.abs(d), hip[2] * 0.9 + 0.2 * a) : V(s * ankle[0] * (0.6 + 0.5 * d), 0.1, ankle[2] * (0.6 + 0.5 * a))];
     },
     spheres: [
       { center: V(0, 0.48, 0.14), radius: 0.24 },
       { center: V(0, 0.64, -0.55), radius: 0.31 },
     ],
     support: supportPoints(skin, (b) => !limbs.has(b)),
+    // The sac goes slack, and spreads a little where it lies
+    faint: (b, dt, left) => {
+      const sac = b.bones[abdomen];
+      sac.quaternion.slerp(NO_TURN, 1 - Math.exp(-dt * 6));
+      sac.scale.set(1 + 0.07 * (1 - left), 1 - 0.17 * (1 - left), 1 + 0.03 * (1 - left));
+    },
     move: (b, dt) => {
       const { walk, rage, strike, feel, ask } = b;
       const run = clamp01(b.vel.z / 5);
@@ -442,21 +452,27 @@ export function makeSkitter(): Kind {
       const quiver = drawn > 0.6 ? Math.sin(b.time * 58) * 0.02 : 0;
       // While it waits for its moment its weight goes from one hind foot to the other
       const sway = rage * (1 - Math.min(1, drawn + blow)) * Math.sin(b.time * 5.2);
-      ask.y = -0.05 * run + 0.15 * drawn + 0.03 * blow;
-      ask.z = -0.13 * drawn + 0.36 * blow;
+      // It bites, grabs with both front legs, or ducks and stings over its own back
+      const bite = b.strikeKind === 0 ? 1 : 0;
+      const grab = b.strikeKind === 1 ? 1 : 0;
+      const sting = b.strikeKind === 2 ? 1 : 0;
+      // A trot has a beat: down with each set of four, and a roll from one to the other
+      const beat = b.stepT * TAU;
+      ask.y = -0.05 * run + 0.024 * walk * Math.cos(beat * 2 + 0.6) + (0.15 - 0.2 * sting + 0.05 * grab) * drawn + (0.07 + 0.05 * sting) * blow;
+      ask.z = -0.13 * drawn + (0.36 + 0.08 * bite - 0.16 * sting) * blow;
       ask.x = 0.05 * sway;
-      ask.rx = -0.46 * drawn + 0.13 * blow - 0.1 * rage * (1 - blow) + quiver + b.wander(1, 0.5) * 0.05 * (1 - walk);
+      ask.rx = (-0.46 + 0.62 * sting - 0.1 * grab) * drawn + (0.11 + 0.09 * sting) * blow - 0.1 * rage * (1 - blow) + quiver + b.wander(1, 0.5) * 0.05 * (1 - walk);
       ask.ry = b.wander(2, 0.6) * 0.1 * (1 - walk) + b.strikeSide * (0.18 * blow - 0.12 * drawn) + 0.05 * sway;
-      ask.rz = b.wander(3, 0.8) * 0.045 + 0.07 * sway;
+      ask.rz = b.wander(3, 0.8) * 0.045 + 0.07 * sway + 0.075 * walk * Math.sin(beat);
       // The head is there before the body, the sac long after it. The sac is carried clear of the deck, whatever the body does.
-      b.turn(head, b.wander(4, 0.9) * 0.14 - 0.1 * drawn + 0.24 * blow, b.spin * 0.1 + b.wander(5, 0.7) * 0.3 * (1 - rage * 0.7), b.wander(6, 0.6) * 0.12, 5, 0.6, dt);
-      b.turn(abdomen, 0.1 * run + b.push.z * 0.01 + Math.max(0, -b.rig.body.rotation.x) * 0.72 + 0.05 * blow + b.wander(7, 0.45) * 0.06 + feel.hitPitch * -0.5 + 0.05, -b.spin * 0.1 - b.vel.x * 0.05 - 0.12 * sway, b.push.x * -0.012 - feel.hitRoll * 0.5, 2.5, 0.42, dt);
+      b.turn(head, b.wander(4, 0.9) * 0.14 - 0.1 * drawn + (0.2 - 0.26 * sting) * blow, b.spin * 0.1 + b.wander(5, 0.7) * 0.3 * (1 - rage * 0.7), b.wander(6, 0.6) * 0.12, 5, 0.6, dt);
+      b.turn(abdomen, 0.1 * run + b.push.z * 0.01 + Math.max(0, -b.rig.body.rotation.x) * 0.72 + 0.05 * blow - 0.12 * sting * drawn + 0.05 * walk * Math.cos(beat * 2 - 0.9) + b.wander(7, 0.45) * 0.06 + feel.hitPitch * -0.5 + 0.05, -b.spin * 0.1 - b.vel.x * 0.05 - 0.12 * sway - 0.07 * walk * Math.sin(beat - 0.8), b.push.x * -0.012 - feel.hitRoll * 0.5, 2.5, 0.42, dt);
       // Always chewing on something
       const chew = Math.max(0, b.wander(8, 2.6)) * (1 - rage);
       for (let k = 0; k < 2; k++) {
         const s = k ? -1 : 1;
         const own = Math.max(0, b.wander(9 + k, 3.1));
-        const gape = rage * 0.35 + drawn * 0.75 - blow * 0.5;
+        const gape = rage * 0.35 + drawn * (0.5 + 0.6 * bite) - blow * 0.5;
         b.turn(jaws[k], -0.3 * gape - 0.1 * own, s * (0.1 * own + 0.3 * gape), 0, 7, 0.6, dt);
         b.turn(fangs[k], -0.75 * gape - 0.35 * chew - 0.2 * own + 0.1, 0, s * 0.25 * gape, 8, 0.55, dt);
         // Feelers drum on the deck, first one and then the other. In a fight they are spread, clear of the jaws.
@@ -464,18 +480,21 @@ export function makeSkitter(): Kind {
         b.turn(palps[k], -0.5 * drum - 0.55 * rage, s * (0.14 + 0.25 * b.wander(16 + k, 0.8) * (1 - rage) + 0.55 * rage), 0, 7, 0.55, dt);
         b.turn(tips[k], 0.45 * drum + 0.3 * b.wander(18 + k, 1.1), 0, 0, 8, 0.5, dt);
         // The first pair of legs goes up to grab, and paws the air in turns in between
-        const mine = b.strikeKind === 2 || s === b.strikeSide ? 1 : 0.45;
+        const mine = grab ? 1.15 : sting ? 0.1 : s === b.strikeSide ? 0.7 : 0.2;
         const paw = rage * Math.max(0, Math.sin(b.time * 6.1 + k * Math.PI)) * (1 - Math.min(1, drawn + blow));
         const up = Math.max(drawn * mine, 0.5 * paw);
-        if (up + blow * mine > 0.15) b.holdOut(k, s * mix(mix(0.5, 0.42, up), 0.2, blow), mix(0.12 + 0.95 * up, 0.16, blow), mix(0.86, 1.28, blow), Math.max(up, blow * mine));
+        if (up + blow * mine > 0.15) b.holdOut(k, s * mix(mix(0.5, 0.42 + 0.2 * grab, up), grab ? 0.1 : 0.2, blow), mix(0.12 + 0.95 * up, 0.16, blow), mix(0.86, 1.28, blow), Math.max(up, blow * mine));
       }
       const c = b.chain('whip');
+      // The sting comes over a moment after a bite. When it is the blow itself it is on its way before the body is.
+      const over = sting ? Math.max(blow, smoothstep(0.5, 0.72, b.charge)) * (b.charge > 0.05 ? 1 : 0) : Math.max(0, b.strikeAgo(0.05));
+      c.haste = 1 + (5 + 9 * sting) * over;
       for (let i = 0; i < c.bend.length; i++) {
         const t = i / (c.bend.length - 1);
         const wave = b.time * (4 + 5 * walk) - i * 0.85;
         c.bend[i].set(
-          0.07 * Math.cos(wave * 0.63) * (0.4 + t) - 0.32 * run * (1 - t) + 0.2 * feel.crouch - 0.34 * blow * (1 - t * 0.3) + 0.2 * drawn,
-          0.16 * Math.sin(wave) * (0.3 + t) + 0.1 * b.wander(20, 0.4) + b.spin * 0.02,
+          0.07 * Math.cos(wave * 0.63) * (0.4 + t) - 0.22 * run * (1 - t) + 0.2 * feel.crouch + over * (sting ? 0.52 - 0.56 * Math.min(1, t * 1.6) : 0.2 * (1.1 - t * 0.3)) - (0.1 + 0.08 * sting) * drawn * (1 - t) + 0.12 * walk * (0.3 + t) * Math.cos(beat * 2 - 1.2 - i * 0.7),
+          0.16 * Math.sin(wave) * (0.3 + t) + 0.14 * walk * (0.3 + t) * Math.sin(beat - 0.9 - i * 0.6) + 0.1 * b.wander(20, 0.4) + b.spin * 0.02,
           0
         );
       }
@@ -489,3 +508,4 @@ export function makeSkitter(): Kind {
 }
 
 const TAU = Math.PI * 2;
+const NO_TURN = new THREE.Quaternion();

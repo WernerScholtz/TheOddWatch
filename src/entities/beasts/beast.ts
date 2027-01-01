@@ -31,6 +31,7 @@ const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 const TAU = Math.PI * 2;
 const TRAIL = 24;
+const ANKLE = 0.85;
 const part = (x: number): number => x - Math.floor(x);
 
 /** A spring that cannot blow up, whatever the frame rate. `hz` is how quick it is, `firm` 1 does not overshoot. */
@@ -173,6 +174,8 @@ export class Beast {
   /** How brightly it glows: it flares up as it breathes in, as it puts a foot down and before it strikes */
   ember = 1;
   private stamp = 0;
+  /** What is left of its light once it is dead: 1 while it lives */
+  private spark = 1;
   /** Steps, in cycles */
   stepT = Math.random();
   /** Metres a second, in its own directions */
@@ -274,7 +277,7 @@ export class Beast {
         if (g.status) statusMats.push({ mat, baseColor: mat.emissive.clone(), baseIntensity: 0 });
       }
     }
-    this.meshes[0].mesh.onBeforeRender = () => void flesh.uGlow.value.copy(glow.emissive).multiplyScalar(glow.emissiveIntensity);
+    this.meshes[0].mesh.onBeforeRender = () => void flesh.uGlow.value.copy(glow.emissive).multiplyScalar(glow.emissiveIntensity * this.spark);
 
     const limb = (upper: number, lower: number, tip: THREE.Vector3, side: number, radius: number): LimbRig => ({
       pivot: this.bones[upper],
@@ -436,6 +439,7 @@ export class Beast {
     const { root, body } = rig;
     const pace = Math.max(0.3, 1 - slow * 0.6);
     this.time += dt * pace;
+    this.spark = 1;
     this.tac = tac;
 
     // What has happened to the whole of it since the last picture
@@ -550,8 +554,14 @@ export class Beast {
       this.turn(i, a.x * 0.995 + 0.002, this.turns[i * 3 + 1].x * 0.995, this.turns[i * 3 + 2].x * 0.995, 1.5, 0.8, dt);
       this.bones[i].scale.lerp(v2.set(1, 1, 1), 0.05);
     }
+    kind.knots?.forEach((k, i) => {
+      this.stance(k.bone, qa, v1);
+      const at = (this.knots[i] ??= new THREE.Vector3());
+      this.bodyOut(at.copy(k.center).sub(kind.frame.at[k.bone]).applyQuaternion(qa).add(v1));
+    });
     for (const c of this.chains) this.swingChain(c, dt, true);
     const left = 1 - p;
+    this.spark = 0.07 + 0.93 * left ** 2.2;
     kind.faint?.(this, dt, left);
     this.breathT += dt * 2 * left;
     this.breathDepth = 0.25 + 0.75 * left * left;
@@ -580,7 +590,11 @@ export class Beast {
     q2.setFromUnitVectors(now, to);
     const shin = q3.copy(turn).multiply(q1.copy(f.foot!.quaternion).invert());
     q2.multiply(shin).premultiply(q1.copy(shin).invert());
-    f.foot!.quaternion.slerp(q2.multiply(f.foot!.quaternion), 1 - Math.exp(-dt * 7));
+    q2.multiply(f.foot!.quaternion);
+    // No ankle bends so far that the foot lies back along the shin
+    const bent = q2.angleTo(q1.identity());
+    if (bent > ANKLE) q2.slerp(q1, 1 - ANKLE / bent);
+    f.foot!.quaternion.slerp(q2, 1 - Math.exp(-dt * 7));
   }
 
   /** What is in its sacs stays level, and sloshes when the body starts or stops */
@@ -632,6 +646,30 @@ export class Beast {
     }
   }
 
+  /**
+   * Lets a dead wing, fin or web sink until its tip lies on the deck. `way` is where the tip is from the joint, at rest and
+   * in the space of the body; the joints all sit in one place, and share the turn.
+   */
+  droop(joints: number[], way: THREE.Vector3, thick: number, dt: number): void {
+    const { body, deathGroundY } = this.rig;
+    this.stance(joints[joints.length - 1], qa, v1);
+    const root = v2.copy(v1).applyQuaternion(body.quaternion).y + body.position.y - deathGroundY;
+    const now = v3.copy(way).applyQuaternion(qa).applyQuaternion(body.quaternion);
+    const over = root + now.y - thick;
+    if (over < 0.01 && over > -0.05) return;
+    // Level with the deck on the way out, or hanging, if the joint is high enough
+    const axis = v4.set(now.z, 0, -now.x);
+    if (axis.lengthSq() < 1e-5) axis.set(1, 0, 0);
+    axis.normalize();
+    const give = Math.max(-0.5, Math.min(1, over * 3)) * dt * 5;
+    // The axis turns what is above the deck down to it
+    axis.applyQuaternion(q1.copy(body.quaternion).invert());
+    for (const j of joints) {
+      this.stance(this.kind.frame.parents[j], qa, v1);
+      this.bones[j].quaternion.premultiply(q2.setFromAxisAngle(v5.copy(axis).applyQuaternion(qa.invert()), -give / joints.length));
+    }
+  }
+
   dispose(): void {
     this.skeleton.dispose();
   }
@@ -680,7 +718,7 @@ export class Beast {
    * so it can be drawn back in time. If the engine says nothing, it strikes at its own pace.
    */
   private strikes(attacking: boolean, dt: number): void {
-    const { draw, hit, hold, back, deep, every } = this.kind.blow;
+    const { draw, hit, hold, back, deep, lead, every } = this.kind.blow;
     const go = (part: Beast['part'], long: number): void => {
       this.part = part;
       this.partT = 0;
@@ -701,15 +739,15 @@ export class Beast {
       // It has landed already, with no time to draw back
       choose();
       go('hit', hit);
-    } else if (free && soon !== undefined && soon < draw) {
+    } else if (free && soon !== undefined && soon < draw + lead) {
       choose();
-      go('draw', Math.max(0.03, soon - hit * 0.7));
+      go('draw', Math.max(0.03, soon - hit - lead));
     } else if (free && attacking && soon === undefined && this.nextStrike <= 0) {
       choose();
       go('draw', draw);
     } else if (this.part === 'draw') {
       if (soon === undefined && !attacking) go('back', back * 0.7);
-      else if (soon !== undefined && soon < draw * 1.3) this.partLong = Math.max(this.partT, this.partT + soon - hit * 0.7);
+      else if (soon !== undefined && soon < draw * 1.3 + lead) this.partLong = Math.max(this.partT, this.partT + soon - hit - lead);
     }
     this.wasAttacking = attacking;
     const t = clamp01(this.partT / this.partLong);
@@ -965,7 +1003,7 @@ export class Beast {
       const goal = v4.copy(dir[i]).applyQuaternion(qc).multiplyScalar(len[i] * size).add(pos[i]);
       if (walks) goal.lerp(track[i + 1], 0.92);
       // A spring that goes the same way at any frame rate, and cannot blow up
-      const w = 5.8 * Math.sqrt(mix(plan.stiff[0], plan.stiff[1], t) * (dead ? mix(0.06, 0.012, Math.min(1, t * 3)) : c.haste * (1 - this.feel.shock * 0.3)));
+      const w = 5.8 * Math.sqrt(mix(plan.stiff[0], plan.stiff[1], t) * (dead ? mix(0.06, 0.012, Math.min(1, t * 3)) * (plan.limp ?? 1) : c.haste * (1 - this.feel.shock * 0.3)));
       const f = 1 + 2 * dt * firm * w;
       const k = 1 / (f + dt * dt * w * w);
       const from = v5.copy(p);
@@ -1018,11 +1056,12 @@ export class Beast {
     const on = whole * 0.66;
     const far = Math.hypot(flat, from.y - to.y);
     const spare = Math.sqrt(Math.max(0.02, on * on - far * far)) * 0.5;
-    const a = roadA.copy(from).addScaledVector(way, flat * 0.45);
-    a.y += spare * 1.1 - 0.03 * whole;
-    // It comes down at a slant, so that it goes over into what lies on the floor without a kink
-    const b = roadB.copy(to).addScaledVector(way, -0.13 * whole);
-    b.y += spare * 0.9 + 0.13 * whole;
+    const a = roadA.copy(from).addScaledVector(way, flat * 0.5);
+    a.addScaledVector(way, flat * 0.16);
+    a.y += spare * 1.15;
+    // It bows outwards and comes in low, so that it goes over into what lies on the floor without a kink
+    const b = roadB.copy(to).addScaledVector(way, -0.17 * whole);
+    b.y += spare * 0.45 + 0.055 * whole;
     // How each of them curls at its end is its own business, and never the same for long
     const curl = c.bend[0].y * 4.2;
     const s = f.swinging ? f.s : 0;
@@ -1052,7 +1091,16 @@ export class Beast {
     return true;
   }
 
+  /** Where the round parts of a dead body are in this picture */
+  private readonly knots: THREE.Vector3[] = [];
+
   private outOfBody(p: THREE.Vector3, r: number): void {
+    this.kind.knots?.forEach((k, i) => {
+      const c = this.knots[i];
+      const need = k.radius * this.rig.root.scale.y + r;
+      const d = c.distanceTo(p);
+      if (d < need && d > 1e-4) p.addScaledVector(v3.subVectors(p, c), (need - d) / d);
+    });
     for (const s of this.kind.spheres) {
       const c = this.bodyOut(v3.copy(s.center));
       const need = s.radius * 0.92 * this.rig.root.scale.y + r;
