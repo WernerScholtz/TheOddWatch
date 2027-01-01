@@ -168,6 +168,9 @@ export class Beast {
   /** Which way it strikes, and which of its ways */
   strikeSide = 1;
   strikeKind = 0;
+  private nextSide = 1;
+  /** Chosen while the last one still swings back. The bench sets it */
+  nextKind = 0;
   private part: 'rest' | 'draw' | 'hit' | 'hold' | 'back' = 'rest';
   private partT = 0;
   private partLong = 1;
@@ -205,9 +208,26 @@ export class Beast {
   private readonly lastVel = new THREE.Vector3();
   private air = 0;
   private near = true;
+  /** The bones that fall when it dies, how they were turned one picture ago, and how fast they still turn once it is dead */
+  private readonly loose: Array<{ bone: number; was: THREE.Quaternion; fling: THREE.Vector3 }> = [];
+  private readonly still = new Set<number>();
+  private living = false;
+  /** How fast anything that hangs on a dead body may still go, and how fast the fastest of it goes: metres a second */
+  private freely = 14;
+  private fastest = 0;
+  private lastDt = 1 / 60;
 
   constructor(kind: Kind) {
     this.kind = kind;
+    for (const l of kind.legs) {
+      this.still.add(l.upper).add(l.lower);
+      if (l.foot !== undefined) this.still.add(l.foot);
+    }
+    for (const b of kind.trunk ?? []) this.still.add(b);
+    for (const a of kind.arms) this.still.add(a.upper).add(a.lower);
+    if (kind.head !== undefined) this.still.add(kind.head);
+    for (const bone of this.still) this.loose.push({ bone, was: new THREE.Quaternion(), fling: new THREE.Vector3() });
+    for (const c of kind.chains) for (const b of c.bones) this.still.add(b);
     const { frame } = kind;
     const draw = createDrawUniforms();
     const flesh = (this.flesh = fleshUniforms(kind.complexion));
@@ -444,6 +464,9 @@ export class Beast {
     this.time += dt * pace;
     this.spark = 1;
     this.tac = tac;
+    this.living = true;
+    this.lastDt = dt;
+    for (const l of this.loose) l.was.copy(this.bones[l.bone].quaternion);
 
     // What has happened to the whole of it since the last picture
     const yaw = root.rotation.y;
@@ -528,26 +551,39 @@ export class Beast {
     this.fresh = false;
   }
 
-  /** What is left when nothing holds it any more: chains fall, soft parts sink in */
-  limp(dt: number, p: number): void {
+  /** The moment of its death: everything keeps the speed it has. Gives back that of the body, radians a second */
+  letGo(out: THREE.Vector3): THREE.Vector3 {
+    for (const { bone, was, fling } of this.loose) {
+      fling.set(0, 0, 0);
+      if (!this.living) continue;
+      q1.copy(was).invert().premultiply(this.bones[bone].quaternion);
+      if (q1.w < 0) q1.set(-q1.x, -q1.y, -q1.z, -q1.w);
+      // For turns as small as those between two pictures
+      fling.set(q1.x, q1.y, q1.z).multiplyScalar(2 / this.lastDt).clampLength(0, 16);
+    }
+    out.set(0, 0, 0);
+    if (this.living) out.set(this.tilt[0].v, this.tilt[1].v, this.tilt[2].v).clampLength(0, 3);
+    this.living = false;
+    return out;
+  }
+
+  /** What is left when nothing holds it any more: chains fall, soft parts sink in. Gives back how fast its chains still are. */
+  limp(dt: number, p: number): number {
     const { kind, rig } = this;
     this.time += dt;
     v1.subVectors(rig.root.position, this.was);
     this.was.copy(rig.root.position);
     this.wasYaw = rig.root.rotation.y;
-    const still = new Set<number>();
-    for (const l of kind.legs) still.add(l.upper).add(l.lower);
-    for (const b of kind.trunk ?? []) still.add(b);
-    for (const a of kind.arms) still.add(a.upper).add(a.lower);
-    for (const c of kind.chains) for (const b of c.bones) still.add(b);
-    if (kind.head !== undefined) still.add(kind.head);
-    for (const f of this.feet) {
-      if (f.plan.foot === undefined) continue;
-      still.add(f.plan.foot);
-      this.dropFoot(f, dt);
+    // What was in the middle of a movement goes on with it for a moment
+    for (const { bone, fling } of this.loose) {
+      const fast = fling.length();
+      if (fast < 0.02) continue;
+      this.bones[bone].quaternion.premultiply(q1.setFromAxisAngle(v2.copy(fling).divideScalar(fast), fast * dt));
+      fling.multiplyScalar(Math.exp(-dt * 8));
     }
+    for (const f of this.feet) if (f.plan.foot !== undefined) this.dropFoot(f, dt);
     for (let i = 1; i < this.bones.length; i++) {
-      if (still.has(i)) continue;
+      if (this.still.has(i)) continue;
       const a = this.turns[i * 3];
       // What carries a leg straightens: the leg falls from where the body has its hip
       if (kind.legs.some((l) => kind.frame.parents[l.upper] === i)) {
@@ -562,6 +598,9 @@ export class Beast {
       const at = (this.knots[i] ??= new THREE.Vector3());
       this.bodyOut(at.copy(k.center).sub(kind.frame.at[k.bone]).applyQuaternion(qa).add(v1));
     });
+    // It comes to rest little by little, and is not stopped in the middle of a movement
+    this.freely = 14 * Math.pow(0.005, smoothstep(0.9, 2.8, rig.ragdoll?.quiet ?? 0));
+    this.fastest = 0;
     for (const c of this.chains) this.swingChain(c, dt, true);
     const left = 1 - p;
     this.spark = 0.07 + 0.93 * left ** 2.2;
@@ -573,6 +612,7 @@ export class Beast {
     this.flesh.uDrag.value.lerp(v1.multiplyScalar(-0.3).clampLength(0, 0.4), 1 - Math.exp(-dt * 6));
     this.sight();
     this.fresh = true;
+    return this.fastest;
   }
 
   /** A dead foot or hand hangs from its ankle, and lies flat where the deck is in its way */
@@ -680,7 +720,8 @@ export class Beast {
     const axis = v4.set(now.z, 0, -now.x);
     if (axis.lengthSq() < 1e-5) axis.set(1, 0, 0);
     axis.normalize();
-    const give = Math.max(-0.5, Math.min(1, over * 3)) * dt * 5;
+    // What is pushed into the deck gives way much sooner than what sinks down to it
+    const give = Math.max(-2, Math.min(1, over * (over < 0 ? 9 : 3))) * dt * 5;
     // The axis turns what is above the deck down to it
     axis.applyQuaternion(q1.copy(body.quaternion).invert());
     for (const j of joints) {
@@ -774,9 +815,9 @@ export class Beast {
       this.partFrom = this.strike;
     };
     const choose = (): void => {
-      this.strikeSide = Math.random() < 0.72 ? -this.strikeSide : this.strikeSide;
+      this.nextSide = Math.random() < 0.72 ? -this.strikeSide : this.strikeSide;
       // Never the same one twice running
-      this.strikeKind = (this.strikeKind + 1 + Math.floor(Math.random() * 2)) % 3;
+      this.nextKind = (this.strikeKind + 1 + Math.floor(Math.random() * 2)) % 3;
       this.nextStrike = mix(every[0], every[1], Math.random());
     };
     const soon = this.tac?.blow;
@@ -823,6 +864,11 @@ export class Beast {
         break;
       default:
         this.strike = 0;
+    }
+    // One blow is over before the next one begins to show, even if that is drawn back for already
+    if (this.strike <= 0 || this.part === 'hit') {
+      this.strikeSide = this.nextSide;
+      this.strikeKind = this.nextKind;
     }
     for (this.trailT += dt; this.trailT >= 1 / 60; this.trailT -= 1 / 60) {
       this.trail.pop();
@@ -879,8 +925,9 @@ export class Beast {
       if (this.air > 0.02) {
         // Nothing under it: the legs hang a little drawn in
         f.swinging = true;
-        f.s = 0.6;
-        f.long = 0.16;
+        f.s = 0;
+        f.long = 0.11;
+        f.pitch *= Math.exp(-dt * 12);
         home.multiplyScalar(0.84).setY(0.16 * this.kind.pivot.y);
         if (feel.shock > 0.05) home.add(v4.set(this.wander(40 + i, 3), this.wander(50 + i, 3) + 0.4, this.wander(60 + i, 3)).multiplyScalar(0.3 * this.kind.pivot.y * feel.shock));
         f.here.lerp(home, 1 - Math.exp(-dt * 12));
@@ -889,10 +936,11 @@ export class Beast {
         continue;
       }
       if (f.claimed > 0.02) {
-        if (!f.swinging) f.from.copy(f.here);
+        // Let go of, it begins a step from wherever it is
         f.swinging = true;
-        f.s = 0.4;
-        f.long = 0.24;
+        f.s = 0;
+        f.long = 0.2;
+        f.pitch *= Math.exp(-dt * 12);
         f.here.lerp(f.claim, 1 - Math.exp(-dt * (26 + 50 * this.blow) * f.claimed));
         f.from.copy(f.here);
         f.high = 0.3;
@@ -1056,7 +1104,7 @@ export class Beast {
       const w = 5.8 * Math.sqrt(mix(plan.stiff[0], plan.stiff[1], t) * (dead ? mix(0.06, 0.012, Math.min(1, t * 3)) * (plan.limp ?? 1) : c.haste * (1 - this.feel.shock * 0.3)));
       const f = 1 + 2 * dt * firm * w;
       const k = 1 / (f + dt * dt * w * w);
-      const from = v5.copy(p);
+      const from = swungFrom.copy(p);
       p.multiplyScalar(f).addScaledVector(v, dt).addScaledVector(goal, dt * dt * w * w).multiplyScalar(k);
       v.addScaledVector(goal.sub(from), dt * w * w).multiplyScalar(k);
       old.copy(p).addScaledVector(v, -dt);
@@ -1067,11 +1115,16 @@ export class Beast {
         old.x += (p.x - old.x) * grip;
         old.z += (p.z - old.z) * grip;
       }
-      if (dead) this.outOfBody(p, r);
+      if (dead) {
+        this.outOfBody(p, old, r, 2.5 * size * dt);
+        v3.subVectors(p, from).clampLength(0, this.freely * size * dt);
+        p.copy(from).add(v3);
+      }
       const away = v5.subVectors(p, pos[i]);
       const l = away.length() || 1;
       away.multiplyScalar((len[i] * size * c.long) / l);
       p.copy(pos[i]).add(away);
+      if (dead) this.fastest = Math.max(this.fastest, p.distanceTo(from) / dt);
       // However far this stretch was bent, the next one begins from there
       away.normalize();
       v3.copy(dir[i]).applyQuaternion(qc);
@@ -1144,19 +1197,17 @@ export class Beast {
   /** Where the round parts of a dead body are in this picture */
   private readonly knots: THREE.Vector3[] = [];
 
-  private outOfBody(p: THREE.Vector3, r: number): void {
-    this.kind.knots?.forEach((k, i) => {
-      const c = this.knots[i];
-      const need = k.radius * this.rig.root.scale.y + r;
-      const d = c.distanceTo(p);
-      if (d < need && d > 1e-4) p.addScaledVector(v3.subVectors(p, c), (need - d) / d);
-    });
-    for (const s of this.kind.spheres) {
-      const c = this.bodyOut(v3.copy(s.center));
-      const need = s.radius * 0.92 * this.rig.root.scale.y + r;
-      const d = c.distanceTo(p);
-      if (d < need && d > 1e-4) p.addScaledVector(c.subVectors(p, c), (need - d) / d);
-    }
+  /** What lies in the body is eased out of it, by no more than `most` in a picture, and not flung */
+  private outOfBody(p: THREE.Vector3, old: THREE.Vector3, r: number, most: number): void {
+    this.kind.knots?.forEach((k, i) => this.ease(p, old, this.knots[i], k.radius * this.rig.root.scale.y + r, most));
+    for (const s of this.kind.spheres) this.ease(p, old, this.bodyOut(v3.copy(s.center)), s.radius * 0.92 * this.rig.root.scale.y + r, most);
+  }
+  private ease(p: THREE.Vector3, old: THREE.Vector3, c: THREE.Vector3, need: number, most: number): void {
+    const d = c.distanceTo(p);
+    if (d >= need || d < 1e-4) return;
+    const way = v5.subVectors(p, c).multiplyScalar(Math.min(need - d, most) / d);
+    p.add(way);
+    old.addScaledVector(way, 0.8);
   }
 }
 
@@ -1166,6 +1217,7 @@ const qc = new THREE.Quaternion();
 const qd = new THREE.Quaternion();
 /** The way a walking tentacle should lie, point by point */
 const track: THREE.Vector3[] = [];
+const swungFrom = new THREE.Vector3();
 const roadEnd = new THREE.Vector3();
 const roadWay = new THREE.Vector3();
 const roadA = new THREE.Vector3();

@@ -40,6 +40,9 @@ export interface LimbRagdollChain {
   splayDir: THREE.Vector3;
   /** Where knee and ankle are drawn to once it is dead, when that begins, and when it lets go for a moment */
   curl?: { knee: THREE.Vector3; tip: THREE.Vector3; wait: number; twitch: number };
+  /** How fast hip and knee are turning, radians a second */
+  upperPace: number;
+  lowerPace: number;
 }
 
 export interface HeadRagdollState {
@@ -49,6 +52,8 @@ export interface HeadRagdollState {
   len: number;
   tip: VerletParticle;
   tiltBias: THREE.Vector3;
+  /** How fast it is turning, radians a second */
+  pace: number;
 }
 
 export interface AlienRagdollState {
@@ -75,6 +80,8 @@ export interface AlienRagdollState {
   legs: LimbRagdollChain[];
   arms: LimbRagdollChain[];
   settleHold: number;
+  /** Seconds since it died, was last shot or was let go of */
+  quiet: number;
 }
 
 export interface AlienVisualRig {
@@ -403,6 +410,8 @@ function buildLimbRagdollChains(
       tip: tipParticle,
       splayDir,
       curl: curl && { knee: curl[0], tip: curl[1], wait: randRange(0.02, 0.5), twitch: Math.random() < 0.3 ? randRange(1.1, 1.5) : 9 },
+      upperPace: 2,
+      lowerPace: 2,
     };
   });
 }
@@ -454,6 +463,7 @@ function buildHeadRagdoll(
     len,
     tip,
     tiltBias,
+    pace: 1,
   };
 }
 
@@ -659,6 +669,12 @@ export function triggerAlienDeathPose(
   }
 
   if (rig.beast) {
+    // The heavier it is, the slower it begins to topple. It still has the swing of whatever it was doing.
+    const heavy = rig.species === 'matriarch' ? 0.25 : rig.species === 'juggernaut' ? 0.4 : 0.55;
+    const swing = rig.beast.letGo(tmpVecA);
+    vrx = vrx * heavy + swing.x;
+    vry = vry * heavy + swing.y;
+    vrz = vrz * heavy + swing.z;
     const fell = bodyTrz;
     [bodyTrx, bodyTrz] = comeToRest(rig, bodyTrx, bodyTrz);
     // So squat a body always rolls back on to its belly: one that fell sideways stays leaning on the legs under that flank
@@ -695,6 +711,7 @@ export function triggerAlienDeathPose(
     legs,
     arms,
     settleHold: 0,
+    quiet: 0,
   };
 }
 
@@ -759,6 +776,7 @@ export function applyAlienRagdollImpulse(
   const dur = Math.max(0.6, rig.deathDuration);
   rig.deathSettled = false;
   rd.settleHold = 0;
+  rd.quiet = 0;
   if (rig.deathTime > dur) {
     rig.deathTime = dur;
   }
@@ -866,11 +884,49 @@ export function computeAlienRootMinY(rig: AlienVisualRig): number {
   return minY === Infinity ? 0 : minY;
 }
 
+/**
+ * Turns a dead joint to where its bones have come to lie. A body that drops on a leg pushes it out in no time at all, and a
+ * bone has weight: it gathers speed, and never whips round. Gives back how fast it turned.
+ */
+function turnJoint(joint: THREE.Object3D, to: THREE.Quaternion, pace: number, dt: number, most: number): number {
+  const angle = joint.quaternion.angleTo(to);
+  if (angle < 1e-4) return 0;
+  const now = Math.min((angle * (1 - Math.exp(-dt * 30))) / dt, pace + 130 * dt, most);
+  joint.quaternion.slerp(to, Math.min(1, (now * dt) / angle));
+  return now;
+}
+
+const shownKnee = new THREE.Vector3();
+const shownTip = new THREE.Vector3();
+const overDeckQ = new THREE.Quaternion();
+const overDeckWay = new THREE.Vector3();
+const overDeckTo = new THREE.Vector3();
+/** What lags behind its leg still never dips into the deck: it slides out to the side. `end` gets where the bone ends. */
+function keepOverDeck(joint: THREE.Object3D, rest: THREE.Vector3, from: THREE.Vector3, long: number, low: number, under: THREE.Quaternion, end: THREE.Vector3): void {
+  const now = end.copy(rest).applyQuaternion(joint.quaternion).applyQuaternion(under);
+  const rise = Math.min(0.999, (low - from.y) / long);
+  if (now.y < rise && rise > -0.999) {
+    const flat = Math.hypot(now.x, now.z);
+    if (flat > 1e-3) {
+      const wide = Math.sqrt(1 - rise * rise) / flat;
+      overDeckWay.set(now.x * wide, rise, now.z * wide);
+      // Both ways as the bone that carries it sees them
+      overDeckQ.copy(under).invert();
+      const to = overDeckTo.copy(overDeckWay).applyQuaternion(overDeckQ);
+      const was = now.applyQuaternion(overDeckQ);
+      joint.quaternion.premultiply(overDeckQ.setFromUnitVectors(was, to));
+      now.copy(overDeckWay);
+    }
+  }
+  end.multiplyScalar(long).add(from);
+}
+
 function stepLimbRagdolls(
   rig: AlienVisualRig,
   limbs: LimbRig[],
   chains: LimbRagdollChain[],
-  dt: number
+  dt: number,
+  most = 14
 ): number {
   if (limbs.length === 0 || chains.length === 0) return 0;
   const bPos = rig.body.position;
@@ -1000,7 +1056,8 @@ function stepLimbRagdolls(
       tmpVecA.normalize().applyQuaternion(bInvQuat);
       tmpVecB.copy(chain.upperStartDir).applyQuaternion(chain.upperStartQuat);
       tmpDeltaQ.setFromUnitVectors(tmpVecB, tmpVecA);
-      limb.pivot.quaternion.copy(tmpDeltaQ).multiply(chain.upperStartQuat);
+      chain.upperPace = turnJoint(limb.pivot, tmpDeltaQ.multiply(chain.upperStartQuat), chain.upperPace, dt, most);
+      keepOverDeck(limb.pivot, chain.upperStartDir, hipRoot, chain.upperLen, floorY + chain.knee.radius, bQuat, shownKnee);
     }
 
     if (limb.lowerPivot && chain.tip && chain.lowerStartDir && chain.lowerStartQuat) {
@@ -1011,7 +1068,8 @@ function stepLimbRagdolls(
         tmpVecA.normalize().applyQuaternion(tmpUpperInvQ);
         tmpVecB.copy(chain.lowerStartDir).applyQuaternion(chain.lowerStartQuat);
         tmpDeltaQ.setFromUnitVectors(tmpVecB, tmpVecA);
-        limb.lowerPivot.quaternion.copy(tmpDeltaQ).multiply(chain.lowerStartQuat);
+        chain.lowerPace = turnJoint(limb.lowerPivot, tmpDeltaQ.multiply(chain.lowerStartQuat), chain.lowerPace, dt, most);
+        keepOverDeck(limb.lowerPivot, chain.lowerStartDir, shownKnee, chain.lowerLen, floorY + chain.tip.radius, tmpUpperWorldQ.copy(bQuat).multiply(limb.pivot.quaternion), shownTip);
       }
     }
 
@@ -1034,7 +1092,7 @@ function withinCone(dir: THREE.Vector3, rest: THREE.Vector3, most: number): void
   dir.applyAxisAngle(coneAxis.normalize(), angle - most);
 }
 
-function stepHeadRagdoll(rig: AlienVisualRig, headState: HeadRagdollState, dt: number): number {
+function stepHeadRagdoll(rig: AlienVisualRig, headState: HeadRagdollState, dt: number, most = 14): number {
   if (!rig.head) return 0;
   const bPos = rig.body.position;
   const bQuat = tmpBodyQuat.setFromEuler(rig.body.rotation);
@@ -1086,7 +1144,7 @@ function stepHeadRagdoll(rig: AlienVisualRig, headState: HeadRagdollState, dt: n
     tmpVecA.normalize().applyQuaternion(bInvQuat);
     tmpVecB.copy(headState.startDir).applyQuaternion(headState.startQuat);
     tmpDeltaQ.setFromUnitVectors(tmpVecB, tmpVecA);
-    rig.head.quaternion.copy(tmpDeltaQ).multiply(headState.startQuat);
+    headState.pace = turnJoint(rig.head, tmpDeltaQ.multiply(headState.startQuat), headState.pace, dt, most);
   }
 
   return tp.pos.distanceTo(tp.prev) / Math.max(0.001, dt);
@@ -1164,11 +1222,14 @@ function applyRagdollDeathStep(rig: AlienVisualRig, dt: number, p: number): numb
     Math.abs(rd.bodyVz)
   );
 
+  // Left alone it comes to rest: a limb caught between the deck and its own body does not fidget
+  rd.quiet += dt;
+  const most = 14 * Math.pow(0.02, THREE.MathUtils.smoothstep(rd.quiet, 0.8, 2.2));
   if (rd.head) {
-    maxSubSpeed = Math.max(maxSubSpeed, stepHeadRagdoll(rig, rd.head, dt) * 0.35);
+    maxSubSpeed = Math.max(maxSubSpeed, stepHeadRagdoll(rig, rd.head, dt, most) * 0.35);
   }
-  maxSubSpeed = Math.max(maxSubSpeed, stepLimbRagdolls(rig, rig.legs, rd.legs, dt) * 0.35);
-  maxSubSpeed = Math.max(maxSubSpeed, stepLimbRagdolls(rig, rig.arms, rd.arms, dt) * 0.35);
+  maxSubSpeed = Math.max(maxSubSpeed, stepLimbRagdolls(rig, rig.legs, rd.legs, dt, most) * 0.35);
+  maxSubSpeed = Math.max(maxSubSpeed, stepLimbRagdolls(rig, rig.arms, rd.arms, dt, most) * 0.35);
 
   const finalMinY = computeAlienSupportMinY(rig);
   const finalClamp = rig.deathGroundY - finalMinY;
@@ -1278,6 +1339,7 @@ export function slingAlien(rig: AlienVisualRig, side: number): SlungAlien {
       ch.splayDir.multiplyScalar(0.3);
     }
     if (rd.head) move(rd.head.tip);
+    rd.quiet = 0;
   }
   rig.deathSettled = false;
 
@@ -1544,7 +1606,7 @@ export function updateAlienRigAnimation(
       rig.root.scale.setScalar(rig.size ?? 1);
     }
     const maxSpeed = applyRagdollDeathStep(rig, safeDt, p);
-    rig.beast?.limp(safeDt, p);
+    const trailing = rig.beast?.limp(safeDt, p) ?? 0;
 
     if (p >= 1 && maxSpeed < 0.18) {
       if (rig.ragdoll) rig.ragdoll.settleHold += safeDt;
@@ -1553,7 +1615,7 @@ export function updateAlienRigAnimation(
     }
     rig.deathSettled =
       p >= 1 &&
-      ((rig.ragdoll?.settleHold ?? 0) >= 0.25 || rig.deathTime >= dur + 1.6);
+      (((rig.ragdoll?.settleHold ?? 0) >= 0.25 && trailing < 0.12) || rig.deathTime >= dur + 2);
 
     const glowMul = THREE.MathUtils.lerp(1.0, 0.2, easeOutCubic(p));
     rig.hitFlash = Math.max(0, rig.hitFlash - safeDt * 6.0);

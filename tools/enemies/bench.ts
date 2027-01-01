@@ -168,7 +168,7 @@ views.forEach((v, i) => {
       rig.root.position.z += Math.cos(yaw) * speed * dt;
       const st = state === 'die' ? 'walk' : state;
       // `kind=0..2`: which of its blows
-      if (o.kind && rig.beast) rig.beast.strikeKind = Number(o.kind);
+      if (o.kind && rig.beast) rig.beast.strikeKind = rig.beast.nextKind = Number(o.kind);
       updateAlienRigAnimation(rig, t + phase, st, Number(o.slow ?? 0), state === 'stun', dt, {
         treadmill: o.lab ? Number(o.lab) * ALIEN_SPECIES[species].speed : undefined,
         ...(o.flare ? { wingFlare: Number(o.flare) } : {}),
