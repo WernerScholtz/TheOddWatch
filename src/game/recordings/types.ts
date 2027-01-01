@@ -39,8 +39,8 @@ export interface Recording {
   seconds: number;
   cast: Record<string, CastMember>;
   cues: Cue[];
-  /** `who` is a key of the cast; its name is written with a capital */
-  lines: Array<[t: number, who: string, text: string]>;
+  /** `who` is a key of the cast; its name is written with a capital. `voice`: seconds it takes to say, put in by `paced` */
+  lines: Array<[t: number, who: string, text: string, voice?: number]>;
   tune?: HumKind;
   /** The last thing on the tape: cut instead of fading */
   cut?: boolean;

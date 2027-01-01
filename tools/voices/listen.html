@@ -26,8 +26,8 @@
 <p>Write what is wrong next to a line. Everything you wrote is gathered at the bottom: copy it and give it to whoever records (planning/voices.md).</p>
 <form onsubmit="return false">
   <input type="search" id="q" placeholder="Words, a beat or a key" />
-  <select id="who"><option value="">Everybody</option><option>patch</option><option>solaris</option><option>mags</option><option>oona</option><option>hunter</option></select>
-  <select id="what"><option value="">All lines</option><option value="film">Films only</option><option value="unsure">The check was not sure</option><option value="noted">With a remark</option></select>
+  <select id="who"><option value="">Everybody</option></select>
+  <select id="what"><option value="">All lines</option><option value="film">Films only</option><option value="reel">Old camera recordings only</option><option value="unsure">The check was not sure</option><option value="noted">With a remark</option></select>
   <button type="button" id="all">Play all of these</button>
   <span id="count"></span>
 </form>
@@ -40,9 +40,10 @@
   const player = new Audio();
   let row = null;
   let chain = false;
-  const name = { patch: 'Patch', solaris: 'Solaris', mags: 'Mags', oona: 'Oona', hunter: 'Walks-After' };
+  const nameOf = (who) => (who === 'hunter' ? 'Walks-After' : who[0].toUpperCase() + who.slice(1));
   // The file has them in the order they are said
   const lines = Object.entries(script).map(([key, e]) => ({ key, who: key.split('/')[0], ...e }));
+  for (const who of new Set(lines.map((l) => l.who))) $('who').append(new Option(nameOf(who), who));
 
   const play = (li) => {
     row?.classList.remove('on');
@@ -61,14 +62,14 @@
   };
   const show = () => {
     const q = $('q').value.toLowerCase();
-    const some = lines.filter((l) => (!$('who').value || l.who === $('who').value) && (!q || l.text.toLowerCase().includes(q) || l.key === q || l.where.some((w) => w.includes(q))) && ({ film: l.where.some((w) => w.startsWith('film_')), unsure: Boolean(l.heard), noted: Boolean(notes[l.key]) }[$('what').value] ?? true));
+    const some = lines.filter((l) => (!$('who').value || l.who === $('who').value) && (!q || l.text.toLowerCase().includes(q) || l.key === q || l.where.some((w) => w.includes(q))) && ({ film: l.where.some((w) => w.startsWith('film_')), reel: l.key.includes('/reel_'), unsure: Boolean(l.heard), noted: Boolean(notes[l.key]) }[$('what').value] ?? true));
     $('count').textContent = `${some.length} lines, ${(some.reduce((n, l) => n + l.seconds, 0) / 60).toFixed(1)} min`;
     $('list').replaceChildren(...some.map((l) => {
       const li = document.createElement('li');
       li.dataset.key = l.key;
       li.className = l.who + (l.heard ? ' bad' : '');
       li.innerHTML = '<button type="button">▶</button><b></b><span></span><input placeholder="What is wrong?" />';
-      li.children[1].textContent = name[l.who];
+      li.children[1].textContent = nameOf(l.who);
       li.children[2].textContent = l.text;
       const small = document.createElement('small');
       small.textContent = `${l.where.join(', ')} · ${l.seconds} s · ${l.key}${l.heard ? ` · heard as: ${l.heard}` : ''}`;

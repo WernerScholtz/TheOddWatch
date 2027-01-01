@@ -72,7 +72,7 @@ import type { SurfaceTouch } from '../world/drawnSurfaces';
 import { type CrewNote, type NoteKind, findNote, isFound, markFound, readAboard } from './notes';
 import { CrewNotes } from '../entities/crewNotes';
 import { Radio } from './radio';
-import { type Recording, RECORDINGS, REEL_NOTE } from './recordings';
+import { paced, type Recording, RECORDINGS, REEL_NOTE } from './recordings';
 import { Reel } from './recordings/reel';
 import { FILMS } from '../graphics/films';
 import type { StageHum } from '../world/stage/stage';
@@ -171,7 +171,7 @@ import { Relief } from '../graphics/relief';
 import { ShaderKeep } from '../graphics/shaderKeep';
 import { MendFilm } from './mendFilm';
 import { joiningScene, type Newcomer } from './joining';
-import { Director, mendedScene, recordingScene, mendingScene, type MendWork, guestEnding, nurseryEnding, shoreEnding, tourArrival, arrivalScene, crumbScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
+import { Director, mendedScene, recordingScene, mendingScene, type MendWork, guestEnding, nurseryEnding, shoreEnding, tourArrival, arrivalScene, crumbScene, defeatScene, finaleScene, inReel, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
 import { CupboardSet } from '../world/cupboardSet';
 import { ExteriorSet } from '../world/exteriorSet';
 import { bakeNightSky } from '../world/nightSky';
@@ -5047,7 +5047,7 @@ export class XenocryptEngine {
   private playReel(rec: Recording): void {
     const place = this.sectorDungeon?.reel;
     if (this.reel || !place) return;
-    const reel = (this.reel = new Reel(rec, place, this.scene));
+    const reel = (this.reel = new Reel(paced(rec, (who, text) => this.sound.voiceSeconds(inReel(who, text))), place, this.scene));
     this.radio.hush();
     this.leftMouseDown = false;
     if (rec.tune) {
@@ -12026,6 +12026,7 @@ export class XenocryptEngine {
       seconds: (line) => this.sound.voiceSeconds(line),
       prepare: (lines) => this.sound.prepareVoices(lines),
       remember: (beat) => this.radio.remember(beat),
+      beep: () => this.sound.playPatchChirp('happy'),
       silence: () => this.sound.stopVoice(),
       sting: (name, heavy) => this.sound.playCineSting(name, heavy),
     };

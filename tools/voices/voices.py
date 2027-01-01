@@ -145,11 +145,20 @@ def level_of(a) -> float:
     return float(np.sqrt((e[e > e.max() * 0.12] ** 2).mean()))
 
 
-def mixed(a, who: str, tempo: float):
-    """The radio of whoever talks, and everybody equally loud"""
+def fx_for(who: str, key: str | None = None, profile: str | None = None) -> str:
+    """Picks the ffmpeg filter for a line: recordings share the room filter so Mags and Oona keep their radio elsewhere"""
+    if profile and profile in direction.get("fx", {}):
+        return direction["fx"][profile]
+    if key and "/reel_" in key and "reel" in direction.get("fx", {}):
+        return direction["fx"]["reel"]
+    return cast[who]["fx"]
+
+
+def mixed(a, who: str, tempo: float, key: str | None = None, profile: str | None = None):
+    """The radio or room of whoever talks, and everybody equally loud"""
     import numpy as np
 
-    fx = cast[who]["fx"] + (f",atempo={tempo}" if tempo != 1 else "") + ",apad=pad_dur=0.16"
+    fx = fx_for(who, key, profile) + (f",atempo={tempo}" if tempo != 1 else "") + ",apad=pad_dur=0.16"
     p = subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-af", fx, "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-"], input=a.astype(np.float32).tobytes(), capture_output=True, check=True)
     b = np.frombuffer(p.stdout, dtype=np.float32).copy()
     b *= 0.13 / max(1e-4, level_of(b))
@@ -159,10 +168,10 @@ def mixed(a, who: str, tempo: float):
     return b
 
 
-def write(key: str, a, who: str, tempo: float) -> float:
+def write(key: str, a, who: str, tempo: float, profile: str | None = None) -> float:
     import numpy as np
 
-    b = mixed(a, who, tempo)
+    b = mixed(a, who, tempo, key=key, profile=profile)
     mp3(key).parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-c:a", "libmp3lame", "-b:a", "40k", "-map_metadata", "-1", str(mp3(key))], input=b.astype(np.float32).tobytes(), check=True)
     return round(len(b) / RATE, 2)

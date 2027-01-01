@@ -13,6 +13,7 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 - Crew notes, recordings, big repairs, a quilt of patches and a souvenir camera
 - Controller support from the title to the photo mode
 - Recorded voices for the radio and the films
+- The First Watch can be heard in the old camera recordings: fourteen new voices, and Patch beeps
 - Mags, Oona and Walks-After each come aboard in a short film when the sector that brings them is won for the first time
 
 ### Changed

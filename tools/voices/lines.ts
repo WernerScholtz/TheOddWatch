@@ -2,14 +2,14 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { MENDS } from '../../src/game/mending';
 import { ORDERS } from '../../src/game/orders';
+import { SCENES } from '../../src/game/recordings/scenes';
 import { FILM_LINES } from '../../src/game/siege/talk';
 import { SECTOR_DEBRIEF, STORY_BEATS } from '../../src/game/story';
 import { voiceKey } from '../../src/game/voiceKey';
-import type { RadioSpeaker } from '../../src/types';
 
 /**
- * Prints everything that is said aloud in the game as JSON: [{ key, speaker, text, where: [...] }]. `voices.py` calls it.
- * The old recordings (`src/game/recordings/scenes.ts`) are left out on purpose: they are silent films.
+ * Prints everything that is said aloud in the game as JSON: [{ key, speaker, text, where: [...], fx? }]. `voices.py` calls it.
+ * In the old recordings (`src/game/recordings/scenes.ts`), Patch only beeps and keeps no spoken file.
  *
  *   npx esbuild tools/voices/lines.ts --bundle --platform=node --external:typescript --outfile=node_modules/.cache/voices/lines.cjs && node node_modules/.cache/voices/lines.cjs
  */
@@ -18,16 +18,17 @@ interface Said {
   speaker: string;
   text: string;
   where: string[];
+  fx?: 'reel';
 }
 
 const all = new Map<string, Said>();
 
-function add(where: string, speaker: string, text: string): void {
-  const key = voiceKey(speaker as RadioSpeaker, text);
+function add(where: string, speaker: string, text: string, fx?: 'reel'): void {
+  const key = voiceKey(speaker, text, fx);
   const known = all.get(key);
   if (known && known.text !== text) throw new Error(`Two lines share the key ${key}: "${known.text}" and "${text}"`);
   if (known) known.where.push(where);
-  else all.set(key, { key, speaker, text, where: [where] });
+  else all.set(key, { key, speaker, text, where: [where], ...(fx ? { fx } : {}) });
 }
 
 for (const [beat, lines] of Object.entries(STORY_BEATS)) for (const l of lines) add(beat, l.speaker, l.text);
@@ -62,5 +63,11 @@ function fromCode(file: string, calls: string[]): void {
 }
 fromCode('src/game/cinematics.ts', ['line']);
 fromCode('src/game/siege/films.ts', ['says']);
+for (const r of SCENES) {
+  for (const [, who, text] of r.lines) {
+    if (who === 'patch') continue;
+    add(`reel_${r.map}`, who, text, 'reel');
+  }
+}
 
 console.log(JSON.stringify([...all.values()]));
