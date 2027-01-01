@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rootedRig } from '../../entities/hive';
-import { type HeronArmRig, type HeronHead, HERON_DOWN, createHeronHead } from '../../entities/hive/heron';
+import { type HeronArmRig, type HeronHead, HERON_DOWN, createHeronHead, prepareHeron } from '../../entities/hive/heron';
 import type { V3 } from '../../entities/hive/flesh';
 import { restPose } from '../../entities/hive/rooted';
 import { ALIEN_SPECIES } from '../data';
@@ -435,6 +435,8 @@ export class Heron {
     private readonly host: SiegeHost,
     private readonly place: HeronPlace
   ) {
+    // While the hill is being built, not when it first looks over the roofs
+    prepareHeron();
     this.arms = Array.from({ length: 7 }, (_, i) => new Arm(host, i * 1.7 + 0.4, (arm) => this.prey.get(arm) ?? null));
   }
 

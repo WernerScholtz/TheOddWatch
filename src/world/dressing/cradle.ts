@@ -145,7 +145,8 @@ function hall(stage: Stage): void {
     const a = i * 2.4;
     stage.spot(c + Math.cos(a) * (3 + (i % 5) * 1.5), c + Math.sin(a) * (3 + (i % 4) * 1.5)).put(hangingPod(5 + (i % 4) * 1.8, 0.6 + (i % 3) * 0.18, i % 2 ? 0xff9a70 : 0xffb858, i), 0, 0, 0, { abs: 25 - (i % 3), solid: false });
   }
-  stage.spot(c, c).light(0, 14, 0, 0xffb080, 6, 30).light(-12, 5, 6, 0xff9a80, 4, 16).light(12, 5, -6, 0xff9a80, 4, 16);
+  // High over her crown: lower down it burned her head away. What is left of the light comes from the sides
+  stage.spot(c, c).light(0, 21, 0, 0xffb080, 4.5, 30).light(-13, 5, 7, 0xff9a80, 4, 16).light(13, 5, -7, 0xff9a80, 4, 16);
 }
 
 export const cradle: Dressing = {

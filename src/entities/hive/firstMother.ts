@@ -22,14 +22,14 @@ const TAU = Math.PI * 2;
 const ROSE = 0xff8a68;
 const SIDES = [1, -1] as const;
 
-const IVORY = 0xe0ccb0;
-const BONE = 0xa88c6c;
+const IVORY = 0xcdb292;
+const BONE = 0x8e7052;
 const UMBER = 0x452a20;
 const FLESH = 0x9a4a46;
 const DEEP = 0x34101a;
-const PETAL = 0xd89a86;
-const MASK = 0xeadcc6;
-const EGG = { skin: 0xa8604a, ripe: 0xd89a62, green: 0xb86a64, vein: 0x6a1a20, young: 0x200a0c };
+const PETAL = 0xc27e6c;
+const MASK = 0xd8c4a8;
+const EGG = { skin: 0x8a3e34, ripe: 0xd8904e, green: 0xb0584e, vein: 0x5a141c, young: 0x1a0709 };
 
 const WAIST: V3 = [0, 4.7, -0.2];
 const RIB: V3 = [0, 6.9, 0.0];
@@ -69,7 +69,7 @@ const ivory = (l: Look, p: THREE.Vector3, worn = 0): void => {
   paint(l, IVORY);
   paint(l, BONE, 0.85 * smoothstep(0.36, 0.66, w));
   paint(l, UMBER, 0.5 * smoothstep(0.55, 0.75, fbm3(p.x * 0.8 + 7, p.y * 0.8, p.z * 0.8)));
-  paint(l, 0xfaf0dc, 0.75 * worn);
+  paint(l, 0xe8d8bc, 0.75 * worn);
   l.rough = 0.42 - 0.12 * worn;
   l.coat = 0.5;
   l.thin = 0.08;
@@ -246,7 +246,7 @@ function make(): Growth {
     sheet(veil, {
       nu: 11, nv: 22, thick: 0, round: true, front: true, a: SKIN.smooth, b: SKIN.veins, tile: [1, 2], bump: 0.35, hold: (_u, _v, o) => pair(o, e.bone, e.bone, 0), open: low,
       at: (u, v, o) => { const a = -v * TAU; const q = mix(0.04, 0.999, u) * Math.PI; const fat = 1 + 0.03 * Math.sin(a * 4 + i) * Math.sin(q); o.set(Math.sin(a) * Math.sin(q) * e.size * fat, -Math.cos(q) * e.size * 1.25, Math.cos(a) * Math.sin(q) * e.size * fat).add(e.at); },
-      paint: (l, u) => { paint(l, 0xe0a88a); paint(l, FLESH, 0.8 * smoothstep(0.3, 0.1, u) + 0.6 * smoothstep(0.9, 1, u)); l.thin = 0.93 - 0.5 * smoothstep(0.3, 0.08, u) - 0.3 * smoothstep(0.93, 1, u); l.rough = 0.12; l.coat = 1; l.glow = 0.03; l.blend = 0.35; l.swell = 0.035; l.phase = i * 1.7; },
+      paint: (l, u) => { paint(l, 0xc88a72); paint(l, FLESH, 0.8 * smoothstep(0.3, 0.1, u) + 0.6 * smoothstep(0.9, 1, u)); l.thin = 0.93 - 0.5 * smoothstep(0.3, 0.08, u) - 0.3 * smoothstep(0.93, 1, u); l.rough = 0.12; l.coat = 1; l.glow = 0.03; l.blend = 0.35; l.swell = 0.035; l.phase = i * 1.7; },
     });
     // Leaves round the foot of it, that would shut if anybody came too near
     for (let k = 0; k < 5; k++) {
@@ -269,7 +269,7 @@ function make(): Growth {
     nu: 30, nv: 72, thick: 0, round: true, front: true, a: SKIN.smooth, b: SKIN.veins, tile: [2.4, 10], bump: 0.5, thin: [2, 2], hold: (u, _v, o) => lapHold(0, u, o), open: low,
     at: (u, v, o) => void round(-v * TAU, u, 0, o),
     paint: (l, u) => {
-      paint(l, 0xc88a78);
+      paint(l, 0x94423c);
       paint(l, FLESH, 0.8 * smoothstep(0.24, 0.02, u) + 0.9 * smoothstep(0.84, 0.97, u));
       l.thin = clamp01(0.92 - 0.6 * smoothstep(0.16, 0, u) - 0.8 * smoothstep(0.84, 0.97, u));
       l.glow = 0.03;
@@ -288,7 +288,7 @@ function make(): Growth {
     const q = 0.44 + 0.42 * noise3(i * 3.1, 1, 7) ** 1.3;
     const n = round(a, up, 0.1, V()).sub(round(a, up, 0, at)).normalize();
     round(a, up, -q * 0.84, at);
-    orb(skin, { at: at.clone(), r: [q * 1.04, q * 1.12, q * 0.74], to: n, rings: 8, sides: 15, span: 0.6, a: SKIN.smooth, b: SKIN.veins, bump: 0.35, tile: 0.9, hold: (_t, o) => lapHold(0, up, o), paint: (l, u, v) => { unborn(l, u, v, i, EGG); l.glow *= 0.7; l.swell = 0.1 * (1 - up); l.phase = up * 3; } });
+    orb(skin, { at: at.clone(), r: [q * 1.04, q * 1.12, q * 0.74], to: n, rings: 8, sides: 15, span: 0.6, a: SKIN.smooth, b: SKIN.veins, bump: 0.35, tile: 0.9, hold: (_t, o) => lapHold(0, up, o), paint: (l, u, v) => { unborn(l, u, v, i, EGG); l.glow *= 1.25; l.swell = 0.1 * (1 - up); l.phase = up * 3; } });
   }
   orb(skin, { at: V(0, 1.4, -0.4), r: [4.1, 2.75, 3.9], to: V(0, 1, 0.01), rings: 14, sides: 26, a: SKIN.veins, bump: 1, tile: 0.4, hold: 0, paint: (l) => { paint(l, 0x2a0c0e); l.glow = 0.14; l.rough = 0.4; l.coat = 0.6; } });
   // Cords that run up over it into her
@@ -299,7 +299,7 @@ function make(): Growth {
   }
   petals.forEach((m, i) => {
     const up = (u: number): number => mix(0.99, 1 - m.long, u);
-    const wide = (u: number): number => m.half * (0.55 + 0.45 * smoothstep(0, 0.5, u)) * Math.pow(Math.max(0, 1 - Math.pow(u, 5)), 0.55);
+    const wide = (u: number): number => m.half * (0.9 + 0.1 * smoothstep(0, 0.5, u)) * Math.pow(Math.max(0, 1 - Math.pow(u, 5)), 0.55);
     const along = heldAlong(m.bones, [0, 0.5, 0.76], 0.22);
     const hold = (u: number, o: Hold): void => { lapHold(0, up(u), one); along(u, two, at); blend(o, one, two, smoothstep(0.08, 0.36, u)); };
     const point = (u: number, v: number, off: number, o: THREE.Vector3): void => {
@@ -518,7 +518,7 @@ function make(): Growth {
     at: (u, v, o) => veiled(u * end(v), v, o),
     paint: (l, u, v, p, _n, back) => {
       const fold = 0.5 + 0.5 * Math.cos(v * (FOLDS - 1) * TAU);
-      paint(l, 0xd8b09a);
+      paint(l, 0xb8806c);
       paint(l, 0x9a5048, 0.55 * fold + 0.3 * (1 - u));
       // A row of eyes like those on the wing of a moth, nearly worn away
       const e = Math.hypot((u - 0.66) * 5, ((v * (FOLDS - 1) + 0.5) % 1) - 0.5);
@@ -778,15 +778,16 @@ export function createFirstMother(_tex: TextureLibrary): RootedRig {
         // They are folded over the lap, one stroking it, and open when she is given something
         const s = Math.sin(t * 0.8 + i * 1.3) * 0.08 * live;
         const stroke = Math.sin(t * 0.55 + i * 2) * live;
-        const goal: Bend = [0.3 + s + 0.3 * listen + 0.25 * tense, 0.78 + 0.4 * listen + s - 0.2 * tense - 0.5 * p.dead, 1.25 - 0.55 * listen + 0.25 * tense - 0.9 * p.dead, 0.55 - 0.3 * listen + 0.08 * stroke, 0];
+        const goal: Bend = [0.36 + s + 0.24 * listen + 0.2 * tense, 0.34 + 0.16 * i + 0.84 * listen + s + 0.3 * tense - 0.1 * p.dead, 1.12 + 0.16 * i - 0.42 * listen + 0.3 * tense - 0.8 * p.dead, 0.2 - 0.05 * listen + 0.08 * stroke, 0];
         const [o, f, e, w] = a.at.map((q, j) => q.to(goal[j], 0.55 - 0.06 * j, 0.55, on));
         a.parts[0].rotation.set(-f, -a.s * w, a.s * o, 'YXZ');
-        a.parts[1].rotation.set(-e, a.s * mix(-1.15, 0.2, listen) * live, 0);
+        a.parts[1].rotation.set(-e, a.s * mix(-0.85, 0.2, listen) * live, 0);
         a.parts[2].rotation.set(mix(-0.3, 0.55, listen) + 0.12 * stroke, 0, a.s * 0.1 * stroke);
       }
       for (const f of fingers) {
         const ripple = 0.09 * Math.sin(t * 1.1 - f.i * 0.5 + f.s) * live;
-        const goal = mix(0.26, 0.1, listen) + 0.25 * tense + ripple + 0.2 * p.dead;
+        // Each is bent a little more than the one before it
+        const goal = mix(0.24 + 0.075 * f.i, 0.1, listen) + 0.25 * tense + ripple + 0.2 * p.dead;
         f.reed.to(on, 1.3, 0.5, (i) => (f.thumb ? 0.6 : 1) * goal * (i ? 1.1 : 0.8));
       }
 
@@ -810,7 +811,7 @@ export function createFirstMother(_tex: TextureLibrary): RootedRig {
       // ---------------------------------------------------------------- eyes and light
       blink -= on;
       if (blink < -0.2) blink = 3 + Math.random() * 6;
-      shut += (Math.max(p.dead, blink < 0 ? 1 : mix(0.26 - 0.2 * tense, 0.9, listen)) - shut) * k(calm ? 2 : 14);
+      shut += (Math.max(p.dead, blink < 0 ? 1 : mix(0.36 - 0.3 * tense, 0.9, listen)) - shut) * k(calm ? 2 : 14);
       for (const l of lids) l.bone.quaternion.setFromAxisAngle(l.axis, mix(-0.2, 1.22, clamp01(shut + (shut < 0.8 ? 0.05 * l.i * Math.sin(t * 0.5 + l.i * 2 + l.s) : 0))));
       for (const e of eyes) e.rotation.set(0.12 * Math.sin(t * 0.37) + 0.08, 0.2 * Math.sin(t * 0.31 + 0.3) * (1 - listen), 0);
       warm += ((calm ? 0.55 : p.move === 'call' || p.move === 'raise' ? 1.6 : 0.85) - warm) * k(3);
