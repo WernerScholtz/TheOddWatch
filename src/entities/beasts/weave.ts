@@ -32,6 +32,35 @@ export function heldAlong(bones: number[], at: number[], soft: number | number[]
   };
 }
 
+/** Between two bones */
+export function pair(out: Hold, a: number, b: number, k: number): void {
+  out.i[0] = a;
+  out.i[1] = b;
+  out.i[2] = out.i[3] = 0;
+  out.w[0] = 1 - k;
+  out.w[1] = k;
+  out.w[2] = out.w[3] = 0;
+}
+
+/** Between two holds: the four bones that matter most */
+export function blend(out: Hold, a: Hold, b: Hold, k: number): void {
+  const all = [...a.i.map((n, c) => [n, a.w[c] * (1 - k)]), ...b.i.map((n, c) => [n, b.w[c] * k])].sort((x, y) => y[1] - x[1]).slice(0, 4);
+  const sum = all.reduce((t, c) => t + c[1], 0) || 1;
+  for (let c = 0; c < 4; c++) {
+    out.i[c] = all[c][0];
+    out.w[c] = all[c][1] / sum;
+  }
+}
+
+/** Evenly spread bones that stand on a curve: between two of them their turns run into each other, so nothing shows a joint */
+export function heldEvenly(bones: number[]): Holder {
+  return (t, out) => {
+    const x = clamp01(t) * (bones.length - 1);
+    const k = Math.min(bones.length - 2, Math.floor(x));
+    pair(out, bones[k], bones[k + 1], smoothstep(0, 1, x - k));
+  };
+}
+
 /** What a skin of its own has in common */
 export interface Cloth {
   a: number;
@@ -43,7 +72,9 @@ export interface Cloth {
   open?: (p: THREE.Vector3, n: THREE.Vector3) => number;
 }
 
-export interface Sweep extends Cloth {
+export interface Sweep extends Omit<Cloth, 'a'> {
+  /** The first of its two textures. What has an inside and an outside can have one for each; they meet along its rim. */
+  a: number | ((t: number, a: number) => number);
   path: THREE.Vector3[];
   rings: number;
   sides: number;
@@ -148,7 +179,8 @@ export function sweep(pelt: Pelt, o: Sweep): { first: number; index: number } {
       Object.assign(look, plain);
       o.paint(look, T[i], j / sides, P[k], N[k]);
       holder(T[i], hold, P[k]);
-      pelt.add(P[k], N[k], look, o.open ? 0.15 + 0.85 * o.open(P[k], N[k]) : 1, T[i] * long * tu, (j / sides) * round, 0, true, o.a, o.b ?? o.a, o.bump ?? 1, hold);
+      const layer = typeof o.a === 'number' ? o.a : o.a(T[i], j / sides);
+      pelt.add(P[k], N[k], look, o.open ? 0.15 + 0.85 * o.open(P[k], N[k]) : 1, T[i] * long * tu, (j / sides) * round, 0, true, layer, o.b ?? layer, o.bump ?? 1, hold);
     }
   }
   const index = pelt.near.length;

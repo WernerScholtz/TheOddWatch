@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createAlienRig, triggerAlienDeathPose, updateAlienRigAnimation } from '../../src/entities/aliens';
 import { setBeastEye } from '../../src/entities/beasts';
 import { isRooted, rootedRig } from '../../src/entities/hive';
+import { createHeronHead, type HeronArmRig } from '../../src/entities/hive/heron';
 import { restPose } from '../../src/entities/hive/rooted';
 import { ALIEN_SPECIES } from '../../src/game/data';
 import { styleStrain } from '../../src/game/strains';
@@ -16,7 +17,8 @@ import type { AlienAnimState, AlienSpeciesId } from '../../src/types';
  * and looks at height `look`. Keys: `state` (walk, idle, attack, hit, stun, die), `t` the seconds it has been at it,
  * `speed` metres a second over the deck (its own when walking, 0 otherwise), `turn` degrees a second, `strain`, `slow`,
  * `v` which way it dies, `lab=1` to walk on the spot as in the specimen lab, `side` and `ahead` to move the camera's aim,
- * `flare` for the wings of a moth. `strip=6,0.08` repeats a view six times, 0.08 seconds apart.
+ * `flare` for the wings of a moth. What is rooted knows `open`, `act`, `move`, `health`, `dead`, `dies` (the second it does)
+ * and `do=raise:0.95/slam:0.13/down:1.9`, a routine that begins after one second. `strip=6,0.08` repeats a view six times, 0.08 seconds apart.
  */
 const q = new URLSearchParams(location.search);
 /** `far=1` shows what is drawn from a distance */
@@ -88,7 +90,9 @@ renderer.setScissorTest(true);
 const said = new Set<string>();
 
 views.forEach((v, i) => {
-  const species = v[0] as AlienSpeciesId;
+  /** `heronhead`: what looks over the roofs of Lantern hill. Not an alien, so it is made here. */
+  const head = v[0] === 'heronhead' ? createHeronHead(tex) : null;
+  const species = (head ? 'heron' : v[0]) as AlienSpeciesId;
   const [turn, height, dist, look] = v.slice(1, 5).map(Number);
   const o: Record<string, string> = {};
   for (const kv of v.slice(5)) o[kv.split('=')[0]] = kv.slice(kv.indexOf('=') + 1);
@@ -114,11 +118,46 @@ views.forEach((v, i) => {
   const spin = THREE.MathUtils.degToRad(Number(o.turn ?? 0));
   const dt = 1 / 60;
   const phase = Number(o.phase ?? 3.7);
-  if (isRooted(species)) {
+  if (head) {
+    rig.root.add(head.root);
+    for (let t = 0; t < time + 6; t += dt) head.update(dt, 1, new THREE.Vector3(x0 + Number(o.lookx ?? 0), 8, 60), Number(o.shut ?? 0), Number(o.flash ?? 0));
+  } else if (species === 'heron') {
+    // `pose`: rise, aim, lie, over a target 20 m away
+    const D = 20;
+    const P: Record<string, Array<[number, number, number]>> = {
+      aim: [[0, -6, 0], [0, 11, 0.4], [0, 18, 2.4], [0, 20, 10.4], [0, 12, 17]],
+      lie: [[0, -6, 0], [0, 11, 0], [0, 2, D * 0.36], [0, -0.9, D * 0.62], [0, 0.4, D + 2.4]],
+      loom: [[0, -6, 0], [0, 7, -1.5], [0, 15, -1], [0, 18, 5], [0, 12, 10]],
+    };
+    const arm = rootedRig(rig) as HeronArmRig;
+    for (let t = 0; t < time; t += dt) {
+      const falls = o.falls && t > Number(o.falls);
+      arm.reach(dt, falls ? P.lie : P[o.pose ?? 'aim'], falls ? 26 : 3.4, falls || o.pose === 'lie' ? 0.12 : 1.5, 1);
+      arm.pose(dt, restPose());
+    }
+  } else if (isRooted(species)) {
     const p = restPose();
     for (const k of ['open', 'dead', 'act', 'health'] as const) if (o[k]) (p as never as Record<string, number>)[k] = Number(o[k]);
+    if (o.aim) p.aim.y = Number(o.aim);
+    // A routine: `do=raise:0.95/slam:0.13/down:1.9` after a second of rest. Each move runs from act 0 to 1 in its seconds.
+    const acts = (o.do ?? '').split('/').filter(Boolean).map((a) => a.split(':'));
     if (o.move) p.move = o.move as never;
-    for (let t = 0; t < time; t += dt) rootedRig(rig).pose(dt, p);
+    for (let t = 0; t < time; t += dt) {
+      let left = t - 1;
+      if (acts.length) {
+        p.move = 'rest';
+        p.act = 0;
+        for (const [move, long] of acts) {
+          if (left >= 0 && left < Number(long)) {
+            p.move = move as never;
+            p.act = left / Number(long);
+          }
+          left -= Number(long);
+        }
+      }
+      if (o.dies) p.dead = THREE.MathUtils.clamp((t - Number(o.dies)) / 1.1, 0, 1);
+      rootedRig(rig).pose(dt, p);
+    }
   } else {
     let yaw = 0;
     const alive = state === 'die' ? 0.8 : time;

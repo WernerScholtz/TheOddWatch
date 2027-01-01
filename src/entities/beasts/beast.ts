@@ -17,6 +17,7 @@ import { clamp01, drift, mix, smoothstep } from './noise';
 
 /** Where the picture is taken from: whatever is far from it is drawn coarser */
 const eye = new THREE.Vector3(NaN, 0, 0);
+export const beastEye: Readonly<THREE.Vector3> = eye;
 export const setBeastEye = (at: THREE.Vector3): void => void eye.copy(at);
 
 const v1 = new THREE.Vector3();
@@ -35,7 +36,7 @@ const ANKLE = 0.85;
 const part = (x: number): number => x - Math.floor(x);
 
 /** A spring that cannot blow up, whatever the frame rate. `hz` is how quick it is, `firm` 1 does not overshoot. */
-class Spring {
+export class Spring {
   x = 0;
   v = 0;
   to(goal: number, hz: number, firm: number, dt: number): number {

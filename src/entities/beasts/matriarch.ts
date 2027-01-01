@@ -3,7 +3,8 @@ import { Clay } from './clay';
 import { Frame, supportPoints, type ArmPlan, type ChainPlan, type Kind, type LegPlan } from './kind';
 import { clamp01, fbm3, mix, noise3, smoothstep, V } from './noise';
 import { paint, Pelt, shade, SKIN, type Hold, type Look } from './pelt';
-import { grow, grown, heldAlong, orb, sheet, sweep } from './weave';
+import { unborn } from './unborn';
+import { blend, grow, grown, heldAlong, orb, pair, sheet, sweep } from './weave';
 
 /**
  * The brood matriarch: a queen in the old sense. A pale mask under a crown of horn with skin spread between the rays, four
@@ -19,6 +20,7 @@ const ROSE = 0x8a4468;
 const GOLD = 0x9a7440;
 const TAU = Math.PI * 2;
 const ORIGIN = V();
+const EGG = { skin: 0x7a3458, ripe: 0xb06a50, green: 0x8a4a88, vein: 0x4a1030, young: 0x1e0714 };
 
 const SHELL = 1;
 const FLESH = 2;
@@ -389,37 +391,10 @@ export function makeMatriarch(): Kind {
     const at = V(d.x * (SAC.r.x - q * 0.92), d.y * (SAC.r.y - q * 0.9) - 0.1 * (1 - d.z * d.z), d.z * (SAC.r.z - q)).add(SAC.at);
     let best = 0;
     clutch.forEach((c, k) => { if (frame.at[c].distanceTo(at) < frame.at[clutch[best]].distanceTo(at)) best = k; });
-    const turn = noise3(i * 7.7, 3, 3) * TAU * 2;
     orb(skin, {
       // Pressed flat where the skin holds it
       at, r: [q * 1.05, q * 1.12, q * 0.72], to: d, rings: 9, sides: 16, span: 0.62, a: SKIN.smooth, b: SKIN.veins, bump: 0.35, tile: 2.2, hold: clutch[best],
-      paint: (l, u, v) => {
-        // The young one in it: curled up, a big head with a dark eye, a tail that thins out round it, and no two alike
-        const big = 0.8 + 0.5 * noise3(i * 2.3, 9, 1);
-        const x = (u * Math.cos(turn) - v * Math.sin(turn)) / big;
-        const w = (u * Math.sin(turn) + v * Math.cos(turn)) / big;
-        const rr = Math.hypot(x, w);
-        const th = (Math.atan2(w, x) + TAU) % TAU;
-        const tail = 1 - th / (TAU * 0.86);
-        const ribs = 0.75 + 0.25 * Math.sin(th * 15);
-        const curl = tail > 0 ? smoothstep(1, 0.5, Math.abs(rr - 0.34 - 0.14 * tail) / (0.05 + 0.2 * tail * ribs)) * smoothstep(0, 0.1, tail) : 0;
-        const skull = smoothstep(1, 0.75, Math.hypot((x - 0.42) / 0.3, (w + 0.06) / 0.24));
-        const young = Math.max(curl * 0.85, skull);
-        const vein = smoothstep(0.03, 0.0, Math.abs(fbm3(u * 2.4 + i * 3, v * 2.4, 1) - 0.5)) * smoothstep(0.45, 0.8, Math.hypot(u, v));
-        const ripe = noise3(i * 5.9, 2, 2);
-        paint(l, 0x7a3458);
-        paint(l, ripe > 0.5 ? 0xb06a50 : 0x8a4a88, 0.6 * (1 - Math.hypot(u, v) * 0.8));
-        paint(l, 0x1e0714, 0.94 * young);
-        paint(l, 0x4a1030, 0.7 * vein);
-        const lit = 0.3 + 0.5 * ripe;
-        l.glow = lit * (1 - 0.95 * young) * (1 - 0.6 * vein) * smoothstep(1.05, 0.1, Math.hypot(u, v) * (0.75 + 0.3 * noise3(u * 3, v * 3, i))) + 0.75 * smoothstep(0.075, 0.03, Math.hypot(x - 0.5, w + 0.02));
-        l.rough = 0.4;
-        l.coat = 0.25;
-        l.blend = 0.4;
-        l.thin = 0.2;
-        l.swell = 0.012;
-        l.phase = i * 1.7;
-      },
+      paint: (l, u, v) => unborn(l, u, v, i, EGG),
     });
   }
   // Inside it is dark flesh
@@ -697,22 +672,3 @@ export function makeMatriarch(): Kind {
 const marks = new Float32Array(16);
 const one: Hold = { i: [0, 0, 0, 0], w: [0, 0, 0, 0] };
 const two: Hold = { i: [0, 0, 0, 0], w: [0, 0, 0, 0] };
-
-function pair(out: Hold, a: number, b: number, k: number): void {
-  out.i[0] = a;
-  out.i[1] = b;
-  out.i[2] = out.i[3] = 0;
-  out.w[0] = 1 - k;
-  out.w[1] = k;
-  out.w[2] = out.w[3] = 0;
-}
-
-/** Between two holds: the four bones that matter most */
-function blend(out: Hold, a: Hold, b: Hold, k: number): void {
-  const all = [...a.i.map((n, c) => [n, a.w[c] * (1 - k)]), ...b.i.map((n, c) => [n, b.w[c] * k])].sort((x, y) => y[1] - x[1]).slice(0, 4);
-  const sum = all.reduce((t, c) => t + c[1], 0) || 1;
-  for (let c = 0; c < 4; c++) {
-    out.i[c] = all[c][0];
-    out.w[c] = all[c][1] / sum;
-  }
-}
