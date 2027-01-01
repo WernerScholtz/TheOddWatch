@@ -152,7 +152,7 @@ function make(): Growth {
     return { s, pts, bones: reed(`tie${s}`, 'head', pts) };
   });
   const sash = SIDES.map((s) => {
-    const pts = [V(s * 0.04, 2.0, -0.62), V(s * 0.13, 1.74, -0.94), V(s * 0.2, 1.4, -1.06), V(s * 0.27, 1.02, -1.18), V(s * 0.33, 0.66, -1.32)];
+    const pts = [V(s * 0.04, 2.0, -0.5), V(s * 0.13, 1.74, -0.88), V(s * 0.2, 1.4, -1.06), V(s * 0.27, 1.02, -1.18), V(s * 0.33, 0.66, -1.32)];
     return { s, pts, bones: reed(`sash${s}`, 'hip', pts) };
   });
   const curls = SIDES.flatMap((s) =>
@@ -375,7 +375,7 @@ function make(): Growth {
   const ribbon = (l: Look, p: THREE.Vector3, a: number): void => { linen(l, p, smoothstep(0.75, 1, Math.abs(Math.cos(a * TAU)))); paint(l, DUST, 0.25); l.glow = 0.1 * smoothstep(0.85, 1, Math.abs(Math.cos(a * TAU))); };
   for (const s of SIDES) {
     sweep(skin, {
-      path: [V(0, 2.02, -0.55), V(s * 0.2, 2.2, -0.68), V(s * 0.42, 2.2, -0.76), V(s * 0.46, 2.02, -0.78), V(s * 0.26, 1.94, -0.72), V(0, 2.0, -0.6)], rings: 40, sides: 12, up: (t) => V(s * Math.cos(t * 5.4) * 0.3, Math.sin(t * 5.4 + 0.9), 0.25), size: (t) => [0.05 + 0.1 * Math.sin(Math.PI * t) ** 0.8, 0.013], a: SKIN.fibre, tile: [3, 6], bump: 0.6, hold: waist,
+      path: [V(0, 2.02, -0.45), V(s * 0.2, 2.18, -0.5), V(s * 0.4, 2.17, -0.53), V(s * 0.44, 2.0, -0.56), V(s * 0.25, 1.93, -0.57), V(0, 2.0, -0.49)], rings: 40, sides: 12, up: (t) => V(s * Math.cos(t * 5.4) * 0.3, Math.sin(t * 5.4 + 0.9), 0.25), size: (t) => [0.05 + 0.1 * Math.sin(Math.PI * t) ** 0.8, 0.013], a: SKIN.fibre, tile: [3, 6], bump: 0.6, hold: waist,
       bend: (p, t, a) => void (p.z += 0.012 * Math.sin(a * TAU * 3) * Math.sin(Math.PI * t)), paint: (l, _t, a, p) => ribbon(l, p, a),
     });
     const tail = sash[s > 0 ? 0 : 1];
@@ -384,7 +384,7 @@ function make(): Growth {
       bend: (p, t, a) => void (p.z += 0.02 * Math.sin(a * TAU) * 0 + 0.022 * Math.sin(t * 11 + Math.cos(a * TAU) * 1.6) * t), paint: (l, t, a, p) => { ribbon(l, p, a); l.glow += 0.3 * smoothstep(0.95, 1, t); },
     });
   }
-  orb(skin, { at: V(0, 2.02, -0.6), r: [0.075, 0.09, 0.07], to: V(0, 0.1, -1), rings: 8, sides: 16, a: SKIN.fibre, tile: 6, bump: 0.8, hold: waist, paint: (l, u) => { paint(l, LINEN); paint(l, BONE, 0.6 * (0.5 + 0.5 * Math.sin(u * 16))); l.rough = 0.6; } });
+  orb(skin, { at: V(0, 2.02, -0.49), r: [0.075, 0.09, 0.07], to: V(0, 0.1, -1), rings: 8, sides: 16, a: SKIN.fibre, tile: 6, bump: 0.8, hold: waist, paint: (l, u) => { paint(l, LINEN); paint(l, BONE, 0.6 * (0.5 + 0.5 * Math.sin(u * 16))); l.rough = 0.6; } });
 
   // ------------------------------------------------------------------ ruff: it stands up behind her and is open at the throat
   for (const [y, wide, k, lift, seed] of [[3.02, 0.66, 27, 0.16, 1], [3.1, 0.53, 23, 0.2, 2]] as const) {
@@ -820,7 +820,7 @@ export function createAuntie(_tex: TextureLibrary): RootedRig {
       // Up through the floor, and down again, without a crease
       const rise = p.open * p.open * (3 - 2 * p.open);
       body.position.y = -AUNTIE.under * (1 - rise) + 0.03 * Math.abs(Math.sin(step)) * going;
-      body.rotation.z = 0.022 * Math.sin(step) * going;
+      body.rotation.z = 0.03 * Math.sin(step) * going;
       root.visible = p.open > 0.001;
 
       // When it is over she sits down in her skirts
@@ -828,16 +828,17 @@ export function createAuntie(_tex: TextureLibrary): RootedRig {
       const down = busy ? 0.66 * smooth(0, 0.36, p.act) * (1 - smooth(0.46, 1, p.act)) : 0;
       bow += (0.05 + down + (carries ? 0.04 : 0) + 0.05 * going + 0.42 * p.dead - bow) * k(busy ? 14 : 5);
       const breath = Math.sin(t * 0.22 * TAU);
-      waist.position.set(0.02 * Math.sin(step * 0.5) * going, WAIST - 0.95 * sunk - 0.12 * down, -0.1 * down);
-      waist.rotation.set(bow * 0.62, 0.05 * Math.sin(step * 0.5) * going + 0.02 * Math.sin(t * 0.6), 0.03 * Math.sin(step * 0.5 + 0.4) * going);
-      chest.rotation.set(bow * 0.38 + 0.012 * breath * live, -0.06 * Math.sin(step * 0.5 - 0.5) * going, -0.035 * Math.sin(step * 0.5 - 0.3) * going + 0.012 * Math.sin(t * 0.47));
+      // The hip leads, the chest answers late and the other way, and her neck keeps the head out of it
+      waist.position.set(0.05 * Math.sin(step * 0.5) * going, WAIST - 0.95 * sunk - 0.12 * down, -0.1 * down);
+      waist.rotation.set(bow * 0.62, 0.12 * Math.sin(step * 0.5) * going + 0.02 * Math.sin(t * 0.6), 0.07 * Math.sin(step * 0.5 + 0.4) * going);
+      chest.rotation.set(bow * 0.38 + 0.012 * breath * live, -0.15 * Math.sin(step * 0.5 - 0.9) * going, -0.085 * Math.sin(step * 0.5 - 0.7) * going + 0.012 * Math.sin(t * 0.47));
       hip.position.set(0, 1.45 - 0.72 * sunk, -0.05 * going - 0.06 * down);
-      hip.rotation.set(bow * 0.3, 0, 0.02 * Math.sin(step * 0.5) * going);
+      hip.rotation.set(bow * 0.3, 0.07 * Math.sin(step * 0.5 + 0.5) * going, 0.05 * Math.sin(step * 0.5 + 0.2) * going);
 
       // Every part of the hem comes after her in its own time, and what is behind comes last
       for (const [i, f] of flares.entries()) {
         const back = -Math.cos(f.a);
-        const goal = going * (back > 0 ? 0.2 : 0.07) * back + 0.1 * back * THREE.MathUtils.clamp(push, -2, 2) * 0.5 + 0.055 * going * Math.sin(step * 0.5 + f.a * 2) + 0.03 * going * Math.sin(step + f.a * 3) + 0.022 * Math.sin(t * 0.9 - f.a * 2 + i) * live + 0.34 * sunk;
+        const goal = going * (back > 0 ? 0.2 : 0.07) * back + 0.1 * back * THREE.MathUtils.clamp(push, -2, 2) * 0.5 + 0.1 * going * Math.sin(step * 0.5 - f.a) + 0.11 * going * Math.max(0, Math.cos(f.a)) * Math.max(0, Math.sin(step * 0.5 + (f.a > Math.PI ? Math.PI : 0))) ** 2 + 0.03 * going * Math.sin(step + f.a * 3) + 0.022 * Math.sin(t * 0.9 - f.a * 2 + i) * live + 0.34 * sunk;
         f.bone.quaternion.setFromAxisAngle(f.axis, f.swing.to(goal, 0.95 - 0.25 * back, 0.34, on));
         f.bone.position.set(f.out.x * 0.5, 1.1 - 0.42 * sunk, f.out.z * 0.5 - 0.05 * going);
       }
@@ -860,6 +861,8 @@ export function createAuntie(_tex: TextureLibrary): RootedRig {
       for (const a of arms) {
         // Folded over the apron, unless there is somebody to be carried
         want.set(a.side * (0.22 - 0.008 * breath), 1.8 - 0.035 * a.side + 0.012 * Math.sin(t * 1.3), 0.7 + 0.035 * a.side);
+        want.x += 0.04 * Math.sin(step * 0.5 - 1.1) * going;
+        want.y += 0.028 * Math.sin(step - 0.9) * going;
         if (busy || p.move === 'carry') {
           const h = p.move === 'carry' ? 1 : lifted(p.act);
           v.set(a.side * 0.47, 0.76 + (hold[1] - 0.38) * h, hold[2]);
@@ -882,7 +885,8 @@ export function createAuntie(_tex: TextureLibrary): RootedRig {
       }
       // The small pair: the lamp is held level, the other hand strokes the apron smooth
       const stroke = 0.5 + 0.5 * Math.sin(t * 0.9);
-      lampArm.rotation.set(-bow * 0.55 + 0.04 * Math.sin(t * 0.8) + 0.5 * sunk, 0.05 * Math.sin(t * 0.5), 0.04 * Math.sin(step * 0.5 + 1) * going);
+      // It makes room when the big arm beside it reaches out
+      lampArm.rotation.set(-bow * 0.55 + 0.04 * Math.sin(t * 0.8) + 0.5 * sunk - 0.2 * wide, 0.05 * Math.sin(t * 0.5) + 0.35 * -wide, 0.04 * Math.sin(step * 0.5 + 1) * going);
       lampFore.rotation.set(0.05 * Math.sin(t * 0.8 - 0.7) + 0.7 * sunk, 0, 0);
       neatArm.rotation.set(0.07 * (stroke - 0.5), 0.06 * (stroke - 0.5), 0);
       neatFore.rotation.set(0.12 * (stroke - 0.5), 0.2 * (stroke - 0.5), 0.05 * (stroke - 0.5));
@@ -892,7 +896,7 @@ export function createAuntie(_tex: TextureLibrary): RootedRig {
       look += ((carries ? 0.62 : busy ? 0.4 : -0.02 - bow * 0.5) - look) * k(4);
       const nod = chin.to(look - bow * 0.35 + 0.5 * p.dead, 1.5, 0.5, on);
       const side = tilt.to(0.1 * wide * Math.sin(t * 0.8) + 0.05 * Math.sin(t * 0.5) + 0.02 * Math.sin(step * 0.5) * going + 0.25 * p.dead, 1.1, 0.45, on);
-      neck.rotation.set(nod * 0.35, 0.04 * Math.sin(t * 0.43) * (1 - wide), side * 0.4);
+      neck.rotation.set(nod * 0.35, 0.04 * Math.sin(t * 0.43) * (1 - wide) - 0.8 * (waist.rotation.y + chest.rotation.y), side * 0.4 - 0.8 * (waist.rotation.z + chest.rotation.z));
       head.rotation.set(nod * 0.65, 0.09 * Math.sin(t * 0.43 - 0.4) * (1 - wide), side * 0.6);
       for (const [j, r] of ties.entries()) r.to(on, 1.5, 0.3, (i, q) => (i ? 0 : -nod * 0.8) + 0.04 * Math.sin(t * 1.5 - q * 2 + j) + 0.16 * going * Math.sin(step * 0.5 - q * 1.5), (_i, q) => 0.05 * Math.sin(t * 1.1 - q * 2 + j * 2));
       // Curls hang down whichever way she looks

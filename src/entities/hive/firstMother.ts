@@ -540,15 +540,17 @@ function make(): Growth {
     veiled(t, v, at);
     const from = at.clone();
     const long = 0.35 + 0.8 * noise3(k * 1.9, 5, 3) ** 1.5;
-    sweep(skin, { path: [from, from.clone().add(V(0.05, -long * 0.5, -0.04)), from.clone().add(V(0.02, -long, 0))], rings: 9, sides: 4, size: (q) => 0.018 * (1 - q) ** 0.7 + 0.005 + 0.018 * Math.exp(-(((q - 0.94) / 0.07) ** 2)), a: SKIN.smooth, tile: 2, bump: 0.2, closeOnly: true, hold: (_q, o) => veilHold(t, v, o), paint: (l, q) => { paint(l, 0xe0b8a0); l.thin = 0.5; l.glow = 0.75 * smoothstep(0.84, 1, q); l.rough = 0.4; l.wave = 0.06; l.phase = 6 + v * 7; } });
+    sweep(skin, { path: [from, from.clone().add(V(0.05, -long * 0.5, -0.04)), from.clone().add(V(0.02, -long, 0))], rings: 9, sides: 4, size: (q) => (0.018 * (1 - q) ** 0.7 + 0.005 + 0.018 * Math.exp(-(((q - 0.9) / 0.07) ** 2))) * Math.sqrt(Math.min(1, (1.002 - q) / 0.12)), a: SKIN.smooth, tile: 2, bump: 0.2, closeOnly: true, hold: (_q, o) => veilHold(t, v, o), paint: (l, q) => { paint(l, 0xe0b8a0); l.thin = 0.5; l.glow = 0.75 * smoothstep(0.84, 1, q); l.rough = 0.4; l.wave = 0.06; l.phase = 6 + v * 7; } });
   }
 
   // ------------------------------------------------------------------ the long arms
   const furry: Array<{ from: number; to: number; big: boolean }> = [];
   const plate = (from: THREE.Vector3, to: THREE.Vector3, up: THREE.Vector3, w: number, h: number, bone: number, lift: number): void =>
     void sweep(skin, {
-      path: [from.clone().addScaledVector(up, lift), from.clone().lerp(to, 0.5).addScaledVector(up, lift * 1.35), to.clone().addScaledVector(up, lift)], rings: 20, sides: 14, up, shut: true,
+      path: [from.clone().addScaledVector(up, lift), from.clone().lerp(to, 0.5).addScaledVector(up, lift * 1.16), to.clone().addScaledVector(up, lift * 0.84)], rings: 20, sides: 14, up, shut: true,
       size: (t) => { const e = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(t - 0.45) / 0.55, 3.4))); return [w * e + 0.01, h * e + 0.01, h * 0.45 * e + 0.01]; }, shape: (t, a) => 1 + (a < 0.5 ? 0.07 * Math.sin(t * 30) + 0.05 * (noise3(t * 20, a * 20, w * 40) - 0.5) : 0), a: SKIN.horn, b: SKIN.fibre, tile: 0.8, bump: 1.1, hold: bone,
+      // Its edges lie down on the flesh all the way round
+      bend: (p, t, a) => void p.addScaledVector(up, -lift * (0.62 * Math.cos(a * TAU) ** 2 + 0.3 * smoothstep(0.7, 1, Math.abs(t - 0.45) / 0.55))),
       paint: (c, t, a, p) => { const rim = Math.max(smoothstep(0.7, 1, Math.abs(Math.cos(a * TAU))), smoothstep(0.82, 1, Math.abs(t - 0.45) / 0.55)); ivory(c, p, rim * (a < 0.52 ? 0.9 : 0.1)); paint(c, UMBER, 0.45 * (1 - rim) * smoothstep(0.2, -0.9, Math.sin(t * 30))); c.blend = 0.35; },
     });
   for (const b of big) {
@@ -571,10 +573,15 @@ function make(): Growth {
       const long = 0.85 - 0.09 * i;
       sweep(skin, { path: [from, from.clone().add(V(0, -0.12, -long * 0.55)), from.clone().add(V(0, -0.45 * long, -long))], rings: 10, sides: 8, size: (k) => 0.1 * Math.pow(1 - k, 0.8) + 0.008, a: SKIN.horn, tile: 1.4, bump: 1, hold: b.fore, paint: (l, k, _a, p) => { ivory(l, p, 0.2 + 0.8 * k); paint(l, FLESH, 0.6 * (1 - smoothstep(0, 0.3, k))); } });
     }
+    // A knuckle of horn holds the blade, and cords run on from the arm into its back
+    orb(skin, { at: q(0, wrist + 0.12, 0.08), r: [0.33, 0.4, 0.36], to: V(s * 0.3, 0, 1), rings: 12, sides: 18, a: SKIN.horn, b: SKIN.hide, tile: 1, bump: 1, hold: (_t, o) => pair(o, b.fore, b.blade, 0.55), paint: (l, u, v) => { ivory(l, at.set(u * 2, v * 2, s + 3), 0.35 * smoothstep(0.5, 0, Math.hypot(u, v))); } });
+    for (const [dx, dz] of [[-0.17, 0], [0.17, 0], [0.02, 0.2]] as const) {
+      sweep(skin, { path: [q(dx, wrist + 1, 0.16 + dz * 0.4), q(dx * 1.5, wrist + 0.2, 0.3 + dz), q(dx * 0.9, wrist - 0.45, 0.48 + dz), q(dx * 0.45, wrist - 1.2, 0.6 + dz)], rings: 22, sides: 9, size: (t) => 0.085 * Math.pow(1 - t, 0.6) * smoothstep(-0.1, 0.1, t) + 0.006, shape: (t, a) => 1 + 0.08 * Math.sin(a * TAU * 3 + t * 16), a: SKIN.fibre, b: SKIN.smooth, tile: 1, bump: 1, hold: heldAlong([b.fore, b.blade], [0, 0.4], 0.16), paint: (l, t, _a, p) => { flesh(l, p); shade(l, 0.85 + 0.15 * t); } });
+    }
     // One long blade each. She has used them as a rake for so long that the teeth have gone round
     sweep(skin, {
-      path: [q(0, wrist + 0.35, 0.05), q(0, wrist - 0.6, 0.3), q(0.05, wrist - 2.0, 0.32), q(0.05, wrist - 3.1, -0.35), q(0, wrist - 3.75, -1.6), q(0, wrist - 3.85, -2.9)], rings: 64, sides: 16, shut: true, up: V(1, 0, 0), thin: [2, 2],
-      size: (t) => { const k = Math.pow(1 - t, 0.58) * (0.5 + 0.8 * smoothstep(0, 0.24, t)); return [0.56 * k + 0.012, 0.11 * k + 0.01]; },
+      path: [q(0, wrist + 0.7, 0.02), q(0, wrist - 0.6, 0.3), q(0.05, wrist - 2.0, 0.32), q(0.05, wrist - 3.1, -0.35), q(0, wrist - 3.75, -1.6), q(0, wrist - 3.85, -2.9)], rings: 64, sides: 16, shut: true, up: V(1, 0, 0), thin: [2, 2],
+      size: (t) => { const k = Math.pow(1 - t, 0.58) * (0.1 + 1.2 * smoothstep(0, 0.22, t)); return [0.56 * k + 0.012, 0.11 * k + 0.01]; },
       shape: (t, a) => { const c = -Math.cos(a * TAU); return 1 + smoothstep(0.35, 1, -c) * (0.16 + 0.3 * Math.pow(Math.abs(Math.sin(t * Math.PI * 13)), 2) * smoothstep(0.1, 0.2, t) * smoothstep(0.92, 0.7, t) * (0.5 + noise3(Math.floor(t * 13) * 3, s, 1))) + 0.06 * smoothstep(0.5, 1, c) * Math.sin(t * 50); },
       a: SKIN.horn, b: SKIN.shell, tile: 0.8, bump: 1.1, hold: b.blade,
       paint: (l, t, a, p) => {
@@ -597,7 +604,7 @@ function make(): Growth {
     const end2 = y - SMALL.upper - SMALL.fore;
     const arm = heldAlong([m.upper, m.fore, m.hand.wrist], [0, SMALL.upper / (SMALL.upper + SMALL.fore), 0.97], [0.07, 0.03]);
     const t2 = (p: THREE.Vector3): number => (y - p.y) / (SMALL.upper + SMALL.fore);
-    furry.push({ big: false, ...grown(skin, () => sweep(skin, { path: [V(x - s * 0.12, y + 0.2, z), V(x + s * 0.03, y - 0.8, z + 0.03), V(x, y - SMALL.upper, z), V(x, y - SMALL.upper - 0.3, z)], rings: 34, sides: 18, shut: true, up: V(0, 0, 1), size: (t) => 0.27 + 0.07 * Math.sin(Math.PI * Math.min(1, t * 1.5)) - 0.1 * t, shape: (t, a) => 1 + 0.05 * Math.sin(a * TAU * 6 + t * 5), a: SKIN.fibre, tile: 1, bump: 1.1, thin: [3, 2], open, hold: (t, o, p) => { if (t < 0.1) pair(o, rib, m.upper, t * 10); else arm(t2(p), o, p); }, paint: (l, t, _a, p) => { flesh(l, p); paint(l, PETAL, 0.45 * t); } })) });
+    furry.push({ big: false, ...grown(skin, () => sweep(skin, { path: [V(x - s * 0.12, y + 0.2, z), V(x + s * 0.03, y - 0.8, z + 0.03), V(x, y - SMALL.upper, z), V(x, y - SMALL.upper - 0.3, z)], rings: 34, sides: 18, shut: true, up: V(0, 0, 1), size: (t) => (0.27 + 0.07 * Math.sin(Math.PI * Math.min(1, t * 1.5)) - 0.1 * t) * (0.45 + 0.55 * smoothstep(0, 0.16, t)), shape: (t, a) => 1 + 0.05 * Math.sin(a * TAU * 6 + t * 5), a: SKIN.fibre, tile: 1, bump: 1.1, thin: [3, 2], open, hold: (t, o, p) => { if (t < 0.1) pair(o, rib, m.upper, t * 10); else arm(t2(p), o, p); }, paint: (l, t, _a, p) => { flesh(l, p); paint(l, PETAL, 0.45 * t); } })) });
     plate(V(x, y - 0.1, z), V(x, y - 1.65, z), V(s, 0.1, 0.1).normalize(), 0.25, 0.1, m.upper, 0.24);
     sweep(skin, {
       path: [V(x, y - SMALL.upper - 0.05, z), V(x + s * 0.03, y - SMALL.upper - 1, z + 0.03), V(x, end2 - 0.03, z)], rings: 34, sides: 22, up: V(0, 0, 1), thin: [3, 2], size: (t) => [0.2 - 0.06 * t + 0.05 * Math.sin(Math.PI * Math.min(1, t * 1.5)), 0.185 - 0.08 * t + 0.05 * Math.sin(Math.PI * Math.min(1, t * 1.5))],
@@ -758,10 +765,12 @@ export function createFirstMother(_tex: TextureLibrary): RootedRig {
         else if (p.move === 'down') [want, quick] = [p.aim.y > 0 ? (i === chosen ? SWEPT : REST) : LOW, p.act > 0 || p.aim.y > 0 ? 1.6 : 2.4];
         else if (p.move === 'call') [want, quick] = [CALLS, 0.6];
         else if (p.move === 'throw') [want, quick] = [[1.15, 0.05, 1.4, -0.2, 0.5], 0.7];
-        const calmer = strikes ? 0 : live;
+        // After a blow she is out of breath: it shows in the shoulders first
+        const spent = p.move === 'down' ? live : 0;
+        const calmer = spent ? 1.6 : strikes ? 0 : live;
         const sway: Bend = [0.05 * Math.sin(t * 0.9 + i * 2), 0.06 * Math.sin(t * 0.7 + i * 1.6), 0.06 * Math.sin(t * 0.7 + i * 1.6 - 0.7), 0.03 * Math.sin(t * 0.43 + i), 0.07 * Math.sin(t * 0.7 + i * 1.6 - 1.4)];
         // The elbow is later than the shoulder and the blade later than that, and each swings a little further
-        const [o, f, e, w, b] = a.at.map((q, j) => q.to(want[j] + sway[j] * calmer, quick * [1, 1, 0.9, 1, 0.78][j], strikes ? 0.7 : [0.6, 0.6, 0.5, 0.6, 0.4][j], on));
+        const [o, f, e, w, b] = a.at.map((q, j) => q.to(want[j] + sway[j] * calmer + spent * [0.05, 0.11, 0.07, 0, 0.09][j] * Math.sin(t * 3.1 - j * 0.5 + i * 0.4), quick * [1, 1, 0.9, 1, 0.78][j], strikes ? 0.7 : [0.6, 0.6, 0.5, 0.6, 0.4][j], on));
         const s = a.s;
         a.parts[0].rotation.set(-f, -s * w, s * o, 'YXZ');
         a.parts[1].rotation.set(-e, 0, -0.25 * s * o);
