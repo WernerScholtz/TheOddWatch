@@ -38,7 +38,8 @@ export interface LimbRagdollChain {
   lowerLen: number;
   tip?: VerletParticle;
   splayDir: THREE.Vector3;
-  curlBias: number;
+  /** Where knee and ankle are drawn to once it is dead, when that begins, and when it lets go for a moment */
+  curl?: { knee: THREE.Vector3; tip: THREE.Vector3; wait: number; twitch: number };
 }
 
 export interface HeadRagdollState {
@@ -323,18 +324,16 @@ function buildLimbRagdollChains(
   rig: AlienVisualRig,
   limbs: LimbRig[],
   bodyQuat: THREE.Quaternion,
-  bodyTrz: number,
-  bodyTrx: number,
   impulseDir: THREE.Vector3 | null,
-  isArm: boolean
+  isArm: boolean,
+  onBack: boolean
 ): LimbRagdollChain[] {
   const bPos = rig.body.position;
   const bScale = rig.body.scale;
   const floorY = rig.deathGroundY;
-  const isDrone = rig.species === 'drone';
-  const isFlipped = Math.abs(bodyTrz) > 2.2 || bodyTrx < -2.0;
 
-  return limbs.map((limb) => {
+  return limbs.map((limb, index) => {
+    const curl = isArm ? undefined : rig.beast?.kind.curl?.(index, onBack);
     const hipLocal = limb.pivot.position.clone();
     // A hind leg may hang on the rump, and that on the body
     carryToBody(limb.pivot, hipLocal);
@@ -403,7 +402,7 @@ function buildLimbRagdollChains(
       lowerLen,
       tip: tipParticle,
       splayDir,
-      curlBias: isDrone && isFlipped ? randRange(0.65, 1.1) : 0,
+      curl: curl && { knee: curl[0], tip: curl[1], wait: randRange(0.02, 0.5), twitch: Math.random() < 0.3 ? randRange(1.1, 1.5) : 9 },
     };
   });
 }
@@ -661,8 +660,9 @@ export function triggerAlienDeathPose(
   if (rig.beast) [bodyTrx, bodyTrz] = comeToRest(rig, bodyTrx, bodyTrz);
 
   const bodyQuat = tmpBodyQuat.setFromEuler(rig.body.rotation).clone();
-  const legs = buildLimbRagdollChains(rig, rig.legs, bodyQuat, bodyTrz, bodyTrx, imp, false);
-  const arms = buildLimbRagdollChains(rig, rig.arms, bodyQuat, bodyTrz, bodyTrx, imp, true);
+  const onBack = tmpVecA.set(0, 1, 0).applyEuler(new THREE.Euler(bodyTrx, 0, bodyTrz, rig.body.rotation.order)).y < 0.2;
+  const legs = buildLimbRagdollChains(rig, rig.legs, bodyQuat, imp, false, onBack);
+  const arms = buildLimbRagdollChains(rig, rig.arms, bodyQuat, imp, true, onBack);
   const head = buildHeadRagdoll(rig, bodyQuat, imp);
 
   rig.ragdoll = {
@@ -907,7 +907,7 @@ function stepLimbRagdolls(
       const kvz = (k.pos.z - k.prev.z) * kDamp;
       k.prev.copy(k.pos);
       k.pos.x += kvx + chain.splayDir.x * (kOnFloor ? 0.0 : 1.8 * subDt * subDt);
-      k.pos.y += kvy + gravStep + (chain.curlBias > 0 ? 11.5 * chain.curlBias * subDt * subDt : 0);
+      k.pos.y += kvy + gravStep;
       k.pos.z += kvz + chain.splayDir.z * (kOnFloor ? 0.0 : 1.8 * subDt * subDt);
 
       if (chain.tip) {
@@ -919,12 +919,20 @@ function stepLimbRagdolls(
         const tvy = (tp.pos.y - tp.prev.y) * (tOnFloor ? 0.25 : 0.89);
         const tvz = (tp.pos.z - tp.prev.z) * tDamp;
         tp.prev.copy(tp.pos);
-        tp.pos.x += tvx + (chain.curlBias > 0 ? -chain.splayDir.x * 7.5 * chain.curlBias * subDt * subDt : chain.splayDir.x * (tOnFloor ? 0.0 : 2.6 * subDt * subDt));
+        tp.pos.x += tvx + chain.splayDir.x * (tOnFloor ? 0.0 : 2.6 * subDt * subDt);
         tp.pos.y += tvy + gravStep;
-        tp.pos.z += tvz + (chain.curlBias > 0 ? -chain.splayDir.z * 3.0 * chain.curlBias * subDt * subDt : chain.splayDir.z * (tOnFloor ? 0.0 : 2.6 * subDt * subDt));
+        tp.pos.z += tvz + chain.splayDir.z * (tOnFloor ? 0.0 : 2.6 * subDt * subDt);
         dragParticle(tp, subDt);
       }
       dragParticle(k, subDt);
+      if (chain.curl && chain.tip) {
+        // One leg after the other, and now and then one lets go again for a moment
+        const { knee, tip, wait, twitch } = chain.curl;
+        const on = THREE.MathUtils.smoothstep(rig.deathTime, wait, wait + 0.8) * (1 - 0.8 * Math.sin(Math.PI * THREE.MathUtils.clamp((rig.deathTime - twitch) / 0.28, 0, 1)));
+        const pull = 1 - Math.exp(-subDt * 16 * on);
+        k.pos.lerp(tmpVecA.copy(knee).multiply(bScale).applyQuaternion(bQuat).add(bPos), pull);
+        chain.tip.pos.lerp(tmpVecA.copy(tip).multiply(bScale).applyQuaternion(bQuat).add(bPos), pull);
+      }
 
       for (let iter = 0; iter < 3; iter++) {
         tmpVecA.subVectors(k.pos, hipRoot);
@@ -938,7 +946,7 @@ function stepLimbRagdolls(
           if (d1b > 1e-4) k.pos.copy(hipRoot).addScaledVector(tmpVecA, chain.upperLen / d1b);
         }
 
-        if (chain.curlBias === 0) {
+        if (!chain.curl) {
           pushOutOfBodySpheres(k.pos, k.radius * 0.65, bPos, bQuat, bScale, spheres, 0.86, floorY);
         }
         if (chain.tip) {
@@ -1416,6 +1424,8 @@ export interface AlienTacticalPose {
   air?: number;
   /** Walks on the spot, as if it went this many metres a second */
   treadmill?: number;
+  /** Seconds until its next blow or shot goes off */
+  blow?: number;
 }
 
 /** A flash of the current that runs through it, now and then: brief, and never in time */
@@ -1448,7 +1458,7 @@ function showStatus(
 
   for (const em of rig.emissiveMats) {
     em.mat.emissiveIntensity =
-      em.baseIntensity * (0.85 + 0.35 * Math.sin(t * 5.2)) +
+      em.baseIntensity * (rig.beast?.ember ?? 0.85 + 0.35 * Math.sin(t * 5.2)) +
       rig.hitFlash * 0.28 +
       burnWrithe * 0.32 +
       (stunActive ? arcFlash * 0.55 : 0) +
@@ -1457,7 +1467,7 @@ function showStatus(
   for (const sm of rig.statusMats) {
     if (stunActive) {
       sm.mat.emissive.setHex(0x38d4ff);
-      sm.mat.emissiveIntensity = 0.16 + 0.34 * arcFlash;
+      sm.mat.emissiveIntensity = 0.1 + 0.9 * arcFlash;
     } else if (burnWrithe > 0.08) {
       sm.mat.emissive.setHex(0xff5a18);
       sm.mat.emissiveIntensity = 0.09 + 0.07 * Math.abs(Math.sin(t * 19));

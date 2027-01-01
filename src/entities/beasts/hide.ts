@@ -331,6 +331,14 @@ export interface FleshUniforms {
   uThin: { value: THREE.Color };
   /** Texture of what is inside a sac, tiles of it against those on the outside, and how deep it lies in metres */
   uInside: { value: THREE.Vector3 };
+  /** What its colours are multiplied with: warm lamps turn pale skin to ham, so most are kept deep and cool */
+  uDeep: { value: THREE.Color };
+  /** A light that runs through what glows: where it is, in the phase of `Look.phase`, how long it is, and how bright */
+  uRun: { value: THREE.Vector3 };
+  /** What is in the sacs: which way is up for it, and how full they are (1 is to the top, -2 is no sac at all) */
+  uLevel: { value: THREE.Vector4 };
+  /** How much of the glow comes through the brew, and how much through the skin over it */
+  uBrew: { value: THREE.Vector2 };
   [name: string]: THREE.IUniform;
 }
 
@@ -339,6 +347,8 @@ export interface Complexion {
   fuzziness?: number;
   thin: number;
   inside?: [number, number, number];
+  deep?: [number, number, number];
+  brew?: [number, number];
 }
 
 export function fleshUniforms(c: Complexion): FleshUniforms {
@@ -350,6 +360,10 @@ export function fleshUniforms(c: Complexion): FleshUniforms {
     uFuzz: { value: new THREE.Color(c.fuzz).multiplyScalar(c.fuzziness ?? 1) },
     uThin: { value: new THREE.Color(c.thin) },
     uInside: { value: new THREE.Vector3(...(c.inside ?? [SKIN.spawn, 1, 0.05])) },
+    uDeep: { value: new THREE.Color(...(c.deep ?? [1, 1, 1])) },
+    uRun: { value: new THREE.Vector3(0, 1, 0) },
+    uLevel: { value: new THREE.Vector4(0, 1, 0, -2) },
+    uBrew: { value: new THREE.Vector2(...(c.brew ?? [1, 1])) },
   };
 }
 
@@ -377,8 +391,9 @@ const swap = (src: string, from: string, to: string): string => {
 
 const SKIN_FRAGMENT = `
 uniform highp sampler2DArray uHide;
-uniform vec3 uGlow, uFuzz, uThin, uInside;
-uniform vec4 uLive;
+uniform vec3 uGlow, uFuzz, uThin, uInside, uDeep, uRun;
+uniform vec4 uLive, uLevel;
+uniform vec2 uBrew;
 varying vec4 vTint;
 varying vec4 vTex;
 varying vec4 vRest;
@@ -438,7 +453,7 @@ if ( vTex.w > 0.5 ) {
 float hideH = hideS.z;
 float hideM = hideS.w;
 float openness = vTint.a;
-diffuseColor.rgb *= vTint.rgb * mix( 1.0, 0.52 + 0.8 * hideH, min( 1.0, vMix.y * 1.2 ) );
+diffuseColor.rgb *= uDeep * vTint.rgb * mix( 1.0, 0.52 + 0.8 * hideH, min( 1.0, vMix.y * 1.2 ) );
 `;
 
 const SKIN_NORMAL = `
@@ -451,15 +466,26 @@ normal = normalize( abs( grDet ) * smoothN - sign( grDet ) * ( hideSlope.x * grX
 vec3 eyeward = normalize( vViewPosition );
 float facing = clamp( dot( smoothN, eyeward ), 0.0, 1.0 );
 float within = 0.5;
+float brew = 1.0;
 if ( vLook.w > 0.02 ) {
   // What is inside lies behind the surface, so it shifts against it as one walks past
   vec3 slant = ( smoothN * facing - eyeward ) * ( uInside.z / max( facing, 0.3 ) );
   vec2 go = vec2( dot( slant, grX ), dot( slant, grY ) ) / ( abs( grDet ) < 1e-14 ? 1e-14 : grDet );
   vec2 shift = go.x * mainX + go.y * mainY;
   vec2 stir = vec2( sin( uLive.x * 0.31 ), cos( uLive.x * 0.27 ) ) * 0.02;
+  // A sac is round, so its normal says how high on it this is: the brew in it stays level, whichever way the body tips
+  float depth = uLevel.w - dot( normalize( vRest.xyz ), uLevel.xyz ) + ( hideS.z - 0.5 ) * 0.1;
+  float under = smoothstep( -0.07, 0.07, depth ) * smoothstep( -1.5, -1.1, uLevel.w );
+  // Bubbles climb in it
+  stir.y -= under * fract( uLive.x * 0.02 );
   vec4 deep = textureGrad( uHide, vec3( ( mainUv + shift ) * uInside.y + stir, uInside.x ), mainX * uInside.y, mainY * uInside.y );
   vec4 deeper = textureGrad( uHide, vec3( ( mainUv + shift * 2.3 ) * uInside.y * 0.7 + 0.37 - stir, uInside.x ), mainX * uInside.y, mainY * uInside.y );
   within = deep.a * 0.62 + deeper.a * 0.38;
+  if ( uLevel.w > -1.5 ) {
+    float line = exp( - depth * depth * 260.0 );
+    brew = mix( uBrew.y, uBrew.x * ( 1.0 + 0.35 * max( 0.0, 1.0 - depth ) ), under ) + line * 0.6 * uBrew.x;
+    diffuseColor.rgb *= mix( 1.0, mix( 1.25, 0.72, under ) + line * 0.5, smoothstep( 0.25, 0.6, vLook.w ) );
+  }
   // Vessels are dark against the light behind them
   diffuseColor.rgb *= mix( 1.0, ( 0.5 + 0.8 * within ) * ( 1.0 - 0.72 * hideM ), vLook.w );
 }
@@ -467,12 +493,26 @@ if ( vLook.w > 0.02 ) {
 
 const SKIN_GLOW = `
 {
+  // Heat, cold, shock and rage sit in the folds and along the outline, so the body keeps its shape under them
+  float rimlight = 1.0 - facing;
+  // A blue light on a brown hide would only make it white: the hide gets darker by as much
+  diffuseColor.rgb *= 1.0 - 0.5 * min( 1.0, 2.0 * max( totalEmissiveRadiance.r, max( totalEmissiveRadiance.g, totalEmissiveRadiance.b ) ) );
+  totalEmissiveRadiance *= 0.03 + 1.2 * rimlight * rimlight * rimlight + 0.4 * ( 1.0 - openness ) * ( 1.0 - openness ) + 0.1 * hideM * min( 1.0, vMix.y * 1.5 );
   float beat = 0.78 + 0.22 * sin( uLive.x * 2.0 - vRest.w * 2.0 );
-  float lit = vLook.y * beat;
-  // Broken crust glows in its cracks and nowhere else
-  if ( vLay.x == ${SKIN.crust.toFixed(1)} ) lit *= 1.7 * smoothstep( 0.25, 0.85, hideM );
+  float past = ( vRest.w - uRun.x ) / uRun.y;
+  float lit = vLook.y * ( beat + uRun.z * exp( - past * past ) );
+  vec3 heat = vec3( 1.0 );
+  // Broken crust glows in its cracks and nowhere else: nearly white where they are deepest, dark red along their edges
+  if ( vLay.x == ${SKIN.crust.toFixed(1)} ) {
+    float deep = smoothstep( 0.3, 1.0, hideM );
+    lit *= 1.9 * deep * deep;
+    heat = mix( vec3( 0.55, 0.4, 0.4 ), vec3( 1.25, 3.6, 5.0 ), smoothstep( 0.45, 1.25, lit ) );
+  } else if ( vLay.x == ${SKIN.hide.toFixed(1)} ) {
+    // and live skin in its creases
+    lit *= 0.22 + 1.7 * hideM * hideM;
+  }
   float through = ( 0.12 + 2.6 * within * within ) * ( 0.15 + 1.1 * facing * facing ) * ( 1.0 - 0.85 * hideM );
-  totalEmissiveRadiance += uGlow * lit * mix( 1.0, through, smoothstep( 0.02, 0.3, vLook.w ) );
+  totalEmissiveRadiance += uGlow * heat * lit * brew * mix( 1.0, through, smoothstep( 0.02, 0.3, vLook.w ) );
 }
 `;
 
@@ -542,7 +582,10 @@ float openness = vTint.a;
   float whole = 1.02 - vLock.y - abs( vLock.x ) * 0.9;
   float strand = thick - abs( fract( x ) - 0.5 );
   if ( mix( whole, strand, apart ) < 0.0 ) discard;
-  diffuseColor.rgb *= vTint.rgb * mix( 1.0, 0.68 + 0.64 * chance, apart );
+  diffuseColor.rgb *= uDeep * vTint.rgb * mix( 1.0, 0.68 + 0.64 * chance, apart );
+  // Status colours run to the tips
+  diffuseColor.rgb *= 1.0 - 0.5 * min( 1.0, 2.0 * max( totalEmissiveRadiance.r, max( totalEmissiveRadiance.g, totalEmissiveRadiance.b ) ) );
+  totalEmissiveRadiance *= 0.04 + 0.5 * vLock.y * vLock.y;
 }
 `;
 
@@ -564,7 +607,7 @@ function dressHair(shader: Shader, u: FleshUniforms, draw: DrawUniforms): void {
   shader.vertexShader = swap(shader.vertexShader, '#include <common>', `#include <common>\n${LIVE}\nattribute vec4 aTint;\nvarying vec4 vTint;\nvarying vec3 vLock;`);
   shader.vertexShader = swap(shader.vertexShader, '#include <begin_vertex>', `#include <begin_vertex>\nvTint = aTint; vLock = aLive.zwy;${LIVE_HAIR}`);
   let f = shader.fragmentShader;
-  f = swap(f, '#include <common>', '#include <common>\nvarying vec4 vTint;\nvarying vec3 vLock;\nuniform vec3 uFuzz;');
+  f = swap(f, '#include <common>', '#include <common>\nvarying vec4 vTint;\nvarying vec3 vLock;\nuniform vec3 uFuzz, uDeep;');
   f = swap(f, '#include <color_fragment>', HAIR_STRANDS);
   // Both sides of a hair are lit like the skin it stands on
   f = swap(f, '#include <normal_fragment_maps>', 'normal = normalize( vNormal );');
@@ -575,7 +618,7 @@ function dressHair(shader: Shader, u: FleshUniforms, draw: DrawUniforms): void {
 /** Skin one can look through: nearly clear where it is seen straight on, and the gloss on it stays what it is */
 const VEIL = `
 {
-  float veil = clamp( mix( 0.1, 0.92, pow( 1.0 - facing, 1.6 ) ) + 0.5 * hideM * vMix.x + ( 1.0 - vLook.w ) * 0.95, 0.0, 1.0 );
+  float veil = clamp( mix( 0.045, 0.85, pow( 1.0 - facing, 2.6 ) ) + 0.3 * hideM * vMix.x * ( 1.0 - 0.6 * facing ) + ( 1.0 - vLook.w ) * 0.95, 0.0, 1.0 );
   reflectedLight.directDiffuse *= veil;
   reflectedLight.indirectDiffuse *= veil;
   totalEmissiveRadiance *= veil;
@@ -639,6 +682,20 @@ export function skinShadow(flesh: FleshUniforms, draw: DrawUniforms): THREE.Mesh
   };
   markBound(mat, draw);
   return mat;
+}
+
+/** Keeps heat, cold and shock to the outline of a plain material, as on everything else here */
+export function rimStatus(mat: THREE.Material): void {
+  const before = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey.bind(mat);
+  mat.customProgramCacheKey = () => `${key()}|oddwatch-rim`;
+  mat.onBeforeCompile = (shader, renderer) => {
+    before.call(mat, shader, renderer);
+    shader.fragmentShader = swap(shader.fragmentShader, '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float rimStatus = 1.0 - abs( dot( normalize( normal ), normalize( vViewPosition ) ) );
+      diffuseColor.rgb *= 1.0 - 0.5 * min( 1.0, 2.0 * max( totalEmissiveRadiance.r, max( totalEmissiveRadiance.g, totalEmissiveRadiance.b ) ) );
+      totalEmissiveRadiance *= 0.03 + 0.8 * rimStatus * rimStatus * rimStatus;`);
+  };
 }
 
 /** Lets hair of a plain material trail like the rest: `sway` is how far each corner of it can go, in metres */

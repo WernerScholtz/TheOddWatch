@@ -42,6 +42,8 @@ export interface LegPlan {
   radius: number;
   /** An arm that it also walks on */
   arm?: boolean;
+  /** How high it is lifted against the others: 1 is as high, less drags its toes */
+  lift?: number;
 }
 
 /** An arm that only its species moves: still falls limp when it dies */
@@ -60,9 +62,9 @@ export interface ChainPlan {
   tip: THREE.Vector3;
   /** The bone it grows from */
   root: number;
-  /** How strongly it wants its own shape, at the root and at the tip, per second */
+  /** How strongly it wants its own shape, at the root and at the tip: 1 takes it about a second, 16 a quarter of one */
   stiff: [number, number];
-  /** How much of its swing is left after a second */
+  /** How long it goes on swinging: 0 hardly at all, 0.3 for a while */
   swing: number;
   /** How much of the way it simply goes along with the body, 0 to 1 */
   carry: number;
@@ -93,6 +95,19 @@ export interface Gait {
   dip: number;
   /** When in its swing a foot is highest: under 1 is early, over 1 late */
   snap: number;
+}
+
+/** How a blow goes, in seconds */
+export interface Blow {
+  /** Draws back, falls, stays there, comes back up */
+  draw: number;
+  hit: number;
+  hold: number;
+  back: number;
+  /** How far it draws back, where the blow itself is 1 */
+  deep: number;
+  /** From one to the next, when nobody tells it the time */
+  every: [number, number];
 }
 
 /** A piece with a material of its own, for a body that was not grown from a pelt */
@@ -130,6 +145,7 @@ export interface Kind {
   arms: ArmPlan[];
   chains: ChainPlan[];
   gait?: Gait;
+  blow: Blow;
   head?: number;
   headTip?: THREE.Vector3;
   /** The height of the body over the deck, for what flies */
@@ -142,8 +158,14 @@ export interface Kind {
   answer: [number, number];
   /** Breaths a minute at rest */
   breath: number;
+  /** What its sacs hold: how high it stands in them (-1 to 1), and how quickly it sloshes, per second */
+  brew?: { level: number; hz: number };
+  /** What it spits leaves from here: a bone, and the place on the body at rest */
+  muzzle?: [number, THREE.Vector3];
   /** Metres from the eye from which the coarse version will do */
   farFrom: number;
+  /** How its legs draw in when it is dead: where knee and ankle of a leg end up, on the body at rest */
+  curl?: (leg: number, onBack: boolean) => [THREE.Vector3, THREE.Vector3];
   /** Bones that keep their place when it dies, because limbs that hang on the body belong to them */
   trunk?: number[];
   spheres: Array<{ center: THREE.Vector3; radius: number }>;

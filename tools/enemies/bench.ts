@@ -53,19 +53,21 @@ installSectorLighting();
 
 const scene = new THREE.Scene();
 const dark = mood === 'ship';
-scene.background = new THREE.Color(dark ? 0x0c0e12 : 0x3c4046);
+/** `mood=dock`: big warm lamps over planks, which turn pale skin to ham */
+const warm = mood === 'dock';
+scene.background = new THREE.Color(dark ? 0x0c0e12 : warm ? 0x2a2018 : 0x3c4046);
 scene.environment = createDungeonEnvironment(renderer).texture;
 scene.environmentIntensity = dark ? 0.35 : 0.9;
-const key = new THREE.DirectionalLight(dark ? 0xffdcb0 : 0xfff0dc, dark ? 1.9 : 2.6);
+const key = new THREE.DirectionalLight(dark ? 0xffdcb0 : warm ? 0xffc078 : 0xfff0dc, dark ? 1.9 : warm ? 4.6 : 2.6);
 key.castShadow = true;
 Object.assign(key.shadow.camera, { left: -6, right: 6, top: 7, bottom: -5, far: 60 });
 giveShadowMap(key, 2048);
 sectorLight.uSlShadow.value = key.shadow.map!.depthTexture;
 key.shadow.bias = -0.0004;
 key.shadow.normalBias = 0.02;
-const rim = new THREE.DirectionalLight(dark ? 0x6fb4ff : 0x9fc4ff, dark ? 1.5 : 1.8);
-scene.add(key, key.target, rim, new THREE.HemisphereLight(0xa9bccb, 0x2c2622, dark ? 0.35 : 0.8));
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 400), new THREE.MeshStandardMaterial({ color: dark ? 0x2c2d30 : 0x4a4644, roughness: 0.9 }));
+const rim = new THREE.DirectionalLight(dark ? 0x6fb4ff : warm ? 0xffb060 : 0x9fc4ff, dark ? 1.5 : 1.8);
+scene.add(key, key.target, rim, new THREE.HemisphereLight(warm ? 0xffd2a0 : 0xa9bccb, warm ? 0x6a4020 : 0x2c2622, dark ? 0.35 : warm ? 1.5 : 0.8));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 400), new THREE.MeshStandardMaterial({ color: dark ? 0x2c2d30 : warm ? 0x6b4526 : 0x4a4644, roughness: 0.9 }));
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
@@ -126,6 +128,8 @@ views.forEach((v, i) => {
       rig.root.position.x += Math.sin(yaw) * speed * dt;
       rig.root.position.z += Math.cos(yaw) * speed * dt;
       const st = state === 'die' ? 'walk' : state;
+      // `kind=0..2`: which of its blows
+      if (o.kind && rig.beast) rig.beast.strikeKind = Number(o.kind);
       updateAlienRigAnimation(rig, t + phase, st, Number(o.slow ?? 0), state === 'stun', dt, {
         treadmill: o.lab ? Number(o.lab) * ALIEN_SPECIES[species].speed : undefined,
         ...(o.flare ? { wingFlare: Number(o.flare) } : {}),
@@ -133,6 +137,8 @@ views.forEach((v, i) => {
         ...(o.lean ? { lean: Number(o.lean) } : {}),
         ...(o.pitch ? { pitchOffset: Number(o.pitch) } : {}),
         ...(o.crush ? { crushAmount: Number(o.crush) } : {}),
+        // As in the game: it knows when its next blow lands. The first one at 1 s, then one every 1.6 s.
+        ...(state === 'attack' ? { blow: (Number(o.every ?? 1.6) * 10 + 1 - t) % Number(o.every ?? 1.6) } : {}),
         ...(state === 'stun' ? { electrocute: 1 } : {}),
       } as never);
     }

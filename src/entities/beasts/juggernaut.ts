@@ -23,6 +23,7 @@ const PLATE = 1;
 const FLESH = 2;
 const SOCKET = 3;
 const VENT = 4;
+const MAW = 5;
 
 const SIDES = [1, -1];
 const FORE = { hip: [0.78, 2.12, 0.62], knee: [1.27, 1.36, 0.4], ankle: [1.1, 0.46, 0.84], toe: [1.12, 0, 0.98] };
@@ -70,6 +71,8 @@ export function makeJuggernaut(): Kind {
     .egg(0, [0, 1.5, 0.35], [0.6, 0.36, 0.5], 0.16, { tag: PLATE })
     .egg(hips, [0, 1.3, -0.4], [0.46, 0.25, 0.46], 0.08, { tag: PLATE })
     .cone(head, [0, 2.0, 0.8], [0, 1.95, 1.12], 0.44, 0.34, 0.16, { tag: FLESH })
+    // The hump that the first bands lie on
+    .egg(0, [0, 2.42, 0.42], [0.84, 0.36, 0.36], 0.18, { tag: FLESH })
     // The shield behind the head: one broad plate with a raised rim
     .egg(0, [0, 2.3, 0.6], [1.0, 0.64, 0.36], 0.05, { tag: PLATE, turn: [-0.32, 0, 0] })
     .egg(0, [0, 2.24, 0.96], [0.72, 0.4, 0.2], 0.09, { cut: true, tag: PLATE, turn: [-0.3, 0, 0] })
@@ -77,7 +80,9 @@ export function makeJuggernaut(): Kind {
     .egg(head, [0, 2.0, 1.26], [0.39, 0.27, 0.4], 0.05, { tag: PLATE, turn: [0.3, 0, 0] })
     .egg(head, [0, 2.15, 1.42], [0.42, 0.12, 0.23], 0.05, { tag: PLATE, turn: [0.45, 0, 0] })
     .egg(head, [0, 1.82, 1.58], [0.23, 0.15, 0.24], 0.06, { tag: PLATE, turn: [0.5, 0, 0] })
-    .egg(head, [0, 1.66, 1.46], [0.16, 0.1, 0.2], 0.05, { cut: true, tag: SOCKET });
+    // Under the muzzle a mouth, and a lower jaw that does not quite close it
+    .cord(head, [[0.2, 1.72, 1.2], [0.15, 1.6, 1.46], [0, 1.57, 1.62], [-0.15, 1.6, 1.46], [-0.2, 1.72, 1.2]], [0.1, 0.07, 0.07, 0.07, 0.1], 0.05, { tag: PLATE })
+    .egg(head, [0, 1.695, 1.5], [0.185, 0.07, 0.3], 0.04, { cut: true, tag: MAW });
   for (const [k, s] of SIDES.entries()) {
     clay.egg(head, [s * 0.3, 2.0, 1.5], [0.12, 0.055, 0.14], 0.03, { cut: true, tag: SOCKET, turn: [0, s * 0.5, s * -0.35] });
     // Cheek guard with a hook
@@ -98,7 +103,7 @@ export function makeJuggernaut(): Kind {
         clay.egg(leg.lower, way(l.knee, l.ankle, 0.42, 0.02, 0, 0), [0.27, 0.4, 0.27], 0.1, { tag: FLESH, turn: [-0.45, 0, s * -0.18] });
         // Upper arm, elbow with a spur, and a long shield on the forearm
         clay.egg(leg.upper, way(l.hip, l.knee, 0.56, 0.17, 0.05, 0), [0.15, 0.36, 0.3], 0.022, { tag: PLATE, turn: [-0.2, 0, s * 0.55] });
-        clay.cord(leg.lower, [at(l.knee, 0.02, 0.1, -0.06), at(l.knee, 0.14, 0.16, -0.24), at(l.knee, 0.18, 0.34, -0.4)], [0.21, 0.11, 0.025], 0.025, { tag: PLATE });
+        clay.cone(leg.lower, at(l.knee, 0.02, 0.08, -0.04), at(l.knee, 0.1, 0.13, -0.14), 0.21, 0.12, 0.03, { tag: PLATE });
         clay.egg(leg.lower, way(l.knee, l.ankle, 0.45, 0.14, 0.02, 0.03), [0.17, 0.43, 0.25], 0.022, { tag: PLATE, turn: [-0.45, s * 0.2, s * -0.16] });
         clay.egg(leg.lower, way(l.knee, l.ankle, 0.83, 0.1, 0, 0.05), [0.16, 0.18, 0.2], 0.022, { tag: PLATE, turn: [-0.45, s * 0.2, 0] });
         clay.cone(leg.foot!, at(l.ankle), [s * l.toe[0], 0.2, l.toe[2] - 0.02], 0.2, 0.25, 0.06, { tag: FLESH });
@@ -150,11 +155,17 @@ export function makeJuggernaut(): Kind {
         paint(l, 0x4a2c24, 0.7 * fbm3(p.x * 4, p.y * 4, p.z * 4));
         paint(l, 0x15100f, 0.6 * smoothstep(0.45, 0.7, fbm3(p.x * 2 + 8, p.y * 2, p.z * 2)));
         paint(l, SOOT, 0.55 * (1 - s.ao));
-        l.rough = 0.62;
-        l.coat = 0.2;
+        // Flesh is dull next to the shell
+        l.rough = 0.84;
+        l.coat = 0.03;
         const c = { ...l };
         shell(c, p, Math.max(0, (s.edge - 0.62) * 1.7));
         shade(c, 0.85 + s.edge * 0.5);
+        // The face is rubbed down to the bone: muzzle, brow and cheeks
+        const face = smoothstep(1.16, 1.34, p.z) * smoothstep(1.45, 1.6, p.y) * smoothstep(2.42, 2.2, p.y);
+        const rubbed = face * clamp01(0.3 + 0.8 * Math.exp(-(((p.y - 1.86) / 0.13) ** 2) - (p.x / 0.2) ** 2) + 0.9 * smoothstep(0.2, 0.7, s.edge)) * (0.45 + 0.9 * fbm3(p.x * 8, p.y * 8, p.z * 8));
+        paint(c, WORN, clamp01(rubbed) * 0.85);
+        paint(c, 0x2a1a12, face * 0.7 * smoothstep(0.55, 0.3, s.ao));
         l.r = mix(l.r, c.r, hard);
         l.g = mix(l.g, c.g, hard);
         l.b = mix(l.b, c.b, hard);
@@ -164,8 +175,12 @@ export function makeJuggernaut(): Kind {
         const vent = s.of(VENT);
         paint(l, 0x1a0805, vent * 0.8);
         // Deep in the slits it is hottest
-        l.glow = clamp01(vent * 1.15 * smoothstep(0.95, 0.35, s.ao) + 0.5 * (1 - hard) * smoothstep(0.62, 0.25, s.ao) * smoothstep(1.2, 1.9, p.y) * (1 - smoothstep(0.5, 1, Math.abs(p.z - 0.05))));
+        l.glow = clamp01(vent * 0.9 * smoothstep(0.9, 0.3, s.ao) * (0.35 + 0.9 * smoothstep(0.35, 0.7, fbm3(p.x * 6, p.y * 6, p.z * 6))) + 0.5 * (1 - hard) * smoothstep(0.62, 0.25, s.ao) * smoothstep(1.2, 1.9, p.y) * (1 - smoothstep(0.5, 1, Math.abs(p.z - 0.05))));
         paint(l, 0x050303, s.of(SOCKET) * 0.95);
+        // Its throat is as hot as the rest of it, and that lights the jaw from inside
+        const maw = s.of(MAW);
+        paint(l, 0x2a0a06, maw * 0.85);
+        l.glow = Math.max(l.glow, maw * (0.25 + 0.75 * smoothstep(1.62, 1.34, p.z)), 0.22 * smoothstep(1.3, 1.4, p.z) * smoothstep(1.74, 1.62, p.y) * clamp01(s.n.y) * smoothstep(0.3, 0.1, Math.abs(p.x)));
         l.swell = 0.03 * (1 - hard) * smoothstep(1.3, 2, p.y) * (1 - smoothstep(0.7, 1.1, Math.abs(p.z)));
         l.phase = -p.z;
       },
@@ -177,8 +192,23 @@ export function makeJuggernaut(): Kind {
     path: BANDS.map((b) => V(0, b.y - Math.cos(b.lean) * b.drop * 0.46, b.z - Math.sin(b.lean) * b.drop * 0.46)), rings: 20, sides: 20, shut: true, up: V(0, 1, 0.3),
     size: (t) => { const i = Math.min(5.999, t * 6); const k = Math.floor(i); const r = mix(BANDS[k].r, BANDS[k + 1].r, i - k); const d = mix(BANDS[k].drop, BANDS[k + 1].drop, i - k); return [r * 0.8, d * 0.3, d * 0.3]; },
     a: SKIN.crust, tile: 1.0, bump: 1.5, hold: heldAlong([0, hips], [0, 0.42], 0.3), thin: [2, 2],
-    paint: (l, t, a, p) => { paint(l, 0x160b09); paint(l, 0x3a1a12, 0.4 * fbm3(p.x * 5, p.y * 5, p.z * 5)); l.glow = 1 * smoothstep(-0.3, 0.3, Math.sin(a * TAU)); l.rough = 0.8; l.phase = t * 4; l.swell = 0.04; },
+    paint: (l, t, a, p) => { paint(l, 0x0e0808); paint(l, 0x2a1610, 0.5 * fbm3(p.x * 5, p.y * 5, p.z * 5)); l.glow = smoothstep(-0.3, 0.3, Math.sin(a * TAU)) * (0.2 + 0.95 * smoothstep(0.36, 0.66, fbm3(p.x * 2.4 + 3, p.y * 2.4, p.z * 2.4))); l.rough = 0.9; l.phase = t * 4; l.swell = 0.04; },
   });
+  // Ribs over it, black against the fire
+  for (let i = 0; i < 6; i++) {
+    const [a, b] = [BANDS[i], BANDS[i + 1]];
+    const lean = (a.lean + b.lean) / 2;
+    const [r, d] = [(a.r + b.r) / 2, (a.drop + b.drop) / 2];
+    const at = (q: number): THREE.Vector3 => {
+      const th = q * 1.5;
+      const high = d * 0.3 * Math.cos(th) - d * 0.46 + 0.02;
+      return V(Math.sin(th) * r * 0.83, (a.y + b.y) / 2 + Math.cos(lean) * high, (a.z + b.z) / 2 + Math.sin(lean) * high);
+    };
+    sweep(skin, {
+      path: [-1, -0.7, -0.35, 0, 0.35, 0.7, 1].map(at), rings: 22, sides: 7, shut: true, size: (t) => [0.055 + 0.02 * Math.abs(t - 0.5), 0.04], a: SKIN.horn, tile: 2.4, bump: 1, hold: i < 3 ? 0 : hips, thin: [3, 2],
+      paint: (l, t, _a, p) => { paint(l, 0x0d0a0a); paint(l, 0x3a2418, 0.5 * fbm3(p.x * 8, p.y * 8, p.z * 8)); l.glow = 0.1; l.rough = 0.7; l.phase = t; },
+    });
+  }
 
   // ------------------------------------------------------------------ the bands
   const fringe: Array<{ from: number; to: number }> = [];
@@ -215,7 +245,7 @@ export function makeJuggernaut(): Kind {
             const teeth = smoothstep(0.55, 1, along) * (0.13 * Math.pow(Math.abs(Math.sin(t * Math.PI * 9)), 2.5) - 0.07 * noise3(t * 31, i * 3, 1));
             return 1 + teeth + (top > 0 ? 0.2 * Math.exp(-(((t - 0.5) / 0.03) ** 2)) + 0.07 * Math.sin(along * 15 + noise3(t * 7, i, 2) * 4) : 0);
           },
-          a: SKIN.shell, b: SKIN.horn, tile: 1.7, bump: 1.1, hold: plates[i], thin: [2, 2],
+          a: SKIN.horn, b: SKIN.shell, tile: [1.1, 2.4], bump: 0.75, hold: plates[i], thin: [2, 2],
           open: (p, n) => mix(0.35, 1, smoothstep(-0.2, 0.3, n.dot(V(p.x, p.y, p.z).sub(center).normalize()))) * clamp01(0.4 + 0.6 * smoothstep(1.0, 1.9, p.y)),
           paint: (l, t, a, p, n) => {
             const along = Math.cos(a * TAU);
@@ -225,8 +255,9 @@ export function makeJuggernaut(): Kind {
             paint(l, SOOT, 0.55 * smoothstep(-0.55, -1, along));
             paint(l, 0x2a0e08, 0.8 * (1 - outer));
             // The fire lights the underside
-            l.glow = (1 - outer) * 0.16 * smoothstep(0.2, 0.9, along) + 0;
-            l.blend = 0.45;
+            l.glow = (1 - outer) * (i ? 0.13 : 0.035) * smoothstep(1, 0.1, Math.abs(along + 0.1)) * (1 - 0.7 * e);
+            l.blend = 0.25;
+            l.phase = i * 0.57;
             void n;
           },
         })
@@ -260,8 +291,8 @@ export function makeJuggernaut(): Kind {
           path: rim, rings: 24, sides: 14, up: V(s * 0.9, 0.55, 0),
           size: (t) => { const e = Math.abs(t - 0.5) * 2; const end = Math.sqrt(Math.max(0, 1 - e ** 4)); return [0.43 * end + 0.004, 0.13 * end + 0.004, 0.06 * end + 0.004]; },
           shape: (t, a) => 1 + (Math.sin(a * TAU) > 0 ? 0.1 * Math.sin(Math.cos(a * TAU) * 12 + t * 3) : 0) + 0.08 * smoothstep(0.7, 1, Math.abs(Math.cos(a * TAU))) * Math.sin(t * 40),
-          a: SKIN.shell, b: SKIN.horn, tile: 1.7, bump: 1.1, hold: shoulders[k],
-          paint: (l, t, a, p) => { const outer = smoothstep(-0.1, 0.2, Math.sin(a * TAU)); shell(l, p, Math.max(smoothstep(0.75, 1, Math.abs(Math.cos(a * TAU))), smoothstep(0.9, 1, Math.abs(t - 0.5) * 2)) * outer); paint(l, SOOT, 0.7 * (1 - outer)); l.blend = 0.45; },
+          a: SKIN.horn, b: SKIN.shell, tile: [1.1, 2.4], bump: 0.75, hold: shoulders[k],
+          paint: (l, t, a, p) => { const outer = smoothstep(-0.1, 0.2, Math.sin(a * TAU)); shell(l, p, Math.max(smoothstep(0.75, 1, Math.abs(Math.cos(a * TAU))), smoothstep(0.9, 1, Math.abs(t - 0.5) * 2)) * outer); paint(l, SOOT, 0.7 * (1 - outer)); l.blend = 0.25; },
         })
       )
     );
@@ -294,10 +325,23 @@ export function makeJuggernaut(): Kind {
     for (let i = 0; i < 2; i++) horn([V(s * (0.25 - i * 0.04), 1.6 - i * 0.03, 1.74 + i * 0.1), V(s * (0.16 - i * 0.03), 1.6 - i * 0.02, 1.78 + i * 0.1)], 0.035, jaws[k], 5);
   });
 
+  // Spurs on the elbows, swept up and away from the hind legs
+  for (const [k, s] of SIDES.entries()) {
+    const at = (x: number, y: number, z: number): THREE.Vector3 => V((FORE.knee[0] + x) * s, FORE.knee[1] + y, FORE.knee[2] + z);
+    horn([at(0.06, 0.12, -0.1), at(0.2, 0.2, -0.2), at(0.28, 0.34, -0.25), at(0.29, 0.5, -0.22)], 0.115, legs[k].lower, 12);
+    // Teeth, uneven and worn
+    for (let i = 0; i < 4; i++) {
+      const x = s * (0.05 + i * 0.042);
+      const z = 1.75 - i * i * 0.022;
+      horn([V(x, 1.755, z), V(x * 1.05, 1.7, z + 0.02), V(x * 1.02, 1.64 + 0.02 * noise3(i, s, 3), z + 0.005)], 0.024 - i * 0.002, head, 5);
+      if (i < 3) horn([V(x * 0.9, 1.6, z - 0.1), V(x * 0.92, 1.65, z - 0.08), V(x * 0.9, 1.7, z - 0.085)], 0.02, head, 5);
+    }
+  }
+
   // ------------------------------------------------------------------ eyes: coals under the brow
   for (const s of SIDES) {
     for (let i = 0; i < 3; i++) {
-      const r = 0.042 - i * 0.008;
+      const r = 0.052 - i * 0.01;
       orb(skin, {
         at: V(s * (0.235 + i * 0.07), 2.015 + i * 0.022, 1.535 - i * 0.065), r: [r, r, r], to: V(s * (0.35 + i * 0.35), 0, 1), rings: 8, sides: 14, span: 0.7, a: SKIN.smooth, bump: 0, tile: 1, hold: head,
         paint: (l, u, v) => { const d = Math.hypot(u, v); paint(l, 0x080303); l.glow = 1 * Math.exp(-d * d * 5); l.rough = 0.08; l.coat = 1; },
@@ -306,21 +350,51 @@ export function makeJuggernaut(): Kind {
   }
 
   // ------------------------------------------------------------------ the tail, with a club of slag at the end
-  const ring = (t: number): number => Math.pow(Math.abs(Math.sin(t * Math.PI * 6.5)), 0.6);
+  const along = new THREE.CatmullRomCurve3(spine, false, 'centripetal');
+  /** Where one plate of the tail ends and the next begins: there it still glows a little */
+  const gap = (t: number): number => Math.pow(0.5 + 0.5 * Math.cos(clamp01(t / 0.8) * TAU * 6), 6);
   sweep(skin, {
-    path: spine, rings: 42, sides: 14, up: V(0, 1, 0), size: (t) => { const c = Math.exp(-(((t - 0.87) / 0.13) ** 2)); return [mix(0.25, 0.1, t) * (0.86 + 0.2 * ring(t)) + 0.24 * c, mix(0.23, 0.09, t) * (0.86 + 0.2 * ring(t)) + 0.17 * c]; },
-    shape: (t, a) => 1 + smoothstep(0.76, 0.86, t) * 0.14 * (noise3(Math.cos(a * TAU) * 3 + 5, Math.sin(a * TAU) * 3, t * 14) - 0.4) * 2,
-    a: SKIN.shell, b: SKIN.crust, tile: 1.7, bump: 1.3, hold: heldAlong(tail, [0, 0.2, 0.4, 0.6, 0.8], 0.09), open, thin: [3, 2],
+    path: spine, rings: 44, sides: 16, up: V(0, 1, 0), size: (t) => { const c = Math.exp(-(((t - 0.87) / 0.13) ** 2)); const r = 1 - 0.14 * gap(t); return [mix(0.24, 0.09, t) * r + 0.24 * c, mix(0.22, 0.08, t) * r + 0.17 * c]; },
+    shape: (t, a) => 1 + smoothstep(0.76, 0.86, t) * 0.14 * (noise3(Math.cos(a * TAU) * 3 + 5, Math.sin(a * TAU) * 3, t * 14) - 0.4) * 2 + 0.03 * Math.sin(t * 130 + 3 * Math.sin(a * TAU)) * (1 - smoothstep(0.7, 0.8, t)),
+    a: SKIN.crust, b: SKIN.hide, tile: 1.7, bump: 1.1, hold: heldAlong(tail, [0, 0.2, 0.4, 0.6, 0.8], 0.14), open, thin: [3, 2],
     paint: (l, t, a, p) => {
       const club = smoothstep(0.74, 0.82, t);
-      shell(l, p, ring(t) * 0.55 * (1 - club) + 0.3 * club);
-      paint(l, MEAT, 0.8 * (1 - smoothstep(0.1, 0.45, ring(t))) * (1 - club));
-      l.glow = 0.4 * (1 - smoothstep(0.02, 0.25, ring(t))) * (1 - club);
-      l.blend = club * 0.9;
+      paint(l, MEAT);
+      paint(l, 0x140c0b, 0.6 * fbm3(p.x * 6, p.y * 6, p.z * 6));
+      const c = { ...l };
+      shell(c, p, 0.3);
+      l.r = mix(l.r, c.r, club);
+      l.g = mix(l.g, c.g, club);
+      l.b = mix(l.b, c.b, club);
+      l.rough = 0.8;
+      l.coat = 0;
+      l.glow = 0.55 * gap(t) * (1 - club) * (1 - t * 0.5) + 0.35 * club * smoothstep(0.5, 0.72, fbm3(p.x * 6, p.y * 6, p.z * 6));
+      l.blend = (1 - club) * (1 - gap(t)) * 0.9;
       l.phase = t * 6;
       void a;
     },
   });
+  // The bands of the back go on over it, smaller and smaller
+  for (let i = 0; i < 6; i++) {
+    const t = ((i + 0.52) / 6) * 0.78;
+    const mid = along.getPointAt(t);
+    const way = along.getTangentAt(t);
+    const top = V(0, 1, 0).addScaledVector(way, -way.y).normalize();
+    const r = mix(0.3, 0.14, i / 5);
+    const on = (a: number): THREE.Vector3 => mid.clone().add(V(Math.sin(a) * r * 1.06, 0, 0)).addScaledVector(top, Math.cos(a) * r);
+    fringe.push(
+      grown(skin, () =>
+        sweep(skin, {
+          path: [-2, -1.35, -0.7, 0, 0.7, 1.35, 2].map(on), rings: 24, sides: 10, up: (q) => { const a = mix(-2, 2, q); return V(Math.sin(a), 0, 0).addScaledVector(top, Math.cos(a)).addScaledVector(way, 0.3).normalize(); },
+          size: (q) => { const e = Math.abs(q - 0.5) * 2; const end = Math.sqrt(Math.max(0, 1 - e ** 5)); return [mix(0.19, 0.12, i / 5) * end + 0.003, 0.045 * end + 0.003, 0.02 * end + 0.003]; },
+          shape: (q, a) => 1 + (Math.sin(a * TAU) > 0 ? 0.35 * Math.exp(-(((q - 0.5) / 0.035) ** 2)) + 0.05 * Math.sin(Math.cos(a * TAU) * 13) : 0),
+          a: SKIN.horn, b: SKIN.shell, tile: [1.4, 3], bump: 0.7, hold: tail[Math.min(4, Math.floor(t * 5))], open, thin: [2, 2],
+          paint: (l, q, a, p) => { const outer = smoothstep(-0.1, 0.2, Math.sin(a * TAU)); shell(l, p, Math.max(smoothstep(0.7, 1, Math.abs(Math.cos(a * TAU))), 0.6 * Math.exp(-(((q - 0.5) / 0.03) ** 2))) * outer); paint(l, 0x1a0a06, 0.8 * (1 - outer)); l.glow = 0.05 * (1 - outer); l.blend = 0.25; l.phase = t * 6; },
+        })
+      )
+    );
+    horn([on(0).addScaledVector(top, 0.03), on(0).addScaledVector(top, 0.13 - i * 0.008).addScaledVector(way, 0.04), on(0).addScaledVector(top, 0.17 - i * 0.012).addScaledVector(way, 0.13)], 0.045 - i * 0.003, tail[Math.min(4, Math.floor(t * 5))], 6);
+  }
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * TAU;
     const c = spine[4].clone().lerp(spine[5], 0.3);
@@ -344,13 +418,13 @@ export function makeJuggernaut(): Kind {
   BANDS.forEach((b, i) => {
     const back = V(0, -Math.sin(b.lean), Math.cos(b.lean)).negate();
     grow(coat, skin, {
-      ...fringe[i], count: 250, seed: 50 + i, width: 0.02, segs: 2, lift: 0.1, mess: 0.45, curl: 0.3, loose: 0.8, far: 3, root: 0.25,
+      ...fringe[i], count: 420, seed: 50 + i, width: 0.02, segs: 2, lift: 0.1, mess: 0.45, curl: 0.3, loose: 0.8, far: 3, root: 0.25,
       comb: (p, _n, o) => void o.copy(back).addScaledVector(V(Math.sign(p.x) * 0.2, -0.5, 0), 0.7).normalize(),
-      len: (p, n) => { const along = V(0, p.y - b.y, p.z - b.z).dot(back); return along > -0.02 && n.dot(back) > 0.1 && n.dot(back) < 0.99 ? 0.17 + 0.08 * noise3(p.x * 5, p.y * 5, p.z * 5) : 0; },
+      len: (p, n) => { const along = V(0, p.y - b.y, p.z - b.z).dot(back); return along > b.long * 0.72 && n.dot(back) > 0.35 ? 0.17 + 0.08 * noise3(p.x * 5, p.y * 5, p.z * 5) : 0; },
       col: (p, _n, o) => void o.copy(ember).lerp(straw, noise3(p.x * 14, p.y * 14, p.z * 14)),
     });
   });
-  for (const f of fringe.slice(BANDS.length)) {
+  for (const f of fringe.slice(BANDS.length, BANDS.length + 2)) {
     grow(coat, skin, {
       ...f, count: 190, seed: 71, width: 0.02, segs: 2, lift: 0.2, mess: 0.5, curl: 0.35, loose: 0.8, far: 3, root: 0.25,
       comb: (p, _n, o) => void o.set(Math.sign(p.x) * 0.3, -1, 0).normalize(), len: (_p, n) => (n.y < 0.05 ? 0.2 : 0), col: (p, _n, o) => void o.copy(ember).lerp(straw, noise3(p.x * 14, p.y * 14, p.z * 14)),
@@ -360,7 +434,7 @@ export function makeJuggernaut(): Kind {
   grow(coat, skin, {
     ...trunk, count: 2600, seed: 90, width: 0.022, segs: 2, lift: 0.35, mess: 0.55, curl: 0.35, loose: 0.7, far: 4, root: 0.35,
     comb: (p, _n, o) => void o.set(Math.sign(p.x) * 0.15, -1, -0.3).normalize(),
-    len: (p, n) => { const c = clay.hold(p.x, p.y, p.z, 0.1, scratch, marks, 0.02); void c; return marks[FLESH] > 0.75 && clay.open(p, n, 0.3) > 0.3 && marks[VENT] < 0.1 ? 0.09 + 0.09 * noise3(p.x * 3, p.y * 3, p.z * 3) + 0.1 * smoothstep(0.75, 1.05, p.z) * smoothstep(2.4, 1.7, p.y) * smoothstep(1.2, 1.5, p.y) : 0; },
+    len: (p, n) => { const c = clay.hold(p.x, p.y, p.z, 0.1, scratch, marks, 0.02); void c; return marks[FLESH] > 0.92 && clay.open(p, n, 0.3) > 0.3 && marks[VENT] < 0.1 ? 0.09 + 0.09 * noise3(p.x * 3, p.y * 3, p.z * 3) + 0.1 * smoothstep(0.75, 1.05, p.z) * smoothstep(2.4, 1.7, p.y) * smoothstep(1.2, 1.5, p.y) : 0; },
     col: (p, _n, o) => void o.copy(tar).lerp(ember, 0.55 * noise3(p.x * 9, p.y * 9, p.z * 9)),
   });
 
@@ -370,20 +444,22 @@ export function makeJuggernaut(): Kind {
     frame,
     skin: skin.bake(),
     coat: coat.bake(),
-    complexion: { fuzz: 0x6a5a4a, fuzziness: 0.35, thin: 0x6a1a08 },
+    complexion: { fuzz: 0x6a5a4a, fuzziness: 0.35, thin: 0x6a1a08, deep: [0.58, 0.63, 0.72] },
     glow: 0xff5a14,
     shine: 1.7,
     coatRough: 0.2,
     legs,
     arms: [],
-    chains: [{ name: 'tail', bones: tail, tip: spine[5], root: hips, stiff: [14, 8], swing: 0.06, carry: 0.84, heavy: 0.16, radius: [0.2, 0.3] }],
-    gait: { stride: [0.62, 1.02], top: 2.35, duty: 0.68, lift: 0.26, step: [0.24, 0.6], slack: 0.34, tuck: 0, loose: 0.1, follow: 0.45, dip: 0.19, snap: 1.15 },
+    chains: [{ name: 'tail', bones: tail, tip: spine[5], root: hips, stiff: [2.6, 1.1], swing: 0, carry: 0.92, heavy: 0.06, radius: [0.2, 0.28] }],
+    gait: { stride: [0.72, 1.36], top: 2.35, duty: 0.7, lift: 0.34, step: [0.28, 0.72], slack: 0.36, tuck: 0, loose: 0.1, follow: 0.55, dip: 0.34, snap: 1.2 },
     head,
     headTip: V(0, -0.05, 0.75),
     baseY: 0,
     pivot: V(0, 1.6, -0.1),
     crouch: 0.42,
     answer: [1.5, 0.55],
+    muzzle: [head, V(0, 1.7, 1.8)],
+    blow: { draw: 0.7, hit: 0.14, hold: 0.3, back: 0.9, deep: 0.5, every: [0.8, 1.5] },
     breath: 15,
     farFrom: 28,
     spheres: [
@@ -392,15 +468,13 @@ export function makeJuggernaut(): Kind {
     ],
     support: supportPoints(skin, (b) => !limbs.has(b)),
     move: (b, dt) => {
-      const { strike, feel, ask, walk, rage } = b;
-      const out = Math.max(0, strike);
-      const back = Math.max(0, -strike) * 3;
+      const { blow: out, drawn: back, feel, ask, walk, rage } = b;
       const slam = b.strikeKind !== 1;
       // Breath: the whole back rises
       const breath = Math.sin(b.breathT);
-      ask.y = 0.035 * breath + (slam ? 0.42 * back - 0.2 * out : -0.12 * back + 0.06 * out);
-      ask.z = -0.22 * back + 0.3 * out;
-      ask.rx = (slam ? -0.42 * back + 0.14 * out : 0.16 * back - 0.16 * out) + 0.02 * breath + b.wander(1, 0.25) * 0.025;
+      ask.y = 0.035 * breath + (slam ? 0.5 * back - 0.24 * out : -0.12 * back + 0.06 * out);
+      ask.z = (slam ? -0.5 : -0.24) * back + 0.34 * out;
+      ask.rx = (slam ? -0.66 * back + 0.2 * out : 0.16 * back - 0.16 * out) + 0.02 * breath + b.wander(1, 0.25) * 0.025;
       ask.ry = b.wander(2, 0.2) * 0.06 * (1 - walk) + (slam ? 0 : b.strikeSide * (0.2 * out - 0.14 * back));
       ask.rz = b.wander(3, 0.3) * 0.02;
       b.turn(hips, b.push.z * 0.006 - 0.06 * out + 0.1 * back, -b.spin * 0.16, -b.push.x * 0.006 + b.roll * -0.35, 1.6, 0.5, dt);
@@ -412,12 +486,19 @@ export function makeJuggernaut(): Kind {
         b.turn(shoulders[k], b.wander(10 + k, 0.5) * 0.02, 0, s * (0.03 * breath + 0.05 * b.footUp(k) + 0.1 * back) - b.push.x * 0.01, 3.4, 0.22, dt);
         // Both fists go up and come down, or one of them swings
         const mine = slam ? 1 : 0;
-        if (rage > 0.2 && mine && (back > 0.15 || out > 0.25)) {
-          const low = smoothstep(0, 1, out);
-          const swipe = b.strikeKind === 2 && s !== b.strikeSide ? 0.25 : 1;
-          b.holdOut(k, s * mix(1.05, 0.72, low), mix(0.35 + 1.5 * swipe, 0.03, low), mix(1.25, 1.62, low), clamp01(Math.max(back * 1.2, out)) * (out > 0 && out < 0.5 ? 0.25 : 1));
+        if (mine && (back > 0.06 || out > 0.02)) {
+          // Up over its horn, one fist a little before the other, and down with all its weight behind it
+          const swipe = b.strikeKind === 2 && s !== b.strikeSide ? 0.45 : 1;
+          const up = smoothstep(0, 1, back) * swipe;
+          b.holdOut(k, s * mix(1.12, 0.86, up) * mix(1, 0.8, out), 2.95 * up * (1 - out), mix(1.02, 1.1, up) + 0.62 * out, clamp01(0.35 + back + out));
         }
       }
+      if (b.struck) {
+        b.jolt(0, slam ? -2.4 : 0.6, slam ? 0.4 : 1);
+        plates.forEach((p, i) => b.knock(p, -(3.2 - 0.3 * i), 0, (Math.random() - 0.5) * 1.5));
+      }
+      // The fire comes up from its belly to its throat before the blow
+      b.flesh.uRun.value.set(mix(5, -1.5, b.charge), 1.1, b.charge > 0.02 ? 0.5 * Math.min(1, b.charge * 4) : 0);
       plates.forEach((p, i) => {
         const lift = 0.055 + 0.055 * Math.sin(b.breathT - i * 0.5) + 0.16 * rage + 0.2 * back + 0.12 * feel.burn;
         b.turn(p, -lift * (0.6 + i * 0.07) + b.push.z * 0.006, -b.spin * 0.02 * i, b.wander(20 + i, 0.6) * 0.012 - b.push.x * 0.008 - feel.hitRoll * 0.3, 3.1 + i * 0.25, 0.14, dt);
@@ -432,7 +513,7 @@ export function makeJuggernaut(): Kind {
       const s = leg % 2 ? -1 : 1;
       const k = leg < 2 ? 1 : 0.6;
       // It goes through the bands from the front to the back, or from the back to the front
-      plates.forEach((p, i) => b.knock(p, -(0.9 - 0.1 * Math.abs(i - (leg < 2 ? 0 : 6))) * hard * k, 0, s * 0.35 * hard));
+      plates.forEach((p, i) => b.knock(p, -(1.5 - 0.15 * Math.abs(i - (leg < 2 ? 0 : 6))) * hard * k, 0, s * 0.35 * hard));
       b.knock(head, 0.42 * hard * k, 0, -s * 0.16 * hard);
       for (const p of shoulders) b.knock(p, 0, 0, -s * 0.6 * hard * k);
     },

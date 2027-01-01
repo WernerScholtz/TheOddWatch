@@ -200,13 +200,14 @@ export function makeMoth(tex: TextureLibrary): Kind {
     legs,
     arms,
     chains,
-    gait: { stride: [0.42, 1.24], top: 4.8, duty: 0.52, lift: 0.34, step: [0.16, 0.44], slack: 0.24, tuck: 0.3, loose: 0.1, follow: 0.5, dip: 0.07, snap: 0.82 },
+    gait: { stride: [0.42, 1.24], top: 4.8, duty: 0.52, lift: 0.34, step: [0.16, 0.44], slack: 0.24, tuck: 0.3, loose: 0.1, follow: 0.5, dip: 0.13, snap: 0.82 },
     head,
     headTip: V(0, 0.14, 0.18),
     baseY: 0,
     pivot: V(0, 1.3, -0.04),
     crouch: 0.42,
     answer: [2.2, 0.55],
+    blow: { draw: 0.36, hit: 0.1, hold: 0.13, back: 0.6, deep: 0.5, every: [0.7, 1.3] },
     breath: 20,
     farFrom: Infinity,
     trunk: [chest, neck],
@@ -229,14 +230,15 @@ export function makeMoth(tex: TextureLibrary): Kind {
       };
     },
     move: (b, dt) => {
-      const { strike, feel, ask, walk, rage, time } = b;
-      const out = Math.max(0, strike);
-      const back = Math.max(0, -strike) * 3;
+      const { blow: out, drawn: back, feel, ask, walk, rage, time } = b;
       const breath = Math.sin(b.breathT);
       const run = clamp01(b.vel.z / 4.8);
-      ask.y = -0.06 * walk + 0.012 * breath + 0.05 * back - 0.1 * out;
+      // One foot goes forward into the blow, and the hips go down with it
+      const lead = b.strikeSide > 0 ? 0 : 1;
+      if (back > 0.55 || out > 0.1) b.holdOut(lead, SIDES[lead] * 0.24, out > 0.5 ? 0 : 0.16 * (1 - out), 0.16 + 0.36 * out, 0.6 + 0.4 * out);
+      ask.y = -0.06 * walk + 0.012 * breath + 0.05 * back - 0.17 * out;
       ask.x = b.wander(1, 0.2) * 0.05 * (1 - walk);
-      ask.z = -0.1 * back + 0.26 * out;
+      ask.z = -0.12 * back + 0.34 * out;
       ask.rx = 0.26 * run + 0.04 * walk - 0.16 * back + 0.2 * out;
       ask.ry = b.wander(2, 0.22) * 0.1 * (1 - walk);
 
@@ -248,8 +250,8 @@ export function makeMoth(tex: TextureLibrary): Kind {
       const look = Math.round(b.wander(4, 0.5) * 2.4) / 2.4;
       const tilt = Math.round(b.wander(5, 0.4) * 2) / 2;
       const calm = 1 - rage * 0.8;
-      b.turn(neck, -0.5 * b.pitch - 0.06 * walk - 0.1 * back + 0.1 * out, -0.08 * sway + b.spin * 0.07, 0.05 * sway, 3, 0.6, dt);
-      b.follow(head, neck, -0.36 * b.pitch + 0.1 * tilt * calm - 0.16 * back + 0.26 * out + feel.hitPitch * 0.5 - 0.14 * feel.shock, -0.08 * sway + b.spin * 0.06 + 0.34 * look * calm, -0.7 * b.roll + 0.24 * tilt * calm + 0.03 * sway, 5.5, 0.7, dt);
+      b.turn(neck, -0.5 * b.pitch - 0.06 * walk - 0.1 * back + 0.1 * out, -0.08 * sway + lead2(b.spin) * 0.18, 0.05 * sway, 3, 0.6, dt);
+      b.follow(head, neck, -0.36 * b.pitch + 0.1 * tilt * calm - 0.16 * back + 0.26 * out + feel.hitPitch * 0.5 - 0.14 * feel.shock, -0.08 * sway + lead2(b.spin) * 0.2 + 0.34 * look * calm, -0.7 * b.roll + 0.24 * tilt * calm + 0.03 * sway, 5.5, 0.7, dt);
       // Sips at the air, and stabs with the blow
       const sip = Math.max(0, b.wander(6, 0.7) - 0.3);
       b.turn(lance, 0.16 * sip - 0.95 * out * (b.strikeKind === 1 ? 1 : 0.5) - 0.3 * feel.shock + 0.12 * back, 0.08 * b.wander(7, 0.9), 0, 5, 0.4, dt);
@@ -301,6 +303,9 @@ export function makeMoth(tex: TextureLibrary): Kind {
   };
 }
 
+/** It looks where it is going to before the rest of it has turned there: -1 to 1 */
+const lead2 = (spin: number): number => Math.max(-1, Math.min(1, spin / 1.6));
+
 /** How far the wings stand open, and everything they do on their own while they are */
 function flap(b: Beast, wings: number[][], dt: number, run: number, out: number, back: number): void {
   const sm = b.rig.stiltmoth!;
@@ -319,15 +324,22 @@ function flap(b: Beast, wings: number[][], dt: number, run: number, out: number,
 
   // Closed they hang like a cloak: they swing out behind a run and come in late. Open they beat, and the tips come after.
   const f = smoothstep(0.25, 0.8, sm.flare);
-  const beat = f * (0.07 + 0.2 * rage + 0.1 * walk + 0.3 * feel.burn);
+  const beat = f * (0.08 + 0.26 * rage + 0.1 * walk + 0.3 * feel.burn);
+  const step = b.stepT * TAU;
   const air = Math.sin(time * 2.1) * 0.03 + b.wander(51, 0.6) * 0.04;
   wings.forEach((w, k) => {
     const s = SIDES[k];
     w.forEach((j, i) => {
-      const late = i * 0.75;
-      const stroke = Math.sin(b.waveT - late) * beat * (0.6 + 0.5 * i);
+      // Down fast, up slowly, and the tips after the rest
+      const late = i * 0.85;
+      const at = b.waveT - late;
+      const stroke = Math.sin(at + 0.5 * Math.sin(at)) * beat * (0.7 + 0.35 * i);
+      // Every step runs through the cloak from the shoulder to the hem, left and right in turns
+      const hem = (1 - f) * walk * Math.sin(step + (k ? Math.PI : 0) - i * 1.1) * (0.035 + 0.045 * i);
+      // The three joints hang on each other, so what they turn forward adds up: together no more than a third of a right angle
+      const ahead = [0.5, 0.3, 0.2][i] * Math.max(-0.5, Math.min(0.5, 0.3 * back - 0.45 * out - stroke * 0.4)) * f;
       const cloak = (1 - f) * (0.11 * run + 0.02 * Math.sin(b.waveT * 0.7 - late + k * 0.6) * (0.5 + run) + air * 0.6);
-      b.turn(j, cloak * (0.5 + 0.5 * i) + b.push.z * 0.006 * (1 - f * 0.5) + f * (0.1 * back - 0.16 * out) - b.hangSpeed * 0.04, s * (-stroke * 0.9 + f * (0.2 * back - 0.26 * out)) - b.spin * 0.035 * (1 + i), s * (stroke * 0.5 + (1 - f) * 0.02 * run) - b.push.x * 0.006, 3.4 - i * 0.7, 0.4, dt);
+      b.turn(j, cloak * (0.5 + 0.5 * i) + hem + b.push.z * 0.006 * (1 - f * 0.5) + f * 0.05 * (back - out) - b.hangSpeed * 0.04, s * ahead - b.spin * 0.05 * (1 + i), s * (stroke + f * (0.16 * back - 0.2 * out) + (1 - f) * 0.02 * run + hem * 0.5) - b.push.x * 0.006, 4 - i * 0.7, 0.42, dt);
     });
   });
   b.waveRate = 5 + 11 * f * rage + 4 * run;

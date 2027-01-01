@@ -325,8 +325,8 @@ export class Clay {
       /** Tiles of texture in a metre */
       tile: number;
       bump?: number;
-      /** How softly one bone gives way to the next, in metres */
-      soft?: number;
+      /** How softly one bone gives way to the next, in metres. Hardly at all where a mouth opens. */
+      soft?: number | ((p: THREE.Vector3) => number);
       /** The same for the tags that the painter asks about: small where a plate ends sharply */
       sharp?: number;
       reach?: number;
@@ -399,7 +399,7 @@ export class Clay {
         p.addScaledVector(g, -Math.max(-h * 0.6, Math.min(h * 0.6, this.away(p.x, p.y, p.z))));
       }
       this.slope(p.x, p.y, p.z, g);
-      const hold = this.hold(p.x, p.y, p.z, soft, freshHold(), tags, o.sharp);
+      const hold = this.hold(p.x, p.y, p.z, typeof soft === 'number' ? soft : soft(p), freshHold(), tags, o.sharp);
       const w = h * 2.2;
       const round = this.away(p.x + w, p.y, p.z) + this.away(p.x - w, p.y, p.z) + this.away(p.x, p.y + w, p.z) + this.away(p.x, p.y - w, p.z) + this.away(p.x, p.y, p.z + w) + this.away(p.x, p.y, p.z - w);
       spot.edge = Math.max(-1, Math.min(1, round / (w * 1.6)));

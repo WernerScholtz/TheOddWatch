@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { AlienAnimState } from '../../types';
 import type { AlienTacticalPose, AlienVisualRig, LimbRig } from '../aliens';
 import { createDrawUniforms, makeDrawable } from '../alienDraw';
-import { fleshUniforms, HairMaterial, SkinMaterial, skinShadow, swayFur, type FleshUniforms } from './hide';
+import { fleshUniforms, HairMaterial, rimStatus, SkinMaterial, skinShadow, swayFur, type FleshUniforms } from './hide';
 import type { ChainPlan, Kind, LegPlan } from './kind';
 import { clamp01, drift, mix, smoothstep } from './noise';
 
@@ -30,6 +30,7 @@ const q3 = new THREE.Quaternion();
 const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 const TAU = Math.PI * 2;
+const TRAIL = 24;
 const part = (x: number): number => x - Math.floor(x);
 
 /** A spring that cannot blow up, whatever the frame rate. `hz` is how quick it is, `firm` 1 does not overshoot. */
@@ -82,12 +83,12 @@ interface Foot {
   jz: number;
   /** How high above the floor, of its full lift */
   high: number;
+  /** Seconds since it was put down */
+  rest: number;
   pitch: number;
   /** Held out for something other than walking: where, and how much of it */
   claim: THREE.Vector3;
   claimed: number;
-  /** How it folds up when nothing holds it */
-  fold: THREE.Quaternion;
 }
 
 interface Chain {
@@ -103,6 +104,8 @@ interface Chain {
   bend: THREE.Vector3[];
   /** The foot it stands on, if it is one that walks */
   foot?: Foot;
+  /** How much quicker than usual it does what `bend` says: for a blow. Set by the species. */
+  haste: number;
 }
 
 export interface Feel {
@@ -133,6 +136,9 @@ export class Beast {
   private readonly sizes = new Map<number, [Spring, Spring, Spring]>();
   private readonly hang = [new Spring(), new Spring(), new Spring()];
   private readonly tilt = [new Spring(), new Spring(), new Spring()];
+  private readonly slosh = [new Spring(), new Spring(), new Spring()];
+  /** How full its sacs are, where 1 is how full they usually are */
+  full = 1;
   readonly seed = Math.floor(Math.random() * 1e6);
 
   /** Seconds, at the pace it lives at: slower when it is cold */
@@ -140,14 +146,33 @@ export class Beast {
   /** How much it walks, attacks: 0 to 1, never a jump */
   walk = 0;
   rage = 0;
-  /** -0.35 to 1: draws back, strikes, recovers */
+  /** Draws back (below 0, as far as `blow.deep`), strikes (1), recovers */
   strike = 0;
+  /** How far it has drawn back, and how far it is in its blow: 0 to 1 */
+  drawn = 0;
+  blow = 0;
+  /** What `strike` was a moment ago: for a second arm that follows the first */
+  strikeAgo(seconds: number): number {
+    return this.trail[Math.min(TRAIL - 1, Math.round(seconds * 60))];
+  }
+  private readonly trail = new Array<number>(TRAIL).fill(0);
+  private trailT = 0;
+  /** From the moment it begins to draw back (0) until the blow lands (1) */
+  charge = 0;
+  /** True in the one picture in which the blow lands */
+  struck = false;
   /** Which way it strikes, and which of its ways */
   strikeSide = 1;
   strikeKind = 0;
-  private strikeT = 9;
+  private part: 'rest' | 'draw' | 'hit' | 'hold' | 'back' = 'rest';
+  private partT = 0;
+  private partLong = 1;
+  private partFrom = 0;
   private nextStrike = 0;
   private wasAttacking = false;
+  /** How brightly it glows: it flares up as it breathes in, as it puts a foot down and before it strikes */
+  ember = 1;
+  private stamp = 0;
   /** Steps, in cycles */
   stepT = Math.random();
   /** Metres a second, in its own directions */
@@ -238,6 +263,7 @@ export class Beast {
       for (const g of kind.wear) {
         const mat = makeDrawable(g.mat.clone(), draw) as THREE.MeshPhysicalMaterial;
         if (g.fur) swayFur(mat, flesh);
+        if (g.status) rimStatus(mat);
         const depth = g.depth ? makeDrawable(g.depth.clone(), draw) : plain;
         owned.push(mat);
         if (g.depth) owned.push(depth);
@@ -290,7 +316,7 @@ export class Beast {
         const none = new THREE.Vector3(0, 1, 0);
         this.feet.push({
           plan, upper: body, lower: body, hip, l1: 1, l2: 1, thigh: none, shin: none, reach: none, knee: none, sole: new THREE.Vector3(), stand: none,
-          swinging: false, s: 0, long: 0.2, was: 0, down: new THREE.Vector3(), here: plan.toe.clone(), from: new THREE.Vector3(), jx: 0, jz: 0, high: 0, pitch: 0, claim: new THREE.Vector3(), claimed: 0, fold: new THREE.Quaternion(),
+          swinging: false, s: 0, long: 0.2, was: 0, down: new THREE.Vector3(), here: plan.toe.clone(), from: new THREE.Vector3(), jx: 0, jz: 0, high: 0, rest: 9, pitch: 0, claim: new THREE.Vector3(), claimed: 0,
         });
         continue;
       }
@@ -303,8 +329,7 @@ export class Beast {
       this.feet.push({
         plan, upper: this.bones[plan.upper], lower: this.bones[plan.lower], foot: plan.foot !== undefined ? this.bones[plan.foot] : undefined,
         hip, l1: thigh.length(), l2: shin.length(), thigh: thigh.clone().normalize(), shin: shin.clone().normalize(), reach: along, knee: out,
-        sole: plan.ankle.clone().sub(plan.toe), stand: hip.clone().setY(hip.y + kind.baseY).sub(plan.toe).normalize(), swinging: false, s: 0, long: 0.2, was: 0, down: new THREE.Vector3(), here: plan.toe.clone(), from: new THREE.Vector3(), jx: 0, jz: 0, high: 0, pitch: 0, claim: new THREE.Vector3(), claimed: 0,
-        fold: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3().crossVectors(thigh, shin).normalize(), 0.8),
+        sole: plan.ankle.clone().sub(plan.toe), stand: hip.clone().setY(hip.y + kind.baseY).sub(plan.toe).normalize(), swinging: false, s: 0, long: 0.2, was: 0, down: new THREE.Vector3(), here: plan.toe.clone(), from: new THREE.Vector3(), jx: 0, jz: 0, high: 0, rest: 9, pitch: 0, claim: new THREE.Vector3(), claimed: 0,
       });
     }
     for (const plan of kind.chains) {
@@ -316,7 +341,7 @@ export class Beast {
         len.push(d.length());
         dir.push(d.normalize());
       }
-      this.chains.push({ plan, bones: plan.bones.map((b) => this.bones[b]), pos: rest.map((p) => p.clone()), was: rest.map((p) => p.clone()), rest, len, dir, bend: plan.bones.map(() => new THREE.Vector3()), foot: this.feet.find((f) => f.plan.chain === plan.name) });
+      this.chains.push({ plan, bones: plan.bones.map((b) => this.bones[b]), pos: rest.map((p) => p.clone()), was: rest.map((p) => p.clone()), rest, len, dir, bend: plan.bones.map(() => new THREE.Vector3()), haste: 1, foot: this.feet.find((f) => f.plan.chain === plan.name) });
     }
     kind.fit?.(this);
   }
@@ -388,6 +413,14 @@ export class Beast {
     f.claimed = much;
   }
 
+  /** Where whatever it spits or throws leaves its body, in the world */
+  muzzle(out: THREE.Vector3): boolean {
+    const { muzzle, frame } = this.kind;
+    if (!muzzle) return false;
+    this.bones[muzzle[0]].localToWorld(out.copy(muzzle[1]).sub(frame.at[muzzle[0]]));
+    return true;
+  }
+
   /** From the space the alien stands in to its own, and back */
   private into(v: THREE.Vector3): THREE.Vector3 {
     const { root } = this.rig;
@@ -455,10 +488,14 @@ export class Beast {
     ask.x = ask.y = ask.z = ask.rx = ask.ry = ask.rz = 0;
     this.stepBody(dt, pace);
     kind.move(this, dt);
+    this.stamp *= Math.exp(-dt * 7);
+    this.ember = 0.68 + 0.42 * (0.5 + 0.5 * Math.sin(this.breathT)) + 0.45 * this.stamp + 0.9 * this.drawn + 0.3 * this.blow;
 
     const shiver = feel.burn * Math.sin(t * 31 + this.seed) * 0.05 + feel.recover * Math.sin(t * 17) * 0.1;
 
-    const [hz, firm] = kind.answer;
+    const [calm, firm] = kind.answer;
+    // It throws itself into a blow
+    const hz = calm * (1 + 1.8 * this.blow);
     const drop = kind.crouch * Math.max(feel.crouch, feel.shock * 0.32, feel.burn * 0.55) + kind.crouch * feel.crush * 0.9;
     const ox = this.hang[0].to(ask.x + this.over.x, hz, firm, dt) + (tac?.hitOffsetX ?? 0);
     const oy = this.hang[1].to(ask.y - drop + this.over.y, hz, firm, dt) + (tac?.hitOffsetY ?? 0);
@@ -475,6 +512,7 @@ export class Beast {
     for (const f of this.feet) if (!f.plan.chain) this.bendLeg(f);
     for (const c of this.chains) this.swingChain(c, dt, false);
     this.flesh.uLive.value.set(this.breathT, this.breathDepth, this.waveT, this.waveDepth);
+    this.pour(dt, false);
     v1.copy(this.vel).multiplyScalar(-0.07).addScaledVector(this.push, -0.006);
     v1.x -= this.spin * 0.05;
     v1.y -= this.hang[1].v * 0.12;
@@ -499,7 +537,7 @@ export class Beast {
     for (const f of this.feet) {
       if (f.plan.foot === undefined) continue;
       still.add(f.plan.foot);
-      f.foot!.quaternion.slerp(f.fold, 1 - Math.exp(-dt * 3));
+      this.dropFoot(f, dt);
     }
     for (let i = 1; i < this.bones.length; i++) {
       if (still.has(i)) continue;
@@ -518,9 +556,43 @@ export class Beast {
     this.breathT += dt * 2 * left;
     this.breathDepth = 0.25 + 0.75 * left * left;
     this.flesh.uLive.value.set(this.breathT, this.breathDepth, (this.waveT += dt * this.waveRate * left * left), this.waveDepth * left);
+    this.pour(dt, true);
     this.flesh.uDrag.value.lerp(v1.multiplyScalar(-0.3).clampLength(0, 0.4), 1 - Math.exp(-dt * 6));
     this.sight();
     this.fresh = true;
+  }
+
+  /** A dead foot or hand hangs from its ankle, and lies flat where the deck is in its way */
+  private dropFoot(f: Foot, dt: number): void {
+    const { body, deathGroundY } = this.rig;
+    this.stance(f.plan.foot!, qa, v1);
+    const turn = qa.premultiply(body.quaternion);
+    const high = v1.applyQuaternion(body.quaternion).y + body.position.y - deathGroundY;
+    const now = v2.copy(f.sole).multiplyScalar(-1).applyQuaternion(turn);
+    const long = now.length() * 1.5;
+    now.normalize();
+    const sink = Math.max(-0.25, Math.min(0.96, (high - 0.05 * long) / long - 0.1));
+    const flat = Math.hypot(now.x, now.z);
+    if (flat < 0.02) return;
+    const wide = Math.sqrt(1 - sink * sink) / flat;
+    const to = v3.set(now.x * wide, -sink, now.z * wide);
+    // The turn is meant in the space of the alien: brought over into that of the shin
+    q2.setFromUnitVectors(now, to);
+    const shin = q3.copy(turn).multiply(q1.copy(f.foot!.quaternion).invert());
+    q2.multiply(shin).premultiply(q1.copy(shin).invert());
+    f.foot!.quaternion.slerp(q2.multiply(f.foot!.quaternion), 1 - Math.exp(-dt * 7));
+  }
+
+  /** What is in its sacs stays level, and sloshes when the body starts or stops */
+  private pour(dt: number, dead: boolean): void {
+    const { brew } = this.kind;
+    if (!brew) return;
+    v4.set(0, 1, 0);
+    if (!dead) v4.addScaledVector(this.push, -0.028).addScaledVector(this.vel, -0.02);
+    v4.applyQuaternion(q1.copy(this.rig.body.quaternion).invert()).normalize();
+    const { uLevel } = this.flesh;
+    const [x, y, z] = this.slosh;
+    uLevel.value.set(x.to(v4.x, brew.hz, 0.16, dt), y.to(v4.y, brew.hz, 0.16, dt), z.to(v4.z, brew.hz, 0.16, dt), mix(-1.05, brew.level, this.full));
   }
 
   /** Somebody shoots what is left of it: what hangs loose swings, in metres a picture and its own directions */
@@ -603,25 +675,75 @@ export class Beast {
     for (const m of this.meshes) m.mesh.geometry = near ? m.near : m.far;
   }
 
+  /**
+   * A blow has weight because of what comes before it. The engine says how long it is until the next one lands (`tac.blow`),
+   * so it can be drawn back in time. If the engine says nothing, it strikes at its own pace.
+   */
   private strikes(attacking: boolean, dt: number): void {
-    const begin = (at: number): void => {
-      this.strikeT = at;
+    const { draw, hit, hold, back, deep, every } = this.kind.blow;
+    const go = (part: Beast['part'], long: number): void => {
+      this.part = part;
+      this.partT = 0;
+      this.partLong = long;
+      this.partFrom = this.strike;
+    };
+    const choose = (): void => {
       this.strikeSide = Math.random() < 0.72 ? -this.strikeSide : this.strikeSide;
       this.strikeKind = Math.floor(Math.random() * 3);
-      this.nextStrike = 0.68 + Math.random() * 0.5;
+      this.nextStrike = mix(every[0], every[1], Math.random());
     };
-    // The blow has already landed when the engine says so: no time to draw back
-    if (attacking && !this.wasAttacking) begin(0);
-    else if (attacking && this.strikeT > this.nextStrike) begin(-0.28);
+    const soon = this.tac?.blow;
+    const free = this.part === 'rest' || this.part === 'back';
+    this.struck = false;
+    this.partT += dt;
+    this.nextStrike -= dt;
+    if (attacking && !this.wasAttacking && free) {
+      // It has landed already, with no time to draw back
+      choose();
+      go('hit', hit);
+    } else if (free && soon !== undefined && soon < draw) {
+      choose();
+      go('draw', Math.max(0.03, soon - hit * 0.7));
+    } else if (free && attacking && soon === undefined && this.nextStrike <= 0) {
+      choose();
+      go('draw', draw);
+    } else if (this.part === 'draw') {
+      if (soon === undefined && !attacking) go('back', back * 0.7);
+      else if (soon !== undefined && soon < draw * 1.3) this.partLong = Math.max(this.partT, this.partT + soon - hit * 0.7);
+    }
     this.wasAttacking = attacking;
-    this.strikeT += dt;
-    const s = this.strikeT;
-    this.strike =
-      s < 0 ? -0.35 * Math.sin(smoothstep(-0.28, 0, s) * Math.PI * 0.94)
-      : s < 0.1 ? 1 - Math.pow(1 - s / 0.1, 3)
-      : s < 0.17 ? 1
-      : s < 0.62 ? (1 - smoothstep(0.17, 0.62, s)) * 1.06 - 0.06
-      : -0.06 * (1 - smoothstep(0.62, 0.95, s));
+    const t = clamp01(this.partT / this.partLong);
+    switch (this.part) {
+      case 'draw':
+        this.strike = mix(this.partFrom, -deep, smoothstep(0, 0.82, t));
+        if (t >= 1) go('hit', hit);
+        break;
+      case 'hit':
+        // Gathers speed all the way
+        this.strike = mix(this.partFrom, 1, t * t * (1.6 - 0.6 * t));
+        if (t >= 1) {
+          this.struck = true;
+          go('hold', hold);
+        }
+        break;
+      case 'hold':
+        this.strike = 1;
+        if (t >= 1) go('back', back);
+        break;
+      case 'back':
+        this.strike = mix(this.partFrom, 0, smoothstep(0, 1, t)) - 0.05 * Math.sin(Math.PI * clamp01(t * 1.4 - 0.4)) * Math.max(0, this.partFrom);
+        if (t >= 1) go('rest', 1);
+        break;
+      default:
+        this.strike = 0;
+    }
+    for (this.trailT += dt; this.trailT >= 1 / 60; this.trailT -= 1 / 60) {
+      this.trail.pop();
+      this.trail.unshift(this.strike);
+    }
+    this.charge = this.part === 'draw' ? t * 0.9 : this.part === 'hit' ? 0.9 + 0.1 * t : this.part === 'hold' ? 1 : this.charge * Math.exp(-dt * 6);
+    this.drawn = clamp01(-this.strike / deep);
+    this.blow = clamp01(this.strike);
   }
 
   /** -1 to 1, hardly ever not 0 */
@@ -684,7 +806,7 @@ export class Beast {
         f.swinging = true;
         f.s = 0.4;
         f.long = 0.24;
-        f.here.lerp(f.claim, 1 - Math.exp(-dt * 26 * f.claimed));
+        f.here.lerp(f.claim, 1 - Math.exp(-dt * (26 + 50 * this.blow) * f.claimed));
         f.from.copy(f.here);
         f.high = 0.3;
         f.claimed = 0;
@@ -695,11 +817,13 @@ export class Beast {
         if (f.s >= 1) {
           f.swinging = false;
           f.high = 0;
+          f.rest = 0;
           f.pitch = 0;
           f.here.copy(home);
           this.out(f.down.copy(home));
           const hard = clamp01(0.35 + speed / (gait.top || 1));
           this.hang[1].v -= gait.dip * hard * 2.4;
+          this.stamp = Math.min(1, this.stamp + 0.6 * hard);
           this.kind.step?.(this, i, hard);
         } else {
           // The deck goes by under it, so it comes down with no slip
@@ -709,10 +833,11 @@ export class Beast {
           const k = f.s * f.s * (3 - 2 * f.s);
           f.high = Math.pow(Math.sin(Math.PI * Math.pow(f.s, gait.snap)), 0.85);
           f.here.lerpVectors(f.from, home, k);
-          f.here.y = f.from.y * (1 - k) + f.high * gait.lift * (0.45 + 0.55 * clamp01(speed / gait.top));
+          f.here.y = f.from.y * (1 - k) + f.high * gait.lift * (f.plan.lift ?? 1) * (0.45 + 0.55 * clamp01(speed / gait.top));
           f.pitch = Math.sin(Math.PI * f.s) * (1 - f.s);
         }
       } else {
+        f.rest += dt;
         this.into(f.here.copy(f.down));
         const off = Math.hypot(f.here.x - home.x, f.here.z - home.z);
         const due = rate > 0 && f.was < gait.duty && at >= gait.duty;
@@ -820,8 +945,9 @@ export class Beast {
     was[0].copy(pos[0]);
     const whole = qb.copy(root.quaternion).multiply(body.quaternion).multiply(qa);
     const floor = root.position.y + (dead ? rig.deathGroundY : 0) * size;
-    const keep = Math.pow(dead ? 0.12 : plan.swing, dt);
-    const fall = 9.8 * (dead ? 1 : plan.heavy) * dt * dt;
+    const fall = 9.8 * (dead ? 1 : plan.heavy) * dt;
+    // How soon a swing dies away: 1 would not let it go past at all
+    const firm = dead ? 0.35 : Math.max(0.2, 0.5 - plan.swing);
     const walks = !dead && c.foot && this.road(c, c.foot, size);
     // The turn of the last stretch goes on into the next, so a bend runs down the length of it
     qc.copy(whole);
@@ -830,18 +956,22 @@ export class Beast {
       const old = was[i + 1];
       const t = n > 1 ? i / (n - 1) : 0;
       const r = mix(plan.radius[0], plan.radius[1], t) * size;
-      v3.copy(p);
-      p.x += (p.x - old.x) * keep;
-      p.y += (p.y - old.y) * keep - fall;
-      p.z += (p.z - old.z) * keep;
-      old.copy(v3);
+      // Metres a second, and never faster than a body can throw it
+      const v = v3.subVectors(p, old).divideScalar(dt).clampLength(0, 14 * size);
+      v.y -= fall;
       const b = c.bend[i];
       euler.set(b.x, b.y, b.z, 'XYZ');
       qc.multiply(q1.setFromEuler(euler));
       const goal = v4.copy(dir[i]).applyQuaternion(qc).multiplyScalar(len[i] * size).add(pos[i]);
       if (walks) goal.lerp(track[i + 1], 0.92);
-      const stiff = mix(plan.stiff[0], plan.stiff[1], t) * (dead ? 0.06 : 1 - this.feel.shock * 0.3);
-      p.lerp(goal, 1 - Math.exp(-stiff * dt));
+      // A spring that goes the same way at any frame rate, and cannot blow up
+      const w = 5.8 * Math.sqrt(mix(plan.stiff[0], plan.stiff[1], t) * (dead ? mix(0.06, 0.012, Math.min(1, t * 3)) : c.haste * (1 - this.feel.shock * 0.3)));
+      const f = 1 + 2 * dt * firm * w;
+      const k = 1 / (f + dt * dt * w * w);
+      const from = v5.copy(p);
+      p.multiplyScalar(f).addScaledVector(v, dt).addScaledVector(goal, dt * dt * w * w).multiplyScalar(k);
+      v.addScaledVector(goal.sub(from), dt * w * w).multiplyScalar(k);
+      old.copy(p).addScaledVector(v, -dt);
       if (p.y < floor + r) {
         p.y = floor + r;
         // Drags over the deck
@@ -867,7 +997,10 @@ export class Beast {
     }
   }
 
-  /** Lays out where a tentacle that stands on the deck runs: out and up from the body, down to its foot, and on along the floor */
+  /**
+   * Lays out where a tentacle that stands on the deck runs: out of the body, down in a bow, and on along the floor. It comes
+   * off the floor from the heel to the tip, and goes down again sucker by sucker.
+   */
   private road(c: Chain, f: Foot, size: number): boolean {
     const { pos, len } = c;
     const n = len.length;
@@ -876,36 +1009,45 @@ export class Beast {
     const to = this.out(roadEnd.copy(f.here));
     const r = mix(c.plan.radius[0], c.plan.radius[1], 0.7) * size;
     to.y += r;
+    const floor = this.rig.root.position.y + r;
     const way = roadWay.set(to.x - from.x, 0, to.z - from.z);
     const flat = way.length() || 1;
     way.divideScalar(flat);
     let whole = 0;
     for (const l of len) whole += l * size;
-    const on = whole * 0.7;
+    const on = whole * 0.66;
     const far = Math.hypot(flat, from.y - to.y);
     const spare = Math.sqrt(Math.max(0.02, on * on - far * far)) * 0.5;
-    const a = roadA.copy(from).addScaledVector(way, flat * 0.42);
-    a.y += spare * 1.05 - 0.05 * whole;
-    const b = roadB.copy(to).addScaledVector(way, -flat * 0.02);
-    b.y += spare * 1.15 + 0.12 * whole;
-    const side = Math.sin(c.bend[0].y * 2);
+    const a = roadA.copy(from).addScaledVector(way, flat * 0.45);
+    a.y += spare * 1.1 - 0.03 * whole;
+    // It comes down at a slant, so that it goes over into what lies on the floor without a kink
+    const b = roadB.copy(to).addScaledVector(way, -0.13 * whole);
+    b.y += spare * 0.9 + 0.13 * whole;
+    // How each of them curls at its end is its own business, and never the same for long
+    const curl = c.bend[0].y * 4.2;
+    const s = f.swinging ? f.s : 0;
+    const settled = f.swinging ? 0 : 1 - Math.exp(-f.rest * 4.5);
     let run = 0;
     for (let i = 1; i <= n; i++) {
-      run += len[i - 1] * size;
+      const step = len[i - 1] * size;
+      run += step;
       const p = track[i];
       const t = run / on;
       if (t <= 1) {
         const u = 1 - t;
         p.set(0, 0, 0).addScaledVector(from, u * u * u).addScaledVector(a, 3 * u * u * t).addScaledVector(b, 3 * u * t * t).addScaledVector(to, t * t * t);
-      } else {
-        // The end lies on the deck and curls
-        const past = run - on;
-        const turn = past * 1.5 * (0.6 + side);
-        p.copy(to).addScaledVector(way, past * Math.cos(turn));
-        p.x += -way.z * past * Math.sin(turn);
-        p.z += way.x * past * Math.sin(turn);
-        p.y += past * 0.12 + Math.sin(this.time * 1.9 + c.pos[0].x * 3 + i) * 0.03;
+        continue;
       }
+      const q = (run - on) / (whole - on);
+      const before = i > 1 ? track[i - 1] : from;
+      const turn = curl * q * q;
+      const cos = Math.cos(turn);
+      const sin = Math.sin(turn);
+      p.set(before.x + (way.x * cos - way.z * sin) * step, 0, before.z + (way.z * cos + way.x * sin) * step);
+      // The heel comes up first and the tip last. In the second half the tip stands up, and it is the last to lie down.
+      const up = f.swinging ? (s < 0.5 ? smoothstep(q * 0.75, q * 0.75 + 0.25, s * 2) : 1) : 0;
+      const stand = f.swinging ? smoothstep(0.35, 0.95, s) : 1 - settled;
+      p.y = mix(floor, to.y, up) + whole * (0.19 * stand * q + 0.035 * q * q * (1 + Math.sin(this.time * 1.3 + i + curl)));
     }
     return true;
   }

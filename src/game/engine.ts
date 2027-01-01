@@ -10902,6 +10902,7 @@ export class XenocryptEngine {
         hitTintHex: a.hitTintHex,
         hitTintIntensity: a.hitTint,
         air: a.flying ? 0 : a.hoverY + a.ai.airOffsetY,
+        blow: this.blowIn(a, playerDist, attackingBarrier),
       });
 
       if (!this.mission && Math.hypot(a.pos.x - coreX, a.pos.z - coreZ) < (this.siege ? this.siege.reach(CORE_REACH * 1.4) + a.radius * 0.5 : CORE_REACH * this.coreScale())) {
@@ -10964,8 +10965,15 @@ export class XenocryptEngine {
     return this.terrain.hasLineOfSight(a.pos.x, a.pos.y + a.hoverY + 2, a.pos.z, p.x, p.y + 1.1, p.z);
   }
 
+  /** Where a shot leaves its body: out of its mouth, unless that is in a wall */
+  private muzzleOf(a: AlienEntity, high: number): THREE.Vector3 {
+    const at = new THREE.Vector3();
+    if (a.rig.beast?.muzzle(at) && this.terrain.hasLineOfSight(a.pos.x, a.pos.y + a.hoverY + high, a.pos.z, at.x, at.y, at.z)) return at;
+    return at.set(a.pos.x, a.pos.y + high + a.hoverY, a.pos.z);
+  }
+
   private fireEnemyMortar(a: AlienEntity, targetX: number, targetZ: number, targetTowerId?: number): void {
-    this.lobAcid(new THREE.Vector3(a.pos.x, a.pos.y + 2.0 + a.hoverY, a.pos.z), targetX, targetZ, this.getAcidSpecForSpecies(a.species), targetTowerId);
+    this.lobAcid(this.muzzleOf(a, 2), targetX, targetZ, this.getAcidSpecForSpecies(a.species), targetTowerId);
   }
 
   /** In a high arc on somebody's head */
@@ -11004,7 +11012,7 @@ export class XenocryptEngine {
   }
 
   private fireEnemyProjectile(a: AlienEntity): void {
-    const start = new THREE.Vector3(a.pos.x, a.pos.y + (a.flying ? 2.2 : 1.8) + a.hoverY, a.pos.z);
+    const start = this.muzzleOf(a, a.flying ? 2.2 : 1.8);
     const target = this.playerPos.clone().add(new THREE.Vector3(0, 1.1, 0));
     const dir = target.sub(start).normalize();
     const acidSpec = this.getAcidSpecForSpecies(a.species);
@@ -12269,6 +12277,23 @@ export class XenocryptEngine {
     this.spawnBurst(px, this.playerPos.y + 1, pz, 22, '#9ff4ff', 8);
     this.emitHud();
     return false;
+  }
+
+  /** Seconds until its next blow or shot goes off, so that its body can draw back for it. Nothing if none is near. */
+  private blowIn(a: AlienEntity, playerDist: number, atBarrier: boolean): number | undefined {
+    if (this.mode !== 'play' || a.stunTimer > 0 || a.crushPhase !== 'none') return undefined;
+    if (atBarrier) return a.meleeCooldown;
+    if (this.playerDownTimer > 0) return undefined;
+    const gap = playerDist - (a.radius + 0.9 + this.shift.def.radius);
+    if (!a.flying && gap < 4 && Math.abs(this.playerPos.y - a.pos.y) <= 1.7) {
+      // It begins on the way there
+      const wait = Math.max(a.meleeCooldown, gap / ALIEN_SPECIES[a.species].speed);
+      if (wait < 1) return wait;
+    }
+    if (a.attackCooldown > 1) return undefined;
+    const lobs = a.ai.intent === 'artillery' && a.ai.artilleryReady;
+    if (lobs || (a.ranged && a.pos.distanceTo(this.playerPos) < 22 && this.alienSeesPlayer(a))) return Math.max(0, a.attackCooldown);
+    return undefined;
   }
 
   /** Claws and tails for anyone standing in the way */

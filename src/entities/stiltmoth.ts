@@ -94,6 +94,16 @@ function makeRepeatingTex(canvas: HTMLCanvasElement, srgb: boolean, rx = 1, ry =
 
 // ------------------------------------------------------------------ procedural PBR textures
 
+/** The heavy lid over a false eye, in the measure of the eye: dark above, gone before the middle of it */
+function lid(g: CanvasRenderingContext2D, rgb: string, dark: number): CanvasGradient {
+  const fade = g.createRadialGradient(0.1, -1.9, 0.6, 0.1, -1.9, 1.75);
+  fade.addColorStop(0, `rgba(${rgb},${dark})`);
+  fade.addColorStop(0.45, `rgba(${rgb},${dark * 0.72})`);
+  fade.addColorStop(0.8, `rgba(${rgb},${dark * 0.2})`);
+  fade.addColorStop(1, `rgba(${rgb},0)`);
+  return fade;
+}
+
 function drawWingVeins(g: CanvasRenderingContext2D, S: number, kind: 'fore' | 'hind', strokeStyle: string, widthScale = 1): void {
   g.lineCap = 'round';
   g.strokeStyle = strokeStyle;
@@ -280,18 +290,9 @@ function createWingTextures(kind: 'fore' | 'hind'): {
       }
 
       // Brooding dark upper brow shadow across the top of the false eye
-      const brow = g.createLinearGradient(0, -1.15, 0, -0.02);
-      brow.addColorStop(0, 'rgba(4,3,5,0.96)');
-      brow.addColorStop(0.62, 'rgba(5,4,6,0.72)');
-      brow.addColorStop(1, 'rgba(5,4,6,0)');
-      g.fillStyle = brow;
-      g.beginPath();
-      g.moveTo(-1.35, -1.25);
-      g.lineTo(1.35, -1.25);
-      g.lineTo(1.35, -0.24);
-      g.quadraticCurveTo(0, 0.08, -1.35, -0.42);
-      g.closePath();
-      g.fill();
+      // It hangs over the eye like a lid and fades out on all sides: an edge would cut the ring in two
+      g.fillStyle = lid(g, '4,3,5', 0.94);
+      g.fillRect(-1.6, -1.6, 3.2, 2);
       g.restore();
     }
   });
@@ -437,14 +438,8 @@ function createWingTextures(kind: 'fore' | 'hind'): {
     g.arc(-0.08, -0.02, 0.30, 0, Math.PI * 2);
     g.fill();
 
-    g.fillStyle = 'rgba(0,0,0,0.88)';
-    g.beginPath();
-    g.moveTo(-1.25, -1.25);
-    g.lineTo(1.25, -1.25);
-    g.lineTo(1.25, -0.24);
-    g.quadraticCurveTo(0, 0.06, -1.25, -0.44);
-    g.closePath();
-    g.fill();
+    g.fillStyle = lid(g, '0,0,0', 0.9);
+    g.fillRect(-1.6, -1.6, 3.2, 2);
     g.restore();
   });
 

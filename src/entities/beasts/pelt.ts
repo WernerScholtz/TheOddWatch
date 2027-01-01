@@ -46,9 +46,11 @@ export interface Look {
   wave: number;
   /** Where in the breath and in the wave this point is */
   phase: number;
+  /** How much of the relief of its texture shows here: 1 is all of it */
+  bump: number;
 }
 
-export const freshLook = (): Look => ({ r: 0.5, g: 0.5, b: 0.5, rough: 0.6, glow: 0, coat: 0, thin: 0, blend: 0, swell: 0, wave: 0, phase: 0 });
+export const freshLook = (): Look => ({ r: 0.5, g: 0.5, b: 0.5, rough: 0.6, glow: 0, coat: 0, thin: 0, blend: 0, swell: 0, wave: 0, phase: 0, bump: 1 });
 
 /** Up to four bones and how much each of them carries */
 export interface Hold {
@@ -99,7 +101,7 @@ export class Pelt {
     this.nor.push(n.x, n.y, n.z);
     this.tint.push(clamp01(l.r), clamp01(l.g), clamp01(l.b), clamp01(ao));
     this.tex.push(tx, ty, tz, flat ? 1 : 0);
-    this.lay.push(a, b, Math.round(clamp01(l.blend) * 255), Math.round(clamp01(bump / 2) * 255));
+    this.lay.push(a, b, Math.round(clamp01(l.blend) * 255), Math.round(clamp01((bump * l.bump) / 2) * 255));
     this.look.push(clamp01(l.rough), clamp01(l.glow), clamp01(l.coat), clamp01(l.thin));
     this.live.push(l.swell, l.phase, l.wave, 0);
     this.boneI.push(...hold.i);

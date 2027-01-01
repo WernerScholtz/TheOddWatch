@@ -25,7 +25,7 @@ const LID = 3;
 const SOCKET = 4;
 
 /** From the crown out and down: how far from the middle, and how high */
-const ARM: Array<[number, number]> = [[0.27, -0.26], [0.41, -0.5], [0.45, -0.82], [0.44, -1.12], [0.39, -1.4], [0.37, -1.64], [0.43, -1.83], [0.53, -1.9]];
+const ARM: Array<[number, number]> = [[0.3, -0.28], [0.49, -0.5], [0.57, -0.82], [0.55, -1.13], [0.47, -1.42], [0.42, -1.67], [0.46, -1.87], [0.57, -1.95]];
 const ARMS = 8;
 const angleOf = (i: number): number => ((i + 0.5) / ARMS) * TAU;
 
@@ -42,7 +42,7 @@ export function makeSquid(): Kind {
     const a = angleOf(i);
     const out = V(Math.sin(a), 0, Math.cos(a));
     // No two arms alike, and the front pair shorter
-    const long = 1 + (noise3(i * 3.1, 1, 1) - 0.5) * 0.14 - (Math.cos(a) > 0.8 ? 0.1 : 0);
+    const long = 1 + [0.1, -0.16, 0.22, -0.05, 0.16, -0.12, 0.05, -0.2][i] - (Math.cos(a) > 0.8 ? 0.08 : 0);
     const curve = ARM.map(([r, y]) => V(out.x * r, y * (y < -0.4 ? long : 1), out.z * r));
     const bones = curve.slice(0, 7).map((p, k) => frame.add(`arm${i}_${k}`, 'body', p.x, p.y, p.z));
     const len = [0];
@@ -57,14 +57,25 @@ export function makeSquid(): Kind {
     return { s, curve, bones };
   });
 
+  /** How wide a fin is, and where a point of it lies: `u` up along the hood, `v` out to the edge */
+  const FIN = 0.64;
+  const fins = [1, -1].map((s) => {
+    const at = (v: number): THREE.Vector3 => V(s * (0.186 + v * FIN), 0.99, -0.48 - v * FIN * 0.32);
+    const bones = [0.06, 0.36, 0.68].map((v, k) => { const p = at(v); return frame.add(`fin${s}_${k}`, 'body', p.x, p.y, p.z); });
+    chains.push({ name: `fin${s}`, bones, tip: at(1), root: mantle, stiff: [16, 6], swing: 0.05, carry: 0.8, heavy: 0.01, radius: [0.05, 0.02] });
+    return bones;
+  });
+
   const skin = new Pelt();
   const veil = new Pelt();
 
   // ------------------------------------------------------------------ head and the back of the mantle
   const clay = new Clay();
   clay
-    .egg(0, [0, 0.1, 0.0], [0.37, 0.3, 0.36], 0.12, { tag: HEAD })
-    .cone(crown, [0, -0.02, 0.02], [0, -0.2, 0.02], 0.345, 0.31, 0.16, { tag: HEAD })
+    .egg(0, [0, 0.13, 0.0], [0.35, 0.25, 0.34], 0.12, { tag: HEAD })
+    // A neck, and under it the crown that the arms grow from
+    .cone(crown, [0, -0.02, 0.01], [0, -0.1, 0.02], 0.25, 0.25, 0.12, { tag: HEAD })
+    .egg(crown, [0, -0.24, 0.02], [0.36, 0.13, 0.35], 0.12, { tag: HEAD })
     // The cup that the dome stands in, drawn up into a long hood behind
     .egg(mantle, [0, 0.42, -0.06], [0.49, 0.17, 0.5], 0.14, { tag: MANTLE })
     .cord(mantle, [[0, 0.5, -0.38], [0, 0.95, -0.46], [0, 1.36, -0.5], [0, 1.66, -0.62]], [0.26, 0.26, 0.16, 0.05], 0.16, { tag: MANTLE })
@@ -78,17 +89,20 @@ export function makeSquid(): Kind {
     // A heavy brow
     clay.cone(0, [s * 0.16, 0.3, 0.38], [s * 0.5, 0.29, 0.2], 0.05, 0.06, 0.08, { tag: LID });
   }
-  for (const arm of arms) clay.cone(crown, [arm.out.x * 0.16, -0.06, arm.out.z * 0.16], [arm.curve[0].x * 1.04, arm.curve[0].y, arm.curve[0].z * 1.04], 0.12, 0.118, 0.06, { tag: HEAD });
+  for (const arm of arms) clay.cone(crown, [arm.out.x * 0.14, -0.16, arm.out.z * 0.14], [arm.curve[0].x * 1.04, arm.curve[0].y, arm.curve[0].z * 1.04], 0.1, 0.118, 0.06, { tag: HEAD });
   // Flesh creeps up the dome and holds it
   const domeAt = (a: number, h: number): [number, number, number] => {
     const r = 0.5 * Math.cos((h * Math.PI) / 2) ** 0.8;
     return [Math.sin(a) * r, 0.42 + 0.86 * Math.sin((h * Math.PI) / 2), Math.cos(a) * r - 0.05 - 0.16 * h * h];
   };
-  const FINGERS = 11;
-  for (let i = 0; i < FINGERS; i++) {
-    const a = ((i + 0.5) / FINGERS) * TAU;
-    const high = 0.16 + 0.2 * noise3(i * 4.7, 2, 2) + 0.22 * (0.5 - 0.5 * Math.cos(a));
-    clay.cord(mantle, [domeAt(a, -0.06), domeAt(a + 0.05, high * 0.5), domeAt(a + 0.02, high)], [0.08, 0.052, 0.036], 0.07, { tag: MANTLE });
+  /** Flat straps of flesh: where they stand round the dome, how high they climb, and how far they wander on the way */
+  const STRAPS: Array<[number, number, number]> = [[0.35, 0.2, 0.1], [1.15, 0.46, -0.12], [1.95, 0.3, 0.14], [2.75, 0.62, 0.1], [3.55, 0.5, -0.16], [4.5, 0.36, 0.12], [5.35, 0.52, 0.14], [5.95, 0.16, -0.08]];
+  const onDome = (a: number, h: number, deep: number): [number, number, number] => {
+    const p = domeAt(a, h);
+    return [p[0] * (1 - deep), p[1], p[2] * (1 - deep)];
+  };
+  for (const [a, high, drift] of STRAPS) {
+    clay.cord(mantle, [onDome(a, -0.1, 0.04), onDome(a + drift * 0.3, high * 0.3, 0.075), onDome(a + drift * 0.8, high * 0.7, 0.062), onDome(a + drift, high, 0.045)], [0.07, 0.038, 0.025, 0.014], 0.12, { tag: MANTLE });
   }
   clay.fire(0.034);
   const open = (p: THREE.Vector3, n: THREE.Vector3): number => clay.open(p, n, 0.3);
@@ -121,7 +135,8 @@ export function makeSquid(): Kind {
       paint(l, 0x08060c, s.of(SOCKET) * 0.9);
       // Lights in rows along the ribs and under the eyes
       const a = Math.atan2(p.x, p.z + 0.35);
-      const row = s.of(MANTLE) * Math.exp(-((Math.sin(a * 4) / 0.22) ** 2)) * smoothstep(0.55, 0.85, Math.sin(p.y * 46)) * smoothstep(0.3, 0.5, p.y);
+      // Round, and only on the hood behind: on the straps they look like tape
+      const row = s.of(MANTLE) * smoothstep(0.55, 0.9, Math.exp(-((Math.sin(a * 4) / 0.3) ** 2) - ((Math.cos(p.y * 23) / 0.5) ** 2))) * smoothstep(0.3, 0.5, p.y) * smoothstep(-0.2, -0.36, p.z);
       l.glow = clamp01(row * 0.9);
       if (row > 0.05) paint(l, 0x0c3038, row);
       l.blend = 0.3 * s.of(MANTLE);
@@ -133,9 +148,9 @@ export function makeSquid(): Kind {
   // ------------------------------------------------------------------ the brain
   const mind = new Clay();
   for (const s of [1, -1]) {
-    mind.egg(brain, [s * 0.155, 0.82, 0.02], [0.185, 0.27, 0.31], 0.03).egg(brain, [s * 0.13, 1.0, 0.1], [0.13, 0.15, 0.18], 0.06).egg(brain, [s * 0.12, 0.66, -0.18], [0.13, 0.12, 0.14], 0.03);
+    mind.egg(brain, [s * 0.135, 0.8, -0.05], [0.158, 0.225, 0.262], 0.03).egg(brain, [s * 0.112, 0.94, 0.02], [0.11, 0.125, 0.15], 0.05).egg(brain, [s * 0.1, 0.66, -0.2], [0.11, 0.1, 0.12], 0.03);
   }
-  mind.cone(brain, [0, 0.66, -0.06], [0, 0.4, -0.08], 0.1, 0.13, 0.06);
+  mind.cone(brain, [0, 0.66, -0.1], [0, 0.4, -0.1], 0.08, 0.12, 0.06);
   mind.fire(0.0215);
   /** Folds like those of a walnut: the line where a slow noise changes its sign */
   const fold = (p: THREE.Vector3): number => {
@@ -158,7 +173,7 @@ export function makeSquid(): Kind {
       l.glow = (1 - f) ** 2 * 0.95 + 0.03;
       l.rough = 0.34;
       l.coat = 0.9;
-      l.phase = s.p.z * 5 + s.p.y * 4;
+      l.phase = 1.2 - (s.p.y - 0.8) * 3 + Math.abs(s.p.z + 0.05) * 2;
       l.swell = 0.008;
     },
   });
@@ -166,13 +181,26 @@ export function makeSquid(): Kind {
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * TAU + 0.3;
     const y = 0.52 + (i % 3) * 0.08;
-    const to = V(Math.sin(a) * 0.46, y - 0.06, Math.cos(a) * 0.44 - 0.02);
+    const to = V(Math.sin(a) * 0.485, 0.45, Math.cos(a) * 0.47 - 0.04);
     sweep(skin, {
-      path: [V(Math.sin(a) * 0.12, y + 0.16, Math.cos(a) * 0.16), V(Math.sin(a) * 0.3, y + 0.13 + (i % 2) * 0.05, Math.cos(a) * 0.3), to],
-      rings: 10, sides: 5, size: (t) => 0.006 + 0.012 * Math.abs(t - 0.5) ** 1.5 * 2.8, a: SKIN.smooth, tile: 3, bump: 0.3, hold: heldAlong([brain, mantle], [0, 0.5], 0.45), closeOnly: true,
-      paint: (l, t) => { paint(l, 0x6a3a58); l.glow = 0.5 * smoothstep(0.6, 1, Math.sin(t * 20)); l.rough = 0.3; l.coat = 0.8; l.phase = t * 2; },
+      path: [V(Math.sin(a) * 0.07, y + 0.18, Math.cos(a) * 0.1 - 0.06), V(Math.sin(a) * 0.3, y + 0.1 + (i % 2) * 0.05, Math.cos(a) * 0.3 - 0.03), to],
+      rings: 10, sides: 5, size: (t) => 0.006 + 0.012 * Math.abs(t - 0.5) ** 1.5 * 2.8, a: SKIN.smooth, tile: 3, bump: 0.3, hold: heldAlong([brain, mantle], [0, 0.4], 0.4), closeOnly: true,
+      paint: (l, t) => { paint(l, 0x6a3a58); l.glow = 0.5 * smoothstep(0.6, 1, Math.sin(t * 20)); l.rough = 0.3; l.coat = 0.8; l.phase = 2.2 + t; },
     });
   }
+  // Where a strap of flesh ends, it goes on over the dome as veins that fork and thin out
+  STRAPS.forEach(([a, high, drift], i) => {
+    for (let k = 0; k < 3; k++) {
+      const from = high * (k === 2 ? 0.55 : 0.92);
+      const reach = 0.16 + 0.16 * noise3(i * 3.3, k * 2.7, 5);
+      const turn = (k - 0.9) * 0.24 + (noise3(i, k, 9) - 0.5) * 0.2;
+      const at = (q: number): THREE.Vector3 => V(...onDome(a + drift * (k === 2 ? 0.6 : 0.95) + turn * q + 0.05 * Math.sin(q * 7 + i), Math.min(0.94, from + reach * q), -0.003));
+      sweep(skin, {
+        path: [0, 0.25, 0.5, 0.75, 1].map(at), rings: 16, sides: 5, size: (t) => 0.0135 * (1 - t) ** 0.8 + 0.0016, a: SKIN.smooth, tile: 4, bump: 0.4, hold: mantle, closeOnly: true,
+        paint: (l, t) => { paint(l, PLUM); paint(l, WINE, 0.6); paint(l, 0x8a6a98, t * 0.5); l.rough = 0.25; l.coat = 0.9; l.thin = 0.3; l.glow = 0.25 * smoothstep(0.5, 1, Math.sin(t * 16 + i)); l.phase = 2.4 + t; },
+      });
+    }
+  });
 
   // ------------------------------------------------------------------ the dome, clear as jelly
   {
@@ -185,13 +213,13 @@ export function makeSquid(): Kind {
       },
       paint: (l, u, v) => {
       paint(l, 0xa8c4e0);
-      paint(l, PLUM, 0.8 * (1 - smoothstep(0, 0.16, u)));
-      const rib = Math.exp(-((Math.sin(v * TAU * 5.5) / 0.12) ** 2)) * (1 - u);
-      l.thin = clamp01(0.96 - 0.5 * (1 - smoothstep(0, 0.16, u)) - rib * 0.2);
-      l.glow = 0.1 * rib + 0.05 * (1 - u);
-      l.rough = 0.12;
+      paint(l, PLUM, 0.8 * (1 - smoothstep(0, 0.1, u)));
+      const rib = Math.exp(-((Math.sin(v * TAU * 5.5) / 0.1) ** 2)) * (1 - u);
+      l.thin = clamp01(0.99 - 0.5 * (1 - smoothstep(0, 0.08, u)) - rib * 0.08);
+      l.glow = 0.08 * rib + 0.03 * (1 - u);
+      l.rough = 0.1;
       l.coat = 1;
-      l.blend = 0.55;
+      l.blend = 0.35;
       l.swell = 0.03 * Math.sin(u * Math.PI);
       l.phase = -u * 1.5;
       },
@@ -215,6 +243,7 @@ export function makeSquid(): Kind {
         const pupil = (1 - smoothstep(0.12, 0.17, Math.abs(v - mid) + 0.07 * w)) * (1 - smoothstep(0.92, 1.04, w));
         paint(l, 0x020103, pupil);
         l.glow = (1 - pupil) * 0.22 * smoothstep(0.7, 0.3, d);
+        l.phase = 3;
         l.rough = 0.06;
         l.coat = 1;
       },
@@ -239,12 +268,12 @@ export function makeSquid(): Kind {
 
   // ------------------------------------------------------------------ arms, suckers and the web between them
   arms.forEach((arm, i) => {
-    const radius = (t: number): number => mix(0.105, 0.012, Math.pow(t, 0.85));
+    const radius = (t: number): number => mix(0.105, 0.014, Math.pow(t, 0.85)) * Math.sqrt(Math.max(0.0004, 1 - clamp01((t - 0.95) / 0.05) ** 2));
     sweep(skin, {
       path: arm.curve, rings: 30, sides: 10, up: arm.out,
       size: (t) => [radius(t), radius(t) * 1.05, radius(t) * 0.7],
       shape: (t, a) => 1 + 0.05 * Math.sin(t * 95) * (a < 0.5 ? 1 : 0),
-      a: SKIN.smooth, b: SKIN.fibre, tile: 2.6, bump: 0.8, hold: heldAlong(arm.bones, arm.at, 0.07), open, thin: [3, 2],
+      a: SKIN.smooth, b: SKIN.fibre, tile: 2.6, bump: 0.8, hold: heldAlong(arm.bones, arm.at, 0.13), open, thin: [3, 2],
       paint: (l, t, a, p) => {
         const inner = smoothstep(0.35, 0.95, -Math.sin(a * TAU));
         hide(l, p, 0.9 - inner);
@@ -253,13 +282,13 @@ export function makeSquid(): Kind {
         // A string of lights down the back of each arm
         const bead = smoothstep(0.55, 0.95, Math.sin(t * 84)) * Math.exp(-(((a - 0.25) / 0.06) ** 2)) * (0.35 + 0.65 * t);
         l.glow = bead + 0.5 * smoothstep(0.9, 1, t);
-        l.phase = t * 7 + i;
+        l.phase = 4 + t * 6 + (i % 3) * 0.5;
         l.blend = 0.3;
         l.thin = 0.15 + 0.3 * t;
       },
     });
     const curve = new THREE.CatmullRomCurve3(arm.curve, false, 'centripetal');
-    const along = heldAlong(arm.bones, arm.at, 0.07);
+    const along = heldAlong(arm.bones, arm.at, 0.13);
     const inward = new THREE.Vector3();
     const tan = new THREE.Vector3();
     const across = new THREE.Vector3();
@@ -282,8 +311,8 @@ export function makeSquid(): Kind {
     // Web to the next arm: it hangs in a curve, and it is thin
     const next = arms[(i + 1) % ARMS];
     const other = new THREE.CatmullRomCurve3(next.curve, false, 'centripetal');
-    const ha = heldAlong(arm.bones, arm.at, 0.07);
-    const hb = heldAlong(next.bones, next.at, 0.07);
+    const ha = heldAlong(arm.bones, arm.at, 0.13);
+    const hb = heldAlong(next.bones, next.at, 0.13);
     const one = { i: [0, 0, 0, 0] as [number, number, number, number], w: [0, 0, 0, 0] as [number, number, number, number] };
     const two = { i: [0, 0, 0, 0] as [number, number, number, number], w: [0, 0, 0, 0] as [number, number, number, number] };
     const mid = V(arm.out.x + next.out.x, 0, arm.out.z + next.out.z).normalize();
@@ -324,8 +353,8 @@ export function makeSquid(): Kind {
     const at = [0, 1, 2, 3, 4, 5, 6].map((k) => k / 7);
     sweep(skin, {
       path: f.curve, rings: 36, sides: 8, up: V(0, 0, 1),
-      size: (t) => { const club = Math.exp(-(((t - 0.9) / 0.075) ** 2)); return [0.021 + 0.058 * club + 0.008 * (1 - t), 0.02 + 0.026 * club + 0.008 * (1 - t)]; },
-      a: SKIN.smooth, tile: 3, bump: 0.5, hold: heldAlong(f.bones, at, 0.07), thin: [3, 2],
+      size: (t) => { const club = Math.exp(-(((t - 0.9) / 0.075) ** 2)); const end = Math.sqrt(Math.max(0.0004, 1 - clamp01((t - 0.93) / 0.07) ** 2)); return [(0.021 + 0.058 * club + 0.008 * (1 - t)) * end, (0.02 + 0.026 * club + 0.008 * (1 - t)) * end]; },
+      a: SKIN.smooth, tile: 3, bump: 0.5, hold: heldAlong(f.bones, at, 0.13), thin: [3, 2],
       paint: (l, t, a) => {
         paint(l, 0xb89ab0);
         paint(l, WINE, 0.5 + 0.4 * Math.sin(t * 60));
@@ -335,26 +364,29 @@ export function makeSquid(): Kind {
         l.thin = 0.35;
         l.rough = 0.3;
         l.coat = 0.8;
-        l.phase = t * 8;
+        l.phase = 4 + t * 7;
       },
     });
   }
 
   // ------------------------------------------------------------------ fins: one long wave runs down each of them
-  for (const s of [1, -1]) {
+  for (const [k, s] of [1, -1].entries()) {
+    const across = heldAlong([mantle, ...fins[k]], [0, 0.06, 0.36, 0.68], [0.06, 0.24, 0.26]);
     sheet(skin, {
-      nu: 40, nv: 6, thick: 0.014, a: SKIN.film, b: SKIN.veins, tile: [1.2, 1.1], bump: 1,
+      nu: 40, nv: 8, thick: 0.014, a: SKIN.film, b: SKIN.veins, tile: [1.2, 1.1], bump: 1,
       at: (u, v, out) => {
-        const wide = 0.44 * Math.pow(Math.sin(Math.PI * clamp01(u * 0.94 + 0.03)), 0.7) * (1 + 0.05 * Math.sin(u * 31) * v);
+        const wide = FIN * Math.pow(Math.sin(Math.PI * clamp01(u * 0.985 + 0.005)), 0.7) * (1 + 0.05 * Math.sin(u * 31) * v);
         const y = mix(0.42, 1.56, u);
         const r = 0.24 * (1 - 0.45 * u);
         out.set(s * (r + v * wide), y + v * 0.1 * Math.sin(u * 2), -0.4 - 0.16 * u - v * wide * 0.32);
       },
-      hold: (_u, _v, out) => heldBy(mantle)(0, out, ORIGIN),
+      hold: (_u, v, out) => across(v, out, ORIGIN),
       paint: (l, u, v, p) => {
         hide(l, p, 0.6);
         paint(l, TEAL, 0.5 * v);
-        paint(l, 0xd0b8d0, 0.55 * smoothstep(0.88, 1, v));
+        // Rays of gristle run out to the edge
+        paint(l, INK, 0.6 * smoothstep(0.75, 1, Math.sin(u * 95 + v * 3)) * (1 - v * 0.6));
+        paint(l, 0x9a86ac, 0.4 * smoothstep(0.88, 1, v));
         l.thin = 0.55 * v;
         l.blend = 0.3;
         l.glow = 0.55 * smoothstep(0.9, 1, v) * smoothstep(0.2, 0.9, Math.sin(u * 70));
@@ -370,7 +402,7 @@ export function makeSquid(): Kind {
     frame,
     skin: skin.bake(),
     veil: veil.bake(),
-    complexion: { fuzz: 0x6a5aa0, fuzziness: 0.5, thin: 0x8a3a78, inside: [SKIN.veins, 1, 0.04] },
+    complexion: { fuzz: 0x4a5aa0, fuzziness: 0.5, thin: 0x34348a, inside: [SKIN.veins, 1, 0.04], deep: [0.33, 0.45, 0.68] },
     glow: 0x38d8ff,
     shine: 1.1,
     coatRough: 0.14,
@@ -381,6 +413,8 @@ export function makeSquid(): Kind {
     pivot: V(0, 0.25, 0),
     crouch: 0.35,
     answer: [1.5, 0.62],
+    muzzle: [crown, V(0, -0.5, 0.45)],
+    blow: { draw: 0.6, hit: 0.13, hold: 0.1, back: 1, deep: 0.5, every: [1.1, 1.9] },
     breath: 32,
     farFrom: 22,
     spheres: [
@@ -390,7 +424,7 @@ export function makeSquid(): Kind {
     ],
     support: supportPoints(skin, (b) => !loose.has(b)),
     move: (b, dt) => {
-      const { walk, strike, feel, ask } = b;
+      const { walk, blow, drawn, charge, feel, ask } = b;
       // One stroke: it fills slowly, closes fast, and glides. The body rises on the push.
       const u = (b.breathT / TAU) % 1;
       const fill = u < 0.58 ? smoothstep(0, 0.58, u) : 1 - smoothstep(0.58, 0.8, u);
@@ -398,17 +432,17 @@ export function makeSquid(): Kind {
       const go = clamp01(b.vel.z / 3.8);
       ask.y = -0.15 + 0.3 * thrust - 0.08 * fill + b.wander(1, 0.3) * 0.1;
       ask.x = b.wander(2, 0.25) * 0.16;
-      ask.z = b.wander(3, 0.3) * 0.08 + 0.1 * thrust * go - 0.3 * Math.min(0, strike) * -1 + 0.16 * Math.max(0, strike);
-      ask.rx = 0.16 * go + 0.1 * thrust * go - 0.32 * strike + b.wander(4, 0.3) * 0.05;
+      ask.z = b.wander(3, 0.3) * 0.08 + 0.1 * thrust * go - 0.22 * drawn + 0.24 * blow;
+      ask.rx = 0.16 * go + 0.1 * thrust * go + 0.16 * drawn - 0.34 * blow + b.wander(4, 0.3) * 0.05;
       ask.ry = b.wander(5, 0.22) * 0.18 * (1 - walk * 0.6);
       ask.rz = b.wander(6, 0.3) * 0.08 - b.spin * 0.05 - b.vel.x * 0.05;
       b.turn(mantle, -0.07 * thrust + 0.1 * fill * 0.5 + b.push.z * 0.008 - feel.hitPitch * 0.5, -b.spin * 0.05, b.push.x * -0.012 - feel.hitRoll * 0.5 + b.wander(7, 0.4) * 0.05, 1.5, 0.35, dt);
       // The brain floats: it is always late
-      b.turn(brain, b.push.z * 0.02 + 0.12 * thrust + b.wander(8, 0.5) * 0.08, b.spin * -0.12 + b.wander(9, 0.5) * 0.12, b.push.x * -0.02 + b.wander(10, 0.4) * 0.07, 1.3, 0.22, dt);
-      const size = 1 - 0.045 * fill + 0.05 * thrust + 0.08 * Math.max(0, strike);
+      b.turn(brain, soft(b.push.z * 0.014 + 0.08 * thrust + b.wander(8, 0.5) * 0.05, 0.13), soft(b.spin * -0.1 + b.wander(9, 0.5) * 0.1, 0.3), soft(b.push.x * -0.014 + b.wander(10, 0.4) * 0.05, 0.11), 1.3, 0.34, dt);
+      const size = 1 - 0.045 * fill + 0.05 * thrust + 0.05 * drawn;
       b.bones[brain].scale.set(1 / Math.sqrt(size), size, 1 / Math.sqrt(size));
-      b.turn(crown, -0.16 * strike + 0.1 * go, 0, 0, 2, 0.5, dt);
-      const bite = Math.max(0, b.wander(11, 1.6)) * 0.3 + Math.max(0, -strike) * 1.4;
+      b.turn(crown, 0.1 * drawn - 0.2 * blow + 0.1 * go, 0, 0, 2, 0.5, dt);
+      const bite = Math.max(0, b.wander(11, 1.6)) * 0.3 + drawn * 0.9 + blow * 0.5;
       b.turn(beak, bite * 0.3, 0, 0, 5, 0.6, dt);
       const look = [b.wander(12, 0.8) * 0.16, b.wander(13, 0.7) * 0.22];
       for (const e of eyes) b.turn(e, look[0], look[1], 0, 6, 0.9, dt);
@@ -419,6 +453,7 @@ export function makeSquid(): Kind {
         const cz = Math.cos(a);
         const { bend } = b.chain(`arm${i}`);
         const own = i * 1.9;
+        let carry = 0;
         for (let k = 0; k < bend.length; k++) {
           const t = k / (bend.length - 1);
           // Opens from the root outwards, and the ends are late
@@ -426,22 +461,46 @@ export function makeSquid(): Kind {
           const wide = late < 0.58 ? smoothstep(0, 0.58, late) : 1 - smoothstep(0.58, 0.82, late);
           const wave = Math.sin(b.time * 2.1 - t * 4.2 + own) * (0.06 + 0.2 * t) + Math.sin(b.time * 1.27 - t * 3 + own * 1.7) * 0.08 * t;
           const wind = Math.cos(b.time * 1.7 - t * 3.6 + own * 2.3) * (0.05 + 0.2 * t);
-          const grasp = Math.max(0, -strike) * 1.9 * (t < 0.4 ? 1 : -0.4) + Math.max(0, strike) * (cz > 0 ? 0.55 : -0.2) * (1 - t * 0.4);
+          // Spread before the blow, with the ends curled back, and then thrown forward
+          const grasp = drawn * (t < 0.4 ? 0.9 : -0.55) + blow * (cz > 0 ? 0.55 : -0.25) * (1 - t * 0.4);
           const out = (k === 0 ? -0.1 : 0) + (wide - 0.45) * mix(0.42, -0.14, t) + wave + grasp * 0.5 - go * 0.08 * cz + feel.shock * (0.25 - t * 0.5) - feel.burn * 0.3 * t;
-          bend[k].set(-cz * out + sx * wind, 0.05 * wind, sx * out + cz * wind);
+          // No joint takes more than it can without a kink: what is left over goes on to the next
+          carry += out;
+          const own2 = soft(carry, 0.42);
+          carry = (carry - own2) * 0.7;
+          bend[k].set(-cz * own2 + sx * wind, 0.05 * wind, sx * own2 + cz * wind);
         }
       }
       for (const [k, s] of [1, -1].entries()) {
-        const { bend } = b.chain(`feeler${s}`);
+        const feeler = b.chain(`feeler${s}`);
+        const { bend } = feeler;
+        // One of them leads
+        const lead = s === b.strikeSide ? 1 : 0.8;
+        feeler.haste = 1 + 7 * blow + 1.5 * drawn;
         for (let i = 0; i < bend.length; i++) {
           const t = i / (bend.length - 1);
-          const wave = Math.sin(b.time * 1.6 - t * 3.4 + k * 2);
-          // They shoot out straight ahead when it strikes
-          bend[i].set(-0.62 * Math.max(0, strike) * (1 - t) + 0.3 * Math.min(0, strike) * (i === 1 ? -3 : 0) + 0.14 * wave * (0.3 + t) - 0.05 * b.wander(14 + k, 0.5), 0, s * 0.05 + 0.12 * Math.cos(b.time * 1.1 - t * 2.6 + k * 3) * (0.2 + t));
+          const wave = Math.sin(b.time * 1.6 - t * 3.4 + k * 2) * (1 - 0.8 * Math.max(drawn, blow));
+          // Coiled back under the head, then shot out straight at whoever stands there
+          const coil = drawn * (i < 2 ? 0.5 : -0.62) * lead;
+          const shot = blow * (i === 0 ? -0.72 : i < 3 ? -0.34 : 0.1) * lead;
+          bend[i].set(coil + shot + 0.14 * wave * (0.3 + t) - 0.05 * b.wander(14 + k, 0.5), 0, s * 0.05 * (1 - blow) + 0.12 * Math.cos(b.time * 1.1 - t * 2.6 + k * 3) * (0.2 + t) * (1 - blow));
+        }
+        // The fins row: back with the push, and forward again with the edge behind
+        const fin = b.chain(`fin${s}`).bend;
+        for (let i = 0; i < fin.length; i++) {
+          const late = ((b.breathT / TAU - i * 0.07) % 1 + 1) % 1;
+          const row = late < 0.58 ? smoothstep(0, 0.58, late) : 1 - smoothstep(0.58, 0.84, late);
+          fin[i].set(0, s * (0.3 - 0.42 * row - 0.16 * go) * (0.5 + 0.3 * i), s * (0.34 * (row - 0.5) + 0.1 * Math.sin(b.time * 1.9 - i * 0.9 + k) + b.spin * s * 0.1) * (0.6 + 0.3 * i));
         }
       }
+      // Before the blow a light runs from the folds of the brain to the eyes and on down the arms
+      b.flesh.uRun.value.set(mix(-1, 11, charge ** 1.4), 1.3, charge > 0.02 ? 3.2 * Math.min(1, charge * 6) : 0);
+      if (b.struck) b.jolt(0, 0.15, 0.5);
       b.waveRate = 5 + 4 * walk + 5 * b.rage;
       b.waveDepth = 1 - 0.5 * feel.shock;
     },
   };
 }
+
+/** As much as is asked for, but never more than `most` */
+const soft = (x: number, most: number): number => most * Math.tanh(x / most);
