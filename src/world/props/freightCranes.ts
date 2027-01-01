@@ -173,7 +173,7 @@ export const gantryBridge = prop((m, span: number, over: number = 1.6, name: str
   const lamps = Math.max(2, Math.round(span / 6));
   for (let i = 0; i < lamps; i++) {
     const x = ((i + 0.5) / lamps - 0.5) * span;
-    m.lathe([[0.26, -0.3], [0.24, -0.2], [0.12, -0.06], [0.09, 0]], M.paint(0x25292c, { wear: 0.5 }), { at: [x, 0, z0], sides: 20, crease: 50 });
+    m.lathe([[0.08, -0.02], [0.11, -0.07], [0.225, -0.2], [0.245, -0.3], [0.26, -0.3], [0.24, -0.2], [0.12, -0.06], [0.09, 0]], M.paint(0x25292c, { wear: 0.5 }), { at: [x, 0, z0], sides: 20, crease: 50 });
     m.cyl(0.22, 0.02, lit ? M.glow(0xffb45c, 3) : M.glass(0x7d7a6c, 0.9), { at: [x, -0.285, z0], sides: 20 });
     if (lit) m.light([x, -0.6, z0], 0xffb45c, 1.3, 17, [0, -1, 0]);
   }

@@ -222,7 +222,7 @@ export const tongsRack = prop((m, seed: number = 1) => {
     const x = -0.72 + i * 0.24;
     const lean = (rnd() - 0.5) * 0.05;
     m.tube([[x, 0.1, 0.22], [x + lean, 1.78, 0.14]], 0.016, STEEL, { sides: 6 });
-    if (i % 3 === 0) m.lathe([[0.1, 0.1], [0.085, 0], [0, -0.03]].reverse() as [number, number][], IRON, { at: [x, 0.16, 0.24], rot: [30, 0, 0], sides: 16 });
+    if (i % 3 === 0) m.lathe([[0, -0.03], [0.085, 0], [0.1, 0.1], [0.092, 0.1], [0.077, 0.008], [0, -0.02]], IRON, { at: [x, 0.16, 0.24], rot: [30, 0, 0], sides: 16 });
     else if (i % 3 === 1) for (const s of [-1, 1]) m.tube([[x, 0.42, 0.21], [x + s * 0.07, 0.24, 0.22], [x + s * 0.012, 0.12, 0.22]], 0.013, STEEL, { sides: 5 });
     else m.box(0.16, 0.12, 0.02, IRON, { at: [x, 0.12, 0.23], bevel: 0.006 });
   }
@@ -419,7 +419,7 @@ export const lavaCanteen = prop((m, up: number = 9) => {
   for (let i = 0; i < 6; i++) m.lathe([[0, 0.01], [0.09, 0.01], [0.13, 0.035], [0.135, 0.03], [0.09, 0]], M.ceramic(0xc8c0a8), { at: [-1.4 + (i % 3) * 1.1, 0.8, i < 3 ? -0.3 : 0.3], sides: 18 }).cyl(0.04, 0.09, M.paint([0x3a5a6a, 0x8a3a30, 0x8a7030][i % 3]), { at: [-1.16 + (i % 3) * 1.1, 0.8, i < 3 ? -0.22 : 0.22], sides: 12 });
   // Toasting forks, 3 m, over the rail
   for (const x of [1.9, 2.3]) m.tube([[x, 0.9, 1.2], [x + 0.1, 1.2, 1.95], [x + 0.2, 0.6, 3.8]], 0.012, STEEL, { sides: 5 }).box(0.12, 0.1, 0.04, M.leather(0x6a4420), { at: [x + 0.2, 0.52, 3.86], bevel: 0.015 });
-  m.ball(0.06, M.glow(0xffcf90, 2.6), { at: [0, 2.6, 0], sides: 8 }).tube([[0, 2.64, 0], [0, 4, 0]], 0.008, BLACK).lathe([[0.03, 0.14], [0.2, 0], [0.19, 0], [0.02, 0.12]], M.paint(0x2c4a44), { at: [0, 2.6, 0], sides: 20 });
+  m.ball(0.06, M.glow(0xffcf90, 2.6), { at: [0, 2.6, 0], sides: 8 }).tube([[0, 2.64, 0], [0, 4, 0]], 0.008, BLACK).lathe([[0.02, 0.12], [0.19, 0], [0.2, 0], [0.03, 0.14]], M.paint(0x2c4a44), { at: [0, 2.6, 0], sides: 20 });
   m.light([0, 2.3, 0], 0xffc888, 2.4, 6.5);
 });
 

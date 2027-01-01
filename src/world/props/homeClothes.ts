@@ -516,7 +516,7 @@ export const laundryBasket = craft((m, basket: number, cloth: number, wicker: bo
     const [a1, b1] = ring(1);
     m.tube([[Math.sin(a) * a0, 0.01, Math.cos(a) * b0], [Math.sin(a) * a1, 0.285, Math.cos(a) * b1]], wicker ? 0.009 : 0.013, c, { sides: 4 });
   }
-  m.surface(20, 1, (u, v) => { const [a, b] = ring(0.02); return [Math.sin(u * 6.283) * a * (1 - v * 0.98), 0.012, Math.cos(u * 6.283) * b * (1 - v * 0.98)]; }, c, { closeU: true });
+  m.cyl(0.24, 0.012, c, { at: [0, 0.006, 0], scale: [1, 1, 0.15 / 0.24], sides: 20, bevel: 0.002 });
   for (const s of [-1, 1]) m.tube([[s * 0.3, 0.27, -0.07], [s * 0.345, 0.33, -0.04], [s * 0.345, 0.33, 0.04], [s * 0.3, 0.27, 0.07]], 0.011, c);
   // Heap: three cloths pushed into each other
   const r = dice(seed);

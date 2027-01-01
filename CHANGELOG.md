@@ -24,3 +24,4 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 ### Fixed
 - Long dock's gantry crane legs and foot beams (along with pallet jacks, hand trucks, work lamps, gangways and decon showers) are now solid to bodies, traps, shots and the camera
 - Pim's drawings and notes in The coil now sit on a standing wooden pinboard, peg string and easel instead of floating in air, and stray wall notes and labels in Cryo Med-Bay, Three domes and Window well are fastened flush to their surfaces
+- Hard hats now have a solid shell, rim and inner webbing cradle when lying upside down, and other hollow props (lampshades, bells, glasses, baskets, ladles and wheels) have proper inner surfaces
