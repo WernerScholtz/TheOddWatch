@@ -550,7 +550,7 @@ export function makeJuggernaut(): Kind {
       // All that weight gives way: the hindquarters sink on their own, and the plates lose their hold
       // On its belly only a little: bent further, its back would open the shell
       const { x, z } = b.rig.body.rotation;
-      b.slump([hips], [], 0.4, dt * (1 - left), RUMP, Math.cos(x) * Math.cos(z) > 0.3 ? 0.14 : 0.42);
+      b.slump([hips], [], 0.4, dt * (1 - left), RUMP, mix(0.42, 0.14, smoothstep(-0.3, 0.6, Math.cos(x) * Math.cos(z))));
       shoulders.forEach((p, k) => b.droop([p], V(SIDES[k] * 0.6, -0.3, 0.1), 0.3, dt * (1 - left), 0.5));
       plates.forEach((p, i) => {
         const own = (n: number): number => noise3(b.seed * 0.37 + i * 2.3, n * 5.1, 1) - 0.5;

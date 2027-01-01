@@ -1413,6 +1413,8 @@ export function stepSlungAlien(
   if (dt <= 0) return;
   const steps = Math.max(2, Math.ceil(dt / 0.006));
   const h = dt / steps;
+  // What weighs tonnes turns over slowly
+  const whirl = THREE.MathUtils.clamp(3 + 1.6 * Math.sqrt(b.invInertia), 4, 9);
   slungVel0.copy(b.vel);
   b.bump = 0;
   b.touching = false;
@@ -1465,7 +1467,7 @@ export function stepSlungAlien(
     const w = slungDq.w < 0 ? -1 : 1;
     b.spin.set(slungDq.x, slungDq.y, slungDq.z).multiplyScalar((2 * w) / h);
     const turn = b.spin.length();
-    if (turn > 9) b.spin.multiplyScalar(9 / turn);
+    if (turn > whirl) b.spin.multiplyScalar(whirl / turn);
     b.quat.normalize();
   }
 
@@ -1499,7 +1501,7 @@ export function stepSlungAlien(
   const ground = rig.deathGroundY;
   rig.deathGroundY = -1e4;
   // A heavy paw swings, and does not flutter
-  const loose = rig.species === 'juggernaut' || rig.species === 'matriarch' ? 6 : 10;
+  const loose = rig.species === 'juggernaut' || rig.species === 'matriarch' ? 4.5 : 10;
   if (rd.head) stepHeadRagdoll(rig, rd.head, dt, loose);
   stepLimbRagdolls(rig, rig.legs, rd.legs, dt, loose);
   stepLimbRagdolls(rig, rig.arms, rd.arms, dt, loose);
