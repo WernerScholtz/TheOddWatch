@@ -1644,8 +1644,9 @@ export function createPlayerRig(ground: () => PatchGround | null = () => null): 
     // Spring-damper bouncy radio antenna physics (reacts to vertical jump velocity too!)
     const airAntPitch = !grounded ? THREE.MathUtils.clamp(-velY * 0.035, -0.35, 0.45) : 0;
     const targetAntPitch =
-      (dashing ? -0.58 : -moveClamped * 0.28) + airAntPitch + landEnv * 0.28 + Math.sin(t * 2.5) * 0.04;
-    const targetAntRoll = (targetRoll + walk.roll) * 1.6 + Math.cos(t * 1.9) * 0.04;
+      (dashing ? -0.58 : -moveClamped * 0.28) * walk.dirZ + airAntPitch + landEnv * 0.28 + Math.sin(t * 2.5) * 0.04;
+    const targetAntRoll =
+      (dashing ? 0.45 : moveClamped * 0.24) * walk.dirX - (targetRoll + walk.roll) * 1.6 + Math.cos(t * 1.9) * 0.04;
     antPitchVel += ((targetAntPitch - antPitch) * 62 - antPitchVel * 7.2) * safeDt;
     antRollVel += ((targetAntRoll - antRoll) * 58 - antRollVel * 6.8) * safeDt;
     antPitch = THREE.MathUtils.clamp(antPitch + antPitchVel * safeDt, -0.85, 0.75);

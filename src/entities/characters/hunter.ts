@@ -391,8 +391,12 @@ export function createHunter(ground: () => PatchGround | null): PlayerVisualRig 
     const { dt, pose, t: now } = f;
     const n = Math.min(4, Math.ceil(dt / 0.012));
     const h = dt / n;
-    const ahead = pose.speed * pose.dirZ;
-    const aside = pose.speed * pose.dirX;
+    // Project ground travel into the twisted chest frame so the cloak trails opposite the real move
+    const twist = spine.rotation.y + chest.rotation.y;
+    const c = Math.cos(twist);
+    const sn = Math.sin(twist);
+    const ahead = pose.speed * (pose.dirX * sn + pose.dirZ * c);
+    const aside = pose.speed * (pose.dirX * c - pose.dirZ * sn);
     const lift = THREE.MathUtils.clamp(-f.velY * 0.045, -0.25, 0.75);
     for (const s of strips) {
       for (let k = 0; k < n; k++) {
@@ -403,7 +407,8 @@ export function createHunter(ground: () => PatchGround | null): PlayerVisualRig 
           const goal = (i === 0 ? s.rest + Math.max(0, pose.pitch) : 0) + wind + wave;
           s.speed[i] += ((goal - s.swing[i]) * (70 - i * 7) - s.speed[i] * (9 - i * 0.6)) * h;
           s.swing[i] += s.speed[i] * h;
-          const lean = (i === 0 ? s.fan : s.fan * 0.4) + THREE.MathUtils.clamp(aside * 0.014, -0.3, 0.3);
+          // Hanging strips swing to +X under positive Z rotation, so trail opposite to aside
+          const lean = (i === 0 ? s.fan : s.fan * 0.4) + THREE.MathUtils.clamp(-aside * 0.014, -0.3, 0.3);
           s.sideSpeed[i] += ((lean - s.side[i]) * (60 - i * 6) - s.sideSpeed[i] * 8) * h;
           s.side[i] += s.sideSpeed[i] * h;
         });

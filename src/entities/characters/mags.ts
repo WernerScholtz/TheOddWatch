@@ -530,7 +530,7 @@ export function createMags(ground: () => PatchGround | null): PlayerVisualRig {
     });
     beacon.rotation.y = now * 6.5;
     // The rocket hangs on its string
-    swingV += ((-pose.pitch * 1.6 + pose.land * 0.6 - swingX) * 46 - swingV * 2.4) * dt;
+    swingV += ((pose.pitch * 1.6 + pose.land * 0.6 - swingX) * 46 - swingV * 2.4) * dt;
     swingX += swingV * dt;
     rocket.rotation.set(THREE.MathUtils.clamp(swingX, -0.9, 0.9), 0, pose.roll * 2 + Math.sin(now * 1.9) * 0.06);
     // An engine that has not been new for a while
