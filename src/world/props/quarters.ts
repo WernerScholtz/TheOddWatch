@@ -68,8 +68,9 @@ export const playRocket = prop((m) => {
     }
   }
   for (const [y, r] of levels) m.tube([...ring(y, r + 0.012), ring(y, r + 0.012)[0]], 0.024, iron, { corner: 0.02, sides: 7 });
-  // Nose: a lampshade, painted
+  // Nose: a lampshade, painted, with an inside ceiling disc
   m.lathe([[0.47, 0], [0.36, 0.34], [0.2, 0.66], [0.05, 0.9], [0, 0.93]], red, { at: [0, 3.71, 0], sides: 18 });
+  m.cyl(0.46, 0.03, ply, { at: [0, 3.69, 0], sides: 18 });
   m.ball(0.075, M.polished(TINT.brass), { at: [0, 4.67, 0], sides: 12 });
   // Portholes made of pan rims
   for (const [a, y, r] of [[90, 2.62, 0.9], [200, 1.72, 1], [340, 2.62, 0.9]] as V3[]) {

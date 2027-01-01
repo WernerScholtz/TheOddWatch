@@ -490,7 +490,7 @@ export const foremanBooth = prop((m, raise: number = 0, lit: boolean = true) => 
   b.box(1.7, 0.3, 0.05, M.paint(0x23303a, { wear: 0.4 }), { at: [-0.35, h + 0.1, d / 2 + 0.13] });
   b.print(stencil([['Dock office', 70]], 440, 84, '#d8cfae', { align: 'center', worn: 0.2 }), 1.5, 0.286, { at: [-0.35, h + 0.25, d / 2 + 0.157] });
   for (const x of [-1, 0.3]) b.box(0.03, 0.12, 0.03, frame, { at: [x, h + 0.06, d / 2 + 0.1] });
-  b.lathe([[0.02, 0], [0.03, 0.08], [0.06, 0.16], [0.12, 0.22], [0.115, 0.22]], M.paint(TINT.panel, { wear: 0.6 }), { at: [w / 2 - 0.3, h + 0.24, d / 2 - 0.15], rot: [84, 20, 0], sides: 16, crease: 50 });
+  b.lathe([[0.02, 0], [0.03, 0.08], [0.06, 0.16], [0.12, 0.22], [0.112, 0.22], [0.055, 0.155], [0.024, 0.075], [0, 0.06]], M.paint(TINT.panel, { wear: 0.6 }), { at: [w / 2 - 0.3, h + 0.24, d / 2 - 0.15], rot: [84, 20, 0], sides: 16, crease: 50 });
 
   // The desk under the window and what is on it
   const top = 0.86;

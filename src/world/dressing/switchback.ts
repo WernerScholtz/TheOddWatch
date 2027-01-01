@@ -1,6 +1,6 @@
 import { curve } from '../terrainShapes';
 import { observationBench, plaque } from '../props/commandFittings';
-import { CASTINGS, castLetter, castingOnLine, coolingRail, flueVent, letterInSand } from '../props/castings';
+import { CAST_BELL, CASTINGS, castBell, castClapper, castLetter, castingOnLine, coolingRail, flueVent, letterInSand } from '../props/castings';
 import { brokenFurniture, burstPipe, fallenGirder, rubbleHeap, scorchMark, shellCasings, sparkingCables, tornHull } from '../props/damage';
 import { arrivalBell, arrivalClapper } from '../props/mending';
 import { anvil, foundrySign, furnace, ingots, ladle, ladleYoke, lavaCanteen, mouldCar, mouldTrack, perfectWeld, pigBed, runner, shiftBoard, tongsRack, weldScreen, workBench } from '../props/foundry';
@@ -173,7 +173,9 @@ function coolingLine(stage: Stage): void {
       // Nobody has filled up the gaps since
       if (i % 2 || i % 11 === 6) return;
       const k = (i >> 1) + seed;
-      s.put(castingOnLine(CASTINGS[(k * 3) % CASTINGS.length], k % 5 === 2, 1.1 + (k % 3) * 0.25), 0, 0, 180 + ((k * 23) % 40) - 20, { abs: deck + up, solid: false, over: true });
+      const [what, hot, drop, yaw] = [CASTINGS[(k * 3) % CASTINGS.length], k % 5 === 2, 1.1 + (k % 3) * 0.25, 180 + ((k * 23) % 40) - 20];
+      s.put(castingOnLine(what, hot, drop), 0, 0, yaw, { abs: deck + up, solid: false, over: true });
+      if (what === 'bell') s.bell(castBell(hot), castClapper(), 0, 0, yaw, CAST_BELL, { abs: deck + up - drop - 0.1, over: true });
     });
   }
   beside(stage, BOTTOM, -0.9, 0.82, 0.34, 23, (s, i) => {

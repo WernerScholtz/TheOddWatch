@@ -51,12 +51,15 @@ export const flapBoard = prop((m, up: number = 12) => {
     // Little lamps along the top that light the board
     for (const x of [-4.6, 0, 4.6]) {
       m.tube([at(x, H + 0.1, half), at(x, H + 0.42, half + 0.4), at(x, H + 0.3, half + 0.85)], 0.03, BRASS, { corner: 0.2 });
-      m.lathe([[0.05, 0.12], [0.2, 0], [0.18, 0], [0.04, 0.09]], BRASS, { at: at(x, H + 0.12, half + 0.86), sides: 14 });
+      m.lathe([[0, 0.09], [0.04, 0.09], [0.18, 0], [0.2, 0], [0.05, 0.12], [0, 0.12]], BRASS, { at: at(x, H + 0.12, half + 0.86), sides: 14 });
       m.ball(0.07, M.glow(0xffd9a0, 2.4), { at: at(x, H + 0.13, half + 0.86), sides: 8 });
     }
     m.light(at(0, H / 2, half + 2.4), 0xffd9a0, 2.2, 11);
     m.tube([at(half - 0.6, H, half - 0.6), at(half * 0.4, up, half * 0.4)], 0.045, M.steel(0x4a4e50), { sides: 6 });
   }
+  // Underside and roof caps so looking up from underneath the hanging board is solid
+  m.box(W - 0.4, 0.16, W - 0.4, IRON, { at: [0, 0, 0] });
+  m.box(W - 0.4, 0.16, W - 0.4, IRON, { at: [0, H - 0.16, 0] });
   // One clock below it all, for two sides
   m.cyl(0.05, 1.1, BRASS, { at: [0, -1.1, 0] });
 });

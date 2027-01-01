@@ -98,9 +98,20 @@ export const flueVent = prop((m, w: number = 2.4, h: number = 1.5) => {
 export const CASTINGS = ['gear', 'wheel', 'bell', 'anchor', 'porthole', 'pan', 'hook', 'duck'] as const;
 export type Casting = (typeof CASTINGS)[number];
 
+/** The bell among them, 1.44 m at the mouth, hanging from y = 0, which is 0.1 m under what carries it */
+export const castBell = prop((m, hot: boolean = false) => {
+  m.lathe([[0, 0], [0.2, -0.02], [0.32, -0.14], [0.4, -0.6], [0.52, -0.94], [0.72, -1.1], [0.66, -1.12], [0.44, -0.94], [0.34, -0.6], [0, -0.14]].reverse() as V2[], hot ? CHERRY : BRASS, { sides: 36 });
+  if (hot) for (const s of [-1, 1]) m.light([0, -0.9, s * 1.3], 0xff6a28, 5, 5);
+});
+export const castClapper = prop((m) => {
+  m.cyl(0.022, 0.92, IRON, { at: [0, -1.04, 0], sides: 8 }).ball(0.12, IRON, { at: [0, -1.08, 0], sides: 14 });
+});
+/** How it hangs and swings */
+export const CAST_BELL = { drop: 1.12, mouth: 0.72, play: 0.3 };
+
 /** Something cast here, on its way round to cool, hanging `drop` metres under the rail. `hot`: it has not got far yet. */
 export const castingOnLine = prop((m, what: Casting = 'gear', hot: boolean = false, drop: number = 1.3) => {
-  const mat = hot ? CHERRY : what === 'bell' || what === 'porthole' ? BRASS : IRON;
+  const mat = hot ? CHERRY : what === 'porthole' ? BRASS : IRON;
   trolley(m, drop, 0.2);
   const y = -drop;
   switch (what) {
@@ -112,9 +123,8 @@ export const castingOnLine = prop((m, what: Casting = 'gear', hot: boolean = fal
       m.lathe([[0.12, 0], [0.26, 0], [0.26, 0.1], [0.34, 0.06], [0.7, 0.05], [0.74, 0], [0.92, 0], [0.86, 0.2], [0.7, 0.2], [0.66, 0.1], [0.34, 0.1], [0.26, 0.26], [0.12, 0.26]], mat, { at: [0, y - 0.84, -0.13], rot: [90, 0, 0], sides: 40 });
       break;
     case 'bell':
-      m.lathe([[0, 0], [0.2, -0.02], [0.32, -0.14], [0.4, -0.6], [0.52, -0.94], [0.72, -1.1], [0.66, -1.12], [0.44, -0.94], [0.34, -0.6], [0, -0.14]].reverse() as V2[], mat, { at: [0, y - 0.1, 0], sides: 36 });
-      m.ball(0.12, IRON, { at: [0, y - 1.18, 0], sides: 14 });
-      break;
+      // `castBell`, so that it can swing
+      return;
     case 'anchor':
       strut(m, [0, y - 0.05, 0], [0, y - 1.75, 0], 0.2, mat, 0.16);
       m.box(1.1, 0.14, 0.14, mat, { at: [0, y - 0.5, 0], bevel: 0.04 });
@@ -145,7 +155,10 @@ export const samples = (): Samples => ({
   'letters W E L': { width: 9, build: (s) => void s.put(castLetter('W'), -3, 0, 0, { y: 4.4 }).put(castLetter('E'), 0, 0, 0, { y: 4.4 }).put(castLetter('L'), 2.6, 0, 0, { y: 4.4 }) },
   'letters C O M H': { width: 12, build: (s) => void s.put(castLetter('C'), -4.5, 0, 0, { y: 4.4 }).put(castLetter('O'), -1.6, 0, 0, { y: 4.4 }).put(castLetter('M'), 1.6, 0, 0, { y: 4.4 }).put(castLetter('H'), 4.6, 0, 0, { y: 4.4 }) },
   'letter in sand': letterInSand(),
-  'castings one': { width: 11, build: (s) => void CASTINGS.slice(0, 4).forEach((c, i) => s.put(castingOnLine(c, i === 1), (i - 1.5) * 2.6, 0, 0, { y: 3.6 })) },
+  'castings one': { width: 11, build: (s) => void CASTINGS.slice(0, 4).forEach((c, i) => {
+    s.put(castingOnLine(c, i === 1), (i - 1.5) * 2.6, 0, 0, { y: 3.6 });
+    if (c === 'bell') s.put(castBell(), (i - 1.5) * 2.6, 0, 0, { y: 2.2 }).put(castClapper(), (i - 1.5) * 2.6, 0, 0, { y: 2.2 });
+  }) },
   'castings two': { width: 11, build: (s) => void CASTINGS.slice(4).forEach((c, i) => s.put(castingOnLine(c, i === 2), (i - 1.5) * 2.6, 0, 0, { y: 3.6 })) },
   'flue vent': { width: 5, build: (s) => void s.put(flueVent(), 0, 0, 0, { y: 1 }) },
   rail: { width: 5, build: (s) => void s.put(coolingRail(4), 0, 0, 0, { y: 2 }) },
