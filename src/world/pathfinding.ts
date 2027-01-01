@@ -614,11 +614,20 @@ const LANE_EDGE = 0.8;
 /** An alien gets through a neck that is this much tighter than the clearance it asks for */
 const NECK_SLACK = 0.06;
 /** Metres a way may be longer than the shortest one before flow starts to avoid it */
-const FAIR_DETOUR = 40;
+const FAIR_DETOUR = 25;
 /** Further metres after which half as much flows that way */
-const DETOUR_FADE = 12;
+const DETOUR_FADE = 8;
+/** Of a way that is much too long, this little of the flow is left: enough to lead somebody out who ended up there */
+const LONG_WAY_EASE = 0.0005;
 /** Tiles of a lane that must still lie ahead for it to count as a choice */
 const LANE_AHEAD = 4;
+/** A lane may be this many times as long as the shortest way, and this many metres on top. An open short cut is taken. */
+const LANE_STRETCH = 1.12;
+const LANE_SPARE = 20;
+/** Metres ahead that tell where a way leads, for whoever thinks of changing over to it */
+const LOOK_AHEAD = 7;
+/** Metres ahead that have to be free for an alien to go on by a chart that is being drawn anew */
+const OLD_CHART_AHEAD = 10;
 /** Stretch of road the player usually defends: threat is averaged over this many metres */
 const CONTESTED_METRES = 60;
 /** Metres of walk a leap may save beyond its own length */
@@ -1596,7 +1605,7 @@ export class DungeonPathfinder {
       ease: (idx) => {
         // A way that is much longer than it needs to be is only for those who prefer it
         const extra = Math.max(0, detour[idx] * this.navCell - FAIR_DETOUR) / DETOUR_FADE;
-        const plain = Math.max(0.02, 1 / (1 + extra * extra));
+        const plain = Math.max(LONG_WAY_EASE, 1 / (1 + extra * extra));
         return lane ? lane[idx] + (1 - lane[idx]) * plain * OFF_LANE_EASE : plain;
       },
       sinks: this.coreList.flatMap(([c, r]) => this.cellsAround(c, r, 4.2)),
@@ -1713,19 +1722,38 @@ export class DungeonPathfinder {
   }
 
   /**
-   * The flow an alien follows right now. While its own is still being solved (or out of date) it borrows the
-   * one of the shortest route; null when that is no use either.
+   * The flow an alien at a cell follows right now. While its own is being solved again (somebody built something)
+   * it goes on by the old one for as long as the way ahead is free: on the shortest way instead, half a lane would
+   * turn round and come back a second later. Otherwise it borrows the one of the shortest route; null when that is
+   * no use either.
    */
-  private currentFlow(walker: Walker, route: RoutePreference): RouteFlow | null {
+  private currentFlow(walker: Walker, route: RoutePreference, cell: number): RouteFlow | null {
     const own = this.flowFor(walker, route);
     own.usedAt = this.pumps;
     if (own.field.ready && !own.field.dirty) return own;
     if (route !== SHORTEST) {
+      if (own.field.ready && this.freeAhead(own, cell)) return own;
       const shortest = this.flowFor(walker, SHORTEST);
       shortest.usedAt = this.pumps;
       if (shortest.field.ready && !shortest.field.dirty) return shortest;
     }
     return null;
+  }
+
+  /** Whether the charted road from a cell is still open for the next few metres */
+  private freeAhead(flow: RouteFlow, cell: number): boolean {
+    const { blocked, clearance, cuts } = this.navGrid(flow.walker);
+    const req = clearanceOf(flow.walker);
+    let cur = cell;
+    for (let left = OLD_CHART_AHEAD / this.navCell; left > 0; left--) {
+      const to = flow.next[cur];
+      if (to < 0) return false;
+      if (to === cur) return true;
+      const k = DIRS.findIndex(([dc, dr]) => cur + dc + dr * this.navCols === to);
+      if (blocked[to] || clearance[to] < req || (k >= 0 && cuts[cur] & (1 << k))) return false;
+      cur = to;
+    }
+    return true;
   }
 
   /**
@@ -2279,14 +2307,14 @@ export class DungeonPathfinder {
     pref: RoutePreference,
     lateralBias: number
   ): { dx: number; dz: number } {
-    const flow = this.currentFlow(walker, pref);
+    const flow = this.currentFlow(walker, pref, cur);
     const dir = flow && this.sampleSwarmFlow(flow, x, z, walker);
     if (dir) return dir;
 
     // Step by step instead; two steps ahead makes for smoother curves
     const grid = this.navGrid(walker);
     const req = clearanceOf(walker);
-    const charted = flow?.walker === walker && !flow.field.dirty;
+    const charted = flow?.walker === walker && (!flow.field.dirty || flow.route !== SHORTEST);
     const next = (idx: number) => (charted ? flow.next[idx] : this.downhill(this.distanceToCore(walker), idx, grid, req));
     const near = next(cur);
     if (near === cur) return this.headForCore(x, z);
@@ -3090,7 +3118,7 @@ export class DungeonPathfinder {
 
   /**
    * The ways to the core that are still open to an alien at `(x, z)`: the shortest one, then every lane that
-   * lies ahead of it. Threat is sampled along the road it would take from here.
+   * lies ahead of it and is not much longer. Threat is sampled along the road it would take from here.
    */
   public surveyRoutes(x: number, z: number, radius: number, flying: boolean): RouteOption[] {
     const walker: Walker = flying ? 'air' : getAlienSizeTier(radius);
@@ -3105,12 +3133,28 @@ export class DungeonPathfinder {
       const flow = this.flowFor(walker, route);
       if (!flow.field.ready || flow.field.dirty) continue;
       if (route !== SHORTEST && flow.laneSteps[start] < LANE_AHEAD * this.sub) continue;
-      const metres = flow.steps[start] * this.navCell;
+      // A crowd does not start from one cell: the longest way anybody beside it would take counts
+      const metres = (route === SHORTEST ? flow.steps[start] : this.longestBeside(flow, start)) * this.navCell;
+      if (options.length > 0 && metres > options[0].metres * LANE_STRETCH + LANE_SPARE) continue;
       const threat = this.threatAlong(flow, start);
       const extra = options.length > 0 ? Math.max(0, metres - options[0].metres) : 0;
       options.push({ route, metres, threat, cost: threat + (extra / 100) ** 1.5 });
     }
     return options;
+  }
+
+  private longestBeside(flow: RouteFlow, cell: number): number {
+    const reach = Math.round(3 / this.navCell);
+    const toCore = this.distanceToCore(flow.walker);
+    let most = flow.steps[cell];
+    for (let dr = -reach; dr <= reach; dr++) {
+      for (let dc = -reach; dc <= reach; dc++) {
+        const idx = cell + dr * this.navCols + dc;
+        if (idx < 0 || idx >= this.navCount || toCore[idx] >= UNREACHED || Math.abs(this.cellY[idx] - this.cellY[cell]) > DECK_SPLIT) continue;
+        most = Math.max(most, flow.steps[idx]);
+      }
+    }
+    return most;
   }
 
   private threatAlong(flow: RouteFlow, start: number): number {
@@ -3126,17 +3170,41 @@ export class DungeonPathfinder {
     return ((sum * this.navCell) / CONTESTED_METRES) * 0.65 + peak * 0.28;
   }
 
-  /** The least defended way that is worth its walk, and how much safer it is than `current` */
+  /** Where a way leads from a cell: from there to the spot `LOOK_AHEAD` metres on */
+  private heading(walker: Walker, route: RoutePreference, cell: number): [number, number] {
+    const { next } = this.flowFor(walker, route);
+    let cur = cell;
+    for (let left = LOOK_AHEAD / this.navCell; left > 0 && next[cur] >= 0; left--) cur = next[cur];
+    return [(cur % this.navCols) - (cell % this.navCols), Math.floor(cur / this.navCols) - Math.floor(cell / this.navCols)];
+  }
+
+  /**
+   * The least defended way that is worth its walk, and how much safer it is than `current`. Whoever is `under way`
+   * already only changes over where the two part: nobody turns round for it.
+   */
   public findSafestRoute(
     current: RoutePreference,
     x: number,
     z: number,
     radius: number,
-    flying: boolean
+    flying: boolean,
+    underWay = true
   ): { route: RoutePreference; advantage: number } {
-    const options = this.surveyRoutes(x, z, radius, flying);
+    let options = this.surveyRoutes(x, z, radius, flying);
+    if (underWay && options.length > 1) {
+      const walker: Walker = flying ? 'air' : getAlienSizeTier(radius);
+      const cell = this.navIndex(x, z);
+      const [hx, hz] = this.heading(walker, current, cell);
+      options = options.filter((o) => {
+        if (o.route === current) return true;
+        const [ox, oz] = this.heading(walker, o.route, cell);
+        return ox * hx + oz * hz > 0;
+      });
+    }
+    // On a lane that is no longer worth choosing (a short cut was opened) one still walks on
     if (options.length < 2) return { route: current, advantage: 0 };
-    const here = options.find((o) => o.route === current) ?? options[0];
+    const here = options.find((o) => o.route === current);
+    if (!here) return { route: current, advantage: 0 };
     const best = options.reduce((a, b) => (b.cost < a.cost ? b : a));
     // Nobody turns back from a long lane only because it is long
     return { route: best.route, advantage: Math.min(here.cost - best.cost, here.threat - best.threat) };
@@ -3148,7 +3216,7 @@ export class DungeonPathfinder {
    */
   public chooseRoute(x: number, z: number, radius: number, flying: boolean, cautious: boolean): RoutePreference {
     if (cautious) {
-      const { route, advantage } = this.findSafestRoute(SHORTEST, x, z, radius, flying);
+      const { route, advantage } = this.findSafestRoute(SHORTEST, x, z, radius, flying, false);
       return advantage < 0.15 ? SHORTEST : route;
     }
     const options = this.surveyRoutes(x, z, radius, flying);

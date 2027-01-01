@@ -105,6 +105,7 @@ function check(map: SectorDef, title: string): void {
           walks.some((w) => w.overPit) ? 'OVER A PIT' : '',
         ].filter(Boolean);
         const share = route === SHORTEST ? '' : ` ${Math.round(mean((w) => w.inLane / w.metres) * 100)}%`;
+        if (process.env.EACH) console.log('   ', route, who.name, walks.map((w) => w.metres.toFixed(0) + (w.offered ? '' : 'x')).join(' '));
         return `${who.name} ${mean((w) => w.metres).toFixed(0)} m${share}${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`;
       });
       console.log(`  gate ${gate.number}, ${route.padEnd(18)} ${cells.join('  |  ')}`);
