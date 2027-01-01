@@ -212,6 +212,7 @@ import {
   triggerAlienDeathPose,
   updateAlienRigAnimation,
 } from '../entities/aliens';
+import { setBeastEye } from '../entities/beasts';
 import { trapHitsBay } from '../world/droneBays';
 import { FlightSpace } from '../world/flightSpace';
 import { type LiquidFill, LiquidSplash } from '../entities/liquidSplash';
@@ -4243,6 +4244,8 @@ export class XenocryptEngine {
         if (dead) {
           triggerAlienDeathPose(rig, 0, 1);
           updateAlienRigAnimation(rig, 0, 'die', 0, false, 1 / 60);
+          // The dead one stands in for how they look from far away
+          rig.beast?.closeUp(false);
         }
         return rig.root;
       },
@@ -7377,6 +7380,7 @@ export class XenocryptEngine {
       }
     }
     uploadLive(this.renderer);
+    setBeastEye(this.camera.position);
     if (this.composer) this.drawScene(this.composer);
     else this.renderer.render(this.scene, this.camera);
     this.pace.drawn();
@@ -10283,7 +10287,7 @@ export class XenocryptEngine {
           if (rootY + minOff < deckY) rootY = deckY - minOff;
         }
         a.rig.root.position.set(a.pos.x + this.tmpV1.x, rootY, a.pos.z + this.tmpV1.z);
-        updateAlienRigAnimation(a.rig, this.elapsed * 1.6 + a.id * 0.4, 'stun', 0, false, dt, { hitTintHex: a.hitTintHex, hitTintIntensity: a.hitTint });
+        updateAlienRigAnimation(a.rig, this.elapsed * 1.6 + a.id * 0.4, 'stun', 0, false, dt, { hitTintHex: a.hitTintHex, hitTintIntensity: a.hitTint, air: 1 });
         continue;
       }
 
@@ -10897,6 +10901,7 @@ export class XenocryptEngine {
         electrocute: elec,
         hitTintHex: a.hitTintHex,
         hitTintIntensity: a.hitTint,
+        air: a.flying ? 0 : a.hoverY + a.ai.airOffsetY,
       });
 
       if (!this.mission && Math.hypot(a.pos.x - coreX, a.pos.z - coreZ) < (this.siege ? this.siege.reach(CORE_REACH * 1.4) + a.radius * 0.5 : CORE_REACH * this.coreScale())) {

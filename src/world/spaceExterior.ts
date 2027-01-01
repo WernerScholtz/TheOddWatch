@@ -1060,7 +1060,8 @@ export function createSpaceExterior(
             actor.strikeTimer > 0 ? 'attack' : 'walk',
             0,
             false,
-            safeDt
+            safeDt,
+            { treadmill: 1.4 }
           );
 
           // Periodically leap up to claw the glass with a glowing spark flash + expanding impact ring!
@@ -1119,7 +1120,7 @@ export function createSpaceExterior(
             tmpLook.copy(tmpPos).addScaledVector(actor.wallTangent, sweepDir * 3.5);
           }
           actor.holder.lookAt(tmpLook);
-          updateAlienRigAnimation(actor.rig, t + actor.phase, 'walk', 0, false, safeDt);
+          updateAlienRigAnimation(actor.rig, t + actor.phase, 'walk', 0, false, safeDt, { treadmill: 2 });
         } else {
           // Colossal backlit Brood Matriarch crawling majestically across exterior buttresses
           const sweep = Math.sin(t * actor.speed + actor.phase);
@@ -1136,7 +1137,7 @@ export function createSpaceExterior(
 
           tmpLook.copy(tmpPos).addScaledVector(actor.wallTangent, sweepDir * 5.0);
           actor.holder.lookAt(tmpLook);
-          updateAlienRigAnimation(actor.rig, t * 0.72, 'walk', 0, false, safeDt);
+          updateAlienRigAnimation(actor.rig, t * 0.72, 'walk', 0, false, safeDt, { treadmill: 1 });
         }
       }
     }

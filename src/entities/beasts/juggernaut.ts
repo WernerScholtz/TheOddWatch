@@ -1,0 +1,443 @@
+import * as THREE from 'three';
+import { Clay } from './clay';
+import { Frame, supportPoints, type Kind, type LegPlan } from './kind';
+import { clamp01, fbm3, mix, noise3, smoothstep, V } from './noise';
+import { paint, Pelt, shade, SKIN, type Look } from './pelt';
+import { grow, grown, heldAlong, orb, sweep } from './weave';
+
+/**
+ * The carapace juggernaut: a rhinoceros beetle that walks on its knuckles like an ape. Seven bands of shell lie over its
+ * back like the tiles of a roof. Each hangs on a joint of its own, so they slide, rattle with every step and lift when it
+ * breathes, and then the fire in it shows.
+ */
+
+const OBSIDIAN = 0x12161a;
+const SLATE = 0x2a3236;
+const BRONZE = 0x8a6236;
+const WORN = 0xb09a78;
+const MEAT = 0x2e1512;
+const SOOT = 0x0c0909;
+const TAU = Math.PI * 2;
+
+const PLATE = 1;
+const FLESH = 2;
+const SOCKET = 3;
+const VENT = 4;
+
+const SIDES = [1, -1];
+const FORE = { hip: [0.78, 2.12, 0.62], knee: [1.27, 1.36, 0.4], ankle: [1.1, 0.46, 0.84], toe: [1.12, 0, 0.98] };
+const HIND = { hip: [0.52, 1.5, -0.78], knee: [0.94, 1.12, -0.42], ankle: [0.84, 0.42, -0.94], toe: [0.9, 0, -0.82] };
+/** From the neck to the tail: where a band has its ridge, how wide it spans, how long it is, how far it leans back */
+const BANDS: Array<{ y: number; z: number; r: number; drop: number; long: number; lean: number }> = [
+  { y: 2.86, z: 0.5, r: 1.03, drop: 0.92, long: 0.36, lean: 0.1 },
+  { y: 2.93, z: 0.14, r: 1.1, drop: 1.02, long: 0.35, lean: -0.1 },
+  { y: 2.85, z: -0.22, r: 1.07, drop: 1.04, long: 0.34, lean: -0.3 },
+  { y: 2.66, z: -0.58, r: 1.0, drop: 1.0, long: 0.34, lean: -0.5 },
+  { y: 2.38, z: -0.92, r: 0.9, drop: 0.92, long: 0.33, lean: -0.76 },
+  { y: 2.02, z: -1.18, r: 0.77, drop: 0.78, long: 0.31, lean: -1.02 },
+  { y: 1.62, z: -1.34, r: 0.6, drop: 0.6, long: 0.28, lean: -1.24 },
+];
+
+export function makeJuggernaut(): Kind {
+  const frame = new Frame();
+  const hips = frame.add('hips', 'body', 0, 1.72, -0.5);
+  const head = frame.add('head', 'body', 0, 1.98, 1.02);
+  const jaws = SIDES.map((s) => frame.add(`jaw${s}`, 'head', s * 0.2, 1.72, 1.42));
+  const plates = BANDS.map((b, i) => frame.add(`band${i}`, i < 3 ? 'body' : 'hips', 0, b.y - b.drop * 0.7, b.z + 0.1));
+  const shoulders = SIDES.map((s) => frame.add(`pad${s}`, 'body', s * 0.72, 2.28, 0.56));
+  const legs: LegPlan[] = [];
+  for (const [f, l] of [FORE, HIND].entries()) {
+    for (const [k, s] of SIDES.entries()) {
+      const at = (p: number[]): [number, number, number] => [p[0] * s, p[1], p[2]];
+      const upper = frame.add(`hip${f}${s}`, f ? 'hips' : 'body', ...at(l.hip));
+      const lower = frame.add(`knee${f}${s}`, `hip${f}${s}`, ...at(l.knee));
+      const foot = frame.add(`foot${f}${s}`, `knee${f}${s}`, ...at(l.ankle));
+      legs.push({ upper, lower, foot, ankle: V(...at(l.ankle)), toe: V(...at(l.toe)), phase: [[0, 0.5], [0.3, 0.8]][f][k], side: s, radius: 0.24, arm: f === 0 });
+    }
+  }
+  const spine = [V(0, 1.4, -1.22), V(0, 1.2, -1.5), V(0, 1.02, -1.76), V(0, 0.9, -2.02), V(0, 0.84, -2.28), V(0, 0.84, -2.52)];
+  const tail = spine.slice(0, 5).map((p, i) => frame.add(`tail${i}`, 'body', p.x, p.y, p.z));
+
+  const skin = new Pelt();
+  const coat = new Pelt();
+
+  // ------------------------------------------------------------------ meat and the plates that grew together with it
+  const clay = new Clay();
+  clay
+    .egg(0, [0, 2.0, 0.3], [0.86, 0.74, 0.72], 0.2, { tag: FLESH })
+    .egg(hips, [0, 1.75, -0.5], [0.72, 0.62, 0.66], 0.25, { tag: FLESH })
+    .cone(tail[0], [0, 1.5, -0.95], [0, 1.28, -1.4], 0.34, 0.22, 0.14, { tag: FLESH })
+    .egg(0, [0, 1.5, 0.35], [0.6, 0.36, 0.5], 0.16, { tag: PLATE })
+    .egg(hips, [0, 1.3, -0.4], [0.46, 0.25, 0.46], 0.08, { tag: PLATE })
+    .cone(head, [0, 2.0, 0.8], [0, 1.95, 1.12], 0.44, 0.34, 0.16, { tag: FLESH })
+    // The shield behind the head: one broad plate with a raised rim
+    .egg(0, [0, 2.3, 0.6], [1.0, 0.64, 0.36], 0.05, { tag: PLATE, turn: [-0.32, 0, 0] })
+    .egg(0, [0, 2.24, 0.96], [0.72, 0.4, 0.2], 0.09, { cut: true, tag: PLATE, turn: [-0.3, 0, 0] })
+    // Skull: a wedge with a heavy brow
+    .egg(head, [0, 2.0, 1.26], [0.39, 0.27, 0.4], 0.05, { tag: PLATE, turn: [0.3, 0, 0] })
+    .egg(head, [0, 2.15, 1.42], [0.42, 0.12, 0.23], 0.05, { tag: PLATE, turn: [0.45, 0, 0] })
+    .egg(head, [0, 1.82, 1.58], [0.23, 0.15, 0.24], 0.06, { tag: PLATE, turn: [0.5, 0, 0] })
+    .egg(head, [0, 1.66, 1.46], [0.16, 0.1, 0.2], 0.05, { cut: true, tag: SOCKET });
+  for (const [k, s] of SIDES.entries()) {
+    clay.egg(head, [s * 0.3, 2.0, 1.5], [0.12, 0.055, 0.14], 0.03, { cut: true, tag: SOCKET, turn: [0, s * 0.5, s * -0.35] });
+    // Cheek guard with a hook
+    clay.cord(head, [[s * 0.34, 1.98, 1.12], [s * 0.44, 1.84, 1.34], [s * 0.4, 1.64, 1.56]], [0.16, 0.12, 0.03], 0.04, { tag: PLATE });
+    // Flank vents: slits between ribs, where the heat gets out
+    for (let i = 0; i < 4; i++) {
+      const z = 0.34 - i * 0.24;
+      clay.egg(i < 2 ? 0 : hips, [s * (0.84 - i * 0.045), 1.98 - i * 0.09, z], [0.16, 0.3, 0.062], 0.05, { cut: true, tag: VENT, turn: [0.28, 0, s * 0.1] });
+    }
+    for (const [f, l] of [FORE, HIND].entries()) {
+      const leg = legs[f * 2 + k];
+      const at = (p: number[], dx = 0, dy = 0, dz = 0): [number, number, number] => [(p[0] + dx) * s, p[1] + dy, p[2] + dz];
+      const way = (a: number[], b: number[], t: number, dx = 0, dy = 0, dz = 0): [number, number, number] => at([mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)], dx, dy, dz);
+      if (f === 0) {
+        clay.cone(0, [s * 0.4, 2.14, 0.5], at(l.hip), 0.42, 0.4, 0.2, { tag: FLESH });
+        clay.cone(leg.upper, at(l.hip), at(l.knee), 0.39, 0.225, 0.12, { tag: FLESH });
+        clay.cone(leg.lower, at(l.knee), at(l.ankle), 0.24, 0.17, 0.07, { tag: FLESH });
+        clay.egg(leg.lower, way(l.knee, l.ankle, 0.42, 0.02, 0, 0), [0.27, 0.4, 0.27], 0.1, { tag: FLESH, turn: [-0.45, 0, s * -0.18] });
+        // Upper arm, elbow with a spur, and a long shield on the forearm
+        clay.egg(leg.upper, way(l.hip, l.knee, 0.56, 0.17, 0.05, 0), [0.15, 0.36, 0.3], 0.022, { tag: PLATE, turn: [-0.2, 0, s * 0.55] });
+        clay.cord(leg.lower, [at(l.knee, 0.02, 0.1, -0.06), at(l.knee, 0.14, 0.16, -0.24), at(l.knee, 0.18, 0.34, -0.4)], [0.21, 0.11, 0.025], 0.025, { tag: PLATE });
+        clay.egg(leg.lower, way(l.knee, l.ankle, 0.45, 0.14, 0.02, 0.03), [0.17, 0.43, 0.25], 0.022, { tag: PLATE, turn: [-0.45, s * 0.2, s * -0.16] });
+        clay.egg(leg.lower, way(l.knee, l.ankle, 0.83, 0.1, 0, 0.05), [0.16, 0.18, 0.2], 0.022, { tag: PLATE, turn: [-0.45, s * 0.2, 0] });
+        clay.cone(leg.foot!, at(l.ankle), [s * l.toe[0], 0.2, l.toe[2] - 0.02], 0.2, 0.25, 0.06, { tag: FLESH });
+        for (let i = 0; i < 3; i++) clay.egg(leg.foot!, [s * (l.toe[0] + (i - 1) * 0.18), 0.17, l.toe[2] + 0.13 - Math.abs(i - 1) * 0.05], [0.115, 0.17, 0.19], 0.025, { tag: PLATE });
+      } else {
+        clay.cone(leg.upper, at(l.hip), at(l.knee), 0.37, 0.22, 0.16, { tag: FLESH });
+        clay.cone(leg.lower, at(l.knee), at(l.ankle), 0.21, 0.13, 0.07, { tag: FLESH });
+        clay.egg(leg.upper, way(l.hip, l.knee, 0.55, 0.13, 0.08, 0.05), [0.16, 0.34, 0.3], 0.022, { tag: PLATE, turn: [-0.6, 0, s * 0.4] });
+        clay.egg(leg.lower, at(l.knee, 0.04, 0.02, 0.1), [0.17, 0.19, 0.14], 0.022, { tag: PLATE });
+        clay.egg(leg.lower, way(l.knee, l.ankle, 0.5, 0.06, 0.02, 0.09), [0.13, 0.32, 0.12], 0.022, { tag: PLATE, turn: [0.62, 0, 0] });
+        clay.cone(leg.foot!, at(l.ankle), [s * l.toe[0], 0.13, l.toe[2]], 0.15, 0.17, 0.05, { tag: FLESH });
+        for (let i = 0; i < 3; i++) clay.egg(leg.foot!, [s * (l.toe[0] + (i - 1) * 0.13), 0.11, l.toe[2] + 0.15], [0.08, 0.11, 0.17], 0.02, { tag: PLATE });
+      }
+    }
+  }
+  clay.fire(0.052);
+  const open = (p: THREE.Vector3, n: THREE.Vector3): number => clay.open(p, n, 0.5);
+
+  /** Old shell: nearly black, blue where it is smooth, rubbed down to bronze and bone along its edges */
+  const shell = (l: Look, p: THREE.Vector3, edge: number): void => {
+    const wear = noise3(p.x * 7, p.y * 7, p.z * 7);
+    paint(l, OBSIDIAN);
+    paint(l, SLATE, fbm3(p.x * 3, p.y * 3, p.z * 3) * 0.9);
+    paint(l, 0x3a2a1a, 0.45 * smoothstep(0.5, 0.8, fbm3(p.x * 2 + 4, p.y * 2, p.z * 2)));
+    paint(l, BRONZE, smoothstep(0.1, 0.75, edge + (wear - 0.5) * 0.7) * 0.8);
+    paint(l, WORN, smoothstep(0.55, 1.1, edge + (wear - 0.5) * 0.9) * 0.75);
+    // Long scratches from doors it went through
+    const scratch = Math.abs(Math.sin(p.x * 13 + p.y * 31 + p.z * 9 + noise3(p.x * 2, p.y * 2, p.z * 2) * 9));
+    paint(l, WORN, 0.3 * smoothstep(0.985, 1, scratch) * smoothstep(0.45, 0.7, noise3(p.x * 4 + 30, p.y * 4, p.z * 4)));
+    l.rough = mix(0.34, 0.6, smoothstep(0.1, 0.8, edge)) + (wear - 0.5) * 0.14;
+    l.coat = 0.55 * (1 - smoothstep(0.1, 0.7, edge));
+  };
+  const plate = (s: { of: (t: number) => number }): number => smoothstep(0.35, 0.65, s.of(PLATE));
+  const trunk = grown(skin, () =>
+    clay.skin(skin, {
+      a: SKIN.hide, b: SKIN.shell, tile: 1.15, bump: 1.25, soft: 0.1, sharp: 0.02, reach: 0.5, far: 0.14,
+      relief: (s) => {
+        const { p } = s;
+        const hard = plate(s);
+        // Strings of muscle, and ridges that grew on the plates year by year
+        const meat = Math.sin((p.y * 0.9 + p.x * 0.35 + p.z * 0.3) * 30 + fbm3(p.x * 3, p.y * 3, p.z * 3) * 10) * 0.014;
+        const years = Math.sin(p.y * 40 + fbm3(p.x * 2, p.y * 2, p.z * 2) * 12) * 0.007 + (fbm3(p.x * 7, p.y * 7, p.z * 7) - 0.5) * 0.03;
+        return mix(meat, years + 0.012, hard);
+      },
+      paint: (l, s) => {
+        const { p } = s;
+        const hard = plate(s);
+        paint(l, MEAT);
+        paint(l, 0x4a2c24, 0.7 * fbm3(p.x * 4, p.y * 4, p.z * 4));
+        paint(l, 0x15100f, 0.6 * smoothstep(0.45, 0.7, fbm3(p.x * 2 + 8, p.y * 2, p.z * 2)));
+        paint(l, SOOT, 0.55 * (1 - s.ao));
+        l.rough = 0.62;
+        l.coat = 0.2;
+        const c = { ...l };
+        shell(c, p, Math.max(0, (s.edge - 0.62) * 1.7));
+        shade(c, 0.85 + s.edge * 0.5);
+        l.r = mix(l.r, c.r, hard);
+        l.g = mix(l.g, c.g, hard);
+        l.b = mix(l.b, c.b, hard);
+        l.rough = mix(l.rough, c.rough, hard);
+        l.coat = mix(l.coat, c.coat, hard);
+        l.blend = hard * 0.85;
+        const vent = s.of(VENT);
+        paint(l, 0x1a0805, vent * 0.8);
+        // Deep in the slits it is hottest
+        l.glow = clamp01(vent * 1.15 * smoothstep(0.95, 0.35, s.ao) + 0.5 * (1 - hard) * smoothstep(0.62, 0.25, s.ao) * smoothstep(1.2, 1.9, p.y) * (1 - smoothstep(0.5, 1, Math.abs(p.z - 0.05))));
+        paint(l, 0x050303, s.of(SOCKET) * 0.95);
+        l.swell = 0.03 * (1 - hard) * smoothstep(1.3, 2, p.y) * (1 - smoothstep(0.7, 1.1, Math.abs(p.z)));
+        l.phase = -p.z;
+      },
+    })
+  );
+
+  // ------------------------------------------------------------------ the fire under the bands
+  sweep(skin, {
+    path: BANDS.map((b) => V(0, b.y - Math.cos(b.lean) * b.drop * 0.46, b.z - Math.sin(b.lean) * b.drop * 0.46)), rings: 20, sides: 20, shut: true, up: V(0, 1, 0.3),
+    size: (t) => { const i = Math.min(5.999, t * 6); const k = Math.floor(i); const r = mix(BANDS[k].r, BANDS[k + 1].r, i - k); const d = mix(BANDS[k].drop, BANDS[k + 1].drop, i - k); return [r * 0.8, d * 0.3, d * 0.3]; },
+    a: SKIN.crust, tile: 1.0, bump: 1.5, hold: heldAlong([0, hips], [0, 0.42], 0.3), thin: [2, 2],
+    paint: (l, t, a, p) => { paint(l, 0x160b09); paint(l, 0x3a1a12, 0.4 * fbm3(p.x * 5, p.y * 5, p.z * 5)); l.glow = 1 * smoothstep(-0.3, 0.3, Math.sin(a * TAU)); l.rough = 0.8; l.phase = t * 4; l.swell = 0.04; },
+  });
+
+  // ------------------------------------------------------------------ the bands
+  const fringe: Array<{ from: number; to: number }> = [];
+  BANDS.forEach((b, i) => {
+    const lean = V(0, Math.cos(b.lean), Math.sin(b.lean));
+    const back = V(0, -lean.z, lean.y).negate();
+    const arch: THREE.Vector3[] = [];
+    for (let k = 0; k <= 12; k++) {
+      const a = mix(-1, 1, k / 12) * 1.72;
+      // An arch with flat flanks: it stands in the plane its lean gives it
+      const x = Math.sign(Math.sin(a)) * Math.pow(Math.abs(Math.sin(a)), 0.86) * b.r;
+      const down = b.drop * (1 - Math.cos(a) * 0.999) * 0.94;
+      arch.push(V(x, b.y, b.z).addScaledVector(lean, -down).addScaledVector(back, -0.1 * Math.sin(Math.abs(a)) * b.long));
+    }
+    const center = V(0, b.y, b.z).addScaledVector(lean, -b.drop * 0.95);
+    fringe.push(
+      grown(skin, () =>
+        sweep(skin, {
+          path: arch, rings: 40, sides: 14,
+          up: (t) => {
+            // Outwards, and tipped so that the back edge stands off the next band
+            const a = mix(-1, 1, t) * 1.72;
+            return V(Math.sin(a), 0, 0).addScaledVector(lean, Math.max(0.12, Math.cos(a) * 0.9 + 0.25)).addScaledVector(back, 0.34).normalize();
+          },
+          size: (t) => {
+            const e = Math.abs(t - 0.5) * 2;
+            const end = Math.sqrt(Math.max(0, 1 - Math.pow(e, 7)));
+            return [b.long * (1 - 0.25 * e * e) * end + 0.004, 0.085 * end + 0.004, 0.035 * end + 0.004];
+          },
+          shape: (t, a) => {
+            // Ridge in the middle, growth lines, and a back edge that is broken
+            const along = Math.cos(a * TAU);
+            const top = Math.sin(a * TAU);
+            const teeth = smoothstep(0.55, 1, along) * (0.13 * Math.pow(Math.abs(Math.sin(t * Math.PI * 9)), 2.5) - 0.07 * noise3(t * 31, i * 3, 1));
+            return 1 + teeth + (top > 0 ? 0.2 * Math.exp(-(((t - 0.5) / 0.03) ** 2)) + 0.07 * Math.sin(along * 15 + noise3(t * 7, i, 2) * 4) : 0);
+          },
+          a: SKIN.shell, b: SKIN.horn, tile: 1.7, bump: 1.1, hold: plates[i], thin: [2, 2],
+          open: (p, n) => mix(0.35, 1, smoothstep(-0.2, 0.3, n.dot(V(p.x, p.y, p.z).sub(center).normalize()))) * clamp01(0.4 + 0.6 * smoothstep(1.0, 1.9, p.y)),
+          paint: (l, t, a, p, n) => {
+            const along = Math.cos(a * TAU);
+            const e = Math.abs(t - 0.5) * 2;
+            const outer = smoothstep(-0.1, 0.2, Math.sin(a * TAU));
+            shell(l, p, Math.max(smoothstep(0.72, 1, along) * 0.95, smoothstep(0.93, 1, e), 0.55 * Math.exp(-(((t - 0.5) / 0.02) ** 2))) * outer);
+            paint(l, SOOT, 0.55 * smoothstep(-0.55, -1, along));
+            paint(l, 0x2a0e08, 0.8 * (1 - outer));
+            // The fire lights the underside
+            l.glow = (1 - outer) * 0.16 * smoothstep(0.2, 0.9, along) + 0;
+            l.blend = 0.45;
+            void n;
+          },
+        })
+      )
+    );
+    // Knobs along the back edge, and a spike on the ridge
+    for (let k = 0; k < 7; k++) {
+      const a = mix(-1, 1, k / 6) * 1.25;
+      const up = V(Math.sin(a), 0, 0).addScaledVector(lean, Math.cos(a)).addScaledVector(back, 0.25).normalize();
+      const at = V(Math.sign(Math.sin(a)) * Math.pow(Math.abs(Math.sin(a)), 0.86) * b.r, b.y, b.z).addScaledVector(lean, -b.drop * (1 - Math.cos(a)) * 0.94).addScaledVector(up, 0.045);
+      const mid = k === 3;
+      const long = mid ? 0.3 - i * 0.02 : 0.13 - 0.03 * Math.abs(k - 3) + 0.03;
+      sweep(skin, {
+        path: [at, at.clone().addScaledVector(up, long * 0.55).addScaledVector(back, long * 0.2), at.clone().addScaledVector(up, long * 0.85).addScaledVector(back, long * 0.75)], rings: mid ? 9 : 6, sides: mid ? 10 : 7,
+        size: (t) => (mid ? 0.1 : 0.062) * Math.pow(1 - t, 0.75) + 0.002, a: SKIN.horn, tile: 2.6, bump: 1, hold: plates[i],
+        paint: (l, t, _a, p) => { shell(l, p, 0.2 + t * 0.7); l.coat = 0.3; },
+      });
+    }
+  });
+
+  // ------------------------------------------------------------------ shoulder shields
+  SIDES.forEach((s, k) => {
+    const rim: THREE.Vector3[] = [];
+    for (let i = 0; i <= 8; i++) {
+      const a = mix(-0.62, 0.9, i / 8) * Math.PI * 0.55;
+      rim.push(V(s * (0.9 + 0.3 * Math.cos(a) - 0.06), 2.2 + 0.52 * Math.sin(-a * 0.9 + 0.5) + 0.12, 0.58 + 0.62 * Math.sin(a) * 0.72));
+    }
+    fringe.push(
+      grown(skin, () =>
+        sweep(skin, {
+          path: rim, rings: 24, sides: 14, up: V(s * 0.9, 0.55, 0),
+          size: (t) => { const e = Math.abs(t - 0.5) * 2; const end = Math.sqrt(Math.max(0, 1 - e ** 4)); return [0.43 * end + 0.004, 0.13 * end + 0.004, 0.06 * end + 0.004]; },
+          shape: (t, a) => 1 + (Math.sin(a * TAU) > 0 ? 0.1 * Math.sin(Math.cos(a * TAU) * 12 + t * 3) : 0) + 0.08 * smoothstep(0.7, 1, Math.abs(Math.cos(a * TAU))) * Math.sin(t * 40),
+          a: SKIN.shell, b: SKIN.horn, tile: 1.7, bump: 1.1, hold: shoulders[k],
+          paint: (l, t, a, p) => { const outer = smoothstep(-0.1, 0.2, Math.sin(a * TAU)); shell(l, p, Math.max(smoothstep(0.75, 1, Math.abs(Math.cos(a * TAU))), smoothstep(0.9, 1, Math.abs(t - 0.5) * 2)) * outer); paint(l, SOOT, 0.7 * (1 - outer)); l.blend = 0.45; },
+        })
+      )
+    );
+    for (let i = 0; i < 3; i++) {
+      const at = V(s * (1.16 - i * 0.02), 2.5 - i * 0.1, 0.86 - i * 0.32);
+      sweep(skin, {
+        path: [at, at.clone().add(V(s * 0.16, 0.13, 0.03)), at.clone().add(V(s * 0.23, 0.33, 0.02 - i * 0.04))], rings: 9, sides: 9, size: (t) => (0.1 - i * 0.012) * Math.pow(1 - t, 0.8) + 0.002, a: SKIN.horn, tile: 2.6, bump: 1, hold: shoulders[k],
+        paint: (l, t, _a, p) => { shell(l, p, 0.15 + t * 0.8); l.coat = 0.3; },
+      });
+    }
+  });
+
+  // ------------------------------------------------------------------ horns
+  const horn = (path: THREE.Vector3[], r: number, bone: number, rings = 22, flat = 1): void =>
+    void sweep(skin, {
+      path, rings, sides: 14, size: (t) => [r * Math.pow(1 - t, 0.62) * flat + 0.003, r * Math.pow(1 - t, 0.62) * (1 + 0.05 * Math.sin(t * 60) * (1 - t)) + 0.003], shape: (t, a) => 1 + 0.06 * Math.sin(a * TAU * 5 + t * 5) * (1 - t),
+      a: SKIN.horn, b: SKIN.shell, tile: 1.9, bump: 1.3, hold: bone, open,
+      paint: (l, t, a, p) => { shell(l, p, 0.12 + 0.75 * smoothstep(0.35, 1, t) + 0.25 * Math.max(0, Math.sin(a * TAU * 5 + t * 5)) * (1 - t)); l.coat = 0.45; },
+    });
+  horn([V(0, 2.08, 1.5), V(0, 2.26, 1.86), V(0, 2.62, 2.1), V(0, 3.02, 2.08), V(0, 3.36, 1.92)], 0.165, head, 26, 0.86);
+  for (const s of SIDES) {
+    // The great horn forks near its end
+    horn([V(0, 2.9, 2.1), V(s * 0.08, 3.08, 2.08), V(s * 0.23, 3.24, 2.06), V(s * 0.3, 3.44, 2.1)], 0.075, head, 12);
+    horn([V(s * 0.26, 2.2, 1.3), V(s * 0.5, 2.3, 1.42), V(s * 0.66, 2.46, 1.66), V(s * 0.64, 2.66, 1.88)], 0.1, head, 16);
+    // Two more from the first band, over the head
+    horn([V(s * 0.34, 2.8, 0.56), V(s * 0.42, 3.02, 0.82), V(s * 0.38, 3.12, 1.14), V(s * 0.27, 3.06, 1.42)], 0.125, plates[0], 18);
+  }
+  SIDES.forEach((s, k) => {
+    horn([V(s * 0.17, 1.74, 1.42), V(s * 0.3, 1.62, 1.68), V(s * 0.22, 1.55, 1.92), V(s * 0.05, 1.58, 2.0)], 0.085, jaws[k], 14, 0.7);
+    for (let i = 0; i < 2; i++) horn([V(s * (0.25 - i * 0.04), 1.6 - i * 0.03, 1.74 + i * 0.1), V(s * (0.16 - i * 0.03), 1.6 - i * 0.02, 1.78 + i * 0.1)], 0.035, jaws[k], 5);
+  });
+
+  // ------------------------------------------------------------------ eyes: coals under the brow
+  for (const s of SIDES) {
+    for (let i = 0; i < 3; i++) {
+      const r = 0.042 - i * 0.008;
+      orb(skin, {
+        at: V(s * (0.235 + i * 0.07), 2.015 + i * 0.022, 1.535 - i * 0.065), r: [r, r, r], to: V(s * (0.35 + i * 0.35), 0, 1), rings: 8, sides: 14, span: 0.7, a: SKIN.smooth, bump: 0, tile: 1, hold: head,
+        paint: (l, u, v) => { const d = Math.hypot(u, v); paint(l, 0x080303); l.glow = 1 * Math.exp(-d * d * 5); l.rough = 0.08; l.coat = 1; },
+      });
+    }
+  }
+
+  // ------------------------------------------------------------------ the tail, with a club of slag at the end
+  const ring = (t: number): number => Math.pow(Math.abs(Math.sin(t * Math.PI * 6.5)), 0.6);
+  sweep(skin, {
+    path: spine, rings: 42, sides: 14, up: V(0, 1, 0), size: (t) => { const c = Math.exp(-(((t - 0.87) / 0.13) ** 2)); return [mix(0.25, 0.1, t) * (0.86 + 0.2 * ring(t)) + 0.24 * c, mix(0.23, 0.09, t) * (0.86 + 0.2 * ring(t)) + 0.17 * c]; },
+    shape: (t, a) => 1 + smoothstep(0.76, 0.86, t) * 0.14 * (noise3(Math.cos(a * TAU) * 3 + 5, Math.sin(a * TAU) * 3, t * 14) - 0.4) * 2,
+    a: SKIN.shell, b: SKIN.crust, tile: 1.7, bump: 1.3, hold: heldAlong(tail, [0, 0.2, 0.4, 0.6, 0.8], 0.09), open, thin: [3, 2],
+    paint: (l, t, a, p) => {
+      const club = smoothstep(0.74, 0.82, t);
+      shell(l, p, ring(t) * 0.55 * (1 - club) + 0.3 * club);
+      paint(l, MEAT, 0.8 * (1 - smoothstep(0.1, 0.45, ring(t))) * (1 - club));
+      l.glow = 0.4 * (1 - smoothstep(0.02, 0.25, ring(t))) * (1 - club);
+      l.blend = club * 0.9;
+      l.phase = t * 6;
+      void a;
+    },
+  });
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * TAU;
+    const c = spine[4].clone().lerp(spine[5], 0.3);
+    const out = V(Math.cos(a), Math.sin(a) * 0.8, 0.0).normalize();
+    horn([c.clone().addScaledVector(out, 0.2), c.clone().addScaledVector(out, 0.36).add(V(0, 0, -0.04)), c.clone().addScaledVector(out, 0.46).add(V(0, 0, -0.14))], 0.075, tail[4], 7);
+  }
+  // Blunt claws
+  for (const leg of legs) {
+    const fore = Boolean(leg.arm);
+    for (let i = 0; i < 3; i++) {
+      const x = leg.toe.x + leg.side * (i - 1) * (fore ? 0.18 : 0.13);
+      const z = leg.toe.z + (fore ? 0.24 : 0.28) - Math.abs(i - 1) * 0.05;
+      horn([V(x, fore ? 0.15 : 0.12, z), V(x, fore ? 0.13 : 0.1, z + 0.11), V(x, 0.02, z + 0.17)], fore ? 0.075 : 0.055, leg.foot!, 6);
+    }
+  }
+
+  // ------------------------------------------------------------------ bristles: a red fringe under every edge, as beetles have
+  const ember = new THREE.Color(0x7a2f14);
+  const straw = new THREE.Color(0xb0743a);
+  const tar = new THREE.Color(0x1a0f0a);
+  BANDS.forEach((b, i) => {
+    const back = V(0, -Math.sin(b.lean), Math.cos(b.lean)).negate();
+    grow(coat, skin, {
+      ...fringe[i], count: 250, seed: 50 + i, width: 0.02, segs: 2, lift: 0.1, mess: 0.45, curl: 0.3, loose: 0.8, far: 3, root: 0.25,
+      comb: (p, _n, o) => void o.copy(back).addScaledVector(V(Math.sign(p.x) * 0.2, -0.5, 0), 0.7).normalize(),
+      len: (p, n) => { const along = V(0, p.y - b.y, p.z - b.z).dot(back); return along > -0.02 && n.dot(back) > 0.1 && n.dot(back) < 0.99 ? 0.17 + 0.08 * noise3(p.x * 5, p.y * 5, p.z * 5) : 0; },
+      col: (p, _n, o) => void o.copy(ember).lerp(straw, noise3(p.x * 14, p.y * 14, p.z * 14)),
+    });
+  });
+  for (const f of fringe.slice(BANDS.length)) {
+    grow(coat, skin, {
+      ...f, count: 190, seed: 71, width: 0.02, segs: 2, lift: 0.2, mess: 0.5, curl: 0.35, loose: 0.8, far: 3, root: 0.25,
+      comb: (p, _n, o) => void o.set(Math.sign(p.x) * 0.3, -1, 0).normalize(), len: (_p, n) => (n.y < 0.05 ? 0.2 : 0), col: (p, _n, o) => void o.copy(ember).lerp(straw, noise3(p.x * 14, p.y * 14, p.z * 14)),
+    });
+  }
+  // Coarse hair where there is no plate: chest, neck, belly, inside of the limbs
+  grow(coat, skin, {
+    ...trunk, count: 2600, seed: 90, width: 0.022, segs: 2, lift: 0.35, mess: 0.55, curl: 0.35, loose: 0.7, far: 4, root: 0.35,
+    comb: (p, _n, o) => void o.set(Math.sign(p.x) * 0.15, -1, -0.3).normalize(),
+    len: (p, n) => { const c = clay.hold(p.x, p.y, p.z, 0.1, scratch, marks, 0.02); void c; return marks[FLESH] > 0.75 && clay.open(p, n, 0.3) > 0.3 && marks[VENT] < 0.1 ? 0.09 + 0.09 * noise3(p.x * 3, p.y * 3, p.z * 3) + 0.1 * smoothstep(0.75, 1.05, p.z) * smoothstep(2.4, 1.7, p.y) * smoothstep(1.2, 1.5, p.y) : 0; },
+    col: (p, _n, o) => void o.copy(tar).lerp(ember, 0.55 * noise3(p.x * 9, p.y * 9, p.z * 9)),
+  });
+
+  const limbs = new Set([...legs.flatMap((l) => [l.upper, l.lower, l.foot!]), ...tail]);
+  return {
+    species: 'juggernaut',
+    frame,
+    skin: skin.bake(),
+    coat: coat.bake(),
+    complexion: { fuzz: 0x6a5a4a, fuzziness: 0.35, thin: 0x6a1a08 },
+    glow: 0xff5a14,
+    shine: 1.7,
+    coatRough: 0.2,
+    legs,
+    arms: [],
+    chains: [{ name: 'tail', bones: tail, tip: spine[5], root: hips, stiff: [14, 8], swing: 0.06, carry: 0.84, heavy: 0.16, radius: [0.2, 0.3] }],
+    gait: { stride: [0.62, 1.02], top: 2.35, duty: 0.68, lift: 0.26, step: [0.24, 0.6], slack: 0.34, tuck: 0, loose: 0.1, follow: 0.45, dip: 0.19, snap: 1.15 },
+    head,
+    headTip: V(0, -0.05, 0.75),
+    baseY: 0,
+    pivot: V(0, 1.6, -0.1),
+    crouch: 0.42,
+    answer: [1.5, 0.55],
+    breath: 15,
+    farFrom: 28,
+    spheres: [
+      { center: V(0, 2.0, 0.25), radius: 0.82 },
+      { center: V(0, 1.75, -0.5), radius: 0.7 },
+    ],
+    support: supportPoints(skin, (b) => !limbs.has(b)),
+    move: (b, dt) => {
+      const { strike, feel, ask, walk, rage } = b;
+      const out = Math.max(0, strike);
+      const back = Math.max(0, -strike) * 3;
+      const slam = b.strikeKind !== 1;
+      // Breath: the whole back rises
+      const breath = Math.sin(b.breathT);
+      ask.y = 0.035 * breath + (slam ? 0.42 * back - 0.2 * out : -0.12 * back + 0.06 * out);
+      ask.z = -0.22 * back + 0.3 * out;
+      ask.rx = (slam ? -0.42 * back + 0.14 * out : 0.16 * back - 0.16 * out) + 0.02 * breath + b.wander(1, 0.25) * 0.025;
+      ask.ry = b.wander(2, 0.2) * 0.06 * (1 - walk) + (slam ? 0 : b.strikeSide * (0.2 * out - 0.14 * back));
+      ask.rz = b.wander(3, 0.3) * 0.02;
+      b.turn(hips, b.push.z * 0.006 - 0.06 * out + 0.1 * back, -b.spin * 0.16, -b.push.x * 0.006 + b.roll * -0.35, 1.6, 0.5, dt);
+      // The head hangs low and swings from side to side; to strike, it goes down and comes up with the horn
+      b.turn(head, 0.1 + 0.05 * breath + (slam ? 0.3 * back - 0.1 * out : 0.5 * back - 0.72 * out) + b.wander(4, 0.35) * 0.08 - b.hangSpeed * 0.07, b.spin * 0.3 + b.wander(5, 0.28) * 0.24 * (1 - rage) - b.strikeSide * 0.2 * back, b.wander(6, 0.3) * 0.07 + (slam ? 0 : b.strikeSide * 0.22 * out), 2.1, 0.45, dt);
+      const chew = Math.max(0, b.wander(7, 0.8));
+      for (const [k, s] of SIDES.entries()) {
+        b.turn(jaws[k], 0, s * (0.06 + 0.16 * chew + 0.42 * back - 0.14 * out), 0, 4, 0.5, dt);
+        b.turn(shoulders[k], b.wander(10 + k, 0.5) * 0.02, 0, s * (0.03 * breath + 0.05 * b.footUp(k) + 0.1 * back) - b.push.x * 0.01, 3.4, 0.22, dt);
+        // Both fists go up and come down, or one of them swings
+        const mine = slam ? 1 : 0;
+        if (rage > 0.2 && mine && (back > 0.15 || out > 0.25)) {
+          const low = smoothstep(0, 1, out);
+          const swipe = b.strikeKind === 2 && s !== b.strikeSide ? 0.25 : 1;
+          b.holdOut(k, s * mix(1.05, 0.72, low), mix(0.35 + 1.5 * swipe, 0.03, low), mix(1.25, 1.62, low), clamp01(Math.max(back * 1.2, out)) * (out > 0 && out < 0.5 ? 0.25 : 1));
+        }
+      }
+      plates.forEach((p, i) => {
+        const lift = 0.055 + 0.055 * Math.sin(b.breathT - i * 0.5) + 0.16 * rage + 0.2 * back + 0.12 * feel.burn;
+        b.turn(p, -lift * (0.6 + i * 0.07) + b.push.z * 0.006, -b.spin * 0.02 * i, b.wander(20 + i, 0.6) * 0.012 - b.push.x * 0.008 - feel.hitRoll * 0.3, 3.1 + i * 0.25, 0.14, dt);
+      });
+      const { bend } = b.chain('tail');
+      for (let i = 0; i < bend.length; i++) {
+        const t = i / (bend.length - 1);
+        bend[i].set(0.05 * Math.sin(b.breathT - t) + 0.16 * out - 0.12 * back, 0.1 * Math.sin(b.stepT * TAU * 0.5 - t * 1.6) * walk + 0.16 * b.wander(30, 0.3) * (1 - t * 0.4) - b.strikeSide * 0.22 * out, 0);
+      }
+    },
+    step: (b, leg, hard) => {
+      const s = leg % 2 ? -1 : 1;
+      const k = leg < 2 ? 1 : 0.6;
+      // It goes through the bands from the front to the back, or from the back to the front
+      plates.forEach((p, i) => b.knock(p, -(0.9 - 0.1 * Math.abs(i - (leg < 2 ? 0 : 6))) * hard * k, 0, s * 0.35 * hard));
+      b.knock(head, 0.42 * hard * k, 0, -s * 0.16 * hard);
+      for (const p of shoulders) b.knock(p, 0, 0, -s * 0.6 * hard * k);
+    },
+  };
+}
+
+const marks = new Float32Array(16);
+const scratch = { i: [0, 0, 0, 0] as [number, number, number, number], w: [0, 0, 0, 0] as [number, number, number, number] };

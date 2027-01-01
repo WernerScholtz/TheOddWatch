@@ -49,11 +49,8 @@ export function asAlienRig(species: AlienSpeciesId, root: THREE.Group, body: THR
   return {
     root,
     body,
-    tailSegments: [],
     legs: [],
     arms: [],
-    tentacles: [],
-    pulsingParts: [],
     emissiveMats: [],
     statusMats: [],
     clonedMaterials: own,

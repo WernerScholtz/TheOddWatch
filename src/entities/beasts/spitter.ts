@@ -1,0 +1,392 @@
+import * as THREE from 'three';
+import { Clay } from './clay';
+import { Frame, supportPoints, type ChainPlan, type Kind, type LegPlan } from './kind';
+import { blots, clamp01, fbm3, mix, noise3, smoothstep, V } from './noise';
+import { paint, Pelt, shade, SKIN, type Look } from './pelt';
+import { grow, grown, heldAlong, heldBy, orb, sheet, sweep } from './weave';
+
+/**
+ * The bile spitter: a toad the size of a cow with five bags of acid grown into its back. What is in them stays level and
+ * slops about when it moves, its throat fills before it spits, and it cannot keep its mouth dry.
+ */
+
+const MOSS = 0x4a4a22;
+const PEAT = 0x1f1a10;
+const CLAY = 0x8a7442;
+const CREAM = 0xc2b184;
+const RUST = 0x6b3216;
+const TAU = Math.PI * 2;
+const ORIGIN = V();
+
+const BACK = 1;
+const BELLY = 2;
+const LIMB = 3;
+const MOUTH = 4;
+const LID = 5;
+const COLLAR = 6;
+const GLAND = 7;
+
+const SIDES = [1, -1];
+const FORE = { hip: [0.43, 0.93, 0.36], knee: [0.86, 0.68, 0.2], ankle: [0.8, 0.2, 0.52], toe: [0.84, 0, 0.64] };
+const HIND = { hip: [0.36, 0.72, -0.56], knee: [0.84, 0.9, -0.26], ankle: [0.84, 0.25, -0.72], toe: [0.94, 0, -0.64] };
+/** Place, size and lean of each bag */
+const BAGS: Array<{ at: [number, number, number]; r: [number, number, number] }> = [
+  { at: [0, 1.62, -0.3], r: [0.42, 0.44, 0.44] },
+  { at: [0.43, 1.38, 0.04], r: [0.25, 0.27, 0.27] },
+  { at: [-0.45, 1.36, 0.0], r: [0.27, 0.29, 0.28] },
+  { at: [0.42, 1.2, -0.66], r: [0.27, 0.28, 0.27] },
+  { at: [-0.4, 1.17, -0.68], r: [0.24, 0.25, 0.25] },
+];
+
+export function makeSpitter(): Kind {
+  const frame = new Frame();
+  const rump = frame.add('rump', 'body', 0, 0.86, -0.34);
+  const head = frame.add('head', 'body', 0, 1.0, 0.58);
+  const jaw = frame.add('jaw', 'head', 0, 0.84, 0.66);
+  const throat = frame.add('throat', 'head', 0, 0.72, 0.7);
+  const eyes = SIDES.map((s) => frame.add(`eye${s}`, 'head', s * 0.31, 1.2, 0.76));
+  const bags = BAGS.map((b, i) => frame.add(`bag${i}`, i === 0 || i > 2 ? 'rump' : 'body', b.at[0] * 0.86, b.at[1] - b.r[1] * 0.8, b.at[2]));
+  const acid = BAGS.map((b, i) => frame.add(`acid${i}`, `bag${i}`, ...b.at));
+  const legs: LegPlan[] = [];
+  const fingers: number[] = [];
+  for (const [f, l] of [FORE, HIND].entries()) {
+    for (const [k, s] of SIDES.entries()) {
+      const at = (p: number[]): [number, number, number] => [p[0] * s, p[1], p[2]];
+      const upper = frame.add(`hip${f}${s}`, f ? 'rump' : 'body', ...at(l.hip));
+      const lower = frame.add(`knee${f}${s}`, `hip${f}${s}`, ...at(l.knee));
+      const foot = frame.add(`foot${f}${s}`, `knee${f}${s}`, ...at(l.ankle));
+      // Toads walk crosswise, the hind foot a little after the fore foot on the other side
+      legs.push({ upper, lower, foot, ankle: V(...at(l.ankle)), toe: V(...at(l.toe)), phase: [[0, 0.5], [0.57, 0.07]][f][k], side: s, radius: 0.12, arm: f === 0 });
+      fingers.push(foot);
+    }
+  }
+  const chains: ChainPlan[] = [];
+  const drool = [-0.24, 0.05, 0.3].map((x, i) => {
+    const z = 1.05 - Math.abs(x) * 0.5;
+    const long = [0.34, 0.24, 0.42][i];
+    const curve = [V(x, 0.8, z), V(x, 0.8 - long * 0.33, z + 0.01), V(x, 0.8 - long * 0.66, z), V(x, 0.8 - long, z)];
+    const bones = curve.slice(0, 3).map((p, k) => frame.add(`drool${i}_${k}`, 'body', p.x, p.y, p.z));
+    chains.push({ name: `drool${i}`, bones, tip: curve[3], root: jaw, stiff: [7, 3], swing: 0.25, carry: 0.55, heavy: 0.25, radius: [0.02, 0.02] });
+    return { curve, bones };
+  });
+
+  const skin = new Pelt();
+  const veil = new Pelt();
+  const coat = new Pelt();
+
+  // ------------------------------------------------------------------ the body, all of one piece
+  const clay = new Clay();
+  clay
+    .egg(rump, [0, 0.84, -0.3], [0.56, 0.5, 0.62], 0.16, { tag: BACK, turn: [0.1, 0, 0] })
+    .egg(0, [0, 0.95, 0.2], [0.53, 0.47, 0.48], 0.2, { tag: BACK })
+    .egg(0, [0, 0.66, -0.02], [0.5, 0.36, 0.66], 0.2, { tag: BELLY })
+    // A hump that the bags grow from
+    .egg(rump, [0, 1.16, -0.28], [0.4, 0.3, 0.5], 0.2, { tag: BACK })
+    .egg(head, [0, 1.02, 0.78], [0.47, 0.21, 0.35], 0.13, { tag: BACK })
+    .egg(head, [0, 1.0, 1.02], [0.3, 0.14, 0.16], 0.12, { tag: BACK })
+    .egg(jaw, [0, 0.845, 0.78], [0.45, 0.13, 0.38], 0.05, { tag: BELLY })
+    .egg(throat, [0, 0.66, 0.7], [0.34, 0.22, 0.3], 0.12, { tag: BELLY })
+    .egg(0, [0, 0.9, 0.5], [0.42, 0.3, 0.26], 0.2, { tag: BACK })
+    // The mouth runs from one side to the other, and turns down at the corners
+    .egg(head, [0, 0.915, 1.0], [0.5, 0.024, 0.46], 0.035, { cut: true, tag: MOUTH, turn: [0.05, 0, 0] })
+    .egg(head, [0, 1.09, 1.145], [0.02, 0.02, 0.03], 0.03, { cut: true });
+  for (const [k, s] of SIDES.entries()) {
+    clay.egg(head, [s * 0.305, 1.185, 0.75], [0.155, 0.15, 0.16], 0.07, { tag: LID });
+    clay.egg(head, [s * 0.345, 1.2, 0.8], [0.115, 0.075, 0.115], 0.035, { cut: true, tag: MOUTH });
+    clay.egg(head, [s * 0.1, 1.14, 1.07], [0.02, 0.018, 0.02], 0.02, { cut: true, tag: MOUTH });
+    // Poison glands behind the eyes
+    clay.egg(0, [s * 0.36, 1.18, 0.42], [0.12, 0.1, 0.22], 0.07, { tag: GLAND, turn: [0.1, s * 0.25, 0] });
+    for (const [f, l] of [FORE, HIND].entries()) {
+      const leg = legs[f * 2 + k];
+      const at = (p: number[]): [number, number, number] => [p[0] * s, p[1], p[2]];
+      clay.cone(f ? rump : 0, [s * 0.24, l.hip[1] - 0.02, l.hip[2]], at(l.hip), 0.24, 0.23, 0.16, { tag: LIMB });
+      clay.cone(leg.upper, at(l.hip), at(l.knee), f ? 0.25 : 0.215, f ? 0.155 : 0.135, 0.1, { tag: LIMB });
+      clay.cone(leg.lower, at(l.knee), at(l.ankle), f ? 0.145 : 0.15, f ? 0.085 : 0.1, 0.07, { tag: LIMB });
+      // Calf and forearm
+      clay.egg(leg.lower, [s * mix(l.knee[0], l.ankle[0], 0.4), mix(l.knee[1], l.ankle[1], 0.4), mix(l.knee[2], l.ankle[2], 0.4) - 0.02], [0.14, 0.19, 0.15], 0.08, { tag: LIMB });
+      clay.cone(leg.foot!, at(l.ankle), [s * l.toe[0], 0.06, l.toe[2]], 0.088, 0.075, 0.05, { tag: LIMB });
+    }
+  }
+  BAGS.forEach((b, i) => {
+    // Each bag stands in a collar of skin
+    const low = b.at[1] - b.r[1] * 0.42;
+    clay.egg(bags[i], [b.at[0] * 0.95, low - 0.06, b.at[2]], [b.r[0] * 1.0, b.r[1] * 0.56, b.r[2] * 1.0], 0.12, { tag: COLLAR });
+    clay.egg(bags[i], b.at, [b.r[0] * 0.965, b.r[1] * 0.965, b.r[2] * 0.965], 0.05, { cut: true, tag: MOUTH });
+  });
+  clay.fire(0.042);
+  const open = (p: THREE.Vector3, n: THREE.Vector3): number => clay.open(p, n, 0.4);
+
+  const hide = (l: Look, p: THREE.Vector3, n: THREE.Vector3, pale: number): void => {
+    const big = blots(p, 3.1, 1);
+    paint(l, CLAY);
+    paint(l, MOSS, clamp01(0.3 + fbm3(p.x * 2.6, p.y * 2.6, p.z * 2.6) * 0.9));
+    // Dark blots with a pale edge, as on any toad
+    paint(l, CREAM, 0.4 * smoothstep(0.02, 0.2, big) * (1 - smoothstep(0.2, 0.45, big)));
+    paint(l, PEAT, 0.85 * smoothstep(0.22, 0.5, big));
+    const belly = clamp01(Math.max(pale, smoothstep(0.1, -0.5, n.y) * 0.8));
+    paint(l, CREAM, belly * 0.85);
+    paint(l, PEAT, belly * 0.7 * smoothstep(0.52, 0.68, fbm3(p.x * 6, p.y * 6, p.z * 6)));
+    l.rough = 0.44;
+    l.coat = 0.5;
+    l.thin = 0.05 + 0.12 * belly;
+  };
+  const wartAt = (p: THREE.Vector3): number => Math.max(blots(p, 8.5, 2), blots(p, 15, 3) * 0.45);
+  const body = grown(skin, () =>
+    clay.skin(skin, {
+      a: SKIN.hide, b: SKIN.smooth, tile: 1.9, bump: 1.05, soft: 0.09, reach: 0.5, far: 0.11,
+      relief: (s) => {
+        const { p, n } = s;
+        const soft = s.of(BELLY);
+        let h = wartAt(p) * 0.03 * (1 - soft) * clamp01(0.55 + n.y * 0.6) * (1 - s.of(MOUTH));
+        // Skin hangs in folds from the flanks and under the throat
+        h += Math.sin(p.y * 46 + fbm3(p.x * 4, p.y * 3, p.z * 4) * 11) * 0.011 * (0.35 + soft * 0.65);
+        h += s.of(LIMB) * Math.sin((p.y + Math.abs(p.x) * 0.4) * 55 + fbm3(p.x * 6, p.y * 6, p.z * 6) * 7) * 0.006;
+        h += s.of(COLLAR) * Math.sin(Math.atan2(p.x, p.z) * 9 + p.y * 30 + fbm3(p.x * 7, p.y * 7, p.z * 7) * 6) * 0.012;
+        h += (fbm3(p.x * 5, p.y * 5, p.z * 5) - 0.5) * 0.045;
+        return h;
+      },
+      paint: (l, s) => {
+        const { p, n } = s;
+        const soft = s.of(BELLY);
+        hide(l, p, n, soft);
+        const wart = wartAt(p) * (1 - soft);
+        paint(l, RUST, wart * 0.55);
+        paint(l, CREAM, smoothstep(0.75, 1, wart) * 0.5);
+        shade(l, 0.8 + s.edge * 0.9);
+        const mouth = s.of(MOUTH);
+        paint(l, 0x3a1210, mouth * 0.8);
+        paint(l, 0x0c0504, mouth * (1 - s.ao) * 0.9);
+        l.coat = Math.max(l.coat, mouth, s.of(GLAND) * 0.8);
+        // Vessels shine through the skin where the bags are rooted
+        const root = s.of(COLLAR);
+        paint(l, 0x6a7a24, root * 0.45);
+        l.glow = root * 0.28 * smoothstep(0.45, 0.7, fbm3(p.x * 8, p.y * 8, p.z * 8));
+        l.thin = Math.max(l.thin, root * 0.35);
+        l.blend = soft * 0.75;
+        // Flanks heave, the throat more
+        l.swell = 0.022 * (1 - s.of(LIMB)) * (1 - clamp01(mouth * 2)) + 0.03 * soft * smoothstep(0.3, 0.8, p.z);
+        l.phase = p.z * 1.6;
+      },
+    })
+  );
+
+  // ------------------------------------------------------------------ bags, and the acid that stays level in them
+  BAGS.forEach((b, i) => {
+    const wobble = (x: number, y: number, z: number): number => 1 + 0.07 * (noise3(x * 2.3 + i * 5, y * 2.3, z * 2.3) - 0.5) * 2;
+    sheet(veil, {
+      nu: i ? 12 : 16, nv: i ? 22 : 30, thick: 0, round: true, front: true, a: SKIN.veins, b: SKIN.smooth, tile: [1.1, 2], bump: 0.55, hold: (_u, _v, out) => heldBy(bags[i])(0, out, ORIGIN),
+      at: (u, v, out) => {
+        const a = -v * TAU;
+        const e = mix(-0.62, 1, u) * (Math.PI / 2);
+        const x = Math.cos(e) * Math.sin(a);
+        const y = Math.sin(e);
+        const z = Math.cos(e) * Math.cos(a);
+        const w = wobble(x, y, z);
+        out.set(b.at[0] + x * b.r[0] * w, b.at[1] + y * b.r[1] * w, b.at[2] + z * b.r[2] * w);
+      },
+      paint: (l, u) => {
+        paint(l, 0xb4bf58);
+        paint(l, MOSS, 0.85 * (1 - smoothstep(0.05, 0.4, u)));
+        l.thin = clamp01(0.95 - 0.75 * (1 - smoothstep(0.0, 0.34, u)));
+        l.glow = 0.05;
+        l.rough = 0.15;
+        l.coat = 1;
+        l.blend = 0.25;
+        l.swell = 0.02;
+        l.phase = i * 1.3;
+      },
+    });
+    // The liquid: a ball with its top cut off
+    const level = [0.34, 0.1, 0.42, 0.25, 0.0][i];
+    const r = b.r.map((x) => x * 0.9);
+    sheet(skin, {
+      nu: 14, nv: 24, thick: 0, round: true, front: true, a: SKIN.spawn, b: SKIN.smooth, tile: [1.3, 3], bump: 0.25, hold: (_u, _v, out) => heldBy(acid[i])(0, out, ORIGIN),
+      at: (u, v, out) => {
+        const a = -v * TAU;
+        const rim = Math.asin(level);
+        if (u < 0.72) {
+          const e = mix(-Math.PI / 2, rim, u / 0.72);
+          out.set(b.at[0] + Math.cos(e) * Math.sin(a) * r[0], b.at[1] + Math.sin(e) * r[1], b.at[2] + Math.cos(e) * Math.cos(a) * r[2]);
+        } else {
+          const k = Math.cos(rim) * (1 - (u - 0.72) / 0.28);
+          // It climbs the wall a little
+          out.set(b.at[0] + Math.sin(a) * k * r[0], b.at[1] + (level - 0.05 * smoothstep(1, 0.7, k / Math.cos(rim))) * r[1], b.at[2] + Math.cos(a) * k * r[2]);
+        }
+      },
+      paint: (l, u) => {
+        const top = smoothstep(0.68, 0.8, u);
+        paint(l, 0x8fa018);
+        paint(l, 0x4a5a0a, 0.7 * (1 - u));
+        paint(l, 0xe0e88a, 0.5 * Math.exp(-(((u - 0.73) / 0.05) ** 2)));
+        l.glow = 0.34 + 0.3 * u + 0.25 * top;
+        l.thin = 0.8 * (1 - top * 0.6);
+        l.rough = 0.1;
+        l.coat = 1;
+        l.phase = u * 2 + i;
+      },
+    });
+    for (let k = 0; k < (i ? 7 : 13); k++) {
+      const a = noise3(k * 3.3, i * 7.1, 1) * TAU * 2;
+      const d = Math.sqrt(noise3(k * 5.7, i * 3.1, 9)) * 0.86 * Math.cos(Math.asin(level));
+      const q = 0.02 + 0.035 * noise3(k * 2.1, i, 4) ** 2 * 2;
+      orb(skin, {
+        at: V(b.at[0] + Math.sin(a) * d * r[0], b.at[1] + (level - 0.02) * r[1], b.at[2] + Math.cos(a) * d * r[2]), r: [q, q * 0.8, q], to: V(0, 1, 0), up: V(0, 0, 1), rings: 4, sides: 8, span: 0.55, a: SKIN.smooth, bump: 0, tile: 1, hold: acid[i], closeOnly: true,
+        paint: (l, u, v) => { paint(l, 0xd8e070); l.glow = 0.25 + 0.5 * smoothstep(0.5, 0.95, Math.hypot(u, v)); l.rough = 0.05; l.coat = 1; },
+      });
+    }
+  });
+
+  // ------------------------------------------------------------------ eyes, tongue, spittle
+  for (const [k, s] of SIDES.entries()) {
+    orb(skin, {
+      at: V(s * 0.315, 1.198, 0.765), r: [0.118, 0.112, 0.115], to: V(s * 0.72, 0.1, 1), rings: 18, sides: 32, span: 0.62, a: SKIN.fibre, bump: 0, tile: 1, hold: eyes[k],
+      paint: (l, u, v) => {
+        const d = Math.hypot(u, v);
+        const a = Math.atan2(v, u);
+        paint(l, 0xb4762a);
+        paint(l, 0xd8b04a, 0.6 * smoothstep(0.5, 0.25, d));
+        paint(l, 0x3a1608, 0.8 * smoothstep(0.4, 0.7, noise3(a * 10 + 40, d * 6, k * 3)));
+        paint(l, 0x080403, smoothstep(0.66, 0.78, d));
+        // A slit that lies flat
+        const pupil = 1 - smoothstep(0.1, 0.15, Math.abs(v) + 0.16 * (u / 0.56) ** 2);
+        paint(l, 0x020101, pupil);
+        paint(l, 0xe6c878, 0.5 * Math.exp(-(((Math.abs(v) + 0.16 * (u / 0.56) ** 2 - 0.17) / 0.03) ** 2)) * smoothstep(0.62, 0.5, d));
+        l.glow = (1 - pupil) * 0.1 * smoothstep(0.7, 0.3, d);
+        l.rough = 0.06;
+        l.coat = 1;
+      },
+    });
+  }
+  sweep(skin, {
+    path: [V(0, 0.9, 0.7), V(0, 0.905, 0.9), V(0, 0.9, 1.06)], rings: 10, sides: 10, size: (t) => [0.2 * (1 - 0.3 * t) * Math.sqrt(1 - t ** 4) + 0.01, 0.03], a: SKIN.smooth, tile: 4, bump: 0.8, hold: jaw, open,
+    paint: (l, t) => { paint(l, 0x8a4438); paint(l, 0x4a1a1a, 0.6 * (1 - t)); l.rough = 0.25; l.coat = 1; l.thin = 0.3; },
+  });
+  drool.forEach((d, i) => {
+    sweep(skin, {
+      path: d.curve, rings: 14, sides: 6, size: (t) => mix(0.013, 0.005, smoothstep(0, 0.35, t)) + 0.018 * Math.exp(-(((t - 0.93) / 0.05) ** 2)) + 0.008 * Math.exp(-(((t - 0.45 - i * 0.07) / 0.04) ** 2)), a: SKIN.smooth, tile: 4, bump: 0, hold: heldAlong(d.bones, [0, 0.33, 0.66], 0.15), closeOnly: true,
+      paint: (l, t) => { paint(l, 0xa8b048); l.rough = 0.06; l.coat = 1; l.thin = 0.9; l.glow = 0.16 + 0.35 * smoothstep(0.85, 1, t); },
+    });
+  });
+
+  // ------------------------------------------------------------------ hands and feet, webbed
+  for (const [f, l] of [FORE, HIND].entries()) {
+    for (const [k, s] of SIDES.entries()) {
+      const foot = legs[f * 2 + k].foot!;
+      const wrist = V(s * l.toe[0], 0.07, l.toe[2] - 0.02);
+      const n = f ? 5 : 4;
+      const ways: THREE.Vector3[] = [];
+      for (let i = 0; i < n; i++) {
+        const a = mix(-0.75, f ? 1.15 : 0.85, i / (n - 1)) * s;
+        const long = (f ? 0.37 : 0.28) * (1 - 0.3 * Math.abs(i / (n - 1) - (f ? 0.62 : 0.5)) * 2);
+        ways.push(V(Math.sin(a) * long, 0, Math.cos(a) * long));
+      }
+      ways.forEach((w) => {
+        const end = wrist.clone().add(w);
+        sweep(skin, {
+          path: [wrist.clone().addScaledVector(w, -0.1), wrist.clone().addScaledVector(w, 0.45).setY(0.085), end.clone().setY(0.03)], rings: 11, sides: 8,
+          size: (t) => (0.052 * (1 - 0.45 * t) * (1 + 0.2 * Math.sin(t * 17)) + 0.014 * smoothstep(0.8, 0.95, t)) * Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.86) / 0.14) ** 2)) + 0.002, a: SKIN.hide, tile: 4, bump: 0.8, hold: foot, open, thin: [3, 2],
+          paint: (c, t, a, p) => { hide(c, p, V(0, Math.sin(a * TAU), 0), 0); paint(c, CREAM, 0.35 * t); shade(c, 0.9); },
+        });
+        sweep(skin, {
+          path: [end.clone().setY(0.04), end.clone().addScaledVector(w, 0.14).setY(0.05), end.clone().addScaledVector(w, 0.25).setY(0.004)], rings: 5, sides: 6, size: (t) => 0.02 * (1 - t) + 0.001, a: SKIN.horn, tile: 6, bump: 0.5, hold: foot, closeOnly: true,
+          paint: (c, t) => { paint(c, 0x2a1c12); paint(c, 0x8a7450, t * 0.7); c.rough = 0.3; c.coat = 0.5; },
+        });
+      });
+      for (let i = 0; i < n - 1; i++) {
+        sheet(skin, {
+          nu: 5, nv: 5, thick: 0.008, a: SKIN.film, b: SKIN.veins, tile: [0.7, 0.5], bump: 0.8, hold: (_u, _v, out) => heldBy(foot)(0, out, ORIGIN),
+          at: (u, v, out) => {
+            const t = u * (f ? 0.86 : 0.55) * (1 - 0.3 * Math.sin(Math.PI * v));
+            out.copy(ways[i]).lerp(ways[i + 1], s > 0 ? v : 1 - v).multiplyScalar(t).add(wrist);
+            out.y = mix(0.07, 0.03, t) - 0.02 * Math.sin(Math.PI * v);
+          },
+          paint: (c, u, _v, p, nn) => { hide(c, p, nn, 0.2); paint(c, RUST, 0.35); paint(c, CREAM, 0.4 * smoothstep(0.8, 1, u)); c.thin = 0.4; c.blend = 0.3; },
+        });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ a few stiff hairs on warts and limbs
+  grow(coat, skin, {
+    ...body, count: 620, seed: 31, width: 0.011, segs: 2, lift: 1.1, mess: 0.7, curl: 0.35, loose: 0.7, far: 4, root: 0.5,
+    comb: (_p, _n, o) => void o.set(0, -0.35, -1).normalize(),
+    len: (p, n) => (n.y > -0.3 && p.z < 0.6 && wartAt(p) > 0.5 ? 0.05 + 0.06 * noise3(p.x * 6, p.y * 6, p.z * 6) : 0),
+    col: (p, _n, o) => void o.setHex(0x1c150c).lerp(new THREE.Color(0x9a8450), noise3(p.x * 30, p.y * 30, p.z * 30) * 0.7),
+  });
+
+  const limbs = new Set([...legs.flatMap((l) => [l.upper, l.lower, l.foot!]), ...chains.flatMap((c) => c.bones), ...acid]);
+  return {
+    species: 'spitter',
+    frame,
+    skin: skin.bake(),
+    coat: coat.bake(),
+    veil: veil.bake(),
+    complexion: { fuzz: 0x8a9a50, fuzziness: 0.4, thin: 0xa8a030, inside: [SKIN.spawn, 1.1, 0.07] },
+    glow: 0xa8f01e,
+    shine: 1.0,
+    coatRough: 0.2,
+    legs,
+    arms: [],
+    chains,
+    gait: { stride: [0.42, 0.78], top: 3.1, duty: 0.64, lift: 0.2, step: [0.14, 0.38], slack: 0.2, tuck: 0.04, loose: 0.1, follow: 0.5, dip: 0.11, snap: 0.9 },
+    head,
+    headTip: V(0, -0.04, 0.55),
+    baseY: 0,
+    pivot: V(0, 0.8, -0.05),
+    crouch: 0.3,
+    answer: [2.2, 0.5],
+    breath: 26,
+    farFrom: 22,
+    spheres: [
+      { center: V(0, 0.82, -0.28), radius: 0.56 },
+      { center: V(0, 0.9, 0.3), radius: 0.5 },
+      { center: V(0, 1.5, -0.3), radius: 0.44 },
+    ],
+    support: supportPoints(skin, (b) => !limbs.has(b)),
+    move: (b, dt) => {
+      const { rage, strike, feel, ask, walk } = b;
+      const out = Math.max(0, strike);
+      const back = Math.max(0, -strike) * 3;
+      ask.y = -0.1 * back + 0.1 * out + 0.03 * Math.sin(b.breathT) * (1 - walk);
+      ask.z = 0.1 * out - 0.1 * back;
+      ask.rx = -0.3 * out + 0.16 * back + b.wander(1, 0.4) * 0.04;
+      ask.ry = b.wander(2, 0.3) * 0.08 * (1 - walk);
+      ask.rz = b.wander(3, 0.4) * 0.04;
+      b.turn(rump, b.push.z * 0.008 - 0.1 * out - feel.hitPitch * 0.35, -b.spin * 0.12, -b.push.x * 0.008 - feel.hitRoll * 0.4 + b.wander(4, 0.5) * 0.03, 1.9, 0.4, dt);
+      // Throws its head back to spit
+      b.turn(head, -0.55 * out + 0.2 * back + b.wander(5, 0.5) * 0.09 - b.hangSpeed * 0.05, b.spin * 0.16 + b.wander(6, 0.4) * 0.26 * (1 - rage * 0.7), b.wander(7, 0.4) * 0.08, 3.2, 0.55, dt);
+      const gulp = Math.max(0, b.wander(8, 0.9) - 0.35) * 1.4;
+      b.turn(jaw, 0.85 * out + 0.1 + 0.07 * b.wander(9, 1.1) + 0.3 * rage * (1 - out) * 0.4 + 0.12 * feel.burn, 0, 0.02 * b.wander(10, 1.3), 6, 0.55, dt);
+      // The throat fills with air, and with more than air before it spits
+      const full = 1 + 0.1 * Math.sin(b.breathT * 2.1) + 0.28 * gulp + 0.55 * back - 0.16 * out;
+      b.puff(throat, 1 + (full - 1) * 0.8, full, 1 + (full - 1) * 0.9, 4, 0.5, dt);
+      const look = b.wander(11, 0.7);
+      for (const [k, s] of SIDES.entries()) {
+        const blink = Math.max(0, b.wander(12, 0.9) - 0.62) * 4;
+        b.turn(eyes[k], 0.1 * look, 0.25 * look * (k ? 0.6 : 1) * s * s, 0, 8, 0.9, dt);
+        // Eyes sink into the skull when it swallows or blinks
+        b.puff(eyes[k], 1, 1 - 0.35 * Math.min(1, blink + gulp * 0.5), 1, 9, 0.8, dt);
+      }
+      BAGS.forEach((_, i) => {
+        const loose = i ? 1.25 : 1;
+        // Heavy bags: every step goes through them, each in its own time
+        b.turn(bags[i], b.push.z * 0.02 * loose - b.hangSpeed * 0.1 * loose + 0.16 * out - 0.1 * back + b.wander(20 + i, 0.5) * 0.04, -b.spin * 0.1, -b.push.x * 0.025 * loose + b.wander(30 + i, 0.6) * 0.05 + b.roll * -0.25, 2.3 + i * 0.17, 0.16, dt);
+        const swell = 1 + 0.03 * Math.sin(b.breathT - i * 0.9) + 0.07 * back - 0.06 * out;
+        b.puff(bags[i], 2 - swell, swell, 2 - swell, 2.6 + i * 0.2, 0.2, dt);
+        // and what is in them wants to stay level, and overshoots
+        b.turn(acid[i], -b.pitch + b.push.z * 0.035, 0, -b.roll - b.push.x * 0.035, 1.7 + i * 0.12, 0.1, dt);
+      });
+      for (let i = 0; i < drool.length; i++) {
+        const { bend } = b.chain(`drool${i}`);
+        for (let k = 0; k < bend.length; k++) bend[k].set(-b.pitch * (k ? 0 : 1) + 0.06 * b.wander(40 + i, 0.8), 0, -b.roll * (k ? 0 : 1) + 0.06 * b.wander(44 + i, 0.7));
+      }
+    },
+    step: (b, leg, hard) => {
+      const s = leg % 2 ? -1 : 1;
+      for (let i = 0; i < bags.length; i++) b.knock(bags[i], (leg > 1 ? 0.7 : -0.7) * hard, 0, s * 0.8 * hard);
+      for (const a of acid) b.knock(a, hard * (Math.random() - 0.5) * 2, 0, hard * (Math.random() - 0.5) * 2);
+      b.knock(head, 0.5 * hard, 0, -s * 0.25 * hard);
+      b.knock(throat, 0, 0, s * 0.8 * hard);
+    },
+  };
+}

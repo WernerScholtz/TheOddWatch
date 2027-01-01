@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { TextureLibrary } from '../graphics/textures';
-import { NO_DRAW } from './alienDraw';
-import type { AlienVisualRig, LimbRig } from './aliens';
+import { clamp01, fbm3, heightCanvasToNormalCanvas, makeCanvas, makeRng, mix, smoothstep, V } from './beasts/noise';
 
 /**
  * Stiltmoth: AA-grade A+B hybrid replacement for the `stalker` species.
@@ -22,10 +21,6 @@ export interface StiltmothWingRig {
   /** 3-target spherical-hinge morph wings (targets 0/1/2 = cubic Bézier arc to full threat display) */
   foreWings: THREE.Mesh[];
   hindWings: THREE.Mesh[];
-  /** Curved segmented barbed lance proboscis */
-  proboscis: THREE.Object3D;
-  proboscisBaseRotX: number;
-  proboscisBasePosZ: number;
   /** Owned per-instance wing materials */
   wingForeMat: THREE.MeshPhysicalMaterial;
   wingHindMat: THREE.MeshPhysicalMaterial;
@@ -33,8 +28,25 @@ export interface StiltmothWingRig {
   flare: number;
   /** Base forewing emissive intensity (synced cleanly with strain styling) */
   baseWingGlow: number;
-  /** Foot tip local offsets relative to each leg's lowerPivot for exact ground contact */
-  legFootOffsets: THREE.Vector3[];
+}
+
+/** The body in parts, as it is built. `beasts/moth.ts` makes one skin of them and moves it. */
+export interface StiltmothParts {
+  body: THREE.Group;
+  head: THREE.Group;
+  proboscis: THREE.Group;
+  /** Left, right */
+  legs: Array<{ pivot: THREE.Group; lowerPivot: THREE.Group }>;
+  /** Left upper, left lower, right upper, right lower. `wrist` is seen from the elbow. */
+  arms: Array<{ pivot: THREE.Group; lowerPivot: THREE.Group; wrist: THREE.Vector3 }>;
+  fore: THREE.Mesh;
+  hind: THREE.Mesh;
+  wingForeMat: THREE.MeshPhysicalMaterial;
+  wingHindMat: THREE.MeshPhysicalMaterial;
+  /** The eyeshine */
+  glow: THREE.Material;
+  /** What takes on heat, cold and the colours of a strain */
+  status: THREE.Material[];
 }
 
 interface StiltmothAssets {
@@ -61,70 +73,6 @@ interface StiltmothAssets {
 
 const assetCache = new WeakMap<TextureLibrary, StiltmothAssets>();
 
-const V = (x = 0, y = 0, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z);
-const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
-const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
-const smoothstep = (a: number, b: number, x: number): number => {
-  const t = clamp01((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
-};
-
-function makeRng(seed: number): () => number {
-  let s = seed | 0;
-  return () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function hash3(x: number, y: number, z: number): number {
-  let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647)) | 0;
-  n = Math.imul(n ^ (n >>> 13), 1274126177);
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-}
-
-function noise3(x: number, y: number, z: number): number {
-  const X = Math.floor(x);
-  const Y = Math.floor(y);
-  const Z = Math.floor(z);
-  const f = (t: number) => t * t * (3 - 2 * t);
-  const a = f(x - X);
-  const b = f(y - Y);
-  const c = f(z - Z);
-  let r = 0;
-  for (let i = 0; i < 8; i++) {
-    const p = i & 1;
-    const q = (i >> 1) & 1;
-    const s = i >> 2;
-    r += hash3(X + p, Y + q, Z + s) * (p ? a : 1 - a) * (q ? b : 1 - b) * (s ? c : 1 - c);
-  }
-  return r;
-}
-
-function fbm3(x: number, y: number, z: number, octaves = 4): number {
-  let sum = 0;
-  let amp = 0.5;
-  for (let i = 0; i < octaves; i++) {
-    sum += amp * noise3(x, y, z);
-    x *= 2.03;
-    y *= 2.03;
-    z *= 2.03;
-    amp *= 0.5;
-  }
-  return sum / (1 - Math.pow(0.5, octaves));
-}
-
-function makeCanvas(w: number, h: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-  if (ctx) draw(ctx, w, h);
-  return c;
-}
-
 function makeTex(canvas: HTMLCanvasElement, srgb: boolean): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(canvas);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -142,45 +90,6 @@ function makeRepeatingTex(canvas: HTMLCanvasElement, srgb: boolean, rx = 1, ry =
   t.repeat.set(rx, ry);
   t.anisotropy = 4;
   return t;
-}
-
-/** Fast 3x3 Sobel heightfield-to-tangent-space-normal converter */
-function heightCanvasToNormalCanvas(src: HTMLCanvasElement, strength = 2.6, wrap = false): HTMLCanvasElement {
-  const w = src.width;
-  const h = src.height;
-  const sctx = src.getContext('2d')!;
-  const sdata = sctx.getImageData(0, 0, w, h).data;
-  return makeCanvas(w, h, (g) => {
-    const out = g.createImageData(w, h);
-    const d = out.data;
-    const sample = (x: number, y: number): number => {
-      const ix = wrap ? ((x % w) + w) % w : x < 0 ? 0 : x >= w ? w - 1 : x;
-      const iy = wrap ? ((y % h) + h) % h : y < 0 ? 0 : y >= h ? h - 1 : y;
-      return sdata[(iy * w + ix) * 4] / 255;
-    };
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const tl = sample(x - 1, y - 1);
-        const t = sample(x, y - 1);
-        const tr = sample(x + 1, y - 1);
-        const l = sample(x - 1, y);
-        const r = sample(x + 1, y);
-        const bl = sample(x - 1, y + 1);
-        const b = sample(x, y + 1);
-        const br = sample(x + 1, y + 1);
-        const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
-        const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
-        const nz = 1.0;
-        const inv = 1 / Math.hypot(dx, dy, nz);
-        const idx = (y * w + x) * 4;
-        d[idx] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
-        d[idx + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
-        d[idx + 2] = Math.round((nz * inv * 0.5 + 0.5) * 255);
-        d[idx + 3] = 255;
-      }
-    }
-    g.putImageData(out, 0, 0);
-  });
 }
 
 // ------------------------------------------------------------------ procedural PBR textures
@@ -1154,6 +1063,8 @@ function buildMergedFurMesh(
   const positions: number[] = [];
   const normals: number[] = [];
   const colors: number[] = [];
+  /** How far each corner can trail */
+  const sways: number[] = [];
   const indices: number[] = [];
 
   const na = V();
@@ -1251,6 +1162,7 @@ function buildMergedFurMesh(
       normals.push(nx / nLen, ny / nLen, nz / nLen, nx / nLen, ny / nLen, nz / nLen);
 
       colors.push(tmpColor.r * k, tmpColor.g * k, tmpColor.b * k, tmpColor.r * k, tmpColor.g * k, tmpColor.b * k);
+      sways.push(t * t * len, t * t * len);
     }
 
     const tipAlong = 0.84 * len;
@@ -1263,6 +1175,7 @@ function buildMergedFurMesh(
     const tnLen = Math.hypot(tnx, tny, tnz) || 1;
     normals.push(tnx / tnLen, tny / tnLen, tnz / tnLen);
     colors.push(tmpColor.r * tipK, tmpColor.g * tipK, tmpColor.b * tipK);
+    sways.push(len);
 
     for (let s = 0; s < segs - 1; s++) {
       const a0 = vertBase + s * 2;
@@ -1280,6 +1193,7 @@ function buildMergedFurMesh(
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute('sway', new THREE.Float32BufferAttribute(sways, 1));
   geo.setIndex(indices);
   geo.computeBoundingSphere();
   return geo;
@@ -1287,11 +1201,9 @@ function buildMergedFurMesh(
 
 // ------------------------------------------------------------------ main builder
 
-export function buildStiltmoth(tex: TextureLibrary): AlienVisualRig {
+export function buildStiltmoth(tex: TextureLibrary): StiltmothParts {
   const assets = getAssets(tex);
-  const root = new THREE.Group();
   const body = new THREE.Group();
-  root.add(body);
 
   // Patinated fluted arthropod chitin with procedural normal + roughness + subtle ochre ridge wear
   const chitinMat = new THREE.MeshPhysicalMaterial({
@@ -1715,8 +1627,7 @@ export function buildStiltmoth(tex: TextureLibrary): AlienVisualRig {
   abdomenFurMesh.castShadow = false;
 
   // ------------------------------------------------------------------ stilt legs (sculpted chitin + plush femur fur cuffs!)
-  const legs: LimbRig[] = [];
-  const legFootOffsets: THREE.Vector3[] = [];
+  const legs: StiltmothParts['legs'] = [];
   for (const s of [-1, 1]) {
     const hipW = V(s * 0.12, 1.25, -0.04);
     const knW = V(s * 0.29, 1.13, 0.25);
@@ -1771,27 +1682,11 @@ export function buildStiltmoth(tex: TextureLibrary): AlienVisualRig {
 
     legPivot.add(lowerPivot);
     body.add(legPivot);
-    legFootOffsets.push(ftRel.clone().add(V(0, -0.032, 0)));
-    legs.push({
-      pivot: legPivot,
-      lowerPivot,
-      upperRestVec: knRel.clone(),
-      lowerRestVec: ftRel.clone(),
-      limbRadius: 0.042,
-      phase: s > 0 ? 0 : Math.PI,
-      side: s,
-      amp: 0.28,
-      baseRx: 0,
-      baseRy: 0,
-      baseRz: 0,
-      lowerBaseRx: 0,
-      lowerBaseRy: 0,
-      lowerBaseRz: 0,
-    });
+    legs.push({ pivot: legPivot, lowerPivot });
   }
 
   // ------------------------------------------------------------------ 4 sculpted mantis arms (with lush fur sleeves on upper arms!)
-  const arms: LimbRig[] = [];
+  const arms: StiltmothParts['arms'] = [];
   const armSpecs = [
     { sh: [0.185, 1.73, 0.165], el: [0.36, 1.48, 0.30], wr: [0.20, 1.42, 0.62], fDir: [-0.08, -0.62, 0.78], k: 1.0, phaseAdd: 0, amp: 0.18, furry: true },
     { sh: [0.175, 1.45, 0.175], el: [0.28, 1.18, 0.28], wr: [0.15, 1.06, 0.56], fDir: [-0.08, -0.78, 0.60], k: 0.74, phaseAdd: Math.PI * 0.55, amp: 0.14, furry: false },
@@ -1863,22 +1758,7 @@ export function buildStiltmoth(tex: TextureLibrary): AlienVisualRig {
 
       armPivot.add(lowerPivot);
       body.add(armPivot);
-      arms.push({
-        pivot: armPivot,
-        lowerPivot,
-        upperRestVec: elRel.clone(),
-        lowerRestVec: wrRel.clone(),
-        limbRadius: 0.032 * k,
-        phase: (s > 0 ? Math.PI : 0) + sp.phaseAdd,
-        side: s,
-        amp: sp.amp,
-        baseRx: 0,
-        baseRy: 0,
-        baseRz: 0,
-        lowerBaseRx: 0,
-        lowerBaseRy: 0,
-        lowerBaseRz: 0,
-      });
+      arms.push({ pivot: armPivot, lowerPivot, wrist: wrRel.clone() });
     }
   }
 
@@ -1900,7 +1780,7 @@ export function buildStiltmoth(tex: TextureLibrary): AlienVisualRig {
     14,
     18
   );
-  const skull = addMesh(head, skullGeo, skinMat);
+  addMesh(head, skullGeo, skinMat);
 
   const eyeCenters = [V(-0.068, 0.032, 0.057), V(0.068, 0.032, 0.057)];
   const er = 0.068;
@@ -2101,189 +1981,17 @@ export function buildStiltmoth(tex: TextureLibrary): AlienVisualRig {
   hindMesh.customDepthMaterial = hindDepthMat;
   hindMesh.name = 'stiltmoth_hind';
 
-  const foreWings: THREE.Mesh[] = [foreMesh];
-  const hindWings: THREE.Mesh[] = [hindMesh];
-
   return {
-    root,
     body,
     head,
-    headTipLocal: V(0, 0.14, 0.18),
-    tailSegments: [],
+    proboscis,
     legs,
     arms,
-    tentacles: [],
-    stiltmoth: {
-      foreWings,
-      hindWings,
-      proboscis,
-      proboscisBaseRotX: proboscis.rotation.x,
-      proboscisBasePosZ: proboscis.position.z,
-      wingForeMat,
-      wingHindMat,
-      flare: 0,
-      baseWingGlow: 0.13,
-      legFootOffsets,
-    },
-    ragdollBodySpheres: [
-      { center: V(0, 1.02, -0.20), radius: 0.22 },
-      { center: V(0, 1.62, 0.08), radius: 0.28 },
-      { center: V(0, 2.21, 0.18), radius: 0.19 },
-    ],
-    pulsingParts: [],
-    emissiveMats: [
-      { mat: eyeGlintMat, baseIntensity: 1.85 },
-    ],
-    statusMats: [
-      { mat: chitinMat, baseColor: chitinMat.emissive.clone(), baseIntensity: 0 },
-      { mat: skinMat, baseColor: skinMat.emissive.clone(), baseIntensity: 0 },
-      { mat: abdomenMat, baseColor: abdomenMat.emissive.clone(), baseIntensity: 0 },
-      { mat: furMat, baseColor: furMat.emissive.clone(), baseIntensity: 0 },
-      { mat: wingHindMat, baseColor: wingHindMat.emissive.clone(), baseIntensity: 0 },
-    ],
-    weakSpotMesh: skull,
-    species: 'stalker',
-    baseY: 0,
-    hitFlash: 0,
-    deathTime: 0,
-    deathVariant: 0,
-    deathFlipSign: 1,
-    deathDuration: 1.65,
-    deathGroundY: 0,
-    deathSupportPoints: [],
-    deathSettled: false,
-    attackPhase: 0,
-    draw: NO_DRAW,
+    fore: foreMesh,
+    hind: hindMesh,
+    wingForeMat,
+    wingHindMat,
+    glow: eyeGlintMat,
+    status: [chitinMat, skinMat, abdomenMat, furMat],
   };
-}
-
-/** Updates Stiltmoth's 3-target hinged wings & barbed proboscis smoothly every frame */
-export function updateStiltmothPose(
-  sm: StiltmothWingRig,
-  t: number,
-  state: 'idle' | 'walk' | 'attack' | 'hit' | 'stun' | 'die',
-  dt: number,
-  opts: {
-    requestedFlare?: number;
-    stunActive: boolean;
-    stunBurst?: number;
-    stunTwitch?: number;
-    stunArc?: number;
-    hitFlash: number;
-    crush: number;
-    burnWrithe: number;
-    deathGlowMul?: number;
-    flareIntensity?: number;
-  }
-): void {
-  let target = opts.requestedFlare ?? 0;
-  let rate = 9.0;
-  const stunBurst = opts.stunBurst ?? 0;
-  const stunTwitch = opts.stunTwitch ?? 0;
-  const stunArc = opts.stunArc ?? 0;
-
-  if (state === 'die') {
-    target = 0.14 + 0.05 * Math.sin(t * 0.5);
-    rate = 3.2;
-  } else if (opts.crush > 0.08) {
-    target = 0.72 * opts.crush;
-    rate = 14.0;
-  } else if (opts.stunActive) {
-    // Locked half-spread wings in rigid shock, snapping wider on involuntary spasm bursts
-    target = 0.54 + 0.30 * stunBurst + 0.045 * stunTwitch;
-    rate = stunBurst > 0.05 ? 22.0 : 10.0;
-  } else if (state === 'stun') {
-    target = 0.72;
-    rate = 11.0;
-  } else if (opts.burnWrithe > 0.1) {
-    target = 0.75 + 0.22 * Math.sin(t * 22);
-    rate = 16.0;
-  } else if (state === 'attack') {
-    target = 0.96 + 0.04 * Math.sin(t * 14);
-    rate = 12.5;
-  } else if (state === 'hit') {
-    target = 0.35 + 0.25 * Math.max(0, Math.sin(t * 11));
-    rate = 14.0;
-  } else if (opts.requestedFlare === undefined) {
-    if (state === 'idle') {
-      target = 0.14 + 0.68 * Math.pow(Math.max(0, Math.sin(t * 0.65)), 3);
-    } else {
-      target = 0.06 + 0.05 * Math.sin(t * 3.8);
-    }
-    rate = 5.5;
-  }
-
-  if (opts.hitFlash > 0.25 && state !== 'die') {
-    target = Math.min(1, Math.max(0, target + (target > 0.5 ? -0.22 : 0.24) * opts.hitFlash));
-  }
-
-  sm.flare = THREE.MathUtils.lerp(sm.flare, clamp01(target), Math.min(1, dt * rate));
-  applyStiltmothWingMorph(sm, sm.flare);
-
-  const thrust = opts.stunActive
-    ? 0.08 + 0.42 * stunBurst + Math.max(0, stunTwitch) * 0.12
-    : state === 'attack'
-    ? Math.max(0, Math.sin(t * 13))
-    : Math.max(0, Math.sin(t * 1.8) - 0.85) * 2.4;
-  sm.proboscis.rotation.x = sm.proboscisBaseRotX - thrust * 0.52 * (1 - opts.crush * 0.7);
-  sm.proboscis.position.z = sm.proboscisBasePosZ + thrust * 0.055 * (1 - opts.crush * 0.7);
-
-  const deathMul = opts.deathGlowMul ?? 1;
-  const pulse = state === 'die' ? 1 : 0.90 + 0.15 * Math.sin(t * 4.2);
-  sm.wingForeMat.emissiveIntensity =
-    sm.baseWingGlow * (0.65 + 1.35 * sm.flare) * pulse * deathMul +
-    opts.hitFlash * 0.14 * deathMul +
-    stunArc * 0.48 * deathMul +
-    (opts.flareIntensity ?? 0) * 0.45 * deathMul;
-}
-
-const tmpFoot = new THREE.Vector3();
-const tmpFootQ1 = new THREE.Quaternion();
-const tmpFootQ2 = new THREE.Quaternion();
-const tmpFootQB = new THREE.Quaternion();
-
-/**
- * Grounds Stiltmoth's supporting stilt talon cleanly onto y = 0 across walk, idle, attack & crouch,
- * bending the knees organically when crouching so feet never float or plunge through the deck.
- */
-export function groundStiltmothFeet(
-  rig: AlienVisualRig,
-  crouch: number,
-  crush: number,
-  hitOffsetY: number
-): void {
-  const sm = rig.stiltmoth;
-  if (!sm || crush > 0.05) return;
-
-  // Articulated knee crouch (replaces raw vertical translation sink!)
-  if (crouch > 0.005) {
-    const hipBend = -crouch * 0.44;
-    const kneeBend = crouch * 0.46;
-    for (let i = 0; i < rig.legs.length; i++) {
-      const leg = rig.legs[i];
-      leg.pivot.rotation.x += hipBend;
-      if (leg.lowerPivot) leg.lowerPivot.rotation.x += kneeBend;
-    }
-  }
-
-  tmpFootQB.setFromEuler(rig.body.rotation);
-  let minFootY = Infinity;
-  for (let i = 0; i < rig.legs.length; i++) {
-    const leg = rig.legs[i];
-    const footOff = sm.legFootOffsets[i];
-    if (!footOff) continue;
-    tmpFoot.copy(footOff);
-    if (leg.lowerPivot) {
-      tmpFootQ2.setFromEuler(leg.lowerPivot.rotation);
-      tmpFoot.applyQuaternion(tmpFootQ2).add(leg.lowerPivot.position);
-    }
-    tmpFootQ1.setFromEuler(leg.pivot.rotation);
-    tmpFoot.applyQuaternion(tmpFootQ1).add(leg.pivot.position);
-    tmpFoot.applyQuaternion(tmpFootQB);
-    if (tmpFoot.y < minFootY) minFootY = tmpFoot.y;
-  }
-  if (Number.isFinite(minFootY)) {
-    // Clamp lowest supporting talon flush onto y = 0 (+ upward hit jolt if popped by spikes)
-    rig.body.position.y = -minFootY + Math.max(0, hitOffsetY);
-  }
 }

@@ -1,0 +1,447 @@
+import * as THREE from 'three';
+import { Clay } from './clay';
+import { Frame, supportPoints, type ChainPlan, type Kind } from './kind';
+import { blots, clamp01, fbm3, mix, noise3, smoothstep, V } from './noise';
+import { paint, Pelt, shade, SKIN, type Look } from './pelt';
+import { heldAlong, heldBy, orb, sheet, sweep } from './weave';
+
+/**
+ * The mind-squid: a squid from the deep with a clear dome for a head, and under it a brain that is far too large. It
+ * swims through the air in strokes, the way a jellyfish does: the arms and the web between them open, close with a push,
+ * and stream behind.
+ */
+
+const INK = 0x141022;
+const PLUM = 0x3a1f4a;
+const WINE = 0x5c2442;
+const PEARL = 0x9c8fb0;
+const TEAL = 0x1f5a66;
+const TAU = Math.PI * 2;
+const ORIGIN = V();
+
+const HEAD = 1;
+const MANTLE = 2;
+const LID = 3;
+const SOCKET = 4;
+
+/** From the crown out and down: how far from the middle, and how high */
+const ARM: Array<[number, number]> = [[0.27, -0.26], [0.41, -0.5], [0.45, -0.82], [0.44, -1.12], [0.39, -1.4], [0.37, -1.64], [0.43, -1.83], [0.53, -1.9]];
+const ARMS = 8;
+const angleOf = (i: number): number => ((i + 0.5) / ARMS) * TAU;
+
+export function makeSquid(): Kind {
+  const frame = new Frame();
+  const mantle = frame.add('mantle', 'body', 0, 0.3, -0.05);
+  const brain = frame.add('brain', 'mantle', 0, 0.5, 0);
+  const crown = frame.add('crown', 'body', 0, -0.1, 0);
+  const eyes = [1, -1].map((s) => frame.add(`eye${s}`, 'body', s * 0.34, 0.12, 0.27));
+  const beak = frame.add('beak', 'crown', 0, -0.33, 0.06);
+  const chains: ChainPlan[] = [];
+  const arms: Array<{ curve: THREE.Vector3[]; bones: number[]; at: number[]; out: THREE.Vector3 }> = [];
+  for (let i = 0; i < ARMS; i++) {
+    const a = angleOf(i);
+    const out = V(Math.sin(a), 0, Math.cos(a));
+    // No two arms alike, and the front pair shorter
+    const long = 1 + (noise3(i * 3.1, 1, 1) - 0.5) * 0.14 - (Math.cos(a) > 0.8 ? 0.1 : 0);
+    const curve = ARM.map(([r, y]) => V(out.x * r, y * (y < -0.4 ? long : 1), out.z * r));
+    const bones = curve.slice(0, 7).map((p, k) => frame.add(`arm${i}_${k}`, 'body', p.x, p.y, p.z));
+    const len = [0];
+    for (let k = 1; k < curve.length; k++) len.push(len[k - 1] + curve[k].distanceTo(curve[k - 1]));
+    arms.push({ curve, bones, at: len.slice(0, 7).map((l) => l / len[7]), out });
+    chains.push({ name: `arm${i}`, bones, tip: curve[7], root: crown, stiff: [16, 4.5], swing: 0.06, carry: 0.72, heavy: 0.02, radius: [0.1, 0.03] });
+  }
+  const feelers = [1, -1].map((s) => {
+    const curve = [V(s * 0.16, -0.34, 0.2), V(s * 0.24, -0.7, 0.36), V(s * 0.28, -1.05, 0.4), V(s * 0.27, -1.38, 0.34), V(s * 0.24, -1.68, 0.26), V(s * 0.25, -1.94, 0.24), V(s * 0.3, -2.12, 0.32), V(s * 0.34, -2.18, 0.48)];
+    const bones = curve.slice(0, 7).map((p, k) => frame.add(`feeler${s}_${k}`, 'body', p.x, p.y, p.z));
+    chains.push({ name: `feeler${s}`, bones, tip: curve[7], root: crown, stiff: [12, 4], swing: 0.1, carry: 0.68, heavy: 0.04, radius: [0.05, 0.05] });
+    return { s, curve, bones };
+  });
+
+  const skin = new Pelt();
+  const veil = new Pelt();
+
+  // ------------------------------------------------------------------ head and the back of the mantle
+  const clay = new Clay();
+  clay
+    .egg(0, [0, 0.1, 0.0], [0.37, 0.3, 0.36], 0.12, { tag: HEAD })
+    .cone(crown, [0, -0.02, 0.02], [0, -0.2, 0.02], 0.345, 0.31, 0.16, { tag: HEAD })
+    // The cup that the dome stands in, drawn up into a long hood behind
+    .egg(mantle, [0, 0.42, -0.06], [0.49, 0.17, 0.5], 0.14, { tag: MANTLE })
+    .cord(mantle, [[0, 0.5, -0.38], [0, 0.95, -0.46], [0, 1.36, -0.5], [0, 1.66, -0.62]], [0.26, 0.26, 0.16, 0.05], 0.16, { tag: MANTLE })
+    .egg(mantle, [0, 0.84, 0.0], [0.47, 0.5, 0.46], 0.08, { cut: true })
+    // Siphon under the head, turned back
+    .cord(0, [[0, 0.08, -0.34], [0, -0.1, -0.46], [0, -0.26, -0.5]], [0.12, 0.1, 0.085], 0.08, { tag: HEAD })
+    .egg(0, [0, -0.33, -0.52], [0.06, 0.09, 0.06], 0.03, { cut: true, tag: SOCKET });
+  for (const [k, s] of [1, -1].entries()) {
+    clay.egg(eyes[k], [s * 0.35, 0.12, 0.27], [0.215, 0.2, 0.2], 0.1, { tag: LID });
+    clay.egg(eyes[k], [s * 0.42, 0.11, 0.37], [0.15, 0.115, 0.15], 0.05, { cut: true, tag: SOCKET });
+    // A heavy brow
+    clay.cone(0, [s * 0.16, 0.3, 0.38], [s * 0.5, 0.29, 0.2], 0.05, 0.06, 0.08, { tag: LID });
+  }
+  for (const arm of arms) clay.cone(crown, [arm.out.x * 0.16, -0.06, arm.out.z * 0.16], [arm.curve[0].x * 1.04, arm.curve[0].y, arm.curve[0].z * 1.04], 0.12, 0.118, 0.06, { tag: HEAD });
+  // Flesh creeps up the dome and holds it
+  const domeAt = (a: number, h: number): [number, number, number] => {
+    const r = 0.5 * Math.cos((h * Math.PI) / 2) ** 0.8;
+    return [Math.sin(a) * r, 0.42 + 0.86 * Math.sin((h * Math.PI) / 2), Math.cos(a) * r - 0.05 - 0.16 * h * h];
+  };
+  const FINGERS = 11;
+  for (let i = 0; i < FINGERS; i++) {
+    const a = ((i + 0.5) / FINGERS) * TAU;
+    const high = 0.16 + 0.2 * noise3(i * 4.7, 2, 2) + 0.22 * (0.5 - 0.5 * Math.cos(a));
+    clay.cord(mantle, [domeAt(a, -0.06), domeAt(a + 0.05, high * 0.5), domeAt(a + 0.02, high)], [0.08, 0.052, 0.036], 0.07, { tag: MANTLE });
+  }
+  clay.fire(0.034);
+  const open = (p: THREE.Vector3, n: THREE.Vector3): number => clay.open(p, n, 0.3);
+
+  const hide = (l: Look, p: THREE.Vector3, back: number): void => {
+    paint(l, PEARL);
+    paint(l, WINE, 0.7 * fbm3(p.x * 3.1, p.y * 3.1, p.z * 3.1));
+    paint(l, PLUM, 0.35 + 0.6 * back);
+    paint(l, INK, clamp01(blots(p, 7) * 0.85 + back * 0.35));
+    paint(l, TEAL, 0.3 * smoothstep(0.5, 0.8, noise3(p.x * 4 + 20, p.y * 4, p.z * 4)));
+    l.rough = 0.36;
+    l.coat = 0.7;
+    l.thin = 0.12;
+  };
+  clay.skin(skin, {
+    a: SKIN.smooth, b: SKIN.hide, tile: 2.4, bump: 0.8, soft: 0.07, reach: 0.4, far: 0.095,
+    relief: (s) => {
+      const { p, n } = s;
+      // Ribs run up the hood, folds run round the neck and the sockets
+      const rib = s.of(MANTLE) * Math.sin(Math.atan2(p.x, p.z + 0.35) * 16 + fbm3(p.x * 4, p.y * 4, p.z * 4) * 3) * 0.009 * smoothstep(0.35, 0.6, p.y);
+      const neck = s.of(HEAD) * Math.sin(p.y * 62 + fbm3(p.x * 5, p.y * 5, p.z * 5) * 9) * 0.006;
+      const wart = smoothstep(0.66, 0.85, noise3(p.x * 13, p.y * 13, p.z * 13)) * 0.016 * clamp01(0.4 - n.z * 0.4 + n.y * 0.4);
+      const lid = s.of(LID) * Math.sin(Math.hypot(Math.abs(p.x) - 0.42, p.y - 0.11, p.z - 0.37) * 95) * 0.005;
+      return rib + neck + wart + lid;
+    },
+    paint: (l, s) => {
+      const { p, n } = s;
+      hide(l, p, clamp01(0.5 - n.z * 0.5 + n.y * 0.2));
+      shade(l, 0.82 + s.edge * 0.9);
+      paint(l, 0x08060c, s.of(SOCKET) * 0.9);
+      // Lights in rows along the ribs and under the eyes
+      const a = Math.atan2(p.x, p.z + 0.35);
+      const row = s.of(MANTLE) * Math.exp(-((Math.sin(a * 4) / 0.22) ** 2)) * smoothstep(0.55, 0.85, Math.sin(p.y * 46)) * smoothstep(0.3, 0.5, p.y);
+      l.glow = clamp01(row * 0.9);
+      if (row > 0.05) paint(l, 0x0c3038, row);
+      l.blend = 0.3 * s.of(MANTLE);
+      l.phase = -p.y * 2.2;
+      l.swell = s.of(MANTLE) * 0.035 * smoothstep(0.3, 0.7, p.y);
+    },
+  });
+
+  // ------------------------------------------------------------------ the brain
+  const mind = new Clay();
+  for (const s of [1, -1]) {
+    mind.egg(brain, [s * 0.155, 0.82, 0.02], [0.185, 0.27, 0.31], 0.03).egg(brain, [s * 0.13, 1.0, 0.1], [0.13, 0.15, 0.18], 0.06).egg(brain, [s * 0.12, 0.66, -0.18], [0.13, 0.12, 0.14], 0.03);
+  }
+  mind.cone(brain, [0, 0.66, -0.06], [0, 0.4, -0.08], 0.1, 0.13, 0.06);
+  mind.fire(0.0215);
+  /** Folds like those of a walnut: the line where a slow noise changes its sign */
+  const fold = (p: THREE.Vector3): number => {
+    const w = fbm3(p.x * 5, p.y * 5, p.z * 5) * 2;
+    const x = Math.abs(p.x) * 31 + w * 6;
+    const y = p.y * 33 + w * 7;
+    const z = p.z * 30 + w * 6;
+    const q = Math.sin(x) * Math.cos(y) + Math.sin(y) * Math.cos(z) + Math.sin(z) * Math.cos(x);
+    return smoothstep(0, 0.55, Math.abs(q));
+  };
+  mind.skin(skin, {
+    a: SKIN.veins, tile: 3.2, bump: 0.55, reach: 0.12, far: 0.07,
+    relief: (s) => (fold(s.p) - 1) * 0.03,
+    paint: (l, s) => {
+      const f = fold(s.p);
+      paint(l, 0xb58aa0);
+      paint(l, 0x4a1c3a, 0.85 * (1 - f));
+      paint(l, 0xe0c4c8, 0.4 * f * fbm3(s.p.x * 9, s.p.y * 9, s.p.z * 9));
+      // Thoughts run along the folds
+      l.glow = (1 - f) ** 2 * 0.95 + 0.03;
+      l.rough = 0.34;
+      l.coat = 0.9;
+      l.phase = s.p.z * 5 + s.p.y * 4;
+      l.swell = 0.008;
+    },
+  });
+  // Nerves from the brain to the wall of the dome
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU + 0.3;
+    const y = 0.52 + (i % 3) * 0.08;
+    const to = V(Math.sin(a) * 0.46, y - 0.06, Math.cos(a) * 0.44 - 0.02);
+    sweep(skin, {
+      path: [V(Math.sin(a) * 0.12, y + 0.16, Math.cos(a) * 0.16), V(Math.sin(a) * 0.3, y + 0.13 + (i % 2) * 0.05, Math.cos(a) * 0.3), to],
+      rings: 10, sides: 5, size: (t) => 0.006 + 0.012 * Math.abs(t - 0.5) ** 1.5 * 2.8, a: SKIN.smooth, tile: 3, bump: 0.3, hold: heldAlong([brain, mantle], [0, 0.5], 0.45), closeOnly: true,
+      paint: (l, t) => { paint(l, 0x6a3a58); l.glow = 0.5 * smoothstep(0.6, 1, Math.sin(t * 20)); l.rough = 0.3; l.coat = 0.8; l.phase = t * 2; },
+    });
+  }
+
+  // ------------------------------------------------------------------ the dome, clear as jelly
+  {
+    sheet(veil, {
+      nu: 16, nv: 34, thick: 0, round: true, front: true, a: SKIN.smooth, b: SKIN.veins, tile: [2, 5], bump: 0.35, hold: (_u, _v, out) => heldBy(mantle)(0, out, ORIGIN),
+      at: (u, v, out) => {
+      const a = -v * TAU;
+      out.set(...domeAt(a, u));
+      out.addScaledVector(V(Math.sin(a), 0, Math.cos(a)), (0.014 * Math.sin(a * 11 + u * 5) + 0.05 * (noise3(out.x * 4 + 9, out.y * 4, out.z * 4) - 0.5)) * (1 - u * u));
+      },
+      paint: (l, u, v) => {
+      paint(l, 0xa8c4e0);
+      paint(l, PLUM, 0.8 * (1 - smoothstep(0, 0.16, u)));
+      const rib = Math.exp(-((Math.sin(v * TAU * 5.5) / 0.12) ** 2)) * (1 - u);
+      l.thin = clamp01(0.96 - 0.5 * (1 - smoothstep(0, 0.16, u)) - rib * 0.2);
+      l.glow = 0.1 * rib + 0.05 * (1 - u);
+      l.rough = 0.12;
+      l.coat = 1;
+      l.blend = 0.55;
+      l.swell = 0.03 * Math.sin(u * Math.PI);
+      l.phase = -u * 1.5;
+      },
+    });
+  }
+
+  // ------------------------------------------------------------------ eyes
+  for (const [k, s] of [1, -1].entries()) {
+    orb(skin, {
+      at: V(s * 0.37, 0.115, 0.3), r: [0.155, 0.15, 0.15], to: V(s * 0.72, -0.02, 1), rings: 22, sides: 40, span: 0.62, a: SKIN.fibre, bump: 0, tile: 1, hold: eyes[k],
+      paint: (l, u, v) => {
+        const d = Math.hypot(u, v);
+        const a = Math.atan2(v, u);
+        paint(l, 0xa8792a);
+        paint(l, 0x2a7f86, 0.85 * smoothstep(0.3, 0.66, d));
+        paint(l, 0x2a0f0c, 0.75 * smoothstep(0.35, 0.7, noise3(a * 11 + 40, d * 4, k)) * smoothstep(0.1, 0.4, d));
+        paint(l, 0x05040a, smoothstep(0.6, 0.74, d));
+        // The pupil of a cuttlefish: a W
+        const w = Math.abs(u) / 0.52;
+        const mid = 0.02 - 0.17 * Math.cos(Math.min(1, w) * TAU * 0.98) * (1 - 0.1 * w);
+        const pupil = (1 - smoothstep(0.12, 0.17, Math.abs(v - mid) + 0.07 * w)) * (1 - smoothstep(0.92, 1.04, w));
+        paint(l, 0x020103, pupil);
+        l.glow = (1 - pupil) * 0.22 * smoothstep(0.7, 0.3, d);
+        l.rough = 0.06;
+        l.coat = 1;
+      },
+    });
+    // The small ones that look everywhere else
+    for (let i = 0; i < 5; i++) {
+      const a = 0.62 + i * 0.42;
+      const at = clay.seat(V(s * Math.sin(a) * 0.5, 0.36 + 0.03 * Math.sin(i * 2), Math.cos(a) * 0.46 - 0.04));
+      const r = 0.05 - i * 0.005;
+      orb(skin, {
+        at: at.clone().addScaledVector(V(s * Math.sin(a), 0, Math.cos(a)), 0.004), r: [r, r, r], to: V(s * Math.sin(a), 0.1, Math.cos(a)), rings: 7, sides: 12, span: 0.7, a: SKIN.smooth, bump: 0, tile: 1, hold: mantle,
+        paint: (l, u, v) => { const d = Math.hypot(u, v); paint(l, 0x05040a); l.glow = Math.exp(-d * d * 15) + 0.25 * Math.exp(-(((d - 0.72) / 0.08) ** 2)); l.rough = 0.07; l.coat = 1; },
+      });
+    }
+  }
+  for (const [y, tip, up] of [[-0.3, -0.5, 1], [-0.36, -0.49, -1]] as const) {
+    sweep(skin, {
+      path: [V(0, y, 0.02 * up), V(0, y - 0.1, 0.09 * up + 0.02), V(0, tip, 0.05 * up)], rings: 7, sides: 8, size: (t) => 0.075 * (1 - t) ** 0.7 + 0.002, a: SKIN.horn, tile: 5, bump: 0.5, hold: beak,
+      paint: (l, t) => { paint(l, 0x1a0d0a); paint(l, 0x060404, t); l.rough = 0.22; l.coat = 0.8; },
+    });
+  }
+
+  // ------------------------------------------------------------------ arms, suckers and the web between them
+  arms.forEach((arm, i) => {
+    const radius = (t: number): number => mix(0.105, 0.012, Math.pow(t, 0.85));
+    sweep(skin, {
+      path: arm.curve, rings: 30, sides: 10, up: arm.out,
+      size: (t) => [radius(t), radius(t) * 1.05, radius(t) * 0.7],
+      shape: (t, a) => 1 + 0.05 * Math.sin(t * 95) * (a < 0.5 ? 1 : 0),
+      a: SKIN.smooth, b: SKIN.fibre, tile: 2.6, bump: 0.8, hold: heldAlong(arm.bones, arm.at, 0.07), open, thin: [3, 2],
+      paint: (l, t, a, p) => {
+        const inner = smoothstep(0.35, 0.95, -Math.sin(a * TAU));
+        hide(l, p, 0.9 - inner);
+        paint(l, 0xc0a0b4, inner * 0.75);
+        shade(l, 1 - 0.35 * t);
+        // A string of lights down the back of each arm
+        const bead = smoothstep(0.55, 0.95, Math.sin(t * 84)) * Math.exp(-(((a - 0.25) / 0.06) ** 2)) * (0.35 + 0.65 * t);
+        l.glow = bead + 0.5 * smoothstep(0.9, 1, t);
+        l.phase = t * 7 + i;
+        l.blend = 0.3;
+        l.thin = 0.15 + 0.3 * t;
+      },
+    });
+    const curve = new THREE.CatmullRomCurve3(arm.curve, false, 'centripetal');
+    const along = heldAlong(arm.bones, arm.at, 0.07);
+    const inward = new THREE.Vector3();
+    const tan = new THREE.Vector3();
+    const across = new THREE.Vector3();
+    for (let k = 0; k < 17; k++) {
+      const t = 0.13 + 0.8 * Math.pow(k / 16, 0.9);
+      const r = radius(t);
+      curve.getTangentAt(t, tan);
+      across.crossVectors(tan, arm.out).normalize();
+      inward.copy(arm.out).negate().addScaledVector(tan, arm.out.dot(tan)).normalize();
+      for (const s of [1, -1]) {
+        const way = inward.clone().addScaledVector(across, s * 0.55).normalize();
+        const size = r * 0.36;
+        const at = curve.getPointAt(t + s * 0.008).addScaledVector(way, r * 0.74);
+        sweep(skin, {
+          path: [at, at.clone().addScaledVector(way, size * 1.0)], rings: 3, sides: 8, size: (q) => size * (q < 0.2 ? 0.62 : q < 0.9 ? 1 : 0.5), a: SKIN.smooth, tile: 3, bump: 0.2, hold: (_q, out, p) => along(t, out, p), closeOnly: true,
+          paint: (l, q) => { paint(l, 0xd0b4c0); paint(l, 0x4a1c36, smoothstep(0.85, 1, q)); l.rough = 0.3; l.coat = 0.8; l.glow = 0.16 * smoothstep(0.9, 1, q); },
+        });
+      }
+    }
+    // Web to the next arm: it hangs in a curve, and it is thin
+    const next = arms[(i + 1) % ARMS];
+    const other = new THREE.CatmullRomCurve3(next.curve, false, 'centripetal');
+    const ha = heldAlong(arm.bones, arm.at, 0.07);
+    const hb = heldAlong(next.bones, next.at, 0.07);
+    const one = { i: [0, 0, 0, 0] as [number, number, number, number], w: [0, 0, 0, 0] as [number, number, number, number] };
+    const two = { i: [0, 0, 0, 0] as [number, number, number, number], w: [0, 0, 0, 0] as [number, number, number, number] };
+    const mid = V(arm.out.x + next.out.x, 0, arm.out.z + next.out.z).normalize();
+    const reach = (u: number, v: number): number => u * 0.62 * (1 - 0.42 * Math.sin(Math.PI * v) ** 0.8);
+    sheet(skin, {
+      nu: 12, nv: 8, thick: 0.01, a: SKIN.film, b: SKIN.veins, tile: [2.4, 1.2], bump: 0.9,
+      at: (u, v, out) => {
+        const t = reach(u, v);
+        out.copy(curve.getPointAt(t)).lerp(other.getPointAt(t), v);
+        // Full like a sail near the top
+        out.addScaledVector(mid, Math.sin(Math.PI * v) * 0.05 * Math.sin(Math.PI * Math.min(1, u * 1.1)));
+      },
+      hold: (u, v, out) => {
+        const t = reach(u, v);
+        ha(t, one, mid);
+        hb(t, two, mid);
+        const all = [...one.i.map((b, c) => [b, one.w[c] * (1 - v)]), ...two.i.map((b, c) => [b, two.w[c] * v])].sort((a, b) => b[1] - a[1]).slice(0, 4);
+        const sum = all.reduce((a, c) => a + c[1], 0) || 1;
+        for (let c = 0; c < 4; c++) { out.i[c] = all[c][0]; out.w[c] = all[c][1] / sum; }
+      },
+      paint: (l, u, v, _p, _n, inside) => {
+        paint(l, inside ? 0x7a2f4c : PLUM);
+        paint(l, INK, inside ? 0.25 * (1 - u) : 0.45);
+        paint(l, 0xb07a96, 0.5 * smoothstep(0.86, 1, u));
+        l.thin = 0.45;
+        l.glow = 0.5 * smoothstep(0.93, 1, u) * smoothstep(0.1, 0.25, v) * smoothstep(0.9, 0.75, v);
+        l.blend = 0.4;
+        l.rough = 0.4;
+        l.coat = 0.5;
+        l.wave = 0.02 * u * Math.sin(Math.PI * v);
+        l.phase = u * 4 + i * 1.3;
+      },
+    });
+  });
+
+  // ------------------------------------------------------------------ the two long feelers with their clubs
+  for (const f of feelers) {
+    const at = [0, 1, 2, 3, 4, 5, 6].map((k) => k / 7);
+    sweep(skin, {
+      path: f.curve, rings: 36, sides: 8, up: V(0, 0, 1),
+      size: (t) => { const club = Math.exp(-(((t - 0.9) / 0.075) ** 2)); return [0.021 + 0.058 * club + 0.008 * (1 - t), 0.02 + 0.026 * club + 0.008 * (1 - t)]; },
+      a: SKIN.smooth, tile: 3, bump: 0.5, hold: heldAlong(f.bones, at, 0.07), thin: [3, 2],
+      paint: (l, t, a) => {
+        paint(l, 0xb89ab0);
+        paint(l, WINE, 0.5 + 0.4 * Math.sin(t * 60));
+        const club = smoothstep(0.78, 0.86, t);
+        paint(l, 0xe0c0c8, club * smoothstep(0.1, -0.6, Math.sin(a * TAU)) * 0.8);
+        l.glow = 0.9 * smoothstep(0.96, 1, t) + 0.25 * club * smoothstep(0.7, 1, Math.sin(t * 190) * Math.sin(a * TAU * 3));
+        l.thin = 0.35;
+        l.rough = 0.3;
+        l.coat = 0.8;
+        l.phase = t * 8;
+      },
+    });
+  }
+
+  // ------------------------------------------------------------------ fins: one long wave runs down each of them
+  for (const s of [1, -1]) {
+    sheet(skin, {
+      nu: 40, nv: 6, thick: 0.014, a: SKIN.film, b: SKIN.veins, tile: [1.2, 1.1], bump: 1,
+      at: (u, v, out) => {
+        const wide = 0.44 * Math.pow(Math.sin(Math.PI * clamp01(u * 0.94 + 0.03)), 0.7) * (1 + 0.05 * Math.sin(u * 31) * v);
+        const y = mix(0.42, 1.56, u);
+        const r = 0.24 * (1 - 0.45 * u);
+        out.set(s * (r + v * wide), y + v * 0.1 * Math.sin(u * 2), -0.4 - 0.16 * u - v * wide * 0.32);
+      },
+      hold: (_u, _v, out) => heldBy(mantle)(0, out, ORIGIN),
+      paint: (l, u, v, p) => {
+        hide(l, p, 0.6);
+        paint(l, TEAL, 0.5 * v);
+        paint(l, 0xd0b8d0, 0.55 * smoothstep(0.88, 1, v));
+        l.thin = 0.55 * v;
+        l.blend = 0.3;
+        l.glow = 0.55 * smoothstep(0.9, 1, v) * smoothstep(0.2, 0.9, Math.sin(u * 70));
+        l.wave = 0.1 * v * v;
+        l.phase = u * 8;
+      },
+    });
+  }
+
+  const loose = new Set(chains.flatMap((c) => c.bones));
+  return {
+    species: 'squid',
+    frame,
+    skin: skin.bake(),
+    veil: veil.bake(),
+    complexion: { fuzz: 0x6a5aa0, fuzziness: 0.5, thin: 0x8a3a78, inside: [SKIN.veins, 1, 0.04] },
+    glow: 0x38d8ff,
+    shine: 1.1,
+    coatRough: 0.14,
+    legs: [],
+    arms: [],
+    chains,
+    baseY: 2.35,
+    pivot: V(0, 0.25, 0),
+    crouch: 0.35,
+    answer: [1.5, 0.62],
+    breath: 32,
+    farFrom: 22,
+    spheres: [
+      { center: V(0, 0.55, -0.08), radius: 0.52 },
+      { center: V(0, 0.02, 0.02), radius: 0.36 },
+      { center: V(0, 1.1, -0.3), radius: 0.34 },
+    ],
+    support: supportPoints(skin, (b) => !loose.has(b)),
+    move: (b, dt) => {
+      const { walk, strike, feel, ask } = b;
+      // One stroke: it fills slowly, closes fast, and glides. The body rises on the push.
+      const u = (b.breathT / TAU) % 1;
+      const fill = u < 0.58 ? smoothstep(0, 0.58, u) : 1 - smoothstep(0.58, 0.8, u);
+      const thrust = u > 0.58 ? Math.sin(Math.PI * clamp01((u - 0.58) / 0.42)) : 0;
+      const go = clamp01(b.vel.z / 3.8);
+      ask.y = -0.15 + 0.3 * thrust - 0.08 * fill + b.wander(1, 0.3) * 0.1;
+      ask.x = b.wander(2, 0.25) * 0.16;
+      ask.z = b.wander(3, 0.3) * 0.08 + 0.1 * thrust * go - 0.3 * Math.min(0, strike) * -1 + 0.16 * Math.max(0, strike);
+      ask.rx = 0.16 * go + 0.1 * thrust * go - 0.32 * strike + b.wander(4, 0.3) * 0.05;
+      ask.ry = b.wander(5, 0.22) * 0.18 * (1 - walk * 0.6);
+      ask.rz = b.wander(6, 0.3) * 0.08 - b.spin * 0.05 - b.vel.x * 0.05;
+      b.turn(mantle, -0.07 * thrust + 0.1 * fill * 0.5 + b.push.z * 0.008 - feel.hitPitch * 0.5, -b.spin * 0.05, b.push.x * -0.012 - feel.hitRoll * 0.5 + b.wander(7, 0.4) * 0.05, 1.5, 0.35, dt);
+      // The brain floats: it is always late
+      b.turn(brain, b.push.z * 0.02 + 0.12 * thrust + b.wander(8, 0.5) * 0.08, b.spin * -0.12 + b.wander(9, 0.5) * 0.12, b.push.x * -0.02 + b.wander(10, 0.4) * 0.07, 1.3, 0.22, dt);
+      const size = 1 - 0.045 * fill + 0.05 * thrust + 0.08 * Math.max(0, strike);
+      b.bones[brain].scale.set(1 / Math.sqrt(size), size, 1 / Math.sqrt(size));
+      b.turn(crown, -0.16 * strike + 0.1 * go, 0, 0, 2, 0.5, dt);
+      const bite = Math.max(0, b.wander(11, 1.6)) * 0.3 + Math.max(0, -strike) * 1.4;
+      b.turn(beak, bite * 0.3, 0, 0, 5, 0.6, dt);
+      const look = [b.wander(12, 0.8) * 0.16, b.wander(13, 0.7) * 0.22];
+      for (const e of eyes) b.turn(e, look[0], look[1], 0, 6, 0.9, dt);
+
+      for (let i = 0; i < ARMS; i++) {
+        const a = angleOf(i);
+        const sx = Math.sin(a);
+        const cz = Math.cos(a);
+        const { bend } = b.chain(`arm${i}`);
+        const own = i * 1.9;
+        for (let k = 0; k < bend.length; k++) {
+          const t = k / (bend.length - 1);
+          // Opens from the root outwards, and the ends are late
+          const late = ((b.breathT / TAU - t * 0.16) % 1 + 1) % 1;
+          const wide = late < 0.58 ? smoothstep(0, 0.58, late) : 1 - smoothstep(0.58, 0.82, late);
+          const wave = Math.sin(b.time * 2.1 - t * 4.2 + own) * (0.06 + 0.2 * t) + Math.sin(b.time * 1.27 - t * 3 + own * 1.7) * 0.08 * t;
+          const wind = Math.cos(b.time * 1.7 - t * 3.6 + own * 2.3) * (0.05 + 0.2 * t);
+          const grasp = Math.max(0, -strike) * 1.9 * (t < 0.4 ? 1 : -0.4) + Math.max(0, strike) * (cz > 0 ? 0.55 : -0.2) * (1 - t * 0.4);
+          const out = (k === 0 ? -0.1 : 0) + (wide - 0.45) * mix(0.42, -0.14, t) + wave + grasp * 0.5 - go * 0.08 * cz + feel.shock * (0.25 - t * 0.5) - feel.burn * 0.3 * t;
+          bend[k].set(-cz * out + sx * wind, 0.05 * wind, sx * out + cz * wind);
+        }
+      }
+      for (const [k, s] of [1, -1].entries()) {
+        const { bend } = b.chain(`feeler${s}`);
+        for (let i = 0; i < bend.length; i++) {
+          const t = i / (bend.length - 1);
+          const wave = Math.sin(b.time * 1.6 - t * 3.4 + k * 2);
+          // They shoot out straight ahead when it strikes
+          bend[i].set(-0.62 * Math.max(0, strike) * (1 - t) + 0.3 * Math.min(0, strike) * (i === 1 ? -3 : 0) + 0.14 * wave * (0.3 + t) - 0.05 * b.wander(14 + k, 0.5), 0, s * 0.05 + 0.12 * Math.cos(b.time * 1.1 - t * 2.6 + k * 3) * (0.2 + t));
+        }
+      }
+      b.waveRate = 5 + 4 * walk + 5 * b.rage;
+      b.waveDepth = 1 - 0.5 * feel.shock;
+    },
+  };
+}

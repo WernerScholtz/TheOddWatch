@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { AlienAnimState, AlienSpeciesId } from '../types';
 import type { TextureLibrary } from '../graphics/textures';
 import { createAlienRig, triggerAlienDeathPose, updateAlienRigAnimation, type AlienVisualRig } from '../entities/aliens';
+import { ALIEN_SPECIES } from '../game/data';
 import { isRooted, rootedRig } from '../entities/hive';
 import { type RootedPose, restPose } from '../entities/hive/rooted';
 
@@ -280,7 +281,7 @@ export class SpecimenLab {
       this.orbitAngle += dt * 0.28;
     }
     if (isRooted(this.activeSpecies)) this.act(rig, dt);
-    else updateAlienRigAnimation(rig, t, this.animState, 0, this.animState === 'stun', dt);
+    else updateAlienRigAnimation(rig, t, this.animState, 0, this.animState === 'stun', dt, { treadmill: ALIEN_SPECIES[this.activeSpecies].speed });
 
     const focusY =
       ROOTED_VIEW[this.activeSpecies]?.[1] ??
