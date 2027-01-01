@@ -45,6 +45,10 @@ const POSE: Record<string, [number, number, number]> = {
   mother: [0.3, 0.12, 0.72],
 };
 
+/** The dark ones get more light than the rest, the pale ones less */
+const EXPOSURE = 2.1;
+const LIGHT: Record<string, number> = { stalker: 4.2, juggernaut: 2.5, matriarch: 2.5, auntie: 1.45, mother: 1.45, brood: 1.7 };
+
 const SIZE = 128;
 /** Wide enough for the picture beside the weapon name on a high-density screen */
 const HERO: [number, number] = [640, 280];
@@ -55,7 +59,7 @@ export function photographArsenal(tex: TextureLibrary): void {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setSize(SIZE, SIZE, false);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 2.1;
+  renderer.toneMappingExposure = EXPOSURE;
   const scene = new THREE.Scene();
   const env = createDungeonEnvironment(renderer);
   scene.environment = env.texture;
@@ -67,10 +71,35 @@ export function photographArsenal(tex: TextureLibrary): void {
   scene.add(key, rim, new THREE.HemisphereLight(0x9fb4c4, 0x2a2420, 1.1));
   const cam = new THREE.PerspectiveCamera(24, 1, 0.05, 80);
 
+  const FLOOR = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
   // Kept until the last shot: dropping them in between makes the browser compile the same shaders again every time
   const mats = new Set<THREE.Material>();
 
-  const shoot = (id: string, subject: THREE.Object3D, asItIs = false): void => {
+  /** Cuts the picture to what is really there: long feelers and roots make the bounding sphere of a creature far too large */
+  const closeUp = (): void => {
+    const gl = renderer.getContext();
+    const seen = new Uint8Array(SIZE * SIZE * 4);
+    gl.readPixels(0, 0, SIZE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, seen);
+    let [x0, x1, y0, y1] = [SIZE, -1, SIZE, -1];
+    for (let i = 0; i < SIZE * SIZE; i++) {
+      if (seen[i * 4 + 3] < 40) continue;
+      const x = i % SIZE;
+      const y = SIZE - 1 - Math.floor(i / SIZE);
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+    if (x1 < 0) return;
+    const side = (Math.max(x1 - x0, y1 - y0) + 1) * 1.08;
+    cam.setViewOffset(SIZE, SIZE, (x0 + x1 + 1 - side) / 2, (y0 + y1 + 1 - side) / 2, side, side);
+    renderer.render(scene, cam);
+    cam.clearViewOffset();
+  };
+
+  /** `alive`: in its own skin, which is made in its own shader, and cut close */
+  const shoot = (id: string, subject: THREE.Object3D, alive = false): void => {
     scene.add(subject);
     subject.updateMatrixWorld(true);
     const box = new THREE.Box3();
@@ -78,12 +107,10 @@ export function photographArsenal(tex: TextureLibrary): void {
       if (o instanceof THREE.Light) o.visible = false;
       const m = o as THREE.Mesh;
       if (!m.isMesh || !m.visible) return;
-      // Its shape is made in its own shader
-      if (asItIs) return void box.expandByObject(m);
+      if (alive) return void box.expandByObject(m);
       const src = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
       // Beams, glows and range hints would blow the framing
-      const living = ALIEN_SPECIES_ORDER.includes(id as (typeof ALIEN_SPECIES_ORDER)[number]);
-      if ((src.transparent && !living) || !src.isMeshStandardMaterial) {
+      if (src.transparent || !src.isMeshStandardMaterial) {
         m.visible = false;
         return;
       }
@@ -99,10 +126,6 @@ export function photographArsenal(tex: TextureLibrary): void {
         emissiveMap: src.emissiveMap,
         emissiveIntensity: Math.min(1.4, src.emissiveIntensity),
         vertexColors: src.vertexColors,
-        transparent: src.transparent,
-        opacity: src.transparent ? Math.max(0.45, src.opacity) : 1,
-        blending: src.blending,
-        depthWrite: src.depthWrite,
       });
       mats.add(plain);
       m.material = plain;
@@ -114,8 +137,17 @@ export function photographArsenal(tex: TextureLibrary): void {
       const d = (sphere.radius / Math.sin(THREE.MathUtils.degToRad(12))) * 0.86 * zoom;
       cam.position.copy(sphere.center).add(new THREE.Vector3(Math.sin(turn), up, Math.cos(turn)).normalize().multiplyScalar(d));
       cam.lookAt(sphere.center);
+      cam.near = d * 0.05;
+      cam.far = d * 3;
+      cam.updateProjectionMatrix();
+      renderer.toneMappingExposure = LIGHT[id] ?? EXPOSURE;
+      // What grows out of the floor has an underside that nobody is meant to see
+      renderer.clippingPlanes = ROOTED_ORDER.some((r) => r === id) ? [FLOOR] : [];
       renderer.render(scene, cam);
+      if (alive) closeUp();
       ICONS.set(id, canvas.toDataURL('image/png'));
+      renderer.clippingPlanes = [];
+      renderer.toneMappingExposure = EXPOSURE;
     }
     scene.remove(subject);
   };
@@ -157,7 +189,7 @@ export function photographArsenal(tex: TextureLibrary): void {
     renderer.render(scene, gunCam);
     ICONS.set(id, canvas.toDataURL('image/png'));
     renderer.setSize(SIZE, SIZE, false);
-    renderer.toneMappingExposure = 2.1;
+    renderer.toneMappingExposure = EXPOSURE;
     scene.remove(gun);
   };
 
@@ -185,7 +217,7 @@ export function photographArsenal(tex: TextureLibrary): void {
         applyStiltmothWingMorph(rig.stiltmoth, 0.88);
         rig.stiltmoth.wingForeMat.emissiveIntensity = 0.24;
       }
-      shoot(id, rig.root);
+      shoot(id, rig.root, true);
       disposeAlienRig(rig);
     }),
     ...ROOTED_ORDER.map((id) => () => {
