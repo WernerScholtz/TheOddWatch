@@ -175,6 +175,9 @@
 .tt-menu button {
   position: relative;
   padding: 5px 24px 6px 0;
+  /* Non-zero alpha forces Blink to invalidate the full button box instead of just the text ink box;
+     macOS DIN Condensed draws caps above its declared ascent, leaving 1px slivers on hover under CSS zoom. */
+  background: rgba(0, 0, 0, 0.004);
   color: #cfd3ce;
   font: 700 33px/1.1 var(--font-display);
   text-align: left;
