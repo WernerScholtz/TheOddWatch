@@ -387,6 +387,7 @@ export interface ComputedModifiers {
   coreMaxShield: number;
   playerDashCooldownMult: number;
   playerMoveSpeedMult: number;
+  doubleJump: boolean;
   thermalShockMult: number;
   weakpointStunBonus: number;
   passiveScrapPerSec: number;

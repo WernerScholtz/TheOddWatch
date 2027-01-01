@@ -24,3 +24,4 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 - The upgrades panel keeps a fixed height with a scrollable description and clear space between Install and the buttons below it
 - Deck plan and star chart cards now show "Ready to play" for every open sector instead of "Next" or a wave count
 - Locked weapon hints now say which sector holds the next weapon and what to do there, without naming it in the empty secondary slot
+- Double jump is now an upgrade in the Command branch (Walks-After still starts with it)

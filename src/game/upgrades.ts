@@ -113,6 +113,7 @@ export class UpgradeState {
 
     const cmdBase = r('cmd_base');
     const cmdAegis = r('cmd_aegis');
+    const cmdJump = r('cmd_jump');
     const cmdExo = r('cmd_exo');
     const cmdDiscount = r('cmd_discount');
     const cmdCombo = r('cmd_combo');
@@ -152,6 +153,7 @@ export class UpgradeState {
       coreMaxShield: cmdAegis * 75,
       playerDashCooldownMult: Math.pow(0.75, cmdExo),
       playerMoveSpeedMult: 1 + cmdExo * 0.15,
+      doubleJump: cmdJump > 0,
       thermalShockMult: 1 + cmdCombo * 0.4 + cmdApex * 0.5,
       weakpointStunBonus: 1 + cmdCombo * 0.25 + cmdApex * 0.3,
       passiveScrapPerSec: cmdBase,

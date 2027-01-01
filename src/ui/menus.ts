@@ -38,6 +38,7 @@ const GLYPHS: Record<string, string> = {
   scrap: 'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10',
   core: 'M12 8 8 12l4 4 4-4zM12 2 2 12l10 10 10-10z',
   dash: 'M9 5l7 7-7 7M15 5l7 7-7 7M2 9h5M1 12h7M2 15h5',
+  jump: 'M7 10l5-5 5 5M7 16l5-5 5 5M12 5v10M6 20h12',
   wrench: 'M14 7a5 5 0 0 1 7-3l-3.5 3.5 2 2L23 6a5 5 0 0 1-7 6L7 21l-4-4 9-9',
   spark: 'M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z',
   skull: 'M5 14V10a7 7 0 0 1 14 0v4l-2 2v4H7v-4zM9 10.5v2M15 10.5v2M10 20v-3M14 20v-3',
@@ -82,6 +83,7 @@ const NODE_STATS: Record<string, Stat[]> = {
   cmd_base: [['Scrap per kill', (m) => more(m.scrapMult)], ['Passive scrap / sec', (m) => `+${m.passiveScrapPerSec}`]],
   cmd_aegis: [['Core shield', (m) => `${m.coreMaxShield}`], ['Shield regen / sec', (m) => `${m.coreRegenPerSec}`]],
   cmd_exo: [['Move speed', (m) => more(m.playerMoveSpeedMult)], ['Dash cooldown', (m) => less(m.playerDashCooldownMult)]],
+  cmd_jump: [['Mid-air jump', (m) => (m.doubleJump ? 'Unlocked' : 'Locked')]],
   cmd_discount: [['Build & upgrade cost', (m) => less(1 - m.buildDiscount)]],
   cmd_combo: [['Weapon bonus vs. slowed/stunned', (m) => more(m.weakpointStunBonus)], ['Defense bonus vs. slowed/stunned', (m) => more(m.thermalShockMult)]],
   cmd_apex: [

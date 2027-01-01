@@ -48,7 +48,8 @@ const stand = async (dx, up = 0) => {
   await wait(250);
 };
 const height = () => E.playerPos.y - y;
-E.doubleJumpUnlocked = true;
+E.upgrades.ranks.cmd_jump = 1;
+E.recomputeModifiers();
 
 for (const tier of [1, 2, 3]) {
   row([tier]);
