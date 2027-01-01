@@ -114,9 +114,9 @@ export function deckPlanMarkup(
   const rooms = all
     .map((s) => {
       const [x, y, w] = PLACE[s.id as ShipSectorId];
-      const state = s.cleared ? 'held' : open(s) ? (s.isRecommendedNext ? 'open next' : 'open') : 'shut';
+      const state = s.cleared ? 'held' : open(s) ? 'open' : 'shut';
       const held = s.bestGrade ? `Cleared, grade ${s.bestGrade}` : s.maps.length > 1 ? 'Cleared on another map' : 'Cleared';
-      const note = s.cleared ? held : open(s) ? (s.isRecommendedNext ? 'Next' : `${s.waveCount} waves`) : 'Sealed';
+      const note = s.cleared ? held : open(s) ? (s.inProgress ? 'In progress' : 'Ready to play') : 'Sealed';
       const sheets = s.maps.length > 2 ? ' pile' : s.maps.length > 1 ? ' pair' : '';
       return `<button class="dp-room ${state}${sheets}${s.id === sel.id ? ' sel' : ''}" style="left:${x}%;top:${y}%;width:${w}%" data-select-sector="${s.id}" aria-pressed="${s.id === sel.id}"><span class="dp-art" data-plan="${s.mapId}"></span><b>${esc(s.shortName)}</b><small>${note}</small></button>`;
     })

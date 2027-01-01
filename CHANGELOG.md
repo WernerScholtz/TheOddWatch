@@ -22,3 +22,4 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 - Guns and defenses are found where they belong on the ship
 - New game now lets you pick a difficulty and start with "Begin the watch"
 - The upgrades panel keeps a fixed height with a scrollable description and clear space between Install and the buttons below it
+- Deck plan and star chart cards now show "Ready to play" for every open sector instead of "Next" or a wave count

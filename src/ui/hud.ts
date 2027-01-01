@@ -425,7 +425,7 @@ export class HudRenderer {
         snap.settings.graphics.showFps,
         snap.settings.gameplay.aimConvergence,
         kbSig,
-        summaries.map((s) => [s.unlocked, s.cleared, s.mapId, s.maps]),
+        summaries.map((s) => [s.unlocked, s.cleared, s.inProgress, s.mapId, s.maps]),
       ]);
       if (stagingKey === this.lastKey) return;
       this.lastKey = stagingKey;

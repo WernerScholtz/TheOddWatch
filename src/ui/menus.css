@@ -606,8 +606,8 @@
 .dp-room.held small {
   color: var(--green);
 }
-.dp-room.next small {
-  color: var(--amber);
+.dp-room.open small {
+  color: #cfd5cf;
 }
 .dp-room.shut .dp-art {
   filter: grayscale(1) brightness(0.55);
@@ -615,8 +615,8 @@
 .dp-room.shut b {
   color: var(--dim);
 }
-.dp-room.next {
-  --ring: inset 0 0 0 2px #a87436;
+.dp-room.open {
+  --ring: inset 0 0 0 1px #8c9693;
 }
 .dp-room.sel {
   --ring: inset 0 0 0 3px var(--amber);
