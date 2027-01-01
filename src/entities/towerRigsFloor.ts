@@ -586,7 +586,7 @@ export function buildArcRig(
   const plinthPts = [
     new THREE.Vector2(1.26, 0.0),
     new THREE.Vector2(1.26, 0.14),
-    new THREE.Vector2(1.12, 0.24),
+    new THREE.Vector2(1.16, 0.24),
     new THREE.Vector2(0.86, 0.32),
     new THREE.Vector2(0.80, 0.44),
     new THREE.Vector2(0.58, 0.52),
@@ -594,9 +594,9 @@ export function buildArcRig(
   const plinth = makeMesh(new THREE.LatheGeometry(plinthPts, tier === 1 ? 6 : 8), pal.gunmetalMat, true, true);
   root.add(plinth);
 
-  const baseRing = makeMesh(new THREE.TorusGeometry(1.14, 0.032, 6, 24), accentMat, false, false);
+  const baseRing = makeMesh(new THREE.TorusGeometry(1.18, 0.032, 6, 24), accentMat, false, false);
   baseRing.rotation.x = Math.PI / 2;
-  baseRing.position.y = 0.23;
+  baseRing.position.y = 0.22;
   root.add(baseRing);
 
   const legCount = tier === 1 ? 3 : 4;
@@ -629,16 +629,41 @@ export function buildArcRig(
     root.add(legG);
   }
 
+  // ── Shared Ceramic Insulator & External Coil Envelope ─────────────────────
+  // Every copper winding, standoff rail and power conduit derives its radius
+  // from skirtEnvelopeAt(y) so nothing can clip through the white ceramic sheds.
+  const discCount = tier === 3 ? 7 : tier === 2 ? 6 : 5;
+  const startY = 0.82;
+  const endY = spireTopY - 0.28;
+  const stepY = (endY - startY) / discCount;
+  const firstPeakY = startY + stepY * 0.28;
+  const peakSpanY = (discCount - 1) * stepY;
+  const skirtBotR = 0.49;
+  const skirtTopR = 0.34;
+  const coreBotR = 0.27;
+  const coreTopR = 0.17;
+  const skirtEnvelopeAt = (y: number): number => {
+    const t = THREE.MathUtils.clamp((y - firstPeakY) / peakSpanY, 0, 1);
+    return THREE.MathUtils.lerp(skirtBotR, skirtTopR, t);
+  };
+
+  const coilTubeR = tier === 3 ? 0.032 : 0.028;
+  const coilGap = 0.062;
+  const coilRadiusAt = (y: number): number => skirtEnvelopeAt(y) + coilTubeR + coilGap;
+  const hBot = tier === 1 ? 0.72 : 0.74;
+  const hTop = tier === 3 ? spireTopY - 0.48 : tier === 2 ? spireTopY - 0.52 : 1.62;
+
   // ── Base Capacitor Drums & Braided Power Conduits ──────────────────────────
-  const capCount = tier === 2 ? 4 : 3;
-  const capAngleOff = tier === 2 ? 0 : Math.PI / 3;
+  const capCount = tier === 1 ? 3 : 4;
+  const capAngleOff = tier === 1 ? Math.PI / 3 : 0;
+  const drumR = tier === 3 ? 0.91 : 0.90;
   for (let i = 0; i < capCount; i++) {
     const a = (i / capCount) * Math.PI * 2 + capAngleOff;
     const capG = new THREE.Group();
     capG.rotation.y = a;
 
     const capH = tier === 3 ? 1.24 : tier === 2 ? 0.96 : 0.78;
-    const capR = tier === 3 ? 0.22 : tier === 2 ? 0.19 : 0.17;
+    const capR = tier === 3 ? 0.20 : tier === 2 ? 0.19 : 0.17;
     const drumPts = [
       new THREE.Vector2(0.0, 0.0),
       new THREE.Vector2(capR * 1.12, 0.0),
@@ -650,14 +675,14 @@ export function buildArcRig(
       new THREE.Vector2(0.0, capH),
     ];
     const drum = makeMesh(new THREE.LatheGeometry(drumPts, 14), steelMat, true, true);
-    drum.position.set(0.86, 0.22, 0);
+    drum.position.set(drumR, 0.22, 0);
     capG.add(drum);
 
     // Copper cooling bands & glowing charge strip
     for (const bandFrac of [0.35, 0.68]) {
       const band = makeMesh(new THREE.TorusGeometry(capR * 1.04, 0.022, 6, 16), pal.copperMat, false, false);
       band.rotation.x = Math.PI / 2;
-      band.position.set(0.86, 0.22 + capH * bandFrac, 0);
+      band.position.set(drumR, 0.22 + capH * bandFrac, 0);
       capG.add(band);
     }
 
@@ -667,44 +692,48 @@ export function buildArcRig(
       false,
       false
     );
-    chargeStrip.position.set(0.86 + capR * 1.02, 0.22 + capH * 0.5, 0);
+    chargeStrip.position.set(drumR + capR * 1.02, 0.22 + capH * 0.5, 0);
     capG.add(chargeStrip);
 
-    // Curved braided copper power conduit climbing into the central spire waist
+    // Curved braided copper power conduit feeding into the outer coil bus (outside ceramic sheds)
+    const drumTopY = 0.22 + capH;
+    const yJoin = Math.min(drumTopY - 0.10, hTop - 0.12);
+    const rJoin = coilRadiusAt(yJoin) + 0.01;
     const condCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.86, 0.22 + capH - 0.04, 0),
-      new THREE.Vector3(0.76, 0.42 + capH, 0.06),
-      new THREE.Vector3(0.48, 0.58 + capH * 0.85, 0),
-      new THREE.Vector3(0.32, 0.42 + capH * 0.7, 0),
+      new THREE.Vector3(drumR, drumTopY - 0.04, 0),
+      new THREE.Vector3(drumR - 0.04, drumTopY + 0.14, 0.04),
+      new THREE.Vector3((drumR + rJoin) * 0.52, drumTopY + 0.10, 0.02),
+      new THREE.Vector3(rJoin, yJoin, 0),
     ]);
-    const conduit = makeMesh(new THREE.TubeGeometry(condCurve, 12, 0.036, 7, false), pal.copperMat, true, false);
+    const conduit = makeMesh(new THREE.TubeGeometry(condCurve, 12, 0.032, 7, false), pal.copperMat, true, false);
     capG.add(conduit);
+
+    const clamp = makeMesh(new THREE.CylinderGeometry(0.048, 0.048, 0.07, 8), darkMetal, false, false);
+    clamp.position.set(rJoin + 0.01, yJoin, 0);
+    clamp.rotation.z = Math.PI / 2;
+    capG.add(clamp);
 
     root.add(capG);
   }
 
   // ── Lathe-Turned Ribbed Ceramic HV Insulator Column (static on `root`) ─────
   const colPts: THREE.Vector2[] = [
-    new THREE.Vector2(0.56, 0.48),
-    new THREE.Vector2(0.50, 0.58),
-    new THREE.Vector2(0.34, 0.72),
+    new THREE.Vector2(0.48, 0.48),
+    new THREE.Vector2(0.44, 0.58),
+    new THREE.Vector2(0.30, 0.72),
   ];
-  const discCount = tier === 3 ? 7 : tier === 2 ? 6 : 5;
-  const startY = 0.82;
-  const endY = spireTopY - 0.28;
-  const stepY = (endY - startY) / discCount;
   for (let i = 0; i < discCount; i++) {
     const t = i / (discCount - 1);
-    const coreR = THREE.MathUtils.lerp(0.31, 0.19, t);
-    const skirtR = THREE.MathUtils.lerp(0.62, 0.40, t);
+    const coreR = THREE.MathUtils.lerp(coreBotR, coreTopR, t);
+    const skirtR = THREE.MathUtils.lerp(skirtBotR, skirtTopR, t);
     const y0 = startY + i * stepY;
     colPts.push(new THREE.Vector2(coreR, y0));
     colPts.push(new THREE.Vector2(skirtR, y0 + stepY * 0.28));
     colPts.push(new THREE.Vector2(skirtR * 0.92, y0 + stepY * 0.46));
     colPts.push(new THREE.Vector2(coreR * 0.96, y0 + stepY * 0.62));
   }
-  colPts.push(new THREE.Vector2(0.24, spireTopY - 0.18));
-  colPts.push(new THREE.Vector2(0.42, spireTopY - 0.06));
+  colPts.push(new THREE.Vector2(0.20, spireTopY - 0.18));
+  colPts.push(new THREE.Vector2(0.34, spireTopY - 0.10));
   const insulatorCol = makeMesh(new THREE.LatheGeometry(colPts, 18), pal.ceramicMat, true, true);
   root.add(insulatorCol);
 
@@ -712,28 +741,61 @@ export function buildArcRig(
   for (let i = 0; i < discCount - 1; i++) {
     const t = i / (discCount - 1);
     const yMid = startY + (i + 0.78) * stepY;
-    const collarR = THREE.MathUtils.lerp(0.32, 0.21, t);
-    const collar = makeMesh(new THREE.TorusGeometry(collarR, 0.036, 6, 16), darkMetal, false, false);
+    const collarR = THREE.MathUtils.lerp(0.28, 0.18, t);
+    const collar = makeMesh(new THREE.TorusGeometry(collarR, 0.032, 6, 16), darkMetal, false, false);
     collar.rotation.x = Math.PI / 2;
     collar.position.y = yMid;
     root.add(collar);
   }
 
-  // ── Copper Induction Coil Helix Winding (static around column) ─────────────
+  // ── External Copper Induction Coil Cage (clear of every ceramic shed) ──────
   const helixPts: THREE.Vector3[] = [];
-  const turns = tier === 3 ? 6.5 : tier === 2 ? 4.5 : 2.5;
-  const hSegs = Math.round(turns * 18);
-  const hBot = tier === 1 ? 0.68 : 0.76;
-  const hTop = tier === 3 ? spireTopY - 0.56 : tier === 2 ? spireTopY - 0.60 : 1.56;
+  const turns = tier === 3 ? 6.0 : tier === 2 ? 4.5 : 2.5;
+  const hSegs = Math.round(turns * 24);
   for (let i = 0; i <= hSegs; i++) {
     const t = i / hSegs;
     const ang = t * turns * Math.PI * 2;
-    const rad = THREE.MathUtils.lerp(0.56, 0.36, t);
     const y = THREE.MathUtils.lerp(hBot, hTop, t);
+    const rad = coilRadiusAt(y);
     helixPts.push(new THREE.Vector3(Math.cos(ang) * rad, y, Math.sin(ang) * rad));
   }
-  const helixGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helixPts), hSegs, tier === 3 ? 0.034 : 0.028, 6, false);
+  const helixGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helixPts), hSegs, coilTubeR, 8, false);
   root.add(makeMesh(helixGeo, pal.copperMat, true, false));
+
+  // Bottom and top collector rings cap the helix ends cleanly
+  for (const ringY of [hBot, hTop]) {
+    const ring = makeMesh(new THREE.TorusGeometry(coilRadiusAt(ringY), coilTubeR * 1.12, 8, 24), darkMetal, false, false);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = ringY;
+    root.add(ring);
+  }
+
+  // Slim standoff rails holding the external copper coil cage off the plinth
+  for (let i = 0; i < capCount; i++) {
+    const a = (i / capCount) * Math.PI * 2 + capAngleOff;
+    const railG = new THREE.Group();
+    railG.rotation.y = a;
+
+    const railPts = [
+      new THREE.Vector3(coilRadiusAt(hBot) + 0.032, 0.44, 0),
+      new THREE.Vector3(coilRadiusAt(hBot) + 0.022, hBot, 0),
+      new THREE.Vector3(coilRadiusAt((hBot + hTop) * 0.5) + 0.022, (hBot + hTop) * 0.5, 0),
+      new THREE.Vector3(coilRadiusAt(hTop) + 0.022, hTop, 0),
+    ];
+    if (tier >= 2) {
+      railPts.push(new THREE.Vector3(0.48, spireTopY - 0.12, 0));
+    }
+    const rail = makeMesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 14, 0.020, 6, false), darkMetal, true, false);
+    railG.add(rail);
+
+    if (tier === 1) {
+      const cap = makeMesh(new THREE.SphereGeometry(0.032, 7, 7), pal.copperMat, false, false);
+      cap.position.set(coilRadiusAt(hTop) + 0.022, hTop + 0.01, 0);
+      railG.add(cap);
+    }
+
+    root.add(railG);
+  }
 
   // ── Crowned Metallic Tesla Torus Dome (stops cleanly below gimbal sphere!) ──
   const domePts = [
@@ -761,22 +823,22 @@ export function buildArcRig(
       hornG.rotation.y = a;
 
       const hornCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0.32, spireTopY - 0.56, 0),
-        new THREE.Vector3(0.76, spireTopY - 0.42, 0),
-        new THREE.Vector3(1.06, spireTopY - 0.08, 0),
-        new THREE.Vector3(0.96, spireTopY + 0.14, 0),
+        new THREE.Vector3(0.48, spireTopY - 0.08, 0),
+        new THREE.Vector3(0.80, spireTopY - 0.20, 0),
+        new THREE.Vector3(1.06, spireTopY - 0.02, 0),
+        new THREE.Vector3(0.95, spireTopY + 0.16, 0),
       ]);
       hornG.add(makeMesh(new THREE.TubeGeometry(hornCurve, 14, 0.044, 7, false), darkMetal, true, false));
 
       const tip = makeMesh(new THREE.ConeGeometry(0.055, 0.20, 8), pal.chromeMat, false, false);
-      tip.position.set(0.92, spireTopY + 0.20, 0);
-      tip.rotation.z = 0.46;
+      tip.position.set(0.92, spireTopY + 0.22, 0);
+      tip.rotation.z = 0.42;
       hornG.add(tip);
 
-      const collar = makeMesh(new THREE.TorusGeometry(0.08, 0.02, 6, 12), pal.copperMat, false, false);
-      collar.position.set(0.78, spireTopY - 0.39, 0);
+      const collar = makeMesh(new THREE.TorusGeometry(0.072, 0.02, 6, 12), pal.copperMat, false, false);
+      collar.position.set(0.82, spireTopY - 0.19, 0);
       collar.rotation.y = Math.PI / 2;
-      collar.rotation.x = 0.6;
+      collar.rotation.x = 0.2;
       hornG.add(collar);
 
       root.add(hornG);
