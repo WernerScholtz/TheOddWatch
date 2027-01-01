@@ -19,7 +19,8 @@ const TAU = Math.PI * 2;
 
 /**
  * Steel ladle, `r` metres across half its mouth, hanging from trunnions at y = 0 and tipped by itself: turn the whole thing
- * about Z. Lip to +X, in a notch of the rim. Empty: what is in it is drawn by `MoltenPour`.
+ * about Z. Lip to +X, in a notch of the rim. Empty: what is in it is drawn by `LadlePour`, which knows its
+ * measures.
  */
 export const ladle = prop((m, r: number = 3.4) => {
   const h = r * 1.9;
@@ -66,32 +67,6 @@ export const ladleYoke = prop((m, r: number = 3.4, up: number = 8) => {
   m.box(0.66, 0.6, w * 2 + 0.5, YELLOW, { at: [0, y - 0.2, 0], bevel: 0.05 });
   hazard(m, 0.4, w * 1.6, { at: [0.336, y + 0.1, 0], rot: [0, 90, 90] });
   m.box(2.2, 0.9, r * 1.4, BLACK, { at: [0, up, 0], bevel: 0.06 });
-});
-
-/** Runner that brings the metal from the furnaces, `len` metres from the mouth at [0, 0, 0] back to -X, a little uphill, on rods from `up` metres above */
-export const runner = prop((m, len: number = 12, up: number = 8, full: boolean = true) => {
-  const rise = len * 0.035;
-  const tilt = (Math.atan2(-rise, len) * 180) / Math.PI;
-  const mid = (y: number, z: number): V3 => [-len / 2, rise / 2 + y, z];
-  m.box(len, 0.16, 1.36, IRON, { at: mid(-0.48, 0), rot: [0, 0, tilt], bevel: 0.03 });
-  for (const s of [-1, 1]) {
-    m.box(len, 0.66, 0.14, IRON, { at: mid(-0.14, s * 0.66), rot: [0, 0, tilt], bevel: 0.03 });
-    m.box(len - 0.06, 0.5, 0.14, FIREBRICK, { at: mid(-0.1, s * 0.54), rot: [0, 0, tilt], bevel: 0.03 });
-    m.box(len, 0.1, 0.24, OXIDE, { at: mid(0.2, s * 0.68), rot: [0, 0, tilt], bevel: 0.02 });
-  }
-  m.box(len - 0.06, 0.08, 1, full ? HOT : BLACK, { at: mid(-0.3, 0), rot: [0, 0, tilt], bevel: 0 });
-  for (let x = 1.4; x < len; x += 2.6) {
-    const y = (x / len) * rise;
-    m.box(0.14, 0.2, 1.7, BLACK, { at: [-x, y - 0.66, 0], bevel: 0.02 });
-    for (const s of [-1, 1]) {
-      m.tube([[-x, y - 0.66, s * 0.8], [-x, up, s * 0.8]], 0.035, STEEL, { sides: 6 });
-      m.ball(0.07, STEEL, { at: [-x, y - 0.78, s * 0.8], sides: 8 });
-    }
-  }
-  // The pipe it comes down in, lagged and hooped
-  m.cyl(0.62, up - rise + 0.9, IRON, { at: [-len - 0.3, rise - 0.9, 0], sides: 30 });
-  for (let y = rise - 0.7; y < up; y += 1.5) m.cyl(0.68, 0.16, OXIDE, { at: [-len - 0.3, y, 0], sides: 30, bevel: 0.03 });
-  if (full) m.light([-len * 0.5, 1, 0], 0xff8a3a, 2.4, 9);
 });
 
 /** Blast furnace, `r` metres round and `h` high: firebrick in iron hoops, wind pipe, tapping hole to +Z with an iron door ajar (hero) */
@@ -456,7 +431,7 @@ export const perfectWeld = prop((m) => {
 });
 
 export const samples = (): Samples => ({
-  ladle: { width: 14, build: (s) => void s.put(ladleYoke(2.4, 5), 0, 0, 0, { y: 6 }).put(ladle(2.4), 0, 0, 0, { y: 6, roll: -38 }).put(runner(6, 4), 0.5, 0, 0, { y: 9.6 }) },
+  ladle: { width: 14, build: (s) => void s.put(ladleYoke(2.4, 5), 0, 0, 0, { y: 6 }).put(ladle(2.4), 0, 0, 0, { y: 6, roll: -38 }) },
   furnace: furnace(),
   turbine: turbine(),
   canteen: lavaCanteen(4),

@@ -8,7 +8,7 @@ import type { LooseKind } from '../props/looseKinds';
 import { type AirBody, Balloon } from '../balloons';
 import { Bell, type BellBody } from '../bells';
 import { AcidPod, type AcidPodSpec } from '../acidPods';
-import { MoltenPour, type PourPlace } from '../moltenPour';
+import { LadlePour, type PourPlace } from '../ladlePour';
 import { Rain, type RainPlace } from '../rain';
 import { Snow, type SnowPlace } from '../snow';
 import type { MoundSource } from '../mounds';
@@ -186,15 +186,23 @@ export class Spot {
     return this;
   }
 
-  /** Metal that runs out of a ladle of half width `r` with its trunnions at `abs`, and into it from a runner whose mouth is at `feed`. Gives the tilt */
-  pour(r: number, abs: number, feed: [number, number]): PourPlace {
+  /** A ladle that tips by itself and pours into the lava, with its trunnions at `abs` and its yoke hanging `up` metres above them. Lip to +X */
+  pour(yoke: Model, ladle: Model, r: number, up: number, abs: number): this {
     const at = this.world(0, 0, 0);
     const along = this.world(1, 0, 0);
-    const yaw = Math.atan2(at.z - along.z, along.x - at.x);
-    at.y = abs;
-    const place = { at, yaw, r, lava: this.stage.terrain.heightAt(at.x, at.z), feed, tilt: 0 };
+    const lava = this.stage.terrain.heightAt(at.x, at.z);
+    const mouth = this.world(r * 1.5, 0, 0);
+    const hum = { kind: 'pour' as const, x: mouth.x, y: lava + 2, z: mouth.z, level: 1 };
+    this.stage.hums.push(hum);
+    const place: PourPlace = { at: at.setY(abs), yaw: Math.atan2(at.z - along.z, along.x - at.x), r, up, lava, hum, tilt: 0, swing: 0 };
     this.stage.pours.push(place);
-    return place;
+    // All of it swings from up there, and the ladle turns in it
+    const hang = (o: THREE.Object3D, turn: number): void => {
+      o.position.set(Math.sin(place.swing) * up, (1 - Math.cos(place.swing)) * up, 0);
+      o.rotation.z = place.swing + turn;
+    };
+    this.actor(yoke, 0, 0, 0, (o) => hang(o, 0), { abs, over: true });
+    return this.actor(ladle, 0, 0, 0, (o) => hang(o, place.tilt), { abs, over: true });
   }
 
   /** A shootable hanging acid pod that bursts when shot and splashes an acid pool onto the deck below */
@@ -948,7 +956,7 @@ export class Stage {
     if (rain) this.overhead.add(rain.group);
     const snow = this.snows.length ? new Snow(this.snows, this.terrain, this.rnd, track) : null;
     if (snow) this.overhead.add(snow.group);
-    const pours = this.pours.map((p) => new MoltenPour(p, track));
+    const pours = this.pours.map((p) => new LadlePour(p, track));
     for (const p of pours) this.overhead.add(p.group);
     return {
       still,
@@ -965,6 +973,8 @@ export class Stage {
         view.alert = alert;
         view.power = power;
         view.patch = patch;
+        // Before the ladles that follow them
+        for (const p of pours) p.update(t, dt);
         for (const a of this.actors) {
           a.update(a.object, t, dt, view);
           a.balloon?.settle(dt);
@@ -973,7 +983,6 @@ export class Stage {
         for (const pod of this.acidPods) pod.step(dt);
         rain?.update(t);
         snow?.update(t);
-        for (const p of pours) p.update(t, dt);
       },
     };
   }
