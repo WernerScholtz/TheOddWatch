@@ -518,7 +518,9 @@ export class CleanupDroneSwarm {
     this.tmpDir.add(this.tmpSep);
     if (d.recover > 0) {
       d.recover = Math.max(0, d.recover - dt);
-      const lift = d.id % 2 === 0 ? 1 : -1;
+      // Never against the way it has to go: that once cancelled out to nothing, and it hung there for good
+      const rise = d.route[0].y - d.pos.y;
+      const lift = Math.abs(rise) > 0.3 ? Math.sign(rise) : d.id % 2 === 0 ? 1 : -1;
       const roomY = this.space!.roomAt(this.tmpProbe.set(d.pos.x, d.pos.y + lift * 1.1, d.pos.z)) ? lift : -lift;
       const fwdX = left > 1e-3 ? (d.route[0].x - d.pos.x) / left : Math.sin(d.yaw);
       const fwdZ = left > 1e-3 ? (d.route[0].z - d.pos.z) / left : Math.cos(d.yaw);
@@ -534,8 +536,10 @@ export class CleanupDroneSwarm {
         d.progressPos.copy(d.pos);
         d.stuck = Math.max(0, d.stuck - dt * 2);
       } else {
+        const was = d.stuck;
         d.stuck += dt;
-        if (d.stuck > 1.3 && d.recover <= 0) {
+        // A slip to the side now and then, with time in between to fly on, and none once it only has to arrive
+        if (Math.floor((d.stuck + 0.7) / 2) > Math.floor((was + 0.7) / 2) && !(last && left < 2)) {
           d.recover = 0.85;
           d.reroute = true;
         }
@@ -1072,8 +1076,8 @@ export class CleanupDroneSwarm {
           } else if (this.followRoute(d, dt, 10.6 * weightMul, load) < 0.8 && clear) {
             d.state = 'entering';
             d.clock = 0;
-          } else if (d.stuck > 5.0 && d.sling) {
-            d.snagged += dt * 1.5;
+          } else if (d.stuck > 5.0) {
+            if (d.sling) d.snagged += dt * 1.5;
             if (this.hatches.length > 1) {
               const i = this.hatches.indexOf(h);
               d.targetHatch = this.hatches[(i + 1) % this.hatches.length];
