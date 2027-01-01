@@ -32,20 +32,20 @@ export const GUNS: Partial<Record<WeaponId, Find>> = {
 };
 
 export const TRAPS: Record<TowerType, Find> = {
-  barricade: lies('airlock', 0, 'Spare hull plate'),
+  barricade: lies('airlock', 0, 'Spare hull plating'),
   sentry: lies('airlock', 0, 'Dock security, still on duty'),
-  spikes: lies('airlock', 0, 'Freight clamps, the other way up'),
-  tar: lies('airlock', 2, 'Hull sealant that never set'),
-  cryo: lies('cryo', 0, 'A spare outlet of the pod cooling'),
-  wall_flame: lies('smelter', 0, 'A burner from under a ladle'),
-  mag_plate: lies('smelter', 1, 'Threw pig iron up to the ladles'),
-  mine: lies('smelter', 2, 'Opened furnaces that would not open'),
+  spikes: lies('airlock', 0, 'Inverted freight clamps'),
+  tar: lies('airlock', 2, 'Hull sealant that never cured'),
+  cryo: lies('cryo', 0, 'Spare pod coolant vent'),
+  wall_flame: lies('smelter', 0, 'Foundry ladle burner'),
+  mag_plate: lies('smelter', 1, 'Used to fling pig iron up to the ladles'),
+  mine: lies('smelter', 2, 'Used to blast jammed furnace doors'),
   ceil_laser: lies('hydroponics', 0, "Bashir's other sun lamp"),
-  wall_blades: lies('hydroponics', 2, 'Hedge trimmers without the guards'),
+  wall_blades: lies('hydroponics', 2, 'Hedge trimmers with the guards removed'),
   ceil_crusher: lies('commons', 0, 'The laundry press'),
-  arc: lies('commons', 1, 'The current of the tram line'),
-  rail: lies('bridge', 0, 'For rocks in the way of the ship'),
-  wall_ram: lies('bridge', 1, 'A spare ram of the blast bulkhead'),
+  arc: lies('commons', 1, 'Tapped straight from the tram rail'),
+  rail: lies('bridge', 0, 'Built to clear asteroids from the bow'),
+  wall_ram: lies('bridge', 1, 'Spare hydraulic blast-door ram'),
 };
 
 export interface Haul {
@@ -66,7 +66,7 @@ export const readyIn = (sector: SectorId) => (f: Find): boolean => f.sector === 
 
 /** Where to look for something that nobody has yet */
 export const whereabouts = (f: Find | undefined): string =>
-  !f ? 'Not found yet' : f.when === 'matriarch' ? 'Waits for the first Matriarch' : `Found in ${SECTOR_MAP[f.sector].shortName}`;
+  !f ? 'Not found yet' : f.when === 'matriarch' ? 'Unlocks with the first Matriarch' : `Found in ${SECTOR_MAP[f.sector].shortName}`;
 
 /** What was found on a map since the last deployment, and after how many waves */
 export interface FoundHere extends Haul {

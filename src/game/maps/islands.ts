@@ -29,7 +29,7 @@ export const islands: MapSpec = {
   id: 'islands',
   sector: 'xenocrypt',
   name: 'Broken deck',
-  blurb: 'Seven plates over nothing at all. Anything you can knock sideways is as good as dead.',
+  blurb: 'Seven floating platforms over open space. Anything you knock off the edge is as good as dead.',
   cols: 80,
   rows: 61,
   ceilingHeight: 26,

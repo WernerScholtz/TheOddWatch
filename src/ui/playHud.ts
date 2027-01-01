@@ -246,11 +246,11 @@ export class PlayHud {
     this.set('urgent', '', () => this.el('waveLine').classList.remove('urgent'));
     this.set('next', '', () => (this.el('next').innerHTML = ''));
     const steps = m.total > 1 || m.goal === 'nests' ? `${m.step} ${m.done} of ${m.total}` : m.step;
-    const aunt = m.auntie ? `<b class="ph-aunt${m.auntie.has ? ' has' : ''}">${m.auntie.has ? `Auntie has the bucket. ${Math.ceil(m.auntie.far)} m to her nest` : 'Auntie is coming for the bucket'}</b>` : '';
-    const pack = m.call ? `<b class="ph-aunt">${m.call.open ? 'The hive is calling. Nests are wide open' : `${m.call.left} of the pack left, ${Math.ceil(m.call.far)} m from Crumb`}</b>` : '';
-    this.html('from', prep && m.moving ? 'Crumb is on his way to the next camp' : `<span class="ph-task">${esc(m.task)}</span>${s.waveActive && !s.bossInfo ? `<b class="ph-steps">${esc(steps)}</b>` : ''}${pack}${aunt}`);
+    const aunt = m.auntie ? `<b class="ph-aunt${m.auntie.has ? ' has' : ''}">${m.auntie.has ? `Auntie has the bucket! ${Math.ceil(m.auntie.far)} m to her nest` : 'Auntie is heading for the bucket'}</b>` : '';
+    const pack = m.call ? `<b class="ph-aunt">${m.call.open ? 'Hive call! Nests are wide open' : `${m.call.left} in the pack left, ${Math.ceil(m.call.far)} m from Crumb`}</b>` : '';
+    this.html('from', prep && m.moving ? 'Crumb is heading to the next camp' : `<span class="ph-task">${esc(m.task)}</span>${s.waveActive && !s.bossInfo ? `<b class="ph-steps">${esc(steps)}</b>` : ''}${pack}${aunt}`);
     this.show('go', prep && !m.moving);
-    this.html('go', `<kbd>${actionCap(s.settings.keyboard, 'sendWave')}</kbd> Go in`);
+    this.html('go', `<kbd>${actionCap(s.settings.keyboard, 'sendWave')}</kbd> Start stage`);
     const bar = s.waveActive && !s.bossInfo && m.goal !== 'nests' && m.progress > 0;
     this.show('hordeBar', bar);
     if (bar) this.fill('hordeFill', m.progress);
@@ -295,7 +295,7 @@ export class PlayHud {
     });
     const from = s.nextWave?.gates ?? [];
     const breaches = prep && from.length > 0 ? `From breach ${from.length > 1 ? `${from.slice(0, -1).join(', ')} and ` : ''}${from[from.length - 1]}` : '';
-    this.html('from', leaving ? (leaving.task ? `<span class="ph-task">${esc(leaving.task)}</span><b class="ph-steps">${esc(leaving.step)}</b>` : '') : s.allOut ? `<span class="ph-task">${s.enemiesAlive} left, nobody else is coming</span>` : breaches);
+    this.html('from', leaving ? (leaving.task ? `<span class="ph-task">${esc(leaving.task)}</span><b class="ph-steps">${esc(leaving.step)}</b>` : '') : s.allOut ? `<span class="ph-task">${s.enemiesAlive} left, wave fully spawned</span>` : breaches);
     this.show('go', prep);
     this.html('go', `<kbd>${actionCap(s.settings.keyboard, 'sendWave')}</kbd> Start now`);
     const total = s.enemiesAlive + s.enemiesRemainingToSpawn;
@@ -354,7 +354,7 @@ export class PlayHud {
       const el = document.createElement('div');
       el.className = 'ph-combo';
       el.style.setProperty('--c', c.color);
-      const says = `<strong>${esc(c.title)}</strong><span>${c.patch ? 'Sewn on the quilt' : esc(c.detail)}${c.scrap > 0 ? ` <b>+${c.scrap}</b>` : ''}</span>`;
+      const says = `<strong>${esc(c.title)}</strong><span>${c.patch ? 'Patch unlocked' : esc(c.detail)}${c.scrap > 0 ? ` <b>+${c.scrap}</b>` : ''}</span>`;
       el.innerHTML = c.patch ? `${patchImg(c.patch)}<div>${says}</div>` : says;
       if (c.patch) {
         el.classList.add('patch');
@@ -570,9 +570,9 @@ export class PlayHud {
     const note = s.openNote && findNote(s.openNote.map, s.openNote.id);
     const job = s.openJob;
     this.root.classList.toggle('reading', Boolean(note || job));
-    const back = `<span class="ph-note-key"><kbd>${key}</kbd> Put it back</span>`;
+    const back = `<span class="ph-note-key"><kbd>${key}</kbd> Close</span>`;
     if (job) {
-      const does = job.wait ? `<span class="ph-note-key wait">${esc(job.wait)}</span>` : `<span class="ph-note-key"><kbd>${actionCap(s.settings.keyboard, 'upgrade')}</kbd> Have it mended</span>`;
+      const does = job.wait ? `<span class="ph-note-key wait">${esc(job.wait)}</span>` : `<span class="ph-note-key"><kbd>${actionCap(s.settings.keyboard, 'upgrade')}</kbd> Start repair</span>`;
       el.innerHTML = `${jobMarkup(job.map, s.scrap)}<div class="ph-note-keys">${does}${back}</div>`;
     } else el.innerHTML = note ? `${noteMarkup(note)}${back}` : '';
     fitNote(el);
@@ -624,7 +624,7 @@ export class PlayHud {
       el.innerHTML = `
         <div class="ph-end interactive ${won ? 'won' : 'lost'}">
           <h2>${won ? 'The ark sails on' : s.mission ? 'They took Crumb' : 'Core lost'}</h2>
-          <p>${won ? 'Forty thousand people will wake up and never know your name. Patch is fine with that.' : s.mission ? 'They carried him off very carefully. He bit two of them and is already on his way back.' : 'The sleepers have backup power for a few hours. That is enough for another try.'}</p>
+          <p>${won ? 'Forty thousand people will wake up and never know your name. Patch is fine with that.' : s.mission ? 'They carried him off very carefully. He bit two of them and is already on his way back.' : 'Backup power will hold the sleepers for a few hours. Plenty of time to try again.'}</p>
           <dl>${stats.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>
           <div class="ph-end-acts">
             ${won ? '' : s.retryWave !== null ? `<button class="big" data-act="retry-wave">Try ${s.mission ? 'this stage' : `wave ${s.retryWave}`} again</button>` : ''}

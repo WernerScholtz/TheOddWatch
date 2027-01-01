@@ -13,13 +13,13 @@ export function jobMarkup(map: MapId, scrap: number): string {
     .join('');
   return `<article class="nt nt-job hand-1" style="--tilt:-1deg" aria-label="${esc(`Work order: ${job.name}`)}">
     <div class="nt-sheet">
-      <header><span>Work order</span><span>In the book since year 12</span></header>
+      <header><span>Work order</span><span>Logged since year 12</span></header>
       <h3>${esc(job.name)}</h3>
       <div class="nt-body">${words}</div>
       <footer>Patch</footer>
       <dl>
-        <dt>What it is good for</dt><dd>${esc(job.gain)}</dd>
-        <dt>What it takes</dt><dd class="${scrap >= job.cost ? '' : 'short'}">${job.cost.toLocaleString('en')} scrap <small>of ${Math.floor(scrap).toLocaleString('en')}</small></dd>
+        <dt>Reward</dt><dd>${esc(job.gain)}</dd>
+        <dt>Cost</dt><dd class="${scrap >= job.cost ? '' : 'short'}">${job.cost.toLocaleString('en')} scrap <small>(you have ${Math.floor(scrap).toLocaleString('en')})</small></dd>
       </dl>
     </div>
   </article>`;

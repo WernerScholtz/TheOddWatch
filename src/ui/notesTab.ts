@@ -35,9 +35,9 @@ export const isRadioKey = (key: string | null | undefined): boolean => Boolean(k
 function heardMarkup(sector: SectorId, name: string, log: readonly string[], playing: string | null): string {
   const talks = heardIn(sector, log).map(
     ({ beat, film, lines }) =>
-      `<button class="hr-talk" data-say="${beat}" aria-pressed="${beat === playing}">${film ? '<em>In a film</em>' : ''}${lines.map((l) => `<span class="${l.speaker}"><b>${esc(speakerName(l.speaker))}</b> ${esc(l.text)}</span>`).join('')}</button>`
+      `<button class="hr-talk" data-say="${beat}" aria-pressed="${beat === playing}">${film ? '<em>Cutscene</em>' : ''}${lines.map((l) => `<span class="${l.speaker}"><b>${esc(speakerName(l.speaker))}</b> ${esc(l.text)}</span>`).join('')}</button>`
   );
-  return `<div class="hr"><header><h2>${esc(name)}</h2><p>Heard on the radio. Pick a talk to hear it again.</p></header><div class="hr-list">${talks.join('')}</div></div>`;
+  return `<div class="hr"><header><h2>${esc(name)}</h2><p>Radio log. Select a transmission to replay it.</p></header><div class="hr-list">${talks.join('')}</div></div>`;
 }
 
 /** Everything the crew left behind: slips by sector on the left, the one being read on the right. `log`: what was heard on the radio, `playing`: what is heard again right now */
@@ -54,7 +54,7 @@ export function notesTabMarkup(open: string | null, log: readonly string[], play
     const here = maps.filter((m) => MAP_MAP[m].id === s.id);
     const heard = heardIn(s.id, log).length;
     if (here.length === 0 && heard === 0) return '';
-    const radio = heard > 0 ? `<li><button class="ns-slip ns-radio" data-note="${radioKey(s.id)}" aria-pressed="${radioKey(s.id) === open}"><b>Heard on the radio</b><span>${heard === 1 ? 'One talk' : `${heard} talks`}</span></button></li>` : '';
+    const radio = heard > 0 ? `<li><button class="ns-slip ns-radio" data-note="${radioKey(s.id)}" aria-pressed="${radioKey(s.id) === open}"><b>Radio log</b><span>${heard === 1 ? '1 transmission' : `${heard} transmissions`}</span></button></li>` : '';
     const got = here.reduce((n, m) => n + foundOn(m), 0);
     const all = here.reduce((n, m) => n + notesOf(m).length, 0);
     return `<section><h3>${esc(s.shortName)}${all > 0 ? `<small class="${got === all ? 'all' : ''}">${got} of ${all} found</small>` : ''}</h3><ul class="ns-slips">${radio}${here.flatMap((m) => notesOf(m).map((n) => slip(m, n))).join('')}</ul></section>`;
@@ -68,10 +68,10 @@ export function notesTabMarkup(open: string | null, log: readonly string[], play
     ? heardMarkup(spoken.id, spoken.shortName, log, playing)
     : note && at
     ? `<div class="ns-slot">${noteMarkup(note)}<p class="ns-where">${KIND_NAME[note.kind]}, found in ${esc(MAP_MAP[at].shortName)}${mapsOf(MAP_MAP[at].id).length > 1 ? `: ${esc(MAP_MAP[at].mapName)}` : ''}</p></div>`
-    : `<div class="ns-empty"><h2>${anyFound ? 'Pick one to read it again' : 'Nothing found yet'}</h2><p>${
+    : `<div class="ns-empty"><h2>${anyFound ? 'Select a note to read' : 'Nothing found yet'}</h2><p>${
         anyFound
-          ? 'Patch keeps every one of them, flat and in order, in the drawer meant for spare filters.'
-          : 'The crew went to sleep and left things lying about. Look by the doors, the benches and the walls of every map. What you find stays yours, even if the run does not.'
+          ? 'Patch keeps every note you find pressed flat and sorted in the spare-filters drawer.'
+          : 'The crew left notes scattered around the ship before going into cryo. Check near doors, benches, and walls on every map. Notes you find stay unlocked across runs.'
       }</p></div>`;
-  return `<div class="ns"><div class="ns-list">${sections || '<p class="ns-none">No notes on board so far.</p>'}</div><aside class="ns-read">${pane}</aside></div>`;
+  return `<div class="ns"><div class="ns-list">${sections || '<p class="ns-none">No notes available yet.</p>'}</div><aside class="ns-read">${pane}</aside></div>`;
 }

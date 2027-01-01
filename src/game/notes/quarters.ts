@@ -9,9 +9,9 @@ export const quarters: CrewNote[] = [
     when: 'Last week before the long sleep',
     body: `Monday: Mags. Tuesday: Eddo. Wednesday: Eddo again, he knows why.
 
-Thursday to Sunday is the little yellow robot, and I want it written down somewhere that nobody asked it to. It just started. It does the skirting boards.
+Thursday through Sunday is the little yellow robot, and I want it on the record that nobody asked him to. He just started. He even does the baseboards.
 
-So, house rule. If you pass it in the corridor, you say thank you. I do not care that it beeps. That is it being polite.
+So, house rule: if you pass him in the hall, say thank you. I don't care that he only beeps back. That's him being polite.
 
 See you all in the morning. Wipe your feet.`,
   },
@@ -39,14 +39,14 @@ I asked the ship and she promised.`,
     title: 'Aegis Breakfast Railway: rules',
     from: 'Pim, station master',
     when: 'Year 12, with a line from Patch',
-    body: `1. The line is Oona's. The bootlaces are everybody's, one each, that is why you are all walking like that.
-2. Tea goes first. Toast does not wait for eggs.
-3. Do not post the cows.
-4. Mr Crane gets one cup, black, on the grey wagon. He never says thank you. But he always sends the cup back washed, and nobody else does.
-5. The last wagon has the small light on it. It goes past my window so I can see it is all right.
+    body: `1. The track is Oona's. The bootlaces are everyone's, one each, which is why you're all walking funny.
+2. Tea goes first. Toast doesn't wait for eggs.
+3. Don't mail the cows.
+4. Mr Crane gets one cup, black, on the grey car. He never says thank you, but he always sends the cup back washed, and nobody else does.
+5. The last car has the little light on it. It passes my window so I know it's all right.
 
-Lou's knee has been better since spring. We kept the railway.
+Lou's knee has been better since spring, and we kept the railway anyway.
 
-Year 212. Seven twenty-five, on time. That makes 73,014 times round and nobody has got off. I drink nothing, so I send the cups back washed. I hope that is how it is done. Patch`,
+Year 212. Seven twenty-five, right on time. That makes 73,014 trips around and nobody has gotten off. I do not drink, so I send the cups back washed. I hope that is how it is done. Patch`,
   },
 ];

@@ -41,7 +41,7 @@ export const switchback: MapSpec = {
   id: 'switchback',
   sector: 'smelter',
   name: 'Casting line',
-  blurb: 'Three runs stacked over lava, tied together by two crane bridges. Every bridge you leave open saves them minutes.',
+  blurb: 'Three terraced walkways over lava linked by two crane bridges. Every bridge left open cuts their walk in half.',
   cols: 72,
   rows: 64,
   ceilingHeight: 22,

@@ -9,12 +9,12 @@ export const dock: CrewNote[] = [
     when: 'Year 9',
     body: `To whoever keeps asking:
 
-Yes, I live in it. Yes, it is on the hook. It rocks. I have not slept this well since Rotterdam.
+Yes, I live in it. Yes, it's on the hook. It rocks. I haven't slept this well since Rotterdam.
 
-If you need the crane, ring the bell and give me ten minutes to put the cups away.
+If you need the crane, ring the bell and give me ten minutes to put the mugs away.
 If you need ME, same bell, twenty minutes.
 
-Eddo has asked if it comes down for the wedding. It does not. He can come up.`,
+Eddo asked if it's coming down for the wedding. It isn't. He can come up.`,
   },
   {
     id: 'dock_duchess',
@@ -24,23 +24,23 @@ Eddo has asked if it comes down for the wedding. It does not. He can come up.`,
     when: 'Year 12, last week',
     body: `Dear Duchess,
 
-It is only sleep. You will not notice.
+It's only sleep. You won't even notice.
 
-I took the battery out so it does not leak on you. It is on the shelf in the garage, second from the left, in my good scarf. Do not let Tomas number you.
+I pulled the battery so it doesn't leak on you. It's on the garage shelf, second from the left, wrapped in my good scarf. Don't let Tomas put a number on you.
 
-There are 340 years on the ticket and we have done twelve. Keep your forks down.
+There are 340 years on the ticket and we've done twelve. Keep your forks down.
 
 M.
 
 (Below, in block capitals)
-I TURN HER WHEELS A QUARTER EVERY MONTH, SO THEY STAY ROUND.
+I TURN HER WHEELS A QUARTER EVERY MONTH SO THEY STAY ROUND.
 SHE HAS NOT COMPLAINED. PATCH`,
   },
   {
     id: 'dock_league',
     kind: 'paper',
     title: 'Bay three league, final table',
-    from: 'Lou keeps the score',
+    from: 'Lou (scorekeeper)',
     when: 'Year 12',
     body: `MAGS 2,208
 EDDO 1,944
@@ -102,15 +102,15 @@ I KEEP HER READY ANYWAY. SOMEBODY SHOULD BE.`,
     from: 'Mags',
     when: 'Year 0, the evening before',
     body: `The office wants WELCOME ABOARD VALUED COLONIST across all three bays by six in the morning.
-They have sent six ropes and two boxes of flags, and in two boxes of flags there are not enough letters L.
+They sent six ropes and two boxes of flags, and two boxes of flags don't have enough Ls.
 
-So I have hung what I had to say anyway.
+So I hung what I wanted to say anyway.
 
-Forty thousand people are going to walk under it tomorrow with their heads back, going aah. I will buy a drink for the first one who can read.
+Forty thousand people are going to walk under it tomorrow craning their necks, going ooh and aah. I'll buy a drink for the first one who actually reads it.
 
 (Under it, in block capitals:)
 I CAN READ. IT TOOK ME UNTIL YEAR 14 TO FIND THE TABLE.
-TOMAS HAS PAID. IT IS IN HIS DRAWER, IN AN ENVELOPE. IT SAYS MAGS ON IT. HE WAS WAITING FOR HER TO ASK NICELY.`,
+TOMAS PAID. IT IS IN HIS DRAWER, IN AN ENVELOPE MARKED MAGS. HE WAS WAITING FOR HER TO ASK NICELY.`,
   },
   {
     id: 'dock_large',

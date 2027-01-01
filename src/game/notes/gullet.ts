@@ -6,15 +6,15 @@ export const gullet: CrewNote[] = [
     id: 'gullet_keeper',
     kind: 'paper',
     title: 'Last page of a lighthouse log',
-    from: 'The keeper. Not one of ours',
+    from: 'Lighthouse keeper (not one of ours)',
     body: `Wind: none. Sea: gone.
-Lamp lit at dusk as usual. It is always dusk.
+Lit the lamp at dusk as usual. It's always dusk here.
 
-The supply boat is late. In its place I have seen a ship with a great many windows. I waved. I do not think it was the supply boat.
+The supply boat is overdue. Instead I saw a ship with a huge row of windows go past. I waved, though I don't think it was the supply boat.
 
-It is warm here and the walls breathe. I have been in worse lodgings.
+It's warm in here and the walls breathe. I've stayed in worse lodgings.
 
-Tomorrow I take the small boat and go and tell somebody that the light still works.
+Tomorrow I'll take the skiff out and let someone know the light still works.
 
 If you find this, wind the clock.`,
   },
@@ -40,19 +40,19 @@ THE OTHER FORTY ARE ON THE LIST.`,
     when: 'Today',
     body: `One pump, four chambers. No nameplate.
 
-Strokes a minute: three. Wants to do fifteen.
-Leaks: none. In nine hundred years. NONE.
+Three strokes a minute, wants to do fifteen.
+Leaks: none. Nine hundred years and NONE.
 
-Nobody built this. It grew, and then somebody looked after it. You can tell. The scars are all on the outside.
+Nobody engineered this. It grew, and then someone took care of it. You can tell because all the scars are on the outside.
 
-I have put one bolt in it. It does not need one. I wanted to have been here.`,
+I put one bolt in it. It didn't need one. I just wanted to leave a mark.`,
     picture: ['ship', 'flower'],
   },
   {
     id: 'gullet_ticket',
     kind: 'printout',
     title: 'Tram ticket, punched twice',
-    from: 'Another line altogether',
+    from: 'Another transit line',
     body: `SINGLE. ZONE 2.
 Valid for one journey in one direction.
 
@@ -60,7 +60,7 @@ Punched at the terminus.
 Punched again, somewhere else, by something with teeth.
 
 (On the back, in pencil)
-We have stopped between stations. The driver says it is the signals. There are no signals here. He is a kind man. We are all going to walk the rest of the way, and he is bringing the lamp.`,
+We've stopped between stations. The driver blames the signals, though there are no signals out here. He's a kind man. We're all going to walk the rest of the way, and he's bringing the lamp.`,
   },
   {
     id: 'gullet_post',
@@ -103,14 +103,14 @@ Please write back. We will be in 5b by then but the new 4b has promised to pass 
     id: 'gullet_song',
     kind: 'paper',
     title: 'Postcard with a lighthouse on it, to the voice',
-    from: 'Somebody with a small daughter',
-    body: `To the voice, USV Aegis-IX.
+    from: 'A parent on Earth',
+    body: `To the voice aboard USV Aegis-IX.
 
-My daughter is four and will only go to sleep if the radio is on. She means you. We have tried other radios.
+My daughter is four and won't go to sleep unless the radio is on. She means you. We've tried other stations.
 
-She has asked me to ask if you know another song.
+She asked me to ask if you know another song.
 
-If you do not, this one is fine. She says it is really fine and you are not to worry.`,
+If you don't, this one is fine. She says it's really fine and not to worry.`,
   },
   {
     id: 'gullet_answer',
@@ -132,15 +132,15 @@ I CHOOSE NUMBER 17. THE CAT EARS ARE CORRECT.`,
     id: 'gullet_terminus',
     kind: 'paper',
     title: 'Last page of a tram driver\'s logbook',
-    from: 'Driver, number seven, Harbour line',
-    body: `We walked towards the noise and it was a heart, and it was not well. So we stayed.
+    from: 'Driver, Tram #7, Harbour Line',
+    body: `We walked toward the noise and found a heart, and it wasn't well. So we stayed.
 
-Mrs Dell cut up the seats and sewed over the worst places. The keeper of the lighthouse held the lamp for her. It held very still. It has had the hiccups twice and apologised both times, I do not know how else to put it.
+Mrs Dell cut up the seat cushions and stitched over the worst spots. The lighthouse keeper held the lamp for her. It stayed completely still for us. It got the hiccups twice and apologized both times, I don't know how else to describe it.
 
-Nineteen years. There was never a complaint about the service.
+Nineteen years, and never a single complaint about the service.
 
 Last night it opened its mouth, and there was a beach.
 
-ALL CHANGE, PLEASE. I have gone through twice, as one should. One umbrella. I have swept, and I leave my lamp burning, in case it is ever sore again and somebody comes.`,
+ALL CHANGE, PLEASE. I walked the car twice, same as always. One umbrella left behind. I swept up and left my lamp burning, in case it ever aches again and someone comes.`,
   },
 ];

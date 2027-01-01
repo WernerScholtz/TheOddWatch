@@ -248,7 +248,7 @@ export class Mission {
     const [near] = nests.sort((a, b) => a.a.pos.distanceToSquared(host.player) - b.a.pos.distanceToSquared(host.player));
     host.sound.playHiveCall(near.a.pos);
     host.shake(0.5, host.player.x, host.player.z);
-    host.banner('The hive is calling. Every nest is wide open', '#ff9a5a');
+    host.banner('Hive call! Every nest is wide open', '#ff9a5a');
     host.say('call');
   }
 
@@ -268,18 +268,18 @@ export class Mission {
     a.yaw = Math.atan2(dx, dz);
     a.rig.root.rotation.y = a.yaw;
     this.aunt = new Auntie(host, a, this.bucket, { x, z, open: () => !nest.a.dead }, (what) => {
-      if (what === 'takes') host.banner('Auntie has the bucket', '#ff8a6a');
-      if (what === 'back') host.banner('She has put it down. Crumb is on his way back', '#9ff0c0');
+      if (what === 'takes') host.banner('Auntie grabbed the bucket!', '#ff8a6a');
+      if (what === 'back') host.banner('Auntie dropped the bucket! Crumb is heading back', '#9ff0c0');
       if (what === 'home') {
         host.scareBucket(HOMESICK);
-        host.banner('She got home with him', '#ff8a6a');
+        host.banner('Auntie escaped with Crumb', '#ff8a6a');
       }
       host.say(`auntie_${what}`);
     });
     this.aunt.awake = true;
     this.growths.push(this.aunt);
     this.byAlien.set(a.id, this.aunt);
-    host.banner('Auntie is coming for the bucket', '#ffc08a');
+    host.banner('Auntie is heading for the bucket', '#ffc08a');
     host.say('auntie_comes');
   }
 
@@ -558,7 +558,7 @@ export class Mission {
   offer(): MissionOffer | null {
     const m = this.markHere();
     if (!m) return null;
-    return { label: this.def.markLook === 'speaker' ? `Set up the ${this.def.markName}` : `Set a charge on the ${this.def.markName}, then keep away`, ready: true };
+    return { label: this.def.markLook === 'speaker' ? `Set up the ${this.def.markName}` : `Plant charge on ${this.def.markName}`, ready: true };
   }
 
   interact(): boolean {
@@ -591,9 +591,9 @@ export class Mission {
 
   /** Whether a defense of this size would stand on something that grows, on the bucket or in front of a mark */
   taken(x: number, z: number, r: number): string | null {
-    for (const g of this.growths) if (!g.a.dead && Math.hypot(g.a.pos.x - x, g.a.pos.z - z) < g.a.radius + r + 0.5) return 'Something grows here';
+    for (const g of this.growths) if (!g.a.dead && Math.hypot(g.a.pos.x - x, g.a.pos.z - z) < g.a.radius + r + 0.5) return 'Blocked by hive growth';
     for (const m of [...this.marks, ...this.legacy]) if (Math.hypot(m.x - x, m.z - z) < 1.8 + r) return `Too close to the ${this.def.markName}`;
-    if (Math.hypot(this.bucket.pos.x - x, this.bucket.pos.z - z) < 1.6 + r) return 'Crumb needs some room';
+    if (Math.hypot(this.bucket.pos.x - x, this.bucket.pos.z - z) < 1.6 + r) return 'Give Crumb some room';
     return null;
   }
 
@@ -624,9 +624,9 @@ export class Mission {
       s.goal === 'nests'
         ? [nests.length + this.gone, nests.filter((n) => n.a.dead).length + this.gone, 0, 'Nests']
         : s.goal === 'walk'
-          ? [1, this.bucket.arrived && this.running ? 1 : 0, this.bucket.progress, this.bucket.held === 'alone' ? 'It waits for you' : this.bucket.held === 'blocked' ? 'Something is in its way' : 'On its way']
+          ? [1, this.bucket.arrived && this.running ? 1 : 0, this.bucket.progress, this.bucket.held === 'alone' ? 'Waiting for you' : this.bucket.held === 'blocked' ? 'Path blocked' : 'Moving']
           : s.goal === 'boss'
-            ? [1, 0, boss ? 1 - boss.a.hp / boss.a.maxHp : 0, 'She is listening']
+            ? [1, 0, boss ? 1 - boss.a.hp / boss.a.maxHp : 0, "She's listening"]
             : [this.marks.length, this.marks.filter((m) => m.done).length, Math.max(0, ...this.marks.filter((m) => !m.done).map((m) => m.progress)), `${this.def.markName.charAt(0).toUpperCase()}${this.def.markName.slice(1)}s`];
     return { title: s.title, task: s.task, goal: s.goal, stage: this.stage, stages: this.def.stages.length, total, done, progress, step, auntie: this.aunt && !this.aunt.done ? { has: this.aunt.laden, far: this.aunt.left } : null, call: this.called(), moving: !this.bucket.arrived && !this.running, marks };
   }

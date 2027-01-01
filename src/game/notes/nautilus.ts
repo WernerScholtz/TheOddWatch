@@ -9,11 +9,11 @@ export const nautilus: CrewNote[] = [
     when: 'Last night of the First Watch',
     body: `For the little yellow one.
 
-It got away from me a bit. I meant to do one row for every sleeper and stop when I was done, and nobody told me how long forty thousand rows is. It goes out of the door now. I let it.
+It got away from me a bit. I meant to knit one row for every sleeper and stop when I was done, and nobody warned me how long forty thousand rows actually is. It trails out the door now. I just let it.
 
-You are the only one staying up, so you are the only one who will be cold. I know, I know, you do not feel it. Wear it anyway. It is what it is for.
+You're the only one staying up, so you're the only one who'll get cold. I know, I know, you don't feel it. Wear it anyway. That's what it's for.
 
-Ends are not sewn in. Do not pull.`,
+Ends aren't sewn in. Don't pull.`,
   },
   {
     id: 'nautilus_gas',
@@ -36,11 +36,11 @@ Signed for: A. C.
     kind: 'paper',
     title: 'How waking up works',
     from: 'The sleeping deck',
-    body: `1. You wake up. Well done.
-2. Lie still. Your feet will be along shortly.
-3. There is a basket. It has slippers in it. They are yours, you chose them.
-4. Do not ask how long it was. Somebody will come and tell you, and they will bring tea.
-5. Take a number. Please do not run to the windows. The planet will still be there.
+    body: `1. You're awake. Well done.
+2. Lie still. Feeling will come back to your feet in a minute.
+3. There's a basket beside you with your slippers. You picked them out yourself.
+4. Don't ask how long it's been. Someone will be along shortly to tell you, and they'll bring tea.
+5. Take a number, and please don't sprint to the windows. The planet isn't going anywhere.
 
 Now serving: nobody yet.`,
   },
@@ -68,7 +68,7 @@ It would be rude if he came back and it was dusty.`,
     id: 'nautilus_dreams',
     kind: 'paper',
     title: 'Night book of the sleeping deck',
-    from: 'Dr. Inge Halloran, and later somebody else',
+    from: 'Dr. Inge Halloran (and a later hand)',
     when: 'Year 6, and Fridays since',
     body: `One look from the door is enough. If there is a picture, it is a good night.
 

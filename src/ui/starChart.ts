@@ -13,9 +13,9 @@ const PLACE: Record<MissionId, [number, number, number]> = {
 };
 
 export const MISSION_BRIEF: Record<MissionId, string> = {
-  guest: 'It has been holding on to the ship for years, and it is not well. Somebody has to go down there with a mop.',
-  shore: 'A black beach where it is always evening. The harps are out of tune and the tide is out. It will not stay out.',
-  nursery: 'Ten thousand cradles and one mother. Wipe your feet, keep your voice down, give the child back.',
+  guest: "It's been clinging to the ship's hull for years, and it isn't well. Someone has to head down there with a mop.",
+  shore: "A black beach stuck in permanent dusk. The harps are out of tune, and the tide won't stay out forever.",
+  nursery: 'Ten thousand cradles and one grieving mother. Wipe your feet, keep your voice down, and return the child.',
 };
 
 /** Same dots every time */

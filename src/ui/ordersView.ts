@@ -18,22 +18,22 @@ export function ordersMarkup(snap: HudSnapshot, sel: SectorSummaryHud, pick: Ord
     `<li><button data-order="${id}" aria-pressed="${id === pick}" style="--r:${((i * 29) % 7) - 3}">${esc(title)}${isStamped(id, sel.mapId) ? '<i>Done</i>' : ''}</button></li>`;
   return `
       <aside class="dp-brief od">
-        <button class="od-back" data-orders="close">Back to the plain shift</button>
+        <button class="od-back" data-orders="close">Back to briefing</button>
         <h2>Odd orders</h2>
-        <p class="dp-line">For ${esc(placeName(MAP_MAP[sel.mapId]))}. The company's scheduler still prints them every morning. Nobody has ever found the switch.</p>
+        <p class="dp-line">For ${esc(placeName(MAP_MAP[sel.mapId]))}. The company scheduler still prints these every morning, and nobody ever found the off switch.</p>
         <ul class="od-list">${ORDERS.map((x, i) => slip(x.id, x.title, i)).join('')}</ul>
         <div class="od-slip">
           <small>Order 212/${String(ORDERS.indexOf(o) + 1).padStart(2, '0')}</small>
           <h3>${esc(o.title)}</h3>
           <p>${esc(o.text)}</p>
           <p class="od-pen ${HAND[o.scribble[0]]}">${esc(o.scribble[1])}<em>${o.scribble[0]}</em></p>
-          ${done ? '<b class="od-stamp">Carried out</b>' : ''}
+          ${done ? '<b class="od-stamp">Completed</b>' : ''}
         </div>
         <p class="od-means">${esc(o.means)}</p>
         ${o.rules.unarmed ? '' : loadoutMarkup(snap, pickingSecondary)}
         <div class="dp-go">
-          <p>You begin on an empty deck. What you build is paid back when it is over.</p>
-          <button class="mbtn big" data-act="deploy-order">Carry it out<small>${pay.toLocaleString('en-US')} scrap${done ? ', the second time' : ''}</small></button>
+          <p>Starts on a clean deck. Everything you build is refunded when the order ends.</p>
+          <button class="mbtn big" data-act="deploy-order">Deploy order<small>${pay.toLocaleString('en-US')} scrap${done ? ' (replay)' : ''}</small></button>
         </div>
       </aside>`;
 }

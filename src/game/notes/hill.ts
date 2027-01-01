@@ -7,12 +7,12 @@ export const hill: CrewNote[] = [
     title: 'Instructions for the lantern table',
     from: 'Ilse Brandt, evening shift',
     when: 'The night before the launch',
-    body: `1. One each. Babies too. A baby has a name.
-2. They write it on themselves. Do not help with the spelling. It is theirs.
-3. If somebody wants to write a different name on it, somebody who is not coming, let them. Give them a second one. Do not count it.
-4. We have 40,000 and a box over.
+    body: `1. One each. Babies too. Babies have names.
+2. People write their own. Don't correct the spelling; it's theirs.
+3. If someone wants to write a different name, someone who isn't coming along, let them. Hand them a second one and don't count it.
+4. We have 40,000 plus one spare box.
 
-[Later, in pencil] The box over is gone. So are the two boxes I had hidden behind it.`,
+[Later, in pencil] The spare box is gone. So are the two boxes I hid behind it.`,
   },
   {
     id: 'hill_mop',
@@ -47,13 +47,13 @@ Remarks: the thing in the cup has been put in the lake for the time being. It is
     id: 'hill_boats',
     kind: 'paper',
     title: 'Notice from the boat hire',
-    from: 'Bashir, who only looked after them for a week',
+    from: 'Bashir (in charge of boats for one week)',
     when: 'Year 6',
-    body: `Swans 1, 2, 3 and 5 are safe.
-Swan 4 is a good swan but goes round in circles. Give it to people who are not in a hurry to be anywhere, or to people who have just met.
-Swan 7 went out on Tuesday with nobody in it.
+    body: `Swans 1, 2, 3, and 5 are fine.
+Swan 4 is a good boat, just pulls in circles. Give it to people who aren't in a hurry to get anywhere, or people who just met.
+Swan 7 drifted out on Tuesday with nobody in it.
 
-It came back on Friday. It had been wiped.
+It came back on Friday. Someone had wiped it down.
 
 [Underneath, printed very neatly] IT WAS DIRTY. PATCH`,
   },

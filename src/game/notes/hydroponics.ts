@@ -62,11 +62,11 @@ We do not have an A.C. in the kitchen.`,
     kind: 'paper',
     title: 'Taped to a tractor',
     from: 'Bashir, Mags',
-    body: `The farm is 140 metres long. You do not need a tractor. Mags
+    body: `The farm is 140 meters long. You don't need a tractor. Mags
 
 It has corners. Bashir
 
-You do not need a tractor for CORNERS. Mags
+You don't need a tractor for CORNERS. Mags
 
 Her name is Clementine and she can hear you. Bashir
 

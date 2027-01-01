@@ -62,7 +62,7 @@ export function loadoutMarkup(snap: HudSnapshot, pickingSecondary: boolean): str
         <span class="dp-slot-top"><kbd>2</kbd><span class="dp-slot-tag s">Secondary</span></span>
         <span class="dp-slot-empty">Locked</span>
         <strong>No secondary yet</strong>
-        <small>Nobody has found one so far</small>
+        <small>Unlock ship weapons as you clear sectors</small>
       </div>`;
 
   return `<section class="dp-loadout" aria-label="Weapon loadout">

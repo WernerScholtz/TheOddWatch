@@ -9,11 +9,11 @@ export const switchback: CrewNote[] = [
     when: 'Year 12, last shift',
     body: `Paused. Not broken. PAUSED.
 
-The bell went while she was pouring, and a bell is a bell. Forty tonnes will still be there in the morning.
+The shift bell rang mid-pour, and when the bell rings, you drop tools. Forty tonnes will still be waiting in the morning.
 
-(Morning is year 340. I did the sum twice.)
+(Morning is year 340. I checked the math twice.)
 
-Whoever finds this first: tip her back SLOWLY, and stand on the left. The right is where I stood in year 6.`,
+Whoever gets here first: tip her back SLOWLY, and stand on the left. The right is where I stood in year 6.`,
   },
   {
     id: 'switchback_weld',
@@ -23,11 +23,11 @@ Whoever finds this first: tip her back SLOWLY, and stand on the left. The right 
     when: 'Year 9',
     body: `Who did this?
 
-It is not mine: I wobble when I sing. It is not Dray's: it is finished. There is no slag, no spatter, and no signature. Everybody here signs.
+It isn't mine: I wobble when I sing. It isn't Dray's: it's actually finished. No slag, no spatter, and no signature. Everybody in this shop signs their welds.
 
-There is nothing behind this wall on my drawings. I knocked. It sounded like a corridor.
+There's nothing behind this wall on my blueprints. I knocked, and it sounded hollow like a corridor.
 
-I asked Mr Crane. He said it was "a cosmetic panel". He was the only one in the room who knew which panel I meant.`,
+I asked Mr Crane. He called it a "cosmetic panel." He was the only person in the room who knew which panel I meant.`,
   },
   {
     id: 'switchback_zoo',
@@ -35,14 +35,14 @@ I asked Mr Crane. He said it was "a cosmetic panel". He was the only one in the 
     title: 'Card on the bench, with a grease thumbprint',
     from: 'Oona Marchetti',
     when: 'Year 12',
-    body: `THE ZOO. One for every department, hidden where they will find it when they wake up. Mostly.
+    body: `THE ZOO. One for every department, tucked away for them to find when they wake up. Mostly.
 
 Hedgehog: nobody pats it twice. Medical.
-Giraffe: went round the luggage belt twice before anybody noticed.
+Giraffe: rode the luggage belt twice before anyone noticed.
 Elephant: too heavy to hide. Stays here.
 
-The last one has no head yet. I could not decide who it should look like.
-There is a robot who holds the lamp for me. He never asks what I am making. He just moves the light to where my hands are going to be.`,
+The last one doesn't have a head yet. I couldn't decide who it should look like.
+There's a robot who holds the work lamp for me. He never asks what I'm building. He just moves the light to wherever my hands are about to go.`,
   },
   {
     id: 'switchback_letters',
@@ -50,14 +50,14 @@ There is a robot who holds the lamp for me. He never asks what I am making. He j
     title: 'Job card beside a box of sand',
     from: 'Oona Marchetti, engineering',
     when: 'Year 12, last shift',
-    body: `JOB 340-1. Sign for the arrival hall. Brass, one and a half Bashirs high. Eleven letters.
+    body: `JOB 340-1. Sign for the arrival hall. Brass, one and a half Bashirs tall. Eleven letters.
 
 W E L C O M E   H O M: cast, cleaned, hung up to cool.
-E: cast tonight. One that size wants two days in the sand.
+E: poured tonight. A casting this size needs two days in the sand.
 
-It is getting three hundred and twenty-eight years. It will be the best E anybody ever made.
+It's getting three hundred and twenty-eight years instead. It'll be the finest E anyone has ever made.
 
-Nobody lifts it early. Nobody tells Tomas that there is no full stop.`,
+Nobody pulls it early. And nobody tell Tomas there's no period at the end.`,
   },
   {
     id: 'switchback_canteen',

@@ -53,7 +53,7 @@ export const shore = defineMission({
   name: 'Low Tide',
   shortName: 'Low Tide',
   mapName: 'The harps',
-  blurb: 'A black beach where it is always evening. Tune the harps, walk the bucket over the causeway, do not wake the sea.',
+  blurb: "A black beach stuck at permanent dusk. Tune the harps, escort the bucket across the causeway, and try not to wake the sea.",
   requires: 'guest',
   cols: 90,
   rows: 62,
@@ -82,9 +82,9 @@ export const shore = defineMission({
   mission: {
     place: 'The shore of the queens',
     arrival: [
-      { from: [30, 46, 3], to: [36, 45, 4.4], look: [51, 30, 8], dur: 5, line: 'It is always evening here. Bring a jacket.' },
-      { from: [44.6, 24, 5], to: [47, 21.6, 6.4], look: [52, 18.4, 6], dur: 4.4, line: 'The harps of the hunters. Nobody has played them for nine hundred years.' },
-      { from: [70, 33, 7], to: [71.6, 29.6, 8], look: [78, 12, 11], dur: 5.6, line: 'The last one was built for something very big.' },
+      { from: [30, 46, 3], to: [36, 45, 4.4], look: [51, 30, 8], dur: 5, line: "It's always dusk out here. Bring a jacket." },
+      { from: [44.6, 24, 5], to: [47, 21.6, 6.4], look: [52, 18.4, 6], dur: 4.4, line: "The hunters' harps. Nobody has played them in nine hundred years." },
+      { from: [70, 33, 7], to: [71.6, 29.6, 8], look: [78, 12, 11], dur: 5.6, line: 'The last one was built for something massive.' },
     ],
     markName: 'harp',
     markLook: 'harp',
@@ -97,7 +97,7 @@ export const shore = defineMission({
       {
         title: 'Footprints',
         goal: 'nests',
-        task: 'Two nests lie between the pools. Destroy them',
+        task: 'Destroy the two nests between the tide pools',
         camp: [12.6, 27],
         nests: [
           { at: [38.8, 18.4], litters: [['drone', 'drone', 'drone', 'drone', 'drone'], ['stalker', 'stalker', 'stalker'], ['spitter', 'drone', 'drone']], tough: 0.65 },
@@ -111,7 +111,7 @@ export const shore = defineMission({
       {
         title: 'First string',
         goal: 'tune',
-        task: 'Stand in the ring of each harp until it is in tune',
+        task: 'Stand inside each harp ring until it tunes up',
         camp: [37.4, 31.4],
         opens: ['pools'],
         nests: [
@@ -131,7 +131,7 @@ export const shore = defineMission({
       {
         title: 'The causeway',
         goal: 'walk',
-        task: 'Walk with the bucket to the island. It only walks while somebody is near',
+        task: 'Escort the bucket across to the island. Stay close so it keeps moving',
         camp: [78, 30.4],
         road: [[56, 29], [61.6, 30.4], [65.4, 34.6], [69.6, 39.4], [74.4, 40.8], [78, 38], [78, 30.4]],
         opens: ['tide', 'island'],

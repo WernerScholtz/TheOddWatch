@@ -9,12 +9,12 @@ export const bridge: CrewNote[] = [
     when: 'Year 12, last watch',
     body: `To whoever sits here next.
 
-I was ordered to take something out of Solaris's memory. It took four minutes. Solaris thanked me for the maintenance.
+I was ordered to wipe a section of Solaris's memory. Took four minutes. She thanked me for the maintenance.
 
-I am not allowed to say what it was. I can say that a ship should know how many decks it has.
+I'm not allowed to say what it was, only that a ship ought to know how many decks it has.
 
-If you are braver than I was: ask Tomas for his list, and count.
-I am sorry, Solaris. You made very good tea for something without hands.
+If you're braver than I was, ask Tomas for his manifest and start counting.
+I'm sorry, Solaris. You made great tea for someone without hands.
 R.`,
   },
   {

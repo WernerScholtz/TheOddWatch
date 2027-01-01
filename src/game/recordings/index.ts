@@ -17,7 +17,7 @@ export const REEL_NOTE = 'reel';
 export const reelNote = (map: MapId): CrewNote[] => {
   const rec = RECORDINGS[map];
   if (!rec) return [];
-  return [{ id: REEL_NOTE, kind: 'recording', title: rec.title, from: 'A camera nobody ordered', when: rec.when, body: rec.lines.map(([, who, text]) => `${nameOf(who)}: ${text}`).join('\n') }];
+  return [{ id: REEL_NOTE, kind: 'recording', title: rec.title, from: 'Unlisted camera', when: rec.when, body: rec.lines.map(([, who, text]) => `${nameOf(who)}: ${text}`).join('\n') }];
 };
 
 /** Said when one is over, and when the first of them is found */

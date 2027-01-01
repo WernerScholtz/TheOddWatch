@@ -25,8 +25,8 @@ export const STRAINS: Record<AlienStrain, StrainDef> = {
     speed: 1.18,
     bounty: 1.4,
     scale: 1.14,
-    note: 'Its sac is full of pressurised acid. Pop it in the middle of the pack, not next to your guns.',
-    weakness: 'Kill it at range. The blast hurts its friends as much as yours.',
+    note: 'Its back sac is packed with pressurized acid. Pop it in the middle of the swarm, not next to your turrets.',
+    weakness: 'Pick it off at range. The blast hurts other aliens just as much as your defenses.',
   },
   ghost: {
     id: 'ghost',
@@ -37,8 +37,8 @@ export const STRAINS: Record<AlienStrain, StrainDef> = {
     speed: 1.08,
     bounty: 1.8,
     scale: 1,
-    note: 'Bends light around its hide. Sentries cannot see it, but the map can.',
-    weakness: 'Fire, frost, sealant or a single hit breaks the cloak for a moment.',
+    note: "Bends light around its hide. Sentries can't lock onto it, though it still shows up on the map.",
+    weakness: 'Fire, frost, sealant, or any direct hit breaks its cloak briefly.',
   },
   alpha: {
     id: 'alpha',
@@ -49,8 +49,8 @@ export const STRAINS: Record<AlienStrain, StrainDef> = {
     speed: 0.94,
     bounty: 3,
     scale: 1.3,
-    note: 'Bigger, meaner, and it heals when you look away.',
-    weakness: 'Keep the damage coming. It only regenerates when nothing has hit it for three seconds.',
+    note: 'Bigger, tougher, and it regenerates the second you stop shooting it.',
+    weakness: 'Keep the pressure on. It only heals if nothing hits it for three seconds.',
   },
 };
 

@@ -257,16 +257,16 @@ export const SECTOR_DEBRIEF: Record<SectorId, ['patch' | 'solaris', string]> = {
 };
 
 export const PATCH_FIELD_NOTES: Record<AlienSpeciesId, string> = {
-  drone: 'Eight legs and no respect for wet floor signs. Comes out of the vents in dozens. Spikes, spikes, spikes.',
-  stalker: 'Wears its coat shut until it is right on top of you, then opens it and stares with the wrong set of eyes. Aim underneath. Shotgun, up close.',
-  squid: 'Floats right over my barricades, which is cheating. Drips on the skylights. Beams and arc pylons bring it down.',
-  spitter: 'Do not let this one sneeze on the bulkhead. It stands at the back and dissolves things I just polished. Shoot it first.',
-  juggernaut: 'Wide. Cross. Bullets bounce off the front. Get behind it, hit the glowing vents, and drop something heavy on it.',
-  matriarch: 'Somebody\'s mother. I tried to be polite. Needs every trap you have and a much bigger mop.',
-  brood: 'So that is where the buckets of them come from. It opens to let them out. It should not do that while I am looking.',
-  stalk: 'It grows, it leans over, it throws up on my shoes. I have known plants like this. We called them Gerald.',
-  lash: 'Not a hose. I repeat, not a hose. It lies still for a moment after it has missed, and I do not.',
-  auntie: 'She does not bite and she does not run. She only wants the bucket, and she is quite sure that she is right. I know that feeling. It is mine.',
-  mother: 'She is very large and very sad. I have been one of those for two hundred years. We might get on.',
-  heron: 'For two hundred years I have written "carp missing again, suspect heron". I would like to apologise to herons.',
+  drone: 'Eight legs and zero respect for wet floor signs. They pour out of the vents by the dozen. Spikes, spikes, spikes.',
+  stalker: 'Keeps its wings folded tight until it is right on top of you, then flares open with the wrong set of eyes. Aim underneath. Shotgun works best up close.',
+  squid: 'Floats right over my barricades, which is cheating. Drips on the skylights too. Beams and arc pylons bring it down.',
+  spitter: 'Do not let this one sneeze on the bulkhead. It hangs back and melts things I just polished. Shoot it first.',
+  juggernaut: 'Wide and grumpy. Bullets bounce right off the front. Get behind it, hit the glowing vents, or drop something heavy on its head.',
+  matriarch: "Someone's mother. I tried to be polite. Bring every trap you have and a much bigger mop.",
+  brood: 'So that is where all of them come from. It opens up to let them out, which is a poor choice while I am watching.',
+  stalk: 'It grows, leans over, and throws up on my shoes. I have met plants like this before. We named them Gerald.',
+  lash: 'Not a hose. I repeat, not a hose. It lies still for a second after it misses, and I do not.',
+  auntie: 'She does not bite and she does not run. She just wants the bucket, and she is convinced she is in the right. I know that feeling.',
+  mother: 'She is very big and very sad. I have been one of those for two hundred years. We might actually get along.',
+  heron: 'For two hundred years I logged "carp missing again, suspect heron." I owe herons an apology.',
 };

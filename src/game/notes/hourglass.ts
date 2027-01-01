@@ -22,11 +22,11 @@ But I think they will want it going when they get up.`,
     from: 'Dray',
     when: 'Year 9',
     body: `One. The Cold Feet enter by the west door, Gutter Glory by the east door.
-Two. There is one door. Sort it out.
-Three. Lane 1 is a seven-ten split and it is staying a seven-ten split until Mags admits she stepped over the line.
-Four. Whoever loses carries the balls back. Whoever wins buys the cocoa.
+Two. There's only one door. Figure it out.
+Three. Lane 1 is a seven-ten split and it stays a seven-ten split until Mags admits she stepped over the line.
+Four. Loser carries the balls back. Winner buys the cocoa.
 
-Played so far: 200. Paid cocoa: 200. I love you all, you are terrible at this.`,
+Games played: 200. Cocoa bought: 200. I love you all, you're terrible at this.`,
   },
   {
     id: 'hourglass_luggage',
@@ -52,21 +52,21 @@ Leave it round the rink with your name on it. The little robot has offered to lo
     kind: 'paper',
     title: 'Left on the bench',
     from: 'I.',
-    body: `We said we would not make a thing of it, so I am not making a thing of it.
+    body: `We agreed we wouldn't make a big thing of it, so I'm not making a thing of it.
 
-Good night. I will be the one with the blue scarf.`,
+Good night. I'll be the one in the blue scarf.`,
   },
   {
     id: 'hourglass_skaters',
     kind: 'paper',
     title: 'Instructions for the skating clock',
-    from: 'Oona, and somebody who types',
+    from: 'Oona (and a later typed note)',
     when: 'Year 12, winter',
-    body: `Wind it once a year. Everybody is on it, so nobody can say they were not asked to dance.
-If there is noise they go inside. That is not a fault. That is sense.
+    body: `Wind it once a year. Everyone's on it, so nobody can complain they weren't asked to dance.
+If there's a loud noise they duck inside. Not a flaw, just common sense.
 
 [Typed]
-ONE CAME OFF HIS PEG THE NIGHT THEY ALL WENT TO BED. HE LEFT HIS SHOES. VERY CLEAN SHOES. I HAVE LOOKED ON THE ROOF AND UNDER IT.
+ONE CAME OFF HIS PEG THE NIGHT EVERYONE WENT TO BED. HE LEFT HIS SHOES. VERY CLEAN SHOES. I LOOKED ON THE ROOF AND UNDER IT.
 THERE IS ONE MORE NOW THAN THERE WAS. I DID NOT MAKE IT. IT IS SMALL AND YELLOW, AND IT IS HOLDING THE SCARF.
 I WIND IT EVERY DAY.`,
   },

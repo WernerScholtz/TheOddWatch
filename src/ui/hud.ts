@@ -552,9 +552,9 @@ export class HudRenderer {
 
     const headerHtml = `
       <h1>USV Aegis-IX</h1>
-      <p>${clearedCount} of ${totalSectors} ${ashore ? 'landings made' : 'sectors held'} on ${difficultyName(snap)}</p>
+      <p>${clearedCount} of ${totalSectors} ${ashore ? 'landings completed' : 'sectors cleared'} on ${difficultyName(snap)}</p>
       <div class="dh-scrap">${snap.scrap.toLocaleString('en-US')}<small>scrap</small></div>
-      ${snap.runActive ? '<button type="button" class="mbtn" data-act="resume-play">Back to the fight</button>' : ''}
+      ${snap.runActive ? '<button type="button" class="mbtn" data-act="resume-play">Back to mission</button>' : ''}
       <button type="button" class="mbtn" data-act="exit-title">Main menu</button>
     `;
 

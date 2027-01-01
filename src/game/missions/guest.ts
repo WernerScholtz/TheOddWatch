@@ -55,7 +55,7 @@ export const guest = defineMission({
   name: 'The Guest',
   shortName: 'The Guest',
   mapName: 'The gullet',
-  blurb: 'Something is holding on to the keel. Go down its throat and find out what is wrong with it.',
+  blurb: 'Something is clinging to the keel. Head down its throat and see what is bothering it.',
   requires: 'atrium',
   cols: 76,
   rows: 62,
@@ -84,9 +84,9 @@ export const guest = defineMission({
   mission: {
     place: 'Under the keel',
     arrival: [
-      { from: [4.8, 13.4, 1.4], to: [6.6, 12.6, 1.8], look: [20, 8.6, 2.4], dur: 3.6, line: 'Under the keel. The wet floor sign is his.' },
-      { from: [23, 7.6, 3.2], to: [31, 6.8, 2.6], look: [37, 10, 1.6], dur: 4, line: 'It is alive, it is very old, and it has a sore throat.' },
-      { from: [24, 50, 3], to: [21.6, 48, 4.4], look: [15.6, 43, 7], dur: 6, line: 'Somebody has moved into its heart.' },
+      { from: [4.8, 13.4, 1.4], to: [6.6, 12.6, 1.8], look: [20, 8.6, 2.4], dur: 3.6, line: 'Under the keel. Patch brought his wet floor sign.' },
+      { from: [23, 7.6, 3.2], to: [31, 6.8, 2.6], look: [37, 10, 1.6], dur: 4, line: "It's alive, it's ancient, and it has a very sore throat." },
+      { from: [24, 50, 3], to: [21.6, 48, 4.4], look: [15.6, 43, 7], dur: 6, line: 'Something has moved into its heart.' },
     ],
     markName: 'hook',
     markLook: 'hook',
@@ -100,7 +100,7 @@ export const guest = defineMission({
       {
         title: 'Knock knock',
         goal: 'nests',
-        task: 'Two nests sit in its throat. Destroy them',
+        task: 'Destroy the two brood nests in its throat',
         camp: [10, 12],
         nests: [
           { at: [36, 9.2], litters: [['drone', 'drone', 'drone', 'drone'], ['stalker', 'stalker'], ['drone', 'drone', 'drone', 'stalker']], tough: 0.65 },
@@ -112,7 +112,7 @@ export const guest = defineMission({
       {
         title: 'Loose teeth',
         goal: 'plant',
-        task: 'Three hooks hold on to the ark. Set a charge on each, then keep away',
+        task: 'Plant a charge on each of the three hooks clamping the ark, then stand back',
         camp: [41, 14.4],
         opens: ['jaw'],
         nests: [{ at: [63, 20.6], litters: [['stalker', 'stalker', 'drone', 'drone'], ['squid', 'squid'], ['juggernaut']], every: 9, most: 10, tough: 0.8 }],
@@ -129,7 +129,7 @@ export const guest = defineMission({
       {
         title: 'The stomach',
         goal: 'nests',
-        task: 'Three nests have settled in its stomach. Destroy them',
+        task: 'Clear out the three nests inside its stomach',
         camp: [58.4, 36.2],
         opens: ['gullet'],
         nests: [
@@ -146,7 +146,7 @@ export const guest = defineMission({
       {
         title: 'Heartburn',
         goal: 'nests',
-        task: 'Four nests are choking its heart. Destroy them',
+        task: 'Destroy the four nests choking its heart',
         camp: [28.6, 42],
         opens: ['vein', 'narrow'],
         nests: [

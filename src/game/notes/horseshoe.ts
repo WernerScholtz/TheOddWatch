@@ -7,9 +7,9 @@ export const horseshoe: CrewNote[] = [
     title: 'Card on the folding table',
     from: 'Ilse',
     when: 'Year 12',
-    body: `One star for every light year. Eleven so far.
-Patch, when we pass the next one, please fold one and hang it up.
-The paper is in the box. It is easy, I will show you. Fold, fold, tuck, pinch.
+    body: `One star for every light-year. Eleven so far.
+Patch, whenever we pass the next one, fold one and hang it up for me.
+The paper's in the box. It's easy, I'll show you: fold, fold, tuck, pinch.
 Ilse
 
 I WAS NOT SURE WHEN WE PASSED ONE.
@@ -22,13 +22,13 @@ SO I FOLDED ONE WHENEVER I WAS NOT SURE.`,
     from: 'Ruth',
     when: 'Year 12, week 9',
     body: `Lou,
-bishop takes your rook. I am sorry about your rook.
-You have a week, as always. Or three hundred years, if you would like to think about it.
-No looking it up.
+Bishop takes your rook. Sorry about your rook.
+You have a week, as usual. Or three hundred years, if you want to think it over.
+No looking anything up.
 Ruth
 
 (Under it, in pencil, in block capitals:)
-I DUSTED THE PIECES. I PUT THEM ALL BACK WHERE THEY WERE. I THINK LOU IS WINNING. I HAVE TOLD NOBODY.`,
+I DUSTED THE PIECES AND PUT THEM ALL BACK WHERE THEY WERE. I THINK LOU IS WINNING. I HAVE NOT TOLD ANYONE.`,
   },
   {
     id: 'horseshoe_sunday',
@@ -47,21 +47,21 @@ I SAY GOOD MORNING FIRST. SOMEBODY HAS TO.`,
     kind: 'paper',
     title: 'Card in an empty safe',
     from: 'Ruth Strand, Captain',
-    body: `If you opened this with a crowbar: there is nothing here. Sorry about your afternoon.
-If you opened it with the number: hello, Tomas.
+    body: `If you opened this with a crowbar: there's nothing inside. Sorry about your afternoon.
+If you opened it with the combination: hello, Tomas.
 
 There were orders in here. I followed them, and then I burned them, in that order.
-I have thought a good deal about the order.`,
+I've thought a lot about the order.`,
   },
   {
     id: 'horseshoe_door',
     kind: 'sticky',
     title: 'Stuck next to a door handle',
     from: 'Oona, Tomas, Dray',
-    body: `Why is there a handle on this wall? Oona
-There is no door on my list. Tomas
-There is no door on the WALL, Tomas. Oona
-I was asked not to look at it. So I have not. It is brushed steel, 1.05 m up, left-handed. Dray`,
+    body: `Why is there a doorknob on this wall? Oona
+There is no door on my manifest. Tomas
+There's no door on the WALL, Tomas. Oona
+I was told not to look at it, so I haven't. It's brushed steel, 1.05 m up, left-handed. Dray`,
   },
   {
     id: 'horseshoe_ships',

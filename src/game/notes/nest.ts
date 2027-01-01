@@ -25,10 +25,10 @@ Your question will be answered on arrival.
     when: 'Year 12, last shift',
     body: `For the man at the grey desk.
 
-Everybody gets one. You were not on my list, so I made the list longer.
+Everyone gets one. You weren't on my list, so I made the list longer.
 
-It is a horse. The legs are spanners. It does not do anything.
-Sleep well, wherever they have put your bed.
+It's a horse. The legs are wrenches. It doesn't do anything.
+Sleep well, wherever they put your berth.
 O.`,
   },
   {

@@ -23,11 +23,11 @@ There are 40,000 passengers and 12,500 houses.`,
     title: 'Card under the edge of a dish',
     from: 'Lou, galley',
     when: 'Year 2',
-    body: `The chicken is rubber. I know because I bit it.
+    body: `The chicken is rubber. I know because I bit into it.
 
-I have been cooking for sixty-four people out of tins for two years, and THIS is where they put a proper oven. It is not connected to anything. I cried a bit, and then I took the good pan.
+I've been cooking for sixty-four people out of cans for two years, and THIS is where they install a proper oven. It isn't even hooked up. I cried a little, and then I took the good pan.
 
-If anybody asks: the pan was never here.`,
+If anyone asks, the pan was never here.`,
   },
   {
     id: 'islands_door',

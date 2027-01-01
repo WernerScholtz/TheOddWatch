@@ -44,7 +44,7 @@ export const corner: MapSpec = {
   id: 'corner',
   sector: 'commons',
   name: 'Corner of Main',
-  blurb: 'Two streets, two attacks at right angles, and a metro station that will not stay shut.',
+  blurb: 'Two streets, attacks from two angles, and a metro station that refuses to stay shut.',
   cols: 80,
   rows: 75,
   ceilingHeight: 20,

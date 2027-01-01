@@ -361,7 +361,7 @@ export function arrivalScene(host: CineHost, sector: SectorDef, route: THREE.Vec
         fadeIn: 0.7,
         enter: () => host.sting('boom'),
         cam: (k) => ({ pos: mix(start, clearSpot(terrain, eye, eye.clone().addScaledVector(into, 7)), ease(k)), look: eye, fov: 46 }),
-        caption: { kind: 'place', kicker: `Sector ${sector.index + 1} of ${SECTORS.length}`, title: sector.name, lines: [sector.subtitle.replace(/^Wing \d+ \/\/ /, '')], color: sector.accentColor },
+        caption: { kind: 'place', kicker: `Sector ${sector.index + 1} of ${SECTORS.length}`, title: sector.name, lines: [sector.subtitle.replace(/^[^/]+\/\/\s*/, '')], color: sector.accentColor },
       },
       {
         dur: Math.min(7, 3.6 + curve.getLength() / 60),
@@ -373,7 +373,7 @@ export function arrivalScene(host: CineHost, sector: SectorDef, route: THREE.Vec
           const settle = ease(THREE.MathUtils.clamp((k - 0.76) / 0.24, 0, 1));
           return { pos: p.lerp(home.pos, settle), look: q.lerp(home.look, settle), fov: THREE.MathUtils.lerp(60, home.fov, settle) };
         },
-        caption: { kind: 'place', kicker: `Sector ${sector.index + 1} of ${SECTORS.length}`, title: sector.name, lines: [`${sector.waves.length} waves. This is the way they will come.`], color: sector.accentColor },
+        caption: { kind: 'place', kicker: `Sector ${sector.index + 1} of ${SECTORS.length}`, title: sector.name, lines: [`${sector.waves.length} waves. Watch the breaches.`], color: sector.accentColor },
       },
     ],
     onEnd,
@@ -687,18 +687,18 @@ export function nurseryEnding(host: CineHost, sector: SectorDef, crumb: () => TH
 }
 
 const WEAKNESS: Record<AlienSpeciesId, string> = {
-  drone: 'Spikes, tar and anything that shoots without being asked.',
-  stalker: 'Fragile once it stops moving. Freeze it, stun it, or throw it down a hole.',
-  squid: 'It ignores the floor. Sentries, beams and arc pylons do not.',
-  spitter: 'Slow and soft. Shoot the sacs before they empty over your turrets.',
-  juggernaut: 'Aim for the glowing vents. Gravity also works on it.',
-  matriarch: 'The vents under her crest. Kill her brood first or drown in it.',
-  brood: 'Shoot it while it is open. When it dies, everything it has borne dies with it.',
-  stalk: 'The bulb at the top. Or stand right under it, where it cannot throw.',
-  lash: 'Step aside when it rears up. Cut it while it lies there.',
-  auntie: 'Shoot until she puts the bucket down. Or shut the nest she came from, and she has nowhere to take it.',
-  mother: 'She cannot be killed. She can be made to hold still.',
-  heron: 'Get out from under the shadow. When the arm lies on the deck, it can be hurt.',
+  drone: 'Spikes, sealant, and anything that shoots automatically.',
+  stalker: 'Fragile once you pin it down. Freeze it, stun it, or knock it into a pit.',
+  squid: 'Floats right over floor traps. Use sentries, lasers, and arc pylons.',
+  spitter: 'Slow and soft. Pop its acid sacs before it melts your defenses.',
+  juggernaut: 'Hit the glowing flank vents. Pits work on it too.',
+  matriarch: 'Aim for the vents under her crest, and clear her drones before they swarm you.',
+  brood: 'Focus fire when its petals open. Destroying it kills every alien it spawned.',
+  stalk: 'Shoot the glowing bulb on top, or step right underneath where it cannot fire.',
+  lash: 'Dodge when it rears up, then shoot it while it recovers on the floor.',
+  auntie: "Keep shooting until she sets the bucket down, or destroy her nest so she has nowhere to take it.",
+  mother: "She can't be killed, only forced to hold still.",
+  heron: 'Move out of the shadow, then shoot the arm while it lies on the deck.',
 };
 
 /** Slow motion introduction for a creature nobody has met yet. Null where there is no room for a camera: try again later. */

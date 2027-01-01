@@ -240,14 +240,14 @@ export interface SectorBase extends Omit<SectorDef, PlannedFields> {
 }
 
 const FIRST_MAPS: Record<ShipSectorId, [string, string]> = {
-  airlock: ['Freight yard', 'Two docks, a gallery and a tunnel, one sorting lane.'],
-  cryo: ['Sleeper hall', 'Pods in rows, a frozen canal and three ways round it.'],
-  smelter: ['Casting floor', 'Decks over the lava, joined by bridges.'],
-  hydroponics: ['Garden deck', 'Ponds, planters and paths that keep crossing.'],
-  commons: ['Amphitheatre', 'A round stage with the core behind it.'],
-  bridge: ['Command deck', 'Consoles in tiers under a wall of stars.'],
-  xenocrypt: ['The vault', 'A sealed ring round something that should have stayed sealed.'],
-  atrium: ['Grand atrium', 'Four gates, one heart, fifty metres of air.'],
+  airlock: ['Freight yard', 'Two docks, a gallery, a tunnel, and one main sorting lane.'],
+  cryo: ['Sleeper hall', 'Rows of cryo pods, a frozen canal, and three paths around it.'],
+  smelter: ['Casting floor', 'Catwalks over open lava, linked by bridges.'],
+  hydroponics: ['Garden deck', 'Ponds, planters, and winding paths that keep crossing.'],
+  commons: ['Amphitheatre', 'A circular stage with the core tucked right behind it.'],
+  bridge: ['Command deck', 'Tiered consoles under a wall of stars.'],
+  xenocrypt: ['The vault', 'A sealed ring around something that should have stayed sealed.'],
+  atrium: ['Grand atrium', 'Four gates, one core, and fifty meters of open air.'],
 };
 
 /** Joins a sector's rules & palette with a floor plan */
@@ -1317,7 +1317,7 @@ export const SECTORS: SectorDef[] = [
       index: 7,
       name: 'Grand Starlight Atrium',
       shortName: 'Starlight Atrium',
-      subtitle: 'CENTRAL HUB FINALE // 50m Vaulted Space Cathedral',
+      subtitle: 'Central Hub // 50m Vaulted Space Cathedral',
       theme: 'atrium',
       cols: 88,
       rows: 72,

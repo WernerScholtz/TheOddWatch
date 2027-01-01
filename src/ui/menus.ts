@@ -14,9 +14,9 @@ const num = (n: number): string => Math.round(n).toLocaleString('en-US');
 /* ---------------- Upgrade tree ---------------- */
 
 const BRANCHES: Array<[UpgradeBranch, string, string, string]> = [
-  ['arsenal', 'Arsenal', 'What you carry', '#ff9a5c'],
-  ['fortress', 'Fortress', 'What you build', '#ffcf5a'],
-  ['command', 'Command', 'What the ship does', '#86ffb2'],
+  ['arsenal', 'Arsenal', 'Weapons & firepower', '#ff9a5c'],
+  ['fortress', 'Fortress', 'Turrets & traps', '#ffcf5a'],
+  ['command', 'Command', 'Ship & salvage', '#86ffb2'],
 ];
 
 /** Stamped pictograms, 24 x 24, drawn as strokes */
@@ -65,28 +65,28 @@ const NODE_STATS: Record<string, Stat[]> = {
   ars_apex: [['Weapon damage', (m) => more(m.weaponDamageMult)], ['Fire rate', (m) => more(m.weaponFireRateMult)]],
   fort_base: [
     ['Defense damage', (m) => more(m.towerDamageMult)],
-    ['Barricade strength', (m) => more(m.barricadeHpMult)],
-    ['Tier 2 defenses', (m) => (m.maxTowerTier >= 2 ? 'Open' : 'Locked')],
+    ['Barricade health', (m) => more(m.barricadeHpMult)],
+    ['Tier 2 defenses', (m) => (m.maxTowerTier >= 2 ? 'Unlocked' : 'Locked')],
   ],
-  fort_arc: [['Extra arc targets', (m) => `+${m.arcChainBonus}`], ['Stun time', (m) => secs(m.arcStunBonus)]],
-  fort_cryo: [['Slow strength', (m) => `+${share(m.cryoSlowBonus)}`], ['Chill time', (m) => secs(m.cryoDurationBonus)]],
+  fort_arc: [['Extra arc targets', (m) => `+${m.arcChainBonus}`], ['Stun duration', (m) => secs(m.arcStunBonus)]],
+  fort_cryo: [['Slow strength', (m) => `+${share(m.cryoSlowBonus)}`], ['Chill duration', (m) => secs(m.cryoDurationBonus)]],
   fort_spikes: [
-    ['Spike and crusher wait', (m) => less(m.spikeCooldownMult)],
+    ['Spike & crusher cooldown', (m) => less(m.spikeCooldownMult)],
     ['Barricade thorns', (m) => `${m.barricadeThorns}`],
-    ['Barricade strength', (m) => more(m.barricadeHpMult)],
+    ['Barricade health', (m) => more(m.barricadeHpMult)],
   ],
   fort_range: [['Defense range', (m) => more(m.towerRangeMult)], ['Defense fire rate', (m) => more(m.towerFireRateMult)]],
   fort_servo: [['Sentry turn speed', (m) => more(m.sentryTurnMult)]],
   fort_rotary: [['Sentry barrels', (m) => `${m.sentryBarrelCount}`], ['Sentry fire rate', (m) => more(m.sentryFireRateMult)]],
-  fort_apex: [['Defense damage', (m) => more(m.towerDamageMult)], ['Tier 3 defenses', (m) => (m.maxTowerTier >= 3 ? 'Open' : 'Locked')]],
-  cmd_base: [['Scrap per kill', (m) => more(m.scrapMult)], ['Scrap a second', (m) => `+${m.passiveScrapPerSec}`]],
-  cmd_aegis: [['Core shield', (m) => `${m.coreMaxShield}`], ['Recharge a second', (m) => `${m.coreRegenPerSec}`]],
-  cmd_exo: [['Move speed', (m) => more(m.playerMoveSpeedMult)], ['Dash wait', (m) => less(m.playerDashCooldownMult)]],
-  cmd_discount: [['Build and upgrade costs', (m) => less(1 - m.buildDiscount)]],
-  cmd_combo: [['Your hits on held aliens', (m) => more(m.weakpointStunBonus)], ['Defense hits on held aliens', (m) => more(m.thermalShockMult)]],
+  fort_apex: [['Defense damage', (m) => more(m.towerDamageMult)], ['Tier 3 defenses', (m) => (m.maxTowerTier >= 3 ? 'Unlocked' : 'Locked')]],
+  cmd_base: [['Scrap per kill', (m) => more(m.scrapMult)], ['Passive scrap / sec', (m) => `+${m.passiveScrapPerSec}`]],
+  cmd_aegis: [['Core shield', (m) => `${m.coreMaxShield}`], ['Shield regen / sec', (m) => `${m.coreRegenPerSec}`]],
+  cmd_exo: [['Move speed', (m) => more(m.playerMoveSpeedMult)], ['Dash cooldown', (m) => less(m.playerDashCooldownMult)]],
+  cmd_discount: [['Build & upgrade cost', (m) => less(1 - m.buildDiscount)]],
+  cmd_combo: [['Weapon bonus vs. slowed/stunned', (m) => more(m.weakpointStunBonus)], ['Defense bonus vs. slowed/stunned', (m) => more(m.thermalShockMult)]],
   cmd_apex: [
-    ['Your hits on held aliens', (m) => more(m.weakpointStunBonus)],
-    ['Defense hits on held aliens', (m) => more(m.thermalShockMult)],
+    ['Weapon bonus vs. slowed/stunned', (m) => more(m.weakpointStunBonus)],
+    ['Defense bonus vs. slowed/stunned', (m) => more(m.thermalShockMult)],
     ['Scrap per kill', (m) => more(m.scrapMult)],
   ],
 };
@@ -120,7 +120,7 @@ export function nodeDetailMarkup(node: UpgradeNodeDef, upgrades: UpgradeState, s
         ? `<p class="ut-state">Needs ${missing.join(' and ')}</p>`
         : scrap >= cost
           ? `<button class="mbtn big" data-upgrade="${node.id}">Install for ${num(cost)} scrap</button>`
-          : `<p class="ut-state short">Costs ${num(cost)} scrap. You are ${num(cost - scrap)} short.</p>`;
+          : `<p class="ut-state short">Costs ${num(cost)} scrap (${num(cost - scrap)} short).</p>`;
   return `
     <div class="ut-plate">${glyph(node.icon)}</div>
     <h2>${esc(node.name)}</h2>
@@ -133,7 +133,7 @@ export function nodeDetailMarkup(node: UpgradeNodeDef, upgrades: UpgradeState, s
 
 export function upgradeTreeMarkup(snap: HudSnapshot, upgrades: UpgradeState, selected: string): string {
   const me = CHARACTER_MAP[snap.character];
-  const branches: typeof BRANCHES = [...BRANCHES, ['personal', me.shortName, 'What only they can do', me.color]];
+  const branches: typeof BRANCHES = [...BRANCHES, ['personal', me.shortName, 'Personal kit', me.color]];
   const cols = branches.map(([branch, title, sub, color]) => {
     const nodes = ALL_UPGRADES.filter((n) => n.branch === branch && (branch !== 'personal' || (n as PersonalNode).who === me.id));
     const lines = nodes
@@ -173,7 +173,7 @@ export function upgradeTreeMarkup(snap: HudSnapshot, upgrades: UpgradeState, sel
     const got = have.has(w.id);
     const dmg = Math.round(w.damage * upgrades.computeModifiers().weaponDamageMult);
     const slotTag = w.id === me.weapon ? '<i class="ut-slot p">Primary</i>' : w.id === sec ? '<i class="ut-slot s">Secondary</i>' : '';
-    const line = got ? `${dmg}${w.pellets > 1 ? ` × ${w.pellets}` : ''} damage${w.isContinuous ? ' a second' : ''}` : whereabouts(GUNS[w.id]);
+    const line = got ? `${dmg}${w.pellets > 1 ? ` × ${w.pellets}` : ''} ${w.isContinuous ? 'DPS' : 'damage'}` : whereabouts(GUNS[w.id]);
     return `<li class="${got ? '' : 'shut'}">${iconImg('w:' + w.id)}<b>${esc(w.name)}${slotTag}</b><small>${esc(line)}</small></li>`;
   }).join('');
 
@@ -186,7 +186,7 @@ export function upgradeTreeMarkup(snap: HudSnapshot, upgrades: UpgradeState, sel
       <aside class="ut-side">
         <div class="ut-detail" data-ut-detail>${nodeDetailMarkup(node, upgrades, snap.scrap)}</div>
         <div class="ut-tools">
-          <button class="mbtn" data-act="unlock-all" title="Every upgrade, weapon and trap, for looking around">Unlock all (showcase)</button>
+          <button class="mbtn" data-act="unlock-all" title="Unlock every upgrade, weapon, and trap for freeplay">Unlock all (showcase)</button>
           <button class="mbtn" data-act="reset-tree">Reset tree</button>
         </div>
       </aside>
@@ -221,10 +221,10 @@ export function labMarkup(snap: HudSnapshot): string {
   ];
   const quip =
     spec.id === 'mother'
-      ? 'This one is a model. Patch made it from memory and soap.'
+      ? 'This one is a scale model. Patch carved it from memory and a bar of soap.'
       : spec.id === 'auntie'
-        ? 'She is not dead. She let herself in, and she would like a cup of tea.'
-        : 'Everything here is dead. Patch checked twice.';
+        ? "She isn't dead. She let herself in and would like a cup of tea."
+        : 'All specimens are safely dead. Patch checked twice.';
   return `
     <div class="lb">
       <nav class="lb-list${snap.labHasRooted ? ' many' : ''}">${[...ALIEN_SPECIES_ORDER, ...(snap.labHasRooted ? ROOTED_ORDER : [])].map(

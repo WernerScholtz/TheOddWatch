@@ -50,7 +50,7 @@ export const nautilus: MapSpec = {
   id: 'nautilus',
   sector: 'cryo',
   name: 'The coil',
-  blurb: 'One long spiral down to the core, and one frost door that cuts it short. Shut it or fight at it.',
+  blurb: 'One long spiral down to the core, with a frost door shortcut in the middle. Seal it or hold it.',
   cols: 70,
   rows: 56,
   ceilingHeight: 18,

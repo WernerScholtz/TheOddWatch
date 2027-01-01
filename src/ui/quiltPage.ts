@@ -19,7 +19,7 @@ export type Known = (sector: SectorId) => boolean;
 /** Nobody is told of a place before they can go there */
 const hidden = (p: PatchDef, known: Known): boolean => p.from !== undefined && !known(p.from) && !isSewn(p.id);
 
-const shyName = (p: PatchDef): string => (p.from === 'atrium' ? 'Not yet' : 'Not aboard');
+const shyName = (p: PatchDef): string => (p.from === 'atrium' ? 'Hidden' : 'Hidden');
 
 /** What to show when nothing has been picked: the next one that can be earned */
 const first = (known: Known): PatchDef => PATCHES.find((p) => !isSewn(p.id) && !hidden(p, known)) ?? PATCHES[0];
@@ -28,11 +28,11 @@ export function patchCard(pick: PatchId | null, known: Known): string {
   const p = pick ? PATCH_MAP[pick] : first(known);
   const at = sewnWhere(p.id);
   if (hidden(p, known)) {
-    return `<span class="qp-pic" data-patch="${p.id}" data-as="shy"></span><h2>${shyName(p)}</h2><p class="qp-how">${p.from === 'atrium' ? 'Something from the top of the ship. Nobody has been up there for a long time.' : 'Something for a part of the watch that has not begun yet.'}</p>`;
+    return `<span class="qp-pic" data-patch="${p.id}" data-as="shy"></span><h2>${shyName(p)}</h2><p class="qp-how">${p.from === 'atrium' ? 'Hidden challenge from the top of the ship. Reach the Atrium to reveal it.' : 'Hidden challenge from Chapter Two. Progress further to reveal it.'}</p>`;
   }
   const have = progressOf(p.id);
   const count = p.goal && !at ? `<div class="qp-count"><i style="--v:${(have / p.goal).toFixed(3)}"></i><b>${have.toLocaleString('en-US')} of ${p.goal.toLocaleString('en-US')}</b></div>` : '';
-  const by = at && CHARACTER_MAP[at.by] && MAP_MAP[at.map] ? `<p class="qp-by">Sewn on by ${esc(CHARACTER_MAP[at.by].shortName)}, ${esc(placeName(MAP_MAP[at.map]))}</p>` : '';
+  const by = at && CHARACTER_MAP[at.by] && MAP_MAP[at.map] ? `<p class="qp-by">Earned by ${esc(CHARACTER_MAP[at.by].shortName)}, ${esc(placeName(MAP_MAP[at.map]))}</p>` : '';
   return `<span class="qp-pic" data-patch="${p.id}" data-as="${at ? 'sewn' : 'chalk'}"></span>
     <h2>${esc(p.name)}</h2>
     <p class="qp-how">${esc(p.how)}</p>
@@ -51,8 +51,8 @@ export function quiltMarkup(pick: PatchId | null, known: Known): string {
   const n = sewnCount();
   const says =
     n === PATCHES.length
-      ? 'All thirty-six. There is one empty tin, one needle, and a robot who does not know what to do with his hands.'
-      : 'Inge drew a pattern for everything worth a patch, and the First Watch went to sleep before they got round to most of them. The tin was still in the laundry. The needle was still threaded.';
+      ? 'All thirty-six patches sewn. One empty tin, one needle, and a robot who finally has nothing left to stitch.'
+      : 'Inge drew patterns for every milestone worth a patch, though the First Watch went into cryo before earning most of them. Patch found the tin in the laundry room with the needle still threaded.';
   return `<div class="qp">
     <div class="qp-quilt"><canvas data-cloths></canvas><div class="qp-grid" style="--cols:${QUILT.cols}">${PATCHES.map(field).join('')}</div></div>
     <aside class="qp-side"><div class="qp-card">${patchCard(pick, known)}</div><p class="qp-says">${says}</p></aside>

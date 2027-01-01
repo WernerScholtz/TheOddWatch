@@ -2236,7 +2236,7 @@ export class XenocryptEngine {
     }
     if (back > 0) {
       this.scrap += back;
-      this.showBanner(`${gone.length} ${gone.length === 1 ? 'defense' : 'defenses'} left behind. +${back} scrap`, '#ffd166');
+      this.showBanner(`${gone.length} ${gone.length === 1 ? 'defense' : 'defenses'} refunded (+${back} scrap)`, '#ffd166');
     }
     this.syncPathfinder();
     this.recomputeCorpsePileHeights();
@@ -2524,7 +2524,7 @@ export class XenocryptEngine {
     // The old decks are a back door: going in through it opens the sector
     if (def.retired) this.unlockedSectors.add(sectorId);
     if (!this.isSectorUnlocked(sectorId)) {
-      this.showBanner(`Hold ${def.requiresSectors.map((r) => SECTOR_MAP[r].shortName).join(' and ')} first`, '#ff5c72');
+      this.showBanner(`Clear ${def.requiresSectors.map((r) => SECTOR_MAP[r].shortName).join(' and ')} first`, '#ff5c72');
       this.emitHud();
       return;
     }
@@ -3282,7 +3282,7 @@ export class XenocryptEngine {
         if (this.seenIntros.has(once)) return;
         this.seenIntros.add(once);
         this.floatingTexts.push({ worldPos: new THREE.Vector3(at.x, at.y + 0.7, at.z), text: 'Hold still', color: '#ffd98a', life: 0, maxLife: 2, crit: false });
-        this.grantAward({ title: 'Good company', detail: 'It could have sat anywhere', color: '#ffd98a', scrap: 30 });
+        this.grantAward({ title: 'Good company', detail: 'Made a friend', color: '#ffd98a', scrap: 30 });
       },
       returned: (look) => {
         if (this.mode === 'play' && look.voice === 'pigeon') this.radio.say('birds_back', 'aside');
@@ -3380,7 +3380,7 @@ export class XenocryptEngine {
     const once = `played:${this.activeSector.mapId}`;
     if (this.seenIntros.has(once)) return;
     this.seenIntros.add(once);
-    this.grantAward({ title: game === 'goal' ? 'Goal' : game === 'skittles' ? 'Strike' : 'Clean shelf', detail: 'For the morale of the ship', color: '#ffd98a', scrap: 40 });
+    this.grantAward({ title: game === 'goal' ? 'Goal' : game === 'skittles' ? 'Strike' : 'Clean shelf', detail: 'Morale boost', color: '#ffd98a', scrap: 40 });
   }
 
   /** Shots into the balloons of the parade: a thud, a squeak, and the whole thing nods on its rope. The shot flies on */
@@ -4421,7 +4421,7 @@ export class XenocryptEngine {
     if (this.sectorHeldTimer > 0) return;
     this.sound.unlock();
     if (this.mission && !this.mission.ready) {
-      this.showBanner('Wait for the bucket. It is still on its way', '#ffb45a');
+      this.showBanner('Wait for Crumb to reach camp', '#ffb45a');
       this.sound.playError();
       return;
     }
@@ -4965,7 +4965,7 @@ export class XenocryptEngine {
     if (t.kind === 'mission') return { kind: 'mission', ...t.offer };
     if (t.kind === 'note') return { kind: 'note', label: `Read: ${t.note.title}`, ready: true };
     if (t.kind === 'job') return { kind: 'note', label: `Work order: ${t.job.name}`, ready: true };
-    if (t.kind === 'reel') return { kind: 'note', label: `See what the camera saw: ${t.rec.title}`, ready: true };
+    if (t.kind === 'reel') return { kind: 'note', label: `Play recording: ${t.rec.title}`, ready: true };
     const { label, ready, activeRemaining, cooldownRemaining } = t.prop;
     return {
       kind: 'prop',
@@ -4988,7 +4988,7 @@ export class XenocryptEngine {
     else if (t.kind === 'sentry') {
       if (this.needsRounds(t.tower)) this.rearmSentry(t.tower);
       else {
-        this.showBanner('The magazine is full', '#ffaa3b');
+        this.showBanner('Magazine already full', '#ffaa3b');
         this.sound.playError();
       }
     } else if (t.kind === 'note') this.readNote(t.note, t.spot);
@@ -5152,9 +5152,9 @@ export class XenocryptEngine {
 
   /** Why it cannot be done now, or null */
   private jobWaits(def: MendDef): string | null {
-    if (this.waveActive) return 'Not while they are coming';
+    if (this.waveActive) return 'Wait until the wave ends';
     const left = def.last ? mendsLeft() : 0;
-    if (left > 0) return left === 1 ? 'One other repair comes first' : `${left} other repairs come first`;
+    if (left > 0) return left === 1 ? 'Finish 1 other repair first' : `Finish ${left} other repairs first`;
     if (this.scrap < def.cost) return `${(def.cost - Math.floor(this.scrap)).toLocaleString('en')} scrap short`;
     return null;
   }
@@ -5331,9 +5331,9 @@ export class XenocryptEngine {
     if (id === this.shift.who) return;
     const def = CHARACTER_MAP[id];
     const why = !this.hasJoined(id)
-      ? `${def.shortName} joins once ${SECTOR_MAP[def.joinsAfter!].name} is held`
+      ? `${def.shortName} joins after clearing ${SECTOR_MAP[def.joinsAfter!].shortName}`
       : this.waveActive || this.pendingRun?.waveActive
-      ? 'Nobody hands over in the middle of a wave'
+      ? 'Cannot switch characters mid-wave'
       : null;
     if (why) {
       this.sound.playError();
@@ -5540,7 +5540,7 @@ export class XenocryptEngine {
   private hintAsleep(): void {
     if (this.elapsed - this.asleepHintAt < 4) return;
     this.asleepHintAt = this.elapsed;
-    this.showBanner(`Fast asleep, and hard as a rock. ${actionCap(this.settings.keyboard, 'sendWave')} wakes them`, '#ffb45a');
+    this.showBanner(`Dormant and armored. Press ${actionCap(this.settings.keyboard, 'sendWave')} to start the stage`, '#ffb45a');
   }
 
   private asleepHintAt = -10;
@@ -5702,7 +5702,7 @@ export class XenocryptEngine {
     if (type !== null && !this.atHand(type)) {
       const spec = TOWER_MAP[type];
       this.sound.playError();
-      this.showBanner(this.unlockedTowers.has(type) ? `${spec.name} has been switched off to save electricity` : `${spec.name}. ${whereabouts(TRAPS[type])}`, '#ffaa3b');
+      this.showBanner(this.unlockedTowers.has(type) ? `${spec.name} is disabled by Saving Electricity` : `${spec.name}. ${whereabouts(TRAPS[type])}`, '#ffaa3b');
       this.emitHud();
       return;
     }
@@ -5957,7 +5957,7 @@ export class XenocryptEngine {
     const back = left.reduce((sum, t) => sum + t.investedScrap, 0);
     for (const t of left) this.takeDown(t, t.investedScrap);
     this.sound.playSalvage();
-    this.showBanner(`Old camp packed up. +${back} scrap`, '#7dffb3');
+    this.showBanner(`Previous defenses refunded (+${back} scrap)`, '#7dffb3');
   }
 
   private takeDown(tw: TowerEntity, val: number): void {
@@ -7017,9 +7017,9 @@ export class XenocryptEngine {
       sealsPaths = this.sealCacheResult.sealsAll;
       sealsLarge = this.sealCacheResult.sealsLarge;
       if (sealsPaths) {
-        message = 'This closes every route. They will attack it';
+        message = 'Blocks every path: aliens will attack barricades';
       } else if (sealsLarge) {
-        message = 'Big aliens will not fit. They will attack it';
+        message = 'Too narrow for large aliens: they will attack it';
       }
     }
 
@@ -7085,9 +7085,9 @@ export class XenocryptEngine {
     );
     this.sound.playBuild();
     if (preview.sealsPaths) {
-      this.showBanner('No way through. They will chew the barricades', '#ffb84d');
+      this.showBanner('Path blocked: aliens will attack barricades', '#ffb84d');
     } else if (preview.sealsLarge) {
-      this.showBanner('That gap is too narrow for the big ones', '#ffd166');
+      this.showBanner('Gap too narrow for large aliens', '#ffd166');
     }
     this.currentBuildPreview = null;
     this.saveGame();

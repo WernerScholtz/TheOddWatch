@@ -51,7 +51,7 @@ export function crewMarkup(snap: HudSnapshot, pick: CharacterId, upgrades: Upgra
     const state = `${x.id === pick ? ' sel' : ''}${got ? '' : ' shut'}${x.id === snap.character ? ' duty' : ''}`;
     return `<button class="cw-body${state}" data-crew="${x.id}" aria-pressed="${x.id === pick}" style="--c:${x.color}">
       ${iconImg(`body:${x.id}`)}
-      <b>${got ? esc(x.shortName) : 'Somebody'}</b><small>${x.id === snap.character ? 'On shift' : got ? esc(x.job) : joins(x.id)}</small>
+      <b>${got ? esc(x.shortName) : 'Locked'}</b><small>${x.id === snap.character ? 'On shift' : got ? esc(x.job) : joins(x.id)}</small>
     </button>`;
   }).join('');
 
@@ -77,7 +77,7 @@ export function crewMarkup(snap: HudSnapshot, pick: CharacterId, upgrades: Upgra
         <ul class="cw-kit">${kit.map(([pic, name, does]) => `<li>${pic}<div><b>${esc(name)}</b><span>${esc(does)}</span></div></li>`).join('')}</ul>`
             : (() => {
                 const info = LOCKED_INFO[pick as Exclude<CharacterId, 'patch'>];
-                return `<h2>Somebody else</h2><p class="cw-job">${esc(info.status)}</p><p class="cw-story">${esc(info.story)}</p>`;
+                return `<h2>Unknown crew</h2><p class="cw-job">${esc(info.status)}</p><p class="cw-story">${esc(info.story)}</p>`;
               })()
         }
         <div class="cw-go">${
@@ -85,7 +85,7 @@ export function crewMarkup(snap: HudSnapshot, pick: CharacterId, upgrades: Upgra
             ? `<button class="mbtn big" disabled>${joins(pick)}</button>`
             : pick === snap.character
               ? '<button class="mbtn big" disabled>On shift</button>'
-              : `<button class="mbtn big" data-shift="${pick}">Give ${esc(c.shortName)} the shift</button>`
+              : `<button class="mbtn big" data-shift="${pick}">Play as ${esc(c.shortName)}</button>`
         }<button class="mbtn" data-act="open-tree">Personal upgrades</button></div>
       </aside>
     </div>`;

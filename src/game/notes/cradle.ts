@@ -20,13 +20,13 @@ I HAVE CROSSED IT OFF THE LIST. TOMAS WOULD UNDERSTAND. TOMAS WOULD NOT UNDERSTA
   {
     id: 'cradle_wall',
     kind: 'recording',
-    title: 'Scratches low on the wall, read by Solaris',
-    from: 'Whoever brings up ten thousand',
-    body: `Solaris: It is low down, where small ones can reach it. I think it is the house rules.
-Solaris: "One does not bite one's sister."
-Solaris: "One does not bite the wall. The wall is family."
-Solaris: "Whoever is awake hums, until nobody is awake."
-Solaris: The last one has been scratched over so often that it is almost through. "Count them. Count them again."`,
+    title: 'Scratches low on the wall, translated by Solaris',
+    from: 'The Nursery wall',
+    body: `Solaris: It's carved low down where the little ones can reach. I think they're house rules.
+Solaris: "Don't bite your sister."
+Solaris: "Don't bite the wall. The wall is family."
+Solaris: "Whoever's awake hums until everyone is asleep."
+Solaris: The last line has been scratched over so many times it's nearly worn through. "Count them. Count them again."`,
   },
   {
     id: 'cradle_crane',

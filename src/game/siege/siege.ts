@@ -74,9 +74,9 @@ const HORDES: Array<{ gates: number[]; who: AlienSpeciesId[] }> = [
 ];
 
 const TEXTS = [
-  { title: 'The shore cannot be held', call: 'The heart leaves as soon as it has steam', roll: 'Go with the heart, over the causeway and through the gate' },
-  { title: 'The lower town is lost', call: 'The heart leaves as soon as it has steam', roll: 'Up the market steps with the heart' },
-  { title: 'Nowhere is dry', call: 'The heart leaves as soon as it has steam', roll: 'Up the grand stair with the heart' },
+  { title: 'The shore is falling', call: 'Building steam to pull out', roll: 'Escort the core across the causeway and through the gate' },
+  { title: 'The lower town is lost', call: 'Building steam to pull out', roll: 'Escort the core up the market steps' },
+  { title: 'Nowhere left to flood', call: 'Building steam to pull out', roll: 'Escort the core up the grand stair' },
 ];
 
 export class Siege {
@@ -370,7 +370,7 @@ export class Siege {
         if (this.lost > 0) {
           const pay = this.lost * 9;
           host.pay(pay);
-          host.banner(`${this.lost} of them stayed behind. +${pay} scrap`, '#7dffb3');
+          host.banner(`${this.lost} ${this.lost === 1 ? 'defense' : 'defenses'} refunded (+${pay} scrap)`, '#7dffb3');
         }
       }
     }
@@ -564,7 +564,7 @@ export class Siege {
     host.sound.playCineSting('roar', true);
     host.sound.playCineSting('rumble', true);
     host.shake(1.6, host.player.x, host.player.z);
-    host.banner('It is putting out the lanterns', '#8fe8ff');
+    host.banner("It's putting out the lanterns!", '#8fe8ff');
     host.say('siege_dusk');
     // Built now, so that nothing stutters when they rise
     this.sky ??= this.paperSky();
@@ -793,17 +793,17 @@ export class Siege {
     if (w) marks.push({ kind: 'goal', x: w.x, y: this.host.terrain.heightAt(w.x, w.z), z: w.z, asleep: false, wanted: true });
     let leaving: SiegeHud['leaving'] = null;
     if (this.phase === 'dusk') {
-      leaving = { title: 'It is putting out the lanterns', task: 'It cannot bear bright light', step: w?.step ?? '', progress: 1 - Math.min(1, this.t / DUSK) };
+      leaving = { title: "It's putting out the lanterns", task: "It can't stand bright light", step: w?.step ?? '', progress: 1 - Math.min(1, this.t / DUSK) };
     } else if (this.phase === 'dawn') leaving = null;
     else if (this.phase === 'cut') {
-      if (!this.wagon.arrived) leaving = { title: this.plan.title, task: 'The heart is nearly there', step: `${Math.round(this.wagon.progress * 100)} % of the way`, progress: this.wagon.progress };
+      if (!this.wagon.arrived) leaving = { title: this.plan.title, task: 'The core is almost in place', step: `${Math.round(this.wagon.progress * 100)}% of the way`, progress: this.wagon.progress };
     } else if (this.phase !== 'hold' && this.phase !== 'done') {
       const texts = TEXTS[Math.min(this.act, TEXTS.length - 1)];
       const quiet = this.phase === 'hush';
       leaving = {
-        title: quiet ? 'It has gone quiet' : texts.title,
+        title: quiet ? 'Too quiet...' : texts.title,
         task: quiet ? '' : this.phase === 'call' ? texts.call : texts.roll,
-        step: quiet ? '' : w ? w.step : this.phase === 'call' ? `Steam ${Math.min(100, Math.round((this.t / this.steaming) * 100))} %` : this.wagon.alone ? 'The heart waits for you' : `${Math.round(this.wagon.progress * 100)} % of the way`,
+        step: quiet ? '' : w ? w.step : this.phase === 'call' ? `Steam ${Math.min(100, Math.round((this.t / this.steaming) * 100))}%` : this.wagon.alone ? 'Stay close to move the wagon' : `${Math.round(this.wagon.progress * 100)}% of the way`,
         progress: this.phase === 'call' ? this.t / this.steaming : this.phase === 'roll' ? this.wagon.progress : 0,
       };
     }
@@ -812,14 +812,14 @@ export class Siege {
 
   /** Whether a defense of this size would stand on the way of the wagon, or in a gate */
   taken(x: number, z: number, r: number): string | null {
-    if (Math.hypot(this.wagon.pos.x - x, this.wagon.pos.z - z) < 3 + r) return 'The heart needs some room';
+    if (Math.hypot(this.wagon.pos.x - x, this.wagon.pos.z - z) < 3 + r) return 'Give the core wagon room';
     for (const g of this.def.gates) {
       const [gx, gz] = this.at(g.at);
       const yaw = gateYaw(g);
       const [dx, dz] = [x - gx, z - gz];
       const deep = Math.abs(dx * Math.sin(yaw) + dz * Math.cos(yaw));
       const wide = Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw));
-      if (deep < 1.2 + r && wide < g.w / 2 + r) return 'The gate has to shut here';
+      if (deep < 1.2 + r && wide < g.w / 2 + r) return 'Keep the gate clear';
     }
     return null;
   }

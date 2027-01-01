@@ -36,11 +36,11 @@ Please do not tell the energy department.
     when: 'Year 12',
     body: `For whoever opens up first.
 
-The big pot is cracked, use the other one. Table four wobbles, that is not a fault, that is how I know somebody is sitting there.
+The big pot is cracked, so use the other one. Table four wobbles; that isn't a fault, that's just how I know someone's sitting there.
 
-There is a man who books the small table every Friday and never comes. Keep it free anyway. One day he will be hungry.
+There's a man who books the small table every Friday and never shows up. Keep it free anyway. One day he'll be hungry.
 
-And give the robot a stool. He doesn't eat. He just likes to be asked.`,
+And pull up a stool for the robot. He doesn't eat. He just likes being asked.`,
   },
   {
     id: 'corner_lost',

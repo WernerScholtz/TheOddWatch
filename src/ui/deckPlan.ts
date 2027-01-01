@@ -42,8 +42,8 @@ const BRIEF: Record<ShipSectorId, string> = {
   smelter: "The ship's foundry. Everything in here is hot, moving, or both.",
   hydroponics: 'Dinner for forty thousand. Something else got hungry first.',
   commons: 'The bar, the arcade, the good sofas. The jukebox still works.',
-  bridge: 'Nobody is steering. That is fine. Protect the thing that is.',
-  xenocrypt: 'This door was welded shut for two centuries. It is open now.',
+  bridge: "Nobody's at the helm, and that's fine. Protect the systems that are.",
+  xenocrypt: "This door was welded shut for two centuries. Now it's open.",
   atrium: 'The heart of the ark. If this falls, nothing behind it matters.',
 };
 
@@ -74,9 +74,9 @@ function mapChooser(maps: MapSummaryHud[], mend: string): string {
 function mendLine(map: MapId): string {
   const job = MEND_MAP[map];
   if (!job) return '';
-  if (isMended(map)) return `<span class="dp-mend done"><b>Mended: ${esc(job.name)}</b><span>${esc(job.brief)}</span></span>`;
-  const wait = job.last && mendsLeft() > 0 ? `When the other ${mendsLeft() === 1 ? 'one is' : `${mendsLeft()} are`} done` : `${num(job.cost)} scrap. ${esc(job.brief)}`;
-  return `<span class="dp-mend"><b>To be mended: ${esc(job.name)}</b><span>${wait}</span></span>`;
+  if (isMended(map)) return `<span class="dp-mend done"><b>Repaired: ${esc(job.name)}</b><span>${esc(job.brief)}</span></span>`;
+  const wait = job.last && mendsLeft() > 0 ? `Unlocks after the other ${mendsLeft() === 1 ? 'repair is' : `${mendsLeft()} repairs are`} finished` : `${num(job.cost)} scrap. ${esc(job.brief)}`;
+  return `<span class="dp-mend"><b>Repair: ${esc(job.name)}</b><span>${wait}</span></span>`;
 }
 
 export interface DeckResetUi {
@@ -115,7 +115,7 @@ export function deckPlanMarkup(
     .map((s) => {
       const [x, y, w] = PLACE[s.id as ShipSectorId];
       const state = s.cleared ? 'held' : open(s) ? (s.isRecommendedNext ? 'open next' : 'open') : 'shut';
-      const held = s.bestGrade ? `Held, grade ${s.bestGrade}` : s.maps.length > 1 ? 'Held, not on this map' : 'Held';
+      const held = s.bestGrade ? `Cleared, grade ${s.bestGrade}` : s.maps.length > 1 ? 'Cleared on another map' : 'Cleared';
       const note = s.cleared ? held : open(s) ? (s.isRecommendedNext ? 'Next' : `${s.waveCount} waves`) : 'Sealed';
       const sheets = s.maps.length > 2 ? ' pile' : s.maps.length > 1 ? ' pair' : '';
       return `<button class="dp-room ${state}${sheets}${s.id === sel.id ? ' sel' : ''}" style="left:${x}%;top:${y}%;width:${w}%" data-select-sector="${s.id}" aria-pressed="${s.id === sel.id}"><span class="dp-art" data-plan="${s.mapId}"></span><b>${esc(s.shortName)}</b><small>${note}</small></button>`;
@@ -129,13 +129,13 @@ export function deckPlanMarkup(
     ? `<div class="dp-report">
         <div class="dp-grade g-${r.grade}">${r.grade}</div>
         <div>
-          <h3>${r.order ? `${esc(ORDER_MAP[r.order].title)}: carried out` : `${esc(r.sectorName)} is ours`}${several(r.sectorId) && r.mapName ? `<small>${esc(r.mapName)}</small>` : ''}</h3>
-          <p class="dp-nums"><b>${r.kills}</b> aliens <b>${Math.round(r.coreHpPct)}%</b> core left <b>${Math.floor(r.durationSec / 60)}:${String(Math.round(r.durationSec % 60)).padStart(2, '0')}</b> on the clock <b class="gold">+${num(r.bonusScrap)}</b> scrap</p>
+          <h3>${r.order ? `${esc(ORDER_MAP[r.order].title)}: completed` : `${esc(r.sectorName)} cleared`}${several(r.sectorId) && r.mapName ? `<small>${esc(r.mapName)}</small>` : ''}</h3>
+          <p class="dp-nums"><b>${r.kills}</b> aliens <b>${Math.round(r.coreHpPct)}%</b> core left <b>${Math.floor(r.durationSec / 60)}:${String(Math.round(r.durationSec % 60)).padStart(2, '0')}</b> time <b class="gold">+${num(r.bonusScrap)}</b> scrap</p>
           <div class="dp-said">${r.debriefSpeaker === 'patch' ? renderPatchPortrait('happy') : renderSolarisPortrait()}<p>${esc(r.debriefText)}</p></div>
         </div>
         ${
           r.unlockedWeapons.length + r.unlockedTowers.length > 0
-            ? `<div class="dp-loot"><h4>Found on the way</h4>${[
+            ? `<div class="dp-loot"><h4>Unlocked</h4>${[
                 ...r.unlockedWeapons.map((w) => `<span title="${esc(GUNS[w]?.from ?? '')}">${iconImg('w:' + w)}${esc(WEAPON_MAP[w].shortName)}</span>`),
                 ...r.unlockedTowers.map((t) => `<span title="${esc(TRAPS[t].from)}">${iconImg(t)}${esc(TOWER_MAP[t].shortName)}</span>`),
               ].join('')}</div>`
@@ -204,17 +204,17 @@ export function deckPlanMarkup(
         ${isMission(sel.id) ? stageList(sel.id) : mapChooser(sel.maps, open(sel) ? mendLine(sel.mapId) : '')}
         <div class="dp-kit">
           <section><h4>Expect</h4><ul class="dp-foes">${sel.enemyPreview.filter((id) => !ALIEN_SPECIES[id].rooted).map((id) => `<li title="${esc(ALIEN_SPECIES[id].name)}">${iconImg(id)}<span>${esc(shortSpecies(ALIEN_SPECIES[id].name))}</span></li>`).join('')}</ul></section>
-          ${gear.length > 0 ? `<section><h4>To be found there</h4><ul class="dp-gear">${gear.map((g) => `<li title="${esc(`${g.name}. ${g.from}`)}">${g.pic}<span>${esc(g.name)}</span></li>`).join('')}</ul></section>` : ''}
+          ${gear.length > 0 ? `<section><h4>Gear to unlock</h4><ul class="dp-gear">${gear.map((g) => `<li title="${esc(`${g.name}. ${g.from}`)}">${g.pic}<span>${esc(g.name)}</span></li>`).join('')}</ul></section>` : ''}
         </div>
-        ${sel.propLabels.length > 0 ? `<p class="dp-props"><span>In the room</span> ${esc(sentence(sel.propLabels.join(', ').toLowerCase()))}</p>` : ''}
+        ${sel.propLabels.length > 0 ? `<p class="dp-props"><span>Room features</span> ${esc(sentence(sel.propLabels.join(', ').toLowerCase()))}</p>` : ''}
         ${loadoutMarkup(snap, pickingSecondary)}
         <div class="dp-go">
           ${resetNotice ? `<p class="dp-reset-done">${esc(resetNotice)}</p>` : ''}
           ${facts.length > 0 ? `<p>${sentence(facts.join(', '))}</p>` : ''}
           ${
             ready
-              ? `<button class="mbtn big" data-act="deploy-selected">Deploy</button>${endless ? `<button class="mbtn" data-act="deploy-endless" title="No last wave. See how far you get.">Endless</button><button class="mbtn" data-orders="open" title="This map again, under rules of its own">Odd orders${stampsOn(sel.mapId) > 0 ? ` ${stampsOn(sel.mapId)}/${ORDERS.length}` : ''}</button>` : ''}${resetRow}`
-              : `<button class="mbtn big" disabled>${away ? 'Out of reach' : 'Sealed'}</button><small>${away ? 'One place after the other. The way there leads through the last one.' : 'Hold the sectors next to it first.'}</small>`
+              ? `<button class="mbtn big" data-act="deploy-selected">Deploy</button>${endless ? `<button class="mbtn" data-act="deploy-endless" title="Endless waves. See how long you can last.">Endless</button><button class="mbtn" data-orders="open" title="Replay this map with special mutator rules">Odd orders${stampsOn(sel.mapId) > 0 ? ` ${stampsOn(sel.mapId)}/${ORDERS.length}` : ''}</button>` : ''}${resetRow}`
+              : `<button class="mbtn big" disabled>${away ? 'Out of reach' : 'Sealed'}</button><small>${away ? 'Complete the previous landing to unlock this route.' : 'Clear an adjacent sector first.'}</small>`
           }
         </div>
       </aside>`}
@@ -231,7 +231,7 @@ function oldDecks(): string {
   ).join('');
   return `<div class="tt-old">
       <h2>Old decks</h2>
-      <p>The ark as it was first drawn. Nobody has swept down here since.</p>
+      <p>The original deck layouts. Nobody has swept down here in a long time.</p>
       <ul>${decks}</ul>
       <button class="tt-back" data-title-view="main">Back</button>
     </div>`;

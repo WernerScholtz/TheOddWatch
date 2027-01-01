@@ -31,7 +31,7 @@ export const hourglass: MapSpec = {
   id: 'hourglass',
   sector: 'commons',
   name: 'Hourglass',
-  blurb: 'Hold the neck and the day is yours. Mind the two ducts that go round it.',
+  blurb: 'Hold the center choke and you control the hall, as long as you watch the two side ducts.',
   cols: 94,
   rows: 47,
   ceilingHeight: 18,

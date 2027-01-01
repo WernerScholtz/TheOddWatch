@@ -56,7 +56,7 @@ export const nest: MapSpec = {
   id: 'nest',
   sector: 'xenocrypt',
   name: 'The burrows',
-  blurb: 'No front line. Five holes in the dark, and every one of them leads to you.',
+  blurb: 'No clean front line. Five burrows in the dark, and every single one leads straight to you.',
   cols: 80,
   rows: 65,
   ceilingHeight: 16,

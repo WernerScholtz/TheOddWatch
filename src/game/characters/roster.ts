@@ -67,7 +67,7 @@ export const CHARACTERS: CharacterDef[] = [
     steady: 1,
     airJump: 'earned',
     downTitle: 'Rebooting',
-    downText: 'Patch is back at the core in a moment. Your guns are not waiting.',
+    downText: 'Patch is rebooting at the core. Your defenses are still holding.',
   },
   {
     id: 'mags',
@@ -90,7 +90,7 @@ export const CHARACTERS: CharacterDef[] = [
     steady: 0.12,
     airJump: 'earned',
     downTitle: 'Stalled',
-    downText: 'Duchess is being restarted at the core. Your guns are not waiting.',
+    downText: 'Duchess is restarting at the core. Your defenses are still holding.',
   },
   {
     id: 'oona',
@@ -113,7 +113,7 @@ export const CHARACTERS: CharacterDef[] = [
     steady: 1.05,
     airJump: 'earned',
     downTitle: 'Down',
-    downText: 'Patch is carrying Oona back to the core. Your guns are not waiting.',
+    downText: 'Patch is dragging Oona back to the core. Your defenses are still holding.',
   },
   {
     id: 'hunter',
@@ -136,7 +136,7 @@ export const CHARACTERS: CharacterDef[] = [
     steady: 1.1,
     airJump: 'always',
     downTitle: 'Down',
-    downText: 'Walks-After has gone back to the core to be annoyed in peace. Your guns are not waiting.',
+    downText: 'Walks-After retreated to the core to recover. Your defenses are still holding.',
   },
 ];
 
@@ -279,23 +279,23 @@ const node = (
 });
 
 export const PERSONAL_UPGRADES: PersonalNode[] = [
-  node('patch', 'patch_pocket', [0, 1], 'Second pocket', 'One more grenade in hand per rank', 'His apron was issued with one pocket. He has since learned to sew.', 110, 2, 'blast', [], [['Grenades', (s) => `${s.abilityCharges}`]]),
-  node('patch', 'patch_soap', [1, 0], 'Soap', 'The blast leaves a slippery patch that slows aliens', 'Industrial floor soap, lemon. The label says to keep out of reach of children and never mentions the hive.', 140, 2, 'frost', ['patch_pocket'], [['Slippery for', (s) => secs(s.soap)]]),
-  node('patch', 'patch_oil', [1, 2], 'Well oiled', 'The dash comes back 20% sooner per rank', 'He has oiled every door on the ship on the first of every month. Last month he did himself.', 120, 3, 'dash', ['patch_pocket'], [['Dash wait', (s) => secs(s.dashCooldown)]]),
-  node('patch', 'patch_years', [2, 1], 'Two hundred years of practice', '+25 health and quicker mending per rank', 'He knows which of his parts he can do without. There are more of them than you would like.', 170, 3, 'wrench', ['patch_soap', 'patch_oil'], [['Health', (s) => `${s.health}`], ['Mends a second', (s) => s.mend.toFixed(1)]]),
+  node('patch', 'patch_pocket', [0, 1], 'Second pocket', '+1 grenade charge per rank', "His apron only came with one pocket. He's learned to sew since then.", 110, 2, 'blast', [], [['Grenades', (s) => `${s.abilityCharges}`]]),
+  node('patch', 'patch_soap', [1, 0], 'Floor soap', 'Grenades leave a slick patch that slows aliens', "Industrial lemon floor soap. The label warns to keep it away from kids, and says nothing about aliens.", 140, 2, 'frost', ['patch_pocket'], [['Slick duration', (s) => secs(s.soap)]]),
+  node('patch', 'patch_oil', [1, 2], 'Well oiled', '-20% dash cooldown per rank', "He's oiled every door on the ship on the first of the month. Last month he finally did himself.", 120, 3, 'dash', ['patch_pocket'], [['Dash cooldown', (s) => secs(s.dashCooldown)]]),
+  node('patch', 'patch_years', [2, 1], 'Two centuries of practice', '+25 health and faster health regen per rank', "He knows exactly which of his own parts he can live without. It's more of them than you'd think.", 170, 3, 'wrench', ['patch_soap', 'patch_oil'], [['Health', (s) => `${s.health}`], ['Regen / sec', (s) => s.mend.toFixed(1)]]),
 
-  node('mags', 'mags_rivets', [0, 1], 'Hotter rivets', '+15% damage, and one hit less to rivet an alien down', 'The book says cherry red. Mags has never finished the book.', 110, 2, 'crosshair', [], [['Rivet damage', (s) => `+${pct(s.weaponPower - 1)}`], ['Hits to rivet one down', (s) => `${s.rivets}`]]),
-  node('mags', 'mags_throttle', [1, 0], 'Full throttle', 'A longer ram that hits 30% harder per rank', 'There was a limiter on that engine. It is now a paperweight.', 130, 3, 'dash', ['mags_rivets'], [['Ram damage', (s) => `${Math.round(s.ram)}`], ['Length', (s) => `${Math.round(s.dashSpeed * s.dashTime)} m`]]),
-  node('mags', 'mags_union', [1, 2], 'Union rules', 'Barricades near her mend themselves', 'Nothing gets broken on her dock without a form. Nobody has the form.', 140, 2, 'shield', ['mags_rivets'], [['Mends a second', (s) => pct(s.union)], ['Within', (s) => `${s.care} m`]]),
-  node('mags', 'mags_strike', [2, 1], 'Strike', 'A wider slam, and bonus scrap for a big throw', 'Sector champions, years 4 to 9. The trophy is on the front of the truck.', 180, 3, 'crown', ['mags_throttle', 'mags_union'], [['Slam reaches', (s) => `${s.abilityReach.toFixed(1)} m`], ['Aliens for a strike', (s) => (s.strike > 0 ? `${s.strike}` : 'No bonus')]]),
+  node('mags', 'mags_rivets', [0, 1], 'Hotter rivets', '+15% rivet damage, and 1 fewer hit needed to pin an alien', "The manual says cherry red. Mags never got around to finishing the manual.", 110, 2, 'crosshair', [], [['Rivet damage', (s) => `+${pct(s.weaponPower - 1)}`], ['Hits to pin', (s) => `${s.rivets}`]]),
+  node('mags', 'mags_throttle', [1, 0], 'Full throttle', 'Longer ram that hits 30% harder per rank', "Duchess used to have a speed limiter on her engine. Now it's a paperweight.", 130, 3, 'dash', ['mags_rivets'], [['Ram damage', (s) => `${Math.round(s.ram)}`], ['Ram distance', (s) => `${Math.round(s.dashSpeed * s.dashTime)} m`]]),
+  node('mags', 'mags_union', [1, 2], 'Union rules', 'Nearby barricades automatically repair themselves', "Nothing gets broken on Mags's dock without a requisition form, and nobody has the form.", 140, 2, 'shield', ['mags_rivets'], [['Repair / sec', (s) => pct(s.union)], ['Radius', (s) => `${s.care} m`]]),
+  node('mags', 'mags_strike', [2, 1], 'Strike', 'Wider slam radius and bonus scrap for big launches', "Sector bowling champs, years 4 through 9. The trophy is still bolted to the hood.", 180, 3, 'crown', ['mags_throttle', 'mags_union'], [['Slam radius', (s) => `${s.abilityReach.toFixed(1)} m`], ['Aliens for strike', (s) => (s.strike > 0 ? `${s.strike}` : 'Off')]]),
 
-  node('oona', 'oona_teeth', [0, 1], 'More teeth', 'Scraplings bite 35% harder per rank', 'They were made for the children, so the teeth were wood. These are not wood.', 110, 3, 'spikes', [], [['Bite', (s) => `${Math.round(s.abilityPower)}`]]),
-  node('oona', 'oona_shift', [1, 0], 'Third shift', 'They run 5 s longer, and one more fits on the rack', 'A better spring. She drew it in year 11 and has had 200 years to think it over.', 150, 2, 'gatling', ['oona_teeth'], [['Runs for', (s) => secs(s.windUp)], ['Scraplings', (s) => `${s.scraplings}`]]),
-  node('oona', 'oona_solder', [1, 2], 'Good solder', 'The arc reaches 2 m further and tuning lasts longer', 'The good solder was in the locker marked "bad solder". It was marked by Oona.', 130, 2, 'spark', ['oona_teeth'], [['Arc reaches', (s) => `${s.arc} m`], ['Tuned for', (s) => secs(s.tuned)]]),
-  node('oona', 'oona_gift', [2, 1], 'Parting gift', 'A scrapling that is done goes off with a bang', 'She says goodbye to every one of them by name. Then she covers her ears.', 170, 2, 'blast', ['oona_shift', 'oona_solder'], [['Blast', (s) => (s.goodbye > 0 ? `${s.goodbye}` : 'None')]]),
+  node('oona', 'oona_teeth', [0, 1], 'Sharper teeth', 'Scraplings bite 35% harder per rank', 'The originals were built for kids, so their teeth were wood. These are not wood.', 110, 3, 'spikes', [], [['Bite damage', (s) => `${Math.round(s.abilityPower)}`]]),
+  node('oona', 'oona_shift', [1, 0], 'Third shift', 'Scraplings last 5 s longer, and you carry +1 charge', "A stronger spring she sketched in year 11 and had two hundred years to mull over.", 150, 2, 'gatling', ['oona_teeth'], [['Duration', (s) => secs(s.windUp)], ['Max charges', (s) => `${s.scraplings}`]]),
+  node('oona', 'oona_solder', [1, 2], 'Good solder', '+2 m welder reach and longer sentry tune-ups', 'The good solder was hidden in the locker labeled "bad solder." Oona labeled it herself.', 130, 2, 'spark', ['oona_teeth'], [['Welder reach', (s) => `${s.arc} m`], ['Tune duration', (s) => secs(s.tuned)]]),
+  node('oona', 'oona_gift', [2, 1], 'Parting gift', 'Scraplings explode when they wind down', 'She says goodbye to every single one by name, then covers her ears.', 170, 2, 'blast', ['oona_shift', 'oona_solder'], [['Blast damage', (s) => (s.goodbye > 0 ? `${s.goodbye}` : 'None')]]),
 
-  node('hunter', 'hunt_sinew', [0, 1], 'Dry sinew', 'Draws the bow 16% faster per rank', 'The string is from the first one, nine hundred years ago. It is only now getting good.', 110, 3, 'arrow', [], [['Full draw', (s) => `${s.draw.toFixed(2)} s`]]),
-  node('hunter', 'hunt_line', [1, 0], 'Long line', 'The harpoon reaches 5 m further and is ready 20% sooner', 'More rope. Solaris would like to know what kind of rope. It is not that kind of question.', 140, 2, 'swivel', ['hunt_sinew'], [['Reach', (s) => `${s.abilityReach} m`], ['Wait', (s) => secs(s.abilityCooldown)]]),
-  node('hunter', 'hunt_scent', [1, 2], 'Old scent', 'Marks last 3 s longer and make defenses hit harder', 'It says: they smell of the last place they were happy. Or: of soup.', 140, 2, 'eye', ['hunt_sinew'], [['Mark lasts', (s) => secs(s.mark)], ['Defenses hit marked aliens', (s) => `+${pct(s.marked)}`]]),
-  node('hunter', 'hunt_step', [2, 1], 'Third step', 'One more step in a row', 'One to leave, one to arrive, and one because you were watching.', 190, 1, 'dash', ['hunt_line', 'hunt_scent'], [['Steps in a row', (s) => `${s.dashCharges}`]]),
+  node('hunter', 'hunt_sinew', [0, 1], 'Dry sinew', 'Draws the Thornbow 16% faster per rank', "Strung from the first hunt nine hundred years ago. It's only just breaking in.", 110, 3, 'arrow', [], [['Full draw', (s) => `${s.draw.toFixed(2)} s`]]),
+  node('hunter', 'hunt_line', [1, 0], 'Long line', '+5 m harpoon reach and -20% cooldown per rank', "Longer rope. Solaris asked what it's made of, and Walks-After changed the subject.", 140, 2, 'swivel', ['hunt_sinew'], [['Reach', (s) => `${s.abilityReach} m`], ['Cooldown', (s) => secs(s.abilityCooldown)]]),
+  node('hunter', 'hunt_scent', [1, 2], 'Old scent', 'Marks last 3 s longer and boost defense damage further', 'Walks-After claims marked targets smell like the last place they felt safe. Or soup.', 140, 2, 'eye', ['hunt_sinew'], [['Mark duration', (s) => secs(s.mark)], ['Defense bonus', (s) => `+${pct(s.marked)}`]]),
+  node('hunter', 'hunt_step', [2, 1], 'Third step', '+1 Step charge', 'One step to vanish, one to arrive, and a third just to throw them off.', 190, 1, 'dash', ['hunt_line', 'hunt_scent'], [['Step charges', (s) => `${s.dashCharges}`]]),
 ];

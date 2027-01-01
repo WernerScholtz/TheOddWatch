@@ -53,10 +53,10 @@ export class PhotoView {
         <div class="ph-frames">${Object.entries(FRAMES).map(([id, label]) => `<button type="button" data-frame="${id}">${label}</button>`).join('')}</div>
         <input class="ph-caption" type="text" maxlength="48" aria-label="Caption" value="${esc(look.caption)}">
         <div class="ph-who">
-          <button type="button" data-flag="faces">${esc(act.who)} looks up</button>
-          <button type="button" data-flag="shown">${esc(act.who)} is in it</button>
+          <button type="button" data-flag="faces">${esc(act.who)} looks at camera</button>
+          <button type="button" data-flag="shown">Show ${esc(act.who)}</button>
         </div>
-        <button type="button" class="ph-take">Take the picture <kbd></kbd></button>
+        <button type="button" class="ph-take">Take photo <kbd></kbd></button>
       </aside>
       <p class="ph-keys"></p>`;
     this.writeKeys();
@@ -74,8 +74,8 @@ export class PhotoView {
     const b = (c: Parameters<typeof padCap>[0]): string => `<kbd>${padCap(c)}</kbd>`;
     this.q('.ph-take kbd').textContent = pad ? padCap('a') : formatKeyCode('Enter');
     this.q('.ph-keys').innerHTML = pad
-      ? `<span>Left stick moves, right stick looks</span><span>${b('lt')}${b('rt')} down, up</span><span>${b('up')}${b('down')} zoom</span><span>${b('lb')}${b('rb')} film</span><span>${b('left')}${b('right')} frame</span><span>Hold ${b('x')} to let time run</span><span>${b('view')} to the dials</span><span>${b('y')} hide this</span><button type="button" class="ph-close">Back ${b('b')}</button>`
-      : `<span>${key(k.moveForward)}${key(k.moveLeft)}${key(k.moveBack)}${key(k.moveRight)} move</span><span>${key('KeyQ')}${key('KeyE')} down, up</span><span>Drag to look</span><span>${mainCap()} what should be sharp</span><span>Hold ${key('KeyT')} to let time run</span><span>${key('KeyH')} hide this</span><button type="button" class="ph-close">Back ${key('Escape')}</button>`;
+      ? `<span>Left stick moves, right stick looks</span><span>${b('lt')}${b('rt')} down, up</span><span>${b('up')}${b('down')} zoom</span><span>${b('lb')}${b('rb')} film</span><span>${b('left')}${b('right')} frame</span><span>Hold ${b('x')} to advance time</span><span>${b('view')} controls</span><span>${b('y')} hide UI</span><button type="button" class="ph-close">Back ${b('b')}</button>`
+      : `<span>${key(k.moveForward)}${key(k.moveLeft)}${key(k.moveBack)}${key(k.moveRight)} move</span><span>${key('KeyQ')}${key('KeyE')} down, up</span><span>Drag to look</span><span>${mainCap()} to focus</span><span>Hold ${key('KeyT')} to advance time</span><span>${key('KeyH')} hide UI</span><button type="button" class="ph-close">Back ${key('Escape')}</button>`;
   }
 
   private listen(): void {
@@ -152,7 +152,7 @@ export class PhotoView {
   print(url: string, name: string): void {
     const fig = this.q('.ph-print');
     fig.querySelector('img')!.src = url;
-    fig.querySelector('figcaption')!.textContent = `Saved as ${name}. Patch will hang one up.`;
+    fig.querySelector('figcaption')!.textContent = `Saved as ${name}. Patch will hang a copy in his nook.`;
     this.replay(fig, 'on');
   }
 

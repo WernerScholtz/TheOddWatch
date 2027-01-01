@@ -27,7 +27,7 @@ export const quarters: MapSpec = {
   id: 'quarters',
   sector: 'commons',
   name: 'Crew quarters',
-  blurb: 'The small one. Four corridors, two doors, and everyone you ever dusted for lived here.',
+  blurb: 'Compact quarters. Four corridors, two doors, and the cabins of everyone Patch used to dust for.',
   cols: 47,
   rows: 45,
   ceilingHeight: 9.4,

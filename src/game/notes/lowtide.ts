@@ -22,16 +22,16 @@ It was warm. The weed was warm as well. I have not put that down.`,
     id: 'lowtide_card',
     kind: 'paper',
     title: 'Postcard, never sent',
-    from: 'Somebody from survey four',
+    from: 'Survey Four crew member',
     body: `Dear Mum,
 
-You would hate it here. The sun does not go down and there is sand in everything.
+You'd hate it here. The sun never goes down and there's sand in everything.
 
-There are harps on the beach as big as churches. Nobody plays them, so I had a go. It took me and Dev both to pull one string. It made my teeth hum. Mr Crane told us off.
+There are harps on the beach as tall as churches. Nobody plays them, so I tried. Took both me and Dev to pull a single string, and it made my teeth hum. Mr Crane chewed us out.
 
-About a minute later something a long way off sang the same note back.
+About a minute later, something far off sang the exact same note back.
 
-We left before pudding.
+We packed up before dessert.
 
 Love, J.`,
   },
@@ -65,15 +65,15 @@ I AM LEAVING THE MOP HERE OVERNIGHT, SO THAT IT KNOWS I AM SERIOUS.`,
     kind: 'paper',
     title: 'Card in the window of the house with the lamp',
     from: 'Mrs Dell, number 1, Harbour',
-    body: `It says Harbour on the front of the tram, so this is Harbour. Nobody has found a reason why not.
+    body: `It says Harbour on the front of the tram, so we're calling this Harbour. Nobody's argued with it.
 
 Rent: none. Weather: evening.
 
-The long people with the spears came down on the fourth day. They were more frightened than we were. The driver offered them a seat. They have been very good about the fish.
+The tall people with spears came down on day four. Turns out they were more nervous than we were. The driver offered them a seat, and they've been generous with the fish.
 
-We have built a boat. The keeper says there is a light on the other side of the water, and that a light means that somebody got up to light it.
+We built a boat. The keeper says there's a light across the water, and a light means someone got up to light it.
 
-The key is under the shell. We have left ours on, too.`,
+The key's under the shell. We left our lamp on too.`,
   },
   {
     id: 'lowtide_stones',

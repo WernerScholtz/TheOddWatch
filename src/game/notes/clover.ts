@@ -6,13 +6,13 @@ export const clover: CrewNote[] = [
     kind: 'paper',
     title: 'Notice on the shed',
     from: 'Bashir',
-    body: `Somebody keeps moving the Admiral.
-Monday he was in the pond. Tuesday he was in a tree. Today he is on top of the hedge, WITH A TELESCOPE. He did not have a telescope before.
-I do not mind. I would only like to know who.
+    body: `Someone keeps moving the Admiral.
+Monday he was in the pond. Tuesday he was up a tree. Today he's on top of the hedge, WITH A TELESCOPE. He didn't have a telescope before.
+I don't mind. I'd just like to know who.
 Bashir
 
 Not me. Mags
-Not me, but well done. Oona
+Not me, but nicely done. Oona
 Not me. Ruth, Captain
 Not me. He told me it was his idea. Pim`,
   },
@@ -26,9 +26,9 @@ Not me. He told me it was his idea. Pim`,
 Eddo will be on time.
 Mags will be Mags.
 
-No presents. We live on a spaceship, where would we put them.
+No gifts. We live on a spaceship, where would we even put them?
 
-The tram will not run during the ceremony. If you need the tram during the ceremony, you are at the wrong place.`,
+The tram won't run during the ceremony. If you need the tram during the ceremony, you're in the wrong place.`,
   },
   {
     id: 'clover_confetti',
@@ -61,9 +61,9 @@ There was one heap in the show.`,
     title: 'Garden log',
     from: 'Bashir',
     when: 'Year 11',
-    body: `Mr Crane was here again. He wanted to know what grows in the dark, on no water, for a very long time.
+    body: `Mr Crane stopped by again. Wanted to know what grows in the dark, with no water, for a very long time.
 I said mushrooms. He said bigger.
-I said nothing I would keep.
+I said nothing I'd want to keep.
 He wrote that down.
 
 I named the thistle after him.`,

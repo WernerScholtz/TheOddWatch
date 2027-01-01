@@ -61,7 +61,7 @@ export const nursery = defineMission({
   name: 'The Nursery',
   shortName: 'The Nursery',
   mapName: 'The cradles',
-  blurb: 'Ten thousand cradles on the way down, and one mother at the bottom. Speak softly, and give the child back.',
+  blurb: 'Ten thousand cradles on the way down, and one mother waiting at the bottom. Keep your voice down and return the child.',
   requires: 'shore',
   cols: 62,
   rows: 62,
@@ -90,9 +90,9 @@ export const nursery = defineMission({
   mission: {
     place: 'Under the cliff',
     arrival: [
-      { from: [...turnAt(204, -1.6), 2.6], to: [...turnAt(214, -1.4), 2.2], look: [...turnAt(236), 1.6], dur: 4, line: 'Somebody has lined ten thousand cradles with whatever was warm.' },
-      { from: [...turnAt(300, 1), 7], to: [...turnAt(312, 0), 6], look: [MID, MID, -2], dur: 5, line: 'It goes down a long way. Take the stairs. There are no stairs.' },
-      { from: [MID + 7, MID + 4, 4], to: [MID + 7.4, MID + 1.6, 5.6], look: [MID, MID, 7.4], dur: 5.4, line: 'She has not slept since the day one of them was gone.' },
+      { from: [...turnAt(204, -1.6), 2.6], to: [...turnAt(214, -1.4), 2.2], look: [...turnAt(236), 1.6], dur: 4, line: 'Someone lined ten thousand cradles with anything warm they could find.' },
+      { from: [...turnAt(300, 1), 7], to: [...turnAt(312, 0), 6], look: [MID, MID, -2], dur: 5, line: "It's a long way down. Take the stairs. There are no stairs." },
+      { from: [MID + 7, MID + 4, 4], to: [MID + 7.4, MID + 1.6, 5.6], look: [MID, MID, 7.4], dur: 5.4, line: "She hasn't slept since the day one went missing." },
     ],
     markName: 'loudspeaker',
     markLook: 'speaker',
@@ -105,7 +105,7 @@ export const nursery = defineMission({
       {
         title: 'Quiet please',
         goal: 'nests',
-        task: 'Three nests keep the whole gallery awake. Destroy them',
+        task: 'Destroy the three nests keeping the gallery awake',
         camp: turnAt(200),
         nests: [
           { at: nestIn(0), litters: [['drone', 'drone', 'drone', 'drone', 'drone'], ['spitter', 'spitter']], tough: 0.6 },
@@ -121,7 +121,7 @@ export const nursery = defineMission({
       {
         title: 'House rules',
         goal: 'plant',
-        task: 'Set up three loudspeakers, so that she can hear who it is',
+        task: 'Set up three loudspeakers so she can hear who came',
         camp: turnAt(349),
         opens: ['second'],
         nests: [
@@ -142,7 +142,7 @@ export const nursery = defineMission({
       {
         title: 'The First Mother',
         goal: 'boss',
-        task: 'She cannot be killed. Make her hold still, and Solaris will sing',
+        task: "She can't be killed. Force her to hold still so Solaris can sing",
         camp: turnAt(527, -0.2),
         opens: ['hall'],
         nests: [],

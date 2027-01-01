@@ -175,14 +175,14 @@ function drawLegend(mission: boolean, job: boolean, reel: boolean): string {
   const place = mission
     ? [
         [task('nest'), 'Nest'],
-        [task('nest', true), 'Nest, asleep'],
+        [task('nest', true), 'Dormant nest'],
         [task('stalk'), 'Spore stalk'],
         [task('lash'), 'Lash'],
         [task('auntie'), 'Auntie'],
-        [task('goal', false, 0.6), 'Something to do'],
+        [task('goal', false, 0.6), 'Objective'],
       ]
     : [
-        [gate('active', true), 'Breach in use'],
+        [gate('active', true), 'Active breach'],
         [gate('next', true), 'Next breach'],
         [gate('idle', true), 'Quiet breach'],
         [gate('idle', false), 'Sealed breach'],
@@ -193,7 +193,7 @@ function drawLegend(mission: boolean, job: boolean, reel: boolean): string {
     [icon((ctx) => drawAlienMark(ctx, 24, 24, false, 2.4)), 'Alien'],
     ...place,
     ...(job ? [[icon((ctx) => drawJobMark(ctx, 24, 24, 2.2)), 'Work order']] : []),
-    ...(reel ? [[icon((ctx) => drawReelMark(ctx, 24, 24, 2.2)), 'Camera nobody ordered']] : []),
+    ...(reel ? [[icon((ctx) => drawReelMark(ctx, 24, 24, 2.2)), 'Hidden camera']] : []),
     [block(false), 'Barricade'],
     [block(true), 'Damaged barricade'],
     [glyph('turret'), 'Turret'],

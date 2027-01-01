@@ -10,8 +10,8 @@ import { type KeyBindAction, type KeyBindings, formatKeyCode } from './settings'
 export type GuideTask = 'walk' | 'fire' | 'sentry' | 'spikes' | 'start' | 'dash' | 'ability' | 'fill' | 'tree' | 'better';
 
 const PAGES: Array<{ title: string; tasks: GuideTask[]; bye: string }> = [
-  { title: 'For whoever is new here', tasks: ['walk', 'fire', 'sentry', 'spikes', 'start'], bye: 'You are hired.' },
-  { title: 'And when it gets busy', tasks: ['dash', 'ability', 'fill', 'tree', 'better'], bye: 'That is all I know.' },
+  { title: 'Getting started', tasks: ['walk', 'fire', 'sentry', 'spikes', 'start'], bye: "You're hired." },
+  { title: 'When things heat up', tasks: ['dash', 'ability', 'fill', 'tree', 'better'], bye: "That's everything I know." },
 ];
 
 /** What a line says. Keys go in square brackets */
@@ -22,25 +22,25 @@ const say = (task: GuideTask, kb: KeyBindings, ability: string): string => {
   const pick = `[${padCap('left')}][${padCap('right')}]`;
   switch (task) {
     case 'walk':
-      return pad ? 'Left stick. Walk about a bit' : `${wasd} Walk about a bit`;
+      return pad ? 'Left stick to move around' : `${wasd} Move around`;
     case 'fire':
-      return pad ? `[${padCap('rt')}] shoots. Loud` : 'Left mouse button shoots. Loud';
+      return pad ? `[${padCap('rt')}] Fire your weapon` : 'Left click to fire';
     case 'sentry':
-      return pad ? `${pick} Find the sentry, [${padCap('rt')}] sets it down` : `[${TOWER_MAP.sentry.slotKey}] and click on the floor: a sentry`;
+      return pad ? `${pick} Select the sentry, [${padCap('rt')}] to place` : `[${TOWER_MAP.sentry.slotKey}] and click the floor to place a sentry`;
     case 'spikes':
-      return `${pad ? pick : `[${TOWER_MAP.spikes.slotKey}]`} Spikes, where they have to walk`;
+      return `${pad ? pick : `[${TOWER_MAP.spikes.slotKey}]`} Place spikes along their path`;
     case 'start':
-      return `${key('sendWave')} lets them in. Not before you are ready`;
+      return `${key('sendWave')} Start the wave when ready`;
     case 'dash':
-      return `${key('dash')} gets you out of the way`;
+      return `${key('dash')} Dash out of danger`;
     case 'ability':
-      return `${key('grenade')} ${ability}, when there are many`;
+      return `${key('grenade')} Use ${ability} against crowds`;
     case 'fill':
-      return `Stand at a sentry, ${key('interact')} fills it up`;
+      return `Walk up to a sentry and press ${key('interact')} to reload it`;
     case 'tree':
-      return `${key('upgradeTree')} Buy an upgrade, any upgrade`;
+      return `${key('upgradeTree')} Open Upgrades and buy one`;
     case 'better':
-      return `Aim at a sentry, ${key('upgrade')} makes it better`;
+      return `Aim at a sentry and press ${key('upgrade')} to upgrade it`;
   }
 };
 

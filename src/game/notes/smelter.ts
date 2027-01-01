@@ -7,12 +7,12 @@ export const smelter: CrewNote[] = [
     title: 'Card wired to the bearing of the flywheel',
     from: 'Oona Marchetti, engineering',
     when: 'Year 12',
-    body: `Her name is Bertha. She has not stopped since we left the yard, and she must not. If she stops, forty thousand people get cold, in alphabetical order (Tomas wired the cabins).
+    body: `Her name is Bertha. She hasn't stopped since we left drydock, and she can't start now. If she stops, forty thousand people start freezing in alphabetical order (Tomas wired the cabins).
 
 If she SLOWS: oil. If she SQUEAKS: more oil.
-If she STOPS: hit her on the chalk cross with the big hammer. Not hard. Like you are sorry.
+If she STOPS: hit the chalk cross with the big hammer. Not hard. Like you're sorry.
 
-Then come and wake me. I mean it.`,
+Then come wake me up. I mean it.`,
   },
   {
     id: 'smelter_four',
@@ -20,14 +20,14 @@ Then come and wake me. I mean it.`,
     title: 'Power balance, with four rings round one number',
     from: 'Oona Marchetti',
     when: 'Year 11',
-    body: `Made: 100.0 percent. Used: 96.0 percent. Lost: 4.0 percent.
+    body: `Generated: 100.0 percent. Used: 96.0 percent. Missing: 4.0 percent.
 
-It is not a leak. Leaks wobble. This is four percent exactly, every hour, every day, for eleven years. Somewhere on this ship something is being kept warm and nobody will tell me what.
+It's not a leak. Leaks fluctuate. This is four percent on the nose, every hour, every day, for eleven years. Somewhere on this ship something is being kept warm and nobody will tell me what.
 
-I followed the cable. It goes through a wall that is not on my drawings.
+I traced the cable straight into a wall that isn't on my blueprints.
 Asked Mr Crane. "Rounding," he said.
 
-I have been rounding all my life. It never needed a cable as thick as my arm.`,
+I've been rounding numbers my whole life. It never needed a cable as thick as my arm.`,
   },
   {
     id: 'smelter_bath',
@@ -38,7 +38,7 @@ I have been rounding all my life. It never needed a cable as thick as my arm.`,
     body: `THE WARMEST BATH ON BOARD
 
 Ten minutes each. Bring your own towel. The duck stays.
-Sunday is captain's day. She does not say so. She just turns up with a red thermos and a book, and we all remember something we had to do elsewhere.`,
+Sunday is Captain's day. She never says so out loud. She just shows up with a red thermos and a paperback, and the rest of us suddenly remember chores elsewhere.`,
   },
   {
     id: 'smelter_patch',

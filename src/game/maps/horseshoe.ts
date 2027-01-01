@@ -61,7 +61,7 @@ export const horseshoe: MapSpec = {
   id: 'horseshoe',
   sector: 'bridge',
   name: 'Window well',
-  blurb: 'They can see the core across the void. They still have to walk all the way round, on two tiers.',
+  blurb: 'They can spot the core right across the gap, yet still have to march all the way around on two tiers.',
   cols: 72,
   rows: 71,
   ceilingHeight: 24,
