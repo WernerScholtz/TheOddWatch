@@ -1,7 +1,7 @@
 import { CinemaHud } from './cinemaHud';
 import { labMarkup, nodeDetailMarkup, pauseMarkup, upgradeTreeMarkup } from './menus';
 import { settingsMarkup, type SettingsTab, type SettingsView } from './settingsMarkup';
-import { CHARACTERS, type CharacterId } from '../game/characters/roster';
+import type { CharacterId } from '../game/characters/roster';
 import { isMission } from '../game/missions';
 import { ALL_UPGRADES } from '../game/upgrades';
 import { ICONS, onIconsReady } from '../graphics/iconStudio';
@@ -562,7 +562,7 @@ export class HudRenderer {
       `<button type="button" role="tab" aria-selected="${tabId === id}" class="${tabId === id ? 'on' : ''}" data-staging-tab="${id}">${label}</button>`;
     const tabsHtml =
       tab('briefing', 'Deck plan') +
-      tab('crew', `Watch ${snap.joined.length}/${CHARACTERS.length}`) +
+      tab('crew', 'Watch') +
       tab('lab', 'Specimen lab') +
       tab('upgrades', `Upgrades ${snap.totalUpgradeRanks}/${snap.maxUpgradeRanks}`) +
       tab('notes', notesTabLabel()) +
