@@ -72,15 +72,22 @@ export const gantryLeg = prop((m, h: number, label: string = '', color: number =
     m.box(0.16, 0.16, 0.02, M.rubber(0x1b1c1d), { at: [0, 0.07, z + s * 0.69] });
     hazard(m, 1.3, 0.2, { at: [w * 0.475 + 0.002, 0.52, z], rot: [0, 90, 0] });
     hazard(m, 1.3, 0.2, { at: [-w * 0.475 - 0.002, 0.52, z], rot: [0, -90, 0] });
-    m.solid(w + 0.1, 0.9, 1.6, [0, 0, z]);
-    const n = Math.max(2, Math.round(h / 2.4));
+    m.solid(0.42, 0.72, 0.42, [-w * 0.48 - 0.2, 0, z + 0.32]);
+    const beamTop = sill + 0.06 + w * 0.52;
+    const n = Math.max(2, Math.ceil((h - beamTop) / 1.2));
+    const dy = (h - beamTop) / n;
     for (let i = 0; i < n; i++) {
-      const y = (i * h) / n;
-      const t = Math.max(0, (y + h / n / 2 - a[1]) / (b[1] - a[1]));
-      m.solid(w + 0.05, h / n, w * 1.4 + 0.35, [0, y, a[2] + (b[2] - a[2]) * t]);
+      const y0 = beamTop + i * dy;
+      const y1 = y0 + dy;
+      const t0 = Math.max(0, Math.min(1, (y0 - a[1]) / (b[1] - a[1])));
+      const t1 = Math.max(0, Math.min(1, (y1 - a[1]) / (b[1] - a[1])));
+      const z0 = a[2] + (b[2] - a[2]) * t0;
+      const z1 = a[2] + (b[2] - a[2]) * t1;
+      m.solid(w + 0.1, dy, Math.abs(z1 - z0) + w * 1.3 + 0.08, [0, y0, (z0 + z1) * 0.5]);
     }
   }
   bar(m, section.box(w * 0.8, w), [0, sill + 0.06, -foot], [0, sill + 0.06, foot], mat, { bevel: 0.02 });
+  m.solid(w + 0.16, sill + 0.06 + w * 0.52, foot * 2 + 1.6, [0, 0, 0]);
   // Head beam, tie at two thirds, knee plates
   bar(m, section.box(w * 1.05, w * 1.1), [0, h - w * 0.55, -head - 0.35], [0, h - w * 0.55, head + 0.35], mat, { bevel: 0.02 });
   const yt = h * 0.62;
@@ -98,6 +105,7 @@ export const gantryLeg = prop((m, h: number, label: string = '', color: number =
   m.cyl(0.42, 0.19, M.rubber(0x1f2123), { at: [-w * 0.5 - 0.25, yr, zr], rot: AXIS.x, sides: 24 }).cyl(0.07, w * 0.5 + 0.35, iron, { at: [-w * 0.5 - 0.3, yr, zr], rot: AXIS.x });
   m.tube([[-w * 0.5 - 0.16, yr - 0.42, zr], [-w * 0.5 - 0.16, 0.3, zr + 0.05], [-w * 0.5 - 0.16, 0.03, zr + 0.5], [-w * 0.5 - 0.16, 0.025, zr + 1.3]], 0.024, M.rubber(0x1f2123), { sides: 6 });
   strut(m, [-w * 0.5 - 0.02, yr, zr], [-w * 0.4, yr, -foot + (foot - head) * ((yr - sill) / (h - sill))], 0.08, iron);
+  m.solid(0.32, 1.05, 1.05, [-w * 0.5 - 0.18, yr - 0.52, zr]);
   if (label) {
     const big = Math.min(2.2, h * 0.16);
     for (const x of [-1, 1]) {

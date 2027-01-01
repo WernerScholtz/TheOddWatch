@@ -679,6 +679,7 @@ export const deconShower = prop((m) => {
   }
   m.box(w, 0.06, 0.16, M.paint(0xc89220), { at: [0, h - 0.04, 0.52], bevel: 0.006 });
   m.cyl(0.11, 0.04, st, { at: [0, h - 0.04, 0], sides: 16 });
+  m.solid(w + 0.04, h, 1.26);
 });
 
 export const labSamples = (): Samples => ({

@@ -20,3 +20,6 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 - Every enemy has been made anew, from the Skitter Drone to the First Mother: skin, fur, horn and wet eyes up close, bodies that bend and trail instead of turning in their joints, three ways to strike that each announce themselves, and a limp, dark death. Whoever strikes at you turns to you for it, and reaches you
 - The Wall Incinerator throws real fire: it rolls through the hall, breaks against walls, lights up what is near, and leaves embers and burning aliens behind. Burning tar burns the same way
 - Guns and defenses are found where they belong on the ship
+
+### Fixed
+- Long dock's gantry crane legs and foot beams (along with pallet jacks, hand trucks, work lamps, gangways and decon showers) are now solid to bodies, traps, shots and the camera
