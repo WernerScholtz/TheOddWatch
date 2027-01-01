@@ -239,7 +239,7 @@ function hillDome(stage: Stage): void {
     s.note('clover_admiral', 1.1, 1.42, { y: 1.6, wall: true });
     s.light(0, 2, 2, 0xffc080, 1.4, 5);
   });
-  ring(278, 11.2, (s) => s.put(compostHeap(1), 0, 0).put(wheelbarrow(undefined, 'leaves', 2), 1.8, 0.8, 60).note('clover_compost', 0.95, 0.98, { y: 1.2, wall: true }));
+  ring(278, 11.2, (s) => s.put(compostHeap(1), 0, 0).put(wheelbarrow(undefined, 'leaves', 2), 1.8, 0.8, 60).note('clover_compost', 0.95, 0.92, { y: 0.78, wall: true }));
   ring(318, 11.3, (s) => s.put(waterTank(2.6, 0.7), 0, 0).put(waterPump(), 1.4, 0.2, 20).put(looseHose(1.6), 1.2, 1.6, 0, { solid: false }));
   for (const [d, k] of [[354, 1], [44, 2], [182, 3], [196, 4], [214, 5]] as const) {
     ring(d, 10.8, (s) => {
