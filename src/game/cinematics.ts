@@ -223,10 +223,10 @@ function line(speaker: RadioSpeaker, text: string): Omit<CineCaption, 'id'> {
   return { kind: 'line', speaker, lines: [text] };
 }
 
-const says = ([speaker, text]: RadioLine): Omit<CineCaption, 'id'> => line(speaker, text);
+export const says = ([speaker, text]: RadioLine): Omit<CineCaption, 'id'> => line(speaker, text);
 
 /** Pulls a camera spot back toward its subject until nothing blocks the view */
-function clearSpot(terrain: SectorTerrain, subject: THREE.Vector3, want: THREE.Vector3): THREE.Vector3 {
+export function clearSpot(terrain: SectorTerrain, subject: THREE.Vector3, want: THREE.Vector3): THREE.Vector3 {
   const d = want.clone().sub(subject);
   const len = d.length() || 1;
   d.divideScalar(len);

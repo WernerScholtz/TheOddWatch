@@ -170,6 +170,7 @@ import { Rehearsal, type Act, type Mood } from '../graphics/rehearsal';
 import { Relief } from '../graphics/relief';
 import { ShaderKeep } from '../graphics/shaderKeep';
 import { MendFilm } from './mendFilm';
+import { joiningScene, type Newcomer } from './joining';
 import { Director, mendedScene, recordingScene, mendingScene, type MendWork, guestEnding, nurseryEnding, shoreEnding, tourArrival, arrivalScene, crumbScene, defeatScene, finaleScene, introScene, specimenScene, type CineHost, type GuestView } from './cinematics';
 import { CupboardSet } from '../world/cupboardSet';
 import { ExteriorSet } from '../world/exteriorSet';
@@ -619,6 +620,10 @@ export class XenocryptEngine {
   private slowMo = 0;
   /** Seconds left before a held sector hands over to the deck plan */
   private sectorHeldTimer = 0;
+  /** Has joined with this victory, and is introduced before the report comes up */
+  private newcomer: Newcomer | null = null;
+  /** Puts everybody back where they were before the film of a newcomer */
+  private strike: (() => void) | null = null;
   /** True after the active map's final wave is cleared, until a new map load begins */
   private mapCompleted = false;
   private endlessBest = new Map<MapId, number>();
@@ -1132,6 +1137,8 @@ export class XenocryptEngine {
       deployToSector: (id: SectorId) => this.deployToSector(id),
       /** Straight to one map, retired or not; it also becomes the chosen map of its sector */
       deployToMap: (id: MapId) => this.deployToMap(id),
+      /** The film in which 'mags', 'oona' or 'hunter' joins, on the map that stands */
+      introduce: (who: Newcomer) => this.playJoining(who),
       /** Clears saved defenses and resets state for a map so it can be played from the start */
       resetMap: (id?: MapId) => this.resetMap(id ?? this.activeSector.mapId),
       /** Resets the currently played map back to wave 1 on a clean deck */
@@ -1915,6 +1922,7 @@ export class XenocryptEngine {
     const unlockGear = opts?.unlockGear ?? true;
     let nextSector = MAP_MAP[mapId] ?? MAP_MAP.airlock;
     this.sectorHeldTimer = 0;
+    this.newcomer = null;
     this.mapCompleted = false;
     this.cineSealed = false;
     this.pendingRun = null;
@@ -5817,6 +5825,8 @@ export class XenocryptEngine {
     this.recomputeModifiers();
     this.sound.playUpgrade();
     this.showBanner('Upgrade installed', '#4effc6');
+    // Solaris has something to say about jumping on the freight
+    if (id === 'cmd_jump') this.radio.say('gear_airlock_1', 'story');
     this.saveGame();
     this.emitHud();
     return true;
@@ -7170,7 +7180,8 @@ export class XenocryptEngine {
     this.slowMo = Math.max(0, this.slowMo - dt);
     if (this.sectorHeldTimer > 0 && this.mode === 'play') {
       this.sectorHeldTimer -= dt;
-      if (this.sectorHeldTimer <= 0) {
+      if (this.sectorHeldTimer <= 0 && this.newcomer) this.playJoining(this.newcomer);
+      else if (this.sectorHeldTimer <= 0) {
         this.openStagingMenu();
         const r = this.lastClearReport;
         if (r) this.sound.say({ speaker: r.debriefSpeaker, text: r.debriefText }, 0.7);
@@ -7254,6 +7265,8 @@ export class XenocryptEngine {
       this.updateInteractTarget();
     }
     if (this.mendFilm.running && !this.director.active) this.endMendFilm();
+    // Left in the middle, for the menu
+    if (this.strike && !this.director.active) this.strike();
     this.updateOpenNote();
     this.updateOpenJob();
     if (this.mode === 'play') this.crewNotes.update(dt, this.elapsed, this.camera.position, !this.openNote && this.interactTarget?.kind === 'note' ? this.interactTarget.spot.id : null);
@@ -7268,7 +7281,8 @@ export class XenocryptEngine {
     this.launchTraps.updateGrenades(sdt);
     this.updateVolatileBursts(sdt);
     if (this.mode === 'play') this.shift.update(this.director.active ? 0 : sdt);
-    this.caretaker.update(sdt, this.playerPos, this.waveActive);
+    // While somebody is introduced he stands where the film wants him
+    if (!this.strike) this.caretaker.update(sdt, this.playerPos, this.waveActive);
     if (this.mission && this.mode === 'play' && !this.gameOver && this.mission.update(sdt)) this.stageWon = true;
     if (this.activeSector.siege) this.layAhead(this.activeSector.siege);
     this.siegeSays = this.siege && this.mode === 'play' && !this.gameOver ? this.siege.update(sdt, this.spawnQueue.length, this.walkingAliens()) : 'free';
@@ -8873,6 +8887,7 @@ export class XenocryptEngine {
         } else {
           // A breath with the smoke still hanging before the report comes up
           this.sectorHeldTimer = 3.6;
+          this.newcomer = joined && joined !== 'patch' ? joined : null;
           if (this.mission) this.playMissionEnd();
           else this.showBanner(`${sector.shortName} is ours`, '#ffb45a');
         }
@@ -11974,9 +11989,12 @@ export class XenocryptEngine {
     this.laserBeamCore.visible = false;
     this.sound.updatePlayerLaser(false, false, 1);
     this.settlePlayerHeight(dt);
-    this.playerRig.root.position.copy(this.playerPos);
-    this.playerRig.root.rotation.y = this.playerYaw;
-    this.playerRig.updateAnim(this.elapsed, dt, 0, false, 0, true, 0);
+    // Somebody else moves him while a newcomer is introduced
+    if (!this.director.id?.startsWith('joins_')) {
+      this.playerRig.root.position.copy(this.playerPos);
+      this.playerRig.root.rotation.y = this.playerYaw;
+      this.playerRig.updateAnim(this.elapsed, dt, 0, false, 0, true, 0);
+    }
     this.hideBuildPreviews();
   }
 
@@ -12155,6 +12173,59 @@ export class XenocryptEngine {
     const heard = sound.voiceSeconds(line) > 0;
     if (radio.opening || !heard) sound.playRadioPing(line.speaker);
     if (heard) sound.say(line, radio.opening ? 0.2 : 0);
+  }
+
+  /** Somebody new comes across the deck that has just been held. The report comes up when it is over */
+  private playJoining(who: Newcomer): void {
+    this.newcomer = null;
+    const mine = this.shift.who === 'patch';
+    const patch = mine ? this.playerRig : this.caretaker.body();
+    const home = patch.root.position.clone();
+    const body = this.bodyOf(who);
+    const film = joiningScene(
+      {
+        cine: this.cineHost,
+        terrain: () => this.terrain,
+        near: this.playerPos.clone(),
+        built: this.towers.filter((t) => t.pos.y < this.playerPos.y + 3).map((t) => ({ x: t.pos.x, z: t.pos.z })),
+        newcomer: body,
+        patch,
+        armed: mine,
+        step: (at, left, weight) => {
+          this.sound.playFootstep(left, weight, who);
+          const { heft } = CHARACTER_MAP[who];
+          if (heft > 1.5) this.spawnPuff(at, this.yAxis, 2, '#8d8a84', 0.16 * heft, 0.6 * weight * heft, 0.5 * heft, 0.34, 0.13, 0.25);
+        },
+        slam: (at) => {
+          this.sound.playDeckSlam();
+          this.spawnPuff(at, this.yAxis, 14, '#8d8a84', 0.5, 3.4, 1.2, 0.5, 0.2, 0.3);
+        },
+      },
+      who,
+      () => {
+        this.strike?.();
+        this.sectorHeldTimer = 0.05;
+        this.endCinematic();
+      }
+    );
+    if (!film) {
+      this.sectorHeldTimer = 0.05;
+      return;
+    }
+    // Until the film is over
+    this.sectorHeldTimer = 999;
+    this.strike = () => {
+      this.strike = null;
+      film.strike();
+      this.holdWeapon();
+      body.root.visible = this.shift.who === who;
+      patch.root.position.copy(home);
+      this.playerRig.root.visible = true;
+    };
+    this.radio.clear();
+    if (!mine) this.playerRig.root.visible = false;
+    this.director.play(film.scene);
+    this.emitHud();
   }
 
   /** How a landing ends. The report comes up when it is over */

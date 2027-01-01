@@ -311,7 +311,7 @@ export class Tailor {
       g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(p.weights, 4));
       g.setIndex(p.index);
       const mesh = new THREE.SkinnedMesh(g, mat);
-      mesh.name = 'body';
+      mesh.name = mat.name === 'badge' ? 'badge' : 'body';
       mesh.frustumCulled = false;
       mesh.castShadow = !mat.transparent;
       mesh.receiveShadow = !mat.transparent;

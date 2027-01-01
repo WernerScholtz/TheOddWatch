@@ -13,6 +13,7 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 - Crew notes, recordings, big repairs, a quilt of patches and a souvenir camera
 - Controller support from the title to the photo mode
 - Recorded voices for the radio and the films
+- Mags, Oona and Walks-After each come aboard in a short film when the sector that brings them is won for the first time
 
 ### Changed
 - The game is called The Odd Watch
@@ -23,7 +24,7 @@ What a player would notice. The format follows [Keep a Changelog](https://keepac
 - New game now lets you pick a difficulty and start with "Begin the watch"
 - The upgrades panel keeps a fixed height with a scrollable description and clear space between Install and the buttons below it
 - Deck plan and star chart cards now show "Ready to play" for every open sector instead of "Next" or a wave count
-- Locked weapon hints now say which sector holds the next weapon and what to do there, without naming it in the empty secondary slot
+- An empty weapon slot now says in which sector the next weapon is and what to do there
 - Double jump is now an upgrade in the Command branch (Walks-After still starts with it)
 - A big repair is a film in fast motion instead of a black screen: Patch hurries about with a hammer, the nights go by, and the repaired thing comes together piece by piece
 - Aliens take an open short cut instead of a long way round, and nobody turns back halfway any more

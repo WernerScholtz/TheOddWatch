@@ -292,7 +292,10 @@ export function createHunter(ground: () => PatchGround | null): PlayerVisualRig 
     g.fillText('Please return this badge.', 28, 186);
     g.fillText('Host: PATCH', 28, 216);
   });
-  t.hard(chest, (k) => k.add(curved(0.088, 0.056, 0.13), k.mats.ceramic, { x: 0.062, y: 0.13, z: 0.146, ry: 0.42 }));
+  // Of its own, and not one with the rest of the body: there is a time before Patch has pinned it on
+  const card = new THREE.MeshStandardMaterial({ name: 'badge', color: 0xf0ecdd, roughness: 0.8 });
+  badge.name = 'badge';
+  t.add(card, curved(0.088, 0.056, 0.13), chest, euler(0, 0.42, 0, [0.062, 0.13, 0.146]));
   t.add(badge, curved(0.086, 0.054, 0.13), chest, euler(0, 0.42, 0, [0.0628, 0.13, 0.1478]));
   t.hard(chest, (k) => {
     k.hose([[0.05, 0.164, 0.152], [0.062, 0.17, 0.15], [0.075, 0.164, 0.143], [0.062, 0.16, 0.15]], 0.0018, k.mats.bright);

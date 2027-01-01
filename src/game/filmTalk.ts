@@ -4,12 +4,38 @@ import type { RadioLine } from './characters/lines';
  * What is said in the films that tell the story, shot by shot (`cinematics.ts` shows them). Each is a beat called
  * `film_<name>` as well, so it can be read and heard again on the notes page like anything from the radio.
  */
-export const FILM_TALK: Record<'intro' | 'finale' | 'crumb' | 'guest' | 'shore' | 'nursery', RadioLine[]> = {
+export const FILM_TALK: Record<'intro' | 'mags' | 'oona' | 'hunter' | 'finale' | 'crumb' | 'guest' | 'shore' | 'nursery', RadioLine[]> = {
   // The first morning
   intro: [
     ['solaris', 'Patch? Wake up, little one. Something just came through the hull.'],
     ['patch', 'Is it the toilets again?', 'idle'],
     ['solaris', 'It is not the toilets.'],
+  ],
+  // Somebody new takes the watch, see `joining.ts`: after the Cargo Airlock, the Magma Smelter and Hydroponics
+  mags: [
+    ['mags', 'Right. Which one of you put a hook through my forklift?'],
+    ['patch', 'That was the aliens. I gave her legs. Her wheels wore out in year 90.', 'idle'],
+    ['mags', 'I put an alarm on her in year 3. I can be frozen solid, and if somebody touches Duchess, I wake up.'],
+    ['solaris', 'You were promised another hundred and twenty-eight years of sleep, Mags.'],
+    ['mags', 'And I\'ll have every one of them, love. Right after I\'ve cleared my dock.'],
+    ['patch', 'I have kept your mug. It is clean.', 'happy'],
+    ['mags', 'Good lad. Budge up. We\'re taking a shift.'],
+  ],
+  oona: [
+    ['oona', 'The core is a quarter tone flat. How long has it been doing that?'],
+    ['solaris', 'Since the hull tore. I am not allowed to wake anybody, Oona. I woke you.'],
+    ['oona', 'You did right. I slept twelve years with my head against that wall. Nobody else would hear it.'],
+    ['patch', 'Your little tin animals are all still here. There are eighteen. I dust them.', 'happy'],
+    ['oona', 'You dust them. For two hundred years. Nobody has ever looked after my work like that.'],
+    ['oona', 'Then let us wind them up, and see if they can bite.'],
+  ],
+  hunter: [
+    ['solaris', 'Put that down, Patch. This one is not with them. It was holding on to the outside.'],
+    ['hunter', 'I follow one queen. Nine hundred years. She holds on to your ship, so I hold on to your ship.'],
+    ['solaris', 'It asks who is singing. It says my lullaby is a hunting song. It calls queens to the spears.'],
+    ['hunter', 'I came to make the singer quiet. Now I see that she has young. Forty thousand, all asleep.'],
+    ['patch', 'Everybody who comes aboard needs a badge. I have made you one. It says visitor.', 'happy'],
+    ['hunter', 'It is paper. It is a good gift. I will guard the nest.'],
   ],
   // The ark sails on
   finale: [

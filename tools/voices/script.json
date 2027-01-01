@@ -5445,6 +5445,177 @@
    "film_intro"
   ]
  },
+ "mags/0r4znjx8o2u": {
+  "mark": 1.0,
+  "seconds": 3.12,
+  "seed": 11,
+  "text": "Right. Which one of you put a hook through my forklift?",
+  "where": [
+   "film_mags"
+  ]
+ },
+ "patch/1b7hdjbk5eo": {
+  "mark": 1.0,
+  "seconds": 5.34,
+  "seed": 11,
+  "text": "That was the aliens. I gave her legs. Her wheels wore out in year 90.",
+  "where": [
+   "film_mags"
+  ]
+ },
+ "mags/2e7e91au2pw": {
+  "mark": 1.0,
+  "seconds": 6.34,
+  "seed": 11,
+  "text": "I put an alarm on her in year 3. I can be frozen solid, and if somebody touches Duchess, I wake up.",
+  "where": [
+   "film_mags"
+  ]
+ },
+ "solaris/247wir8fhar": {
+  "mark": 0.974,
+  "seconds": 4.21,
+  "seed": 11,
+  "text": "You were promised another hundred and twenty-eight years of sleep, Mags.",
+  "where": [
+   "film_mags"
+  ]
+ },
+ "mags/0qlgsrh4rrb": {
+  "mark": 1.0,
+  "seconds": 4.32,
+  "seed": 11,
+  "text": "And I'll have every one of them, love. Right after I've cleared my dock.",
+  "where": [
+   "film_mags"
+  ]
+ },
+ "patch/11ts61k5yiw": {
+  "mark": 1.0,
+  "seconds": 2.86,
+  "seed": 11,
+  "text": "I have kept your mug. It is clean.",
+  "where": [
+   "film_mags"
+  ]
+ },
+ "mags/1d491s5y5zs": {
+  "mark": 1.0,
+  "seconds": 2.92,
+  "seed": 11,
+  "text": "Good lad. Budge up. We're taking a shift.",
+  "where": [
+   "film_mags"
+  ]
+ },
+ "oona/078197hr335": {
+  "mark": 1.0,
+  "seconds": 3.78,
+  "seed": 11,
+  "text": "The core is a quarter tone flat. How long has it been doing that?",
+  "where": [
+   "film_oona"
+  ]
+ },
+ "solaris/00ln2xdzp9a": {
+  "mark": 0.972,
+  "seconds": 5.67,
+  "seed": 12,
+  "text": "Since the hull tore. I am not allowed to wake anybody, Oona. I woke you.",
+  "where": [
+   "film_oona"
+  ]
+ },
+ "oona/0sppwb7jzxk": {
+  "mark": 1.0,
+  "seconds": 5.08,
+  "seed": 11,
+  "text": "You did right. I slept twelve years with my head against that wall. Nobody else would hear it.",
+  "where": [
+   "film_oona"
+  ]
+ },
+ "patch/00ua5g4vhmj": {
+  "mark": 1.0,
+  "seconds": 5.3,
+  "seed": 11,
+  "text": "Your little tin animals are all still here. There are eighteen. I dust them.",
+  "where": [
+   "film_oona"
+  ]
+ },
+ "oona/1bogighfxxm": {
+  "mark": 1.0,
+  "seconds": 4.3,
+  "seed": 11,
+  "text": "You dust them. For two hundred years. Nobody has ever looked after my work like that.",
+  "where": [
+   "film_oona"
+  ]
+ },
+ "oona/06qvj0qdutv": {
+  "mark": 1.0,
+  "seconds": 2.9,
+  "seed": 11,
+  "text": "Then let us wind them up, and see if they can bite.",
+  "where": [
+   "film_oona"
+  ]
+ },
+ "solaris/0nccmt104pb": {
+  "mark": 1.0,
+  "seconds": 5.03,
+  "seed": 11,
+  "text": "Put that down, Patch. This one is not with them. It was holding on to the outside.",
+  "where": [
+   "film_hunter"
+  ]
+ },
+ "hunter/0jvr0i58tky": {
+  "mark": 1.0,
+  "seconds": 7.58,
+  "seed": 11,
+  "text": "I follow one queen. Nine hundred years. She holds on to your ship, so I hold on to your ship.",
+  "where": [
+   "film_hunter"
+  ]
+ },
+ "solaris/0ow9ses2yv1": {
+  "mark": 1.0,
+  "seconds": 7.05,
+  "seed": 11,
+  "text": "It asks who is singing. It says my lullaby is a hunting song. It calls queens to the spears.",
+  "where": [
+   "film_hunter"
+  ]
+ },
+ "hunter/1unkw0laxlk": {
+  "mark": 1.0,
+  "seconds": 6.97,
+  "seed": 11,
+  "text": "I came to make the singer quiet. Now I see that she has young. Forty thousand, all asleep.",
+  "where": [
+   "film_hunter"
+  ]
+ },
+ "patch/0ucftns098c": {
+  "mark": 1.0,
+  "seconds": 5.78,
+  "seed": 11,
+  "text": "Everybody who comes aboard needs a badge. I have made you one. It says visitor.",
+  "where": [
+   "film_hunter"
+  ]
+ },
+ "hunter/1wbnslh34rp": {
+  "mark": 1.0,
+  "seconds": 5.33,
+  "seed": 11,
+  "text": "It is paper. It is a good gift. I will guard the nest.",
+  "where": [
+   "film_hunter"
+  ]
+ },
  "solaris/0t46ahc6nyf": {
   "mark": 1.0,
   "seconds": 5.71,
@@ -6406,15 +6577,6 @@
   "text": "Coolant line open. Anyone without a jumper is in trouble.",
   "where": [
    "prop_cryo_valve"
-  ]
- },
- "solaris/25x4zkkvo92": {
-  "mark": 1.0,
-  "seconds": 4.05,
-  "seed": 11,
-  "text": "I am broadcasting free coffee. It works on everybody.",
-  "where": [
-   "prop_holo_decoy"
   ]
  },
  "patch/1dns796jrav": {
